@@ -16,3 +16,6 @@ xcuserdata/
 
 # CLI npm dependencies
 node_modules/
+
+# 本地发布产物、运行配置和设备身份数据
+/dist/
