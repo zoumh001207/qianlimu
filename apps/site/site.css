@@ -174,8 +174,8 @@ img { display: block; max-width: 100%; }
 .hero .btn { min-height: 54px; padding-inline: 28px; font-size: 1.03rem; border-radius: 14px; }
 .hero .light { background: rgba(255, 255, 255, .1); color: #eaf3fd; border-color: rgba(255, 255, 255, .35); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .hero .light:hover { background: rgba(255, 255, 255, .18); color: #fff; border-color: rgba(255, 255, 255, .6); }
-.hero-meta { display: flex; flex-wrap: wrap; gap: 8px 10px; list-style: none; margin-top: 26px; }
-@media (max-width: 640px) { .hero-meta { display: grid; grid-template-columns: 1fr 1fr; } .hero-meta li { justify-content: center; } }
+.hero-meta { display: grid; grid-template-columns: repeat(2, max-content); gap: 8px 10px; list-style: none; margin-top: 26px; }
+@media (max-width: 640px) { .hero-meta { grid-template-columns: 1fr 1fr; } .hero-meta li { justify-content: center; } }
 .hero-meta li {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .06);
@@ -358,6 +358,7 @@ body.privacy .page-head .wrap::before { content: '首页 / 隐私政策'; }
 .jump a:hover { background: var(--mist); border-color: var(--jade); }
 .jump .ico { width: 15px; height: 15px; }
 code { white-space: nowrap; color: var(--teal); background: var(--mist); font: .92em/1.75 Consolas, "SFMono-Regular", monospace; padding: .12em .36em; border-radius: 6px; }
+.keep { white-space: nowrap; }
 pre { background: var(--ink-deep); color: #dceeff; white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px 20px; margin-top: 15px; border-radius: 14px; box-shadow: var(--shadow-card); }
 pre code { background: none; color: inherit; padding: 0; }
 .glossary { display: grid; grid-template-columns: 7.5em 1fr; background: var(--mist); border: 1px solid var(--line); border-radius: 15px; padding: 6px 20px; }
