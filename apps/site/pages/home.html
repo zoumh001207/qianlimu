@@ -8,6 +8,12 @@
         <a class="btn solid" href="/download/">$download 申请内测</a>
         <a class="btn light" href="#demo">$play 连接演示</a>
       </div>
+      <ul class="hero-meta" aria-label="版本信息">
+        <li>$check 内测版 $version</li>
+        <li>$device Windows x64</li>
+        <li>$phone Android ARM64</li>
+        <li>$code GPL-3.0 开源</li>
+      </ul>
     </div>
     <picture class="duet">
       <source media="(max-width: 860px)" srcset="/duet-small.webp">
@@ -52,8 +58,31 @@
     </figure>
   </div>
 </section>
-<section class="wrap help-line">
-  <div class="mark">$secure</div>
-  <div><h2>连接前，先确认对方身份</h2><p>客服不会索要访问密码、验证码或设备码。遇到可疑请求，请拒绝连接并及时举报。</p></div>
-  <a class="btn light" href="/support/#report">投诉与举报 $right</a>
+<section class="wrap get" aria-labelledby="get-title">
+  <div class="get-head">
+    <p class="kicker">下载与内测</p>
+    <h2 id="get-title">选择你的平台</h2>
+    <p>当前版本 $version · 通过邮件申请内测，暂未开放安装包直接下载。</p>
+  </div>
+  <div class="get-grid">
+    <div class="get-card">
+      <div class="edition-name"><span class="mark">$device</span><div><h3>Windows</h3><p>x64 · 便携版</p></div></div>
+      <p>可控制其他电脑，也可作为被控端。完整解压到新的可写目录后，运行 <code>QianLiMu.exe</code>。</p>
+      <div class="advisory">$info <span>内测版未正式签名。请保留系统安全保护，解压后再运行。</span></div>
+      <a class="btn solid" href="/download/#windows">$download 申请 Windows 内测</a>
+    </div>
+    <div class="get-card">
+      <div class="edition-name"><span class="mark">$phone</span><div><h3>Android</h3><p>Android 8.0 及以上 · ARM64</p></div></div>
+      <p>用手机或平板连接已授权的 Windows 电脑。此版本仅用作控制端，不能让他人远程操作手机。</p>
+      <div class="advisory">$info <span>内测版使用调试签名。遇到签名冲突请保留原应用和数据，换用测试设备。</span></div>
+      <a class="btn solid" href="/download/#android">$download 申请 Android 内测</a>
+    </div>
+  </div>
+</section>
+<section class="wrap">
+  <div class="help-line">
+    <div class="mark">$secure</div>
+    <div><h2>连接前，先确认对方身份</h2><p>客服不会索要访问密码、验证码或设备码。遇到可疑请求，请拒绝连接并及时举报。</p></div>
+    <a class="btn light" href="/support/#report">投诉与举报 $right</a>
+  </div>
 </section>
