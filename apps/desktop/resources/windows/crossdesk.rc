@@ -1,4 +1,4 @@
-// Application icon resource; load by the resource name IDI_ICON1.
+// 主程序通过 IDI_ICON1 加载千里目的多分辨率图标。
 IDI_ICON1 ICON "crossdesk.ico"
 VBCABLE_INSTALL RCDATA "install_vb_cable.ps1"
 
@@ -11,7 +11,7 @@ CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "crossdesk_debug.manifest"
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "crossdesk.manifest"
 #endif
 
-#define CROSSDESK_FILE_DESCRIPTION "CrossDesk"
-#define CROSSDESK_ORIGINAL_FILENAME "CrossDesk.exe"
+#define CROSSDESK_FILE_DESCRIPTION "QianLiMu"
+#define CROSSDESK_ORIGINAL_FILENAME "QianLiMu.exe"
 
 #include "version_info.rcinc"

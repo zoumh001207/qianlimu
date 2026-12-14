@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>@@TITLE@@</title>
+  <link rel="icon" type="image/svg+xml" href="images/qianlimu.svg">
+  <link rel="stylesheet" href="preview.css">
+  <link rel="stylesheet" href="verification.css">
+</head>
+<body class="receipt">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <metadata>Lucide 0.468.0
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+    </metadata>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
+    <symbol id="i-list-checks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" /><path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" /></symbol>
+    <symbol id="i-file-check-2" viewBox="0 0 24 24"><path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="m3 15 2 2 4-4" /></symbol>
+  </svg>
+  <header><div class="wrap top">
+    <a class="brand" href="index.html"><img src="images/qianlimu.svg" alt="" width="36" height="36"><strong>千里目</strong><span>远程桌面</span></a>
+    <nav aria-label="验收导航"><a href="index.html"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>返回预览</a><a href="#hashes">文件校验</a><a href="verification.md">原始记录</a></nav>
+  </div></header>
+  <main class="wrap">
+    <div class="report-title">
+      <div class="edition"><span aria-hidden="true"></span>@@KIND@@ <b>v@@VERSION@@</b></div>
+      <h1>@@TITLE@@</h1>
+    </div>
+    <div class="contents" role="navigation" aria-label="本页目录">
+      <strong><svg class="icon" aria-hidden="true"><use href="#i-list-checks"/></svg>本页目录</strong>
+      @@CONTENTS@@
+      <a href="#hashes">文件校验</a>
+    </div>
+    <article>
+      @@REPORT@@
+    </article>
+    <section id="hashes">
+      <h2><svg class="icon" aria-hidden="true"><use href="#i-file-check-2"/></svg>文件校验</h2>
+      <p>下面列出本次打包的三个文件及 SHA-256 值。更多文件见<a href="SHA256SUMS.txt">完整校验清单</a>。</p>
+      <dl>@@HASHES@@</dl>
+    </section>
+  </main>
+  <footer class="wrap"><span>千里目 · QianLiMu</span><a href="index.html">离线预览</a><a href="account/LICENSE">开源许可证</a><a href="account/PRIVACY.md">隐私说明</a><a href="verification.md">Markdown 原文</a></footer>
+</body>
+</html>

@@ -15,7 +15,7 @@ enum MouseControlMode: String, CaseIterable, Identifiable, Codable {
     case relative
     case absolute
 
-    private static let defaultsKey = "crossdesk.mobile.mouse-control-mode"
+    private static let defaultsKey = "qianlimu.mobile.mouse-control-mode"
 
     var id: String { rawValue }
 
@@ -53,7 +53,7 @@ enum VideoAdaptationPolicy: String, CaseIterable, Identifiable, Codable {
     case qualityPriority
     case balanced
 
-    private static let defaultsKey = "crossdesk.mobile.video-adaptation-policy"
+    private static let defaultsKey = "qianlimu.mobile.video-adaptation-policy"
 
     var id: String { rawValue }
 
@@ -103,8 +103,8 @@ struct MobileSessionPreferences: Codable {
         let y: CGFloat
     }
 
-    private static let orbPlacementKey = "crossdesk.mobile.status-orb-placement"
-    private static let mouseBarCenterKey = "crossdesk.mobile.manual-mouse-bar-center"
+    private static let orbPlacementKey = "qianlimu.mobile.status-orb-placement"
+    private static let mouseBarCenterKey = "qianlimu.mobile.manual-mouse-bar-center"
 
     var mouseControlMode = MouseControlMode.relative
     var virtualMouseVisible = true
@@ -118,7 +118,7 @@ struct MobileSessionPreferences: Codable {
     }
     // Profiles saved before this option used the global landscape lock.
     private static var legacyAutoRotate: Bool {
-        !UserDefaults.standard.bool(forKey: "crossdesk.mobile.auto-landscape")
+        !UserDefaults.standard.bool(forKey: "qianlimu.mobile.auto-landscape")
     }
     private var storedAutoRotate: Bool?
     var autoRotate: Bool {
@@ -141,18 +141,18 @@ struct MobileSessionPreferences: Codable {
         let mouseBarCenter = defaults.data(forKey: mouseBarCenterKey).flatMap {
             try? decoder.decode(CGPoint.self, from: $0)
         }
-        let rate = defaults.integer(forKey: "crossdesk.mobile.video-frame-rate")
+        let rate = defaults.integer(forKey: "qianlimu.mobile.video-frame-rate")
         return Self(mouseControlMode: .saved,
-                    virtualMouseVisible: defaults.object(forKey: "crossdesk.mobile.virtual-mouse-visible") as? Bool ?? true,
+                    virtualMouseVisible: defaults.object(forKey: "qianlimu.mobile.virtual-mouse-visible") as? Bool ?? true,
                     statusOrbPlacement: orbPlacement,
                     manualMouseBarCenter: mouseBarCenter,
-                    storedFixedMousePointer: defaults.bool(forKey: "crossdesk.mobile.fixed-mouse-pointer"),
-                    storedAutoRotate: defaults.object(forKey: "crossdesk.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
-                    fixedPicture: defaults.bool(forKey: "crossdesk.mobile.fixed-picture"),
-                    gameMode: defaults.bool(forKey: "crossdesk.mobile.game-mode"),
-                    nativeTouch: defaults.bool(forKey: "crossdesk.mobile.native-touch"),
+                    storedFixedMousePointer: defaults.bool(forKey: "qianlimu.mobile.fixed-mouse-pointer"),
+                    storedAutoRotate: defaults.object(forKey: "qianlimu.mobile.auto-rotate") as? Bool ?? legacyAutoRotate,
+                    fixedPicture: defaults.bool(forKey: "qianlimu.mobile.fixed-picture"),
+                    gameMode: defaults.bool(forKey: "qianlimu.mobile.game-mode"),
+                    nativeTouch: defaults.bool(forKey: "qianlimu.mobile.native-touch"),
                     videoAdaptationPolicy: .saved,
-                    savedVideoQuality: defaults.object(forKey: "crossdesk.mobile.video-quality") as? Int ?? -1,
+                    savedVideoQuality: defaults.object(forKey: "qianlimu.mobile.video-quality") as? Int ?? -1,
                     savedVideoRate: RemoteVideoSettings.frameRates.contains(rate) ? rate : 30)
     }
 
@@ -161,16 +161,16 @@ struct MobileSessionPreferences: Codable {
         let encoder = JSONEncoder()
         mouseControlMode.save()
         videoAdaptationPolicy.save()
-        defaults.set(virtualMouseVisible, forKey: "crossdesk.mobile.virtual-mouse-visible")
+        defaults.set(virtualMouseVisible, forKey: "qianlimu.mobile.virtual-mouse-visible")
         defaults.set(statusOrbPlacement.flatMap { try? encoder.encode($0) }, forKey: Self.orbPlacementKey)
         defaults.set(manualMouseBarCenter.flatMap { try? encoder.encode($0) }, forKey: Self.mouseBarCenterKey)
-        defaults.set(fixedMousePointer, forKey: "crossdesk.mobile.fixed-mouse-pointer")
-        defaults.set(autoRotate, forKey: "crossdesk.mobile.auto-rotate")
-        defaults.set(fixedPicture, forKey: "crossdesk.mobile.fixed-picture")
-        defaults.set(gameMode, forKey: "crossdesk.mobile.game-mode")
-        defaults.set(nativeTouch, forKey: "crossdesk.mobile.native-touch")
-        defaults.set(savedVideoQuality, forKey: "crossdesk.mobile.video-quality")
-        defaults.set(savedVideoRate, forKey: "crossdesk.mobile.video-frame-rate")
+        defaults.set(fixedMousePointer, forKey: "qianlimu.mobile.fixed-mouse-pointer")
+        defaults.set(autoRotate, forKey: "qianlimu.mobile.auto-rotate")
+        defaults.set(fixedPicture, forKey: "qianlimu.mobile.fixed-picture")
+        defaults.set(gameMode, forKey: "qianlimu.mobile.game-mode")
+        defaults.set(nativeTouch, forKey: "qianlimu.mobile.native-touch")
+        defaults.set(savedVideoQuality, forKey: "qianlimu.mobile.video-quality")
+        defaults.set(savedVideoRate, forKey: "qianlimu.mobile.video-frame-rate")
     }
 }
 
@@ -234,7 +234,7 @@ private enum RecentConnectionStore {
 }
 
 private enum ConnectionCredentialStore {
-    private static let service = "cn.crossdesk.mobile.saved-password"
+    private static let service = "cn.qianlimu.mobile.saved-password"
 
     static func password(for account: String) -> String? {
         var attributes = query(for: account)
@@ -272,7 +272,7 @@ private enum ConnectionCredentialStore {
 }
 
 private final class RemoteAudioPlayer {
-    let queue = DispatchQueue(label: "cn.crossdesk.mobile.audio", qos: .userInitiated)
+    let queue = DispatchQueue(label: "cn.qianlimu.mobile.audio", qos: .userInitiated)
     private let player = AVAudioPlayerNode()
     private var engine: AVAudioEngine?
     // Older iOS mixers require a Float32 player connection.
@@ -378,11 +378,13 @@ struct SignalServerConfiguration: Equatable {
     let host: String
     let signalPort: Int
 
-    var historyEndpoint: String { CrossDeskRTCBridge.historyEndpoint(host, port: signalPort) }
+    var historyEndpoint: String {
+        host.isEmpty ? "lan" : CrossDeskRTCBridge.historyEndpoint(host, port: signalPort)
+    }
     var history: ConnectionHistory { ConnectionHistory(endpoint: historyEndpoint) }
 
-    static let official = Self(host: "api.crossdesk.cn", signalPort: 9099)
-    private static let customServerKey = "crossdesk.mobile.custom-signal-server"
+    static let directOnly = Self(host: "", signalPort: 9099)
+    private static let customServerKey = "qianlimu.mobile.custom-signal-server"
 
     static func loadCustom() -> Self? {
         guard let saved = UserDefaults.standard.dictionary(forKey: customServerKey),
@@ -412,16 +414,16 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var thumbnailCleanupError: String?
     private var thumbnailGeneration = UUID()
 
-    private static let sessionProxyKey = "crossdesk.mobile.proxy-remote-session"
+    private static let sessionProxyKey = "qianlimu.mobile.proxy-remote-session"
     @Published private(set) var proxyRemoteSession = UserDefaults.standard.bool(forKey: RemoteSessionModel.sessionProxyKey)
-    private static let proxyKey = "crossdesk.mobile.signaling-proxy"
+    private static let proxyKey = "qianlimu.mobile.signaling-proxy"
     @Published private(set) var signalingProxy = UserDefaults.standard.string(forKey: RemoteSessionModel.proxyKey) ?? ""
     @Published private(set) var customServer = SignalServerConfiguration.loadCustom()
     @Published private(set) var preferences = MobileSessionPreferences.global
     private var activeProfileKey: String?
 
     func profileKey(for remote: String) -> String? {
-        remote.isEmpty ? nil : "crossdesk.mobile.session-profile." + history.account(for: remote)
+        remote.isEmpty ? nil : "qianlimu.mobile.session-profile." + history.account(for: remote)
     }
 
     func devicePreferences(for key: String?) -> MobileSessionPreferences? {
@@ -532,7 +534,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var transferStatus = ""
     @Published private(set) var transferProgress = 0.0
     @Published private(set) var receivedFileURL: URL?
-    @Published private(set) var history = SignalServerConfiguration.official.history
+    @Published private(set) var history = SignalServerConfiguration.directOnly.history
     @Published private(set) var recentConnections: [RecentConnection] = []
     private var activeHistory: ConnectionHistory?
     private var pendingCaptures: [String: UUID] = [:]
@@ -621,7 +623,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         audioPlayer = player
         bridge = CrossDeskRTCBridge(audioQueue: player.queue, audioHandler: player.enqueue)
         super.init()
-        history = (customServer ?? .official).history
+        history = (customServer ?? .directOnly).history
         history.adoptLegacyHistory()
         recentConnections = history.load()
         RecentConnectionStore.removeLegacyThumbnails()
@@ -632,7 +634,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                 self?.verifySignalingIfReachable()
             }
         }
-        networkPath.start(queue: DispatchQueue(label: "crossdesk.signaling.path"))
+        networkPath.start(queue: DispatchQueue(label: "qianlimu.signaling.path"))
         pictureInPicture.requestFrame = { [weak self] in
             guard let self, self.isConnected else { return }
             self.bridge.requestKeyFrame()
@@ -665,7 +667,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     var privacyNoticeVisible: Bool { privacyNotice.isVisible }
 
     private func verifySignalingIfReachable() {
-        guard appIsActive, hasNetworkConsent, networkPath.currentPath.status == .satisfied else { return }
+        guard customServer != nil, appIsActive, hasNetworkConsent, networkPath.currentPath.status == .satisfied else { return }
         bridge.verifySignaling(afterBackground: signalingResumePending)
         signalingResumePending = false
     }
@@ -762,11 +764,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func copyDiagnostics(lastFailure: Bool) {
-        let server = customServer ?? .official
+        let server = customServer ?? .directOnly
         let report = CrossDeskRTCBridge.diagnosticReport(server.host, port: server.signalPort, lastFailure: lastFailure)
         guard !report.isEmpty else { return }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        UIPasteboard.general.setItems([["public.utf8-plain-text": "CrossDesk \(version) (iOS)\n" + report]], options: [.localOnly: true])
+        UIPasteboard.general.setItems([["public.utf8-plain-text": "QianLiMu \(version) (iOS)\n" + report]], options: [.localOnly: true])
     }
 
     func setNetworkSettings(server: SignalServerConfiguration?, proxy: String, full: Bool) {
@@ -779,7 +781,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         UserDefaults.standard.set(enabled, forKey: Self.sessionProxyKey)
         proxyRemoteSession = enabled
         signalingProxy = proxy
-        let selected = (server ?? .official).history
+        let selected = (server ?? .directOnly).history
         if selected != history || proxyChanged {
             if !canStartConnection { resetConnection() }
             if bridgeConfiguration != nil {
@@ -807,7 +809,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             signalStatus = NSLocalizedString("等待隐私授权", comment: ""); signalHasError = false
             return false
         }
-        let selected = customServer ?? .official
+        let selected = customServer ?? .directOnly
         // Keep the live peer for equivalent spellings of the same endpoint.
         let configuration = bridgeConfiguration.flatMap {
             $0.historyEndpoint == selected.historyEndpoint ? $0 : nil
@@ -817,7 +819,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             signalConnected = false
             localIdentity = ""
             announcements.reset()
-            signalStatus = NSLocalizedString("正在连接信令服务", comment: ""); signalHasError = false
+            signalStatus = configuration.host.isEmpty
+                ? NSLocalizedString("仅 IP 直连", comment: "")
+                : NSLocalizedString("正在连接信令服务", comment: "")
+            signalHasError = false
             stopPresenceMonitoring()
             invalidatePresence()
             cancelPendingPresenceConnection()
@@ -831,7 +836,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func connectionTarget(_ input: String) -> String? {
-        if input.range(of: "^[0-9]{9}$", options: .regularExpression) != nil { return input }
+        if input.range(of: "^[0-9]{9}$", options: .regularExpression) != nil {
+            guard customServer != nil else {
+                connectionFailureMessage = NSLocalizedString("先保存自托管服务器设置，再启用 ID 连接。", comment: "")
+                return nil
+            }
+            return input
+        }
         if let endpoint = CrossDeskRTCBridge.directEndpoint(input) { return endpoint }
         connectionFailureMessage = NSLocalizedString("请输入设备 ID、IP 或域名", comment: "")
         return nil
@@ -1078,7 +1089,10 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func checkRemoteVersionIfNeeded() {
-        guard hasNetworkConsent, isConnected, remoteHostInfoReceived,
+        // 只有千里目配置了独立 HTTPS 版本清单，才允许发起版本检查。
+        guard let address = Bundle.main.object(forInfoDictionaryKey: "QianLiMuReleaseURL") as? String,
+              let url = URL(string: address), url.scheme == "https", url.host != nil,
+              hasNetworkConsent, isConnected, remoteHostInfoReceived,
               !remoteVersionCheckAttempted else { return }
         remoteVersionCheckAttempted = true
         if remoteAppVersion.isEmpty {
@@ -1087,8 +1101,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         }
         let generation = remoteVersionCheckGeneration
         let appVersion = remoteAppVersion
-        // Only public release metadata is fetched; no peer ID or version is sent.
-        let url = URL(string: "https://version.crossdesk.cn/version.json")!
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
                                  timeoutInterval: 15)
         remoteVersionCheckTask = URLSession.shared.dataTask(with: request) {
@@ -1231,7 +1243,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         guard isConnected, sessionVisible else { return }
 
         cancelVideoRecovery()
-        NSLog("CrossDesk resuming foreground video, requesting key frame")
+        NSLog("QianLiMu resuming foreground video, requesting key frame")
         bridge.requestKeyFrame()
         scheduleVideoRecovery()
     }

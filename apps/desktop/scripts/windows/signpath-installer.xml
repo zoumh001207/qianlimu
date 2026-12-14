@@ -4,13 +4,13 @@
     <parameter name="version" required="true" />
     <parameter name="arch" default-value="x64" />
   </parameters>
-  <pe-file path="crossdesk-win-${arch}-${version}.exe"
-           product-name="CrossDesk"
+  <pe-file path="qianlimu-win-${arch}-${version}.exe"
+           product-name="千里目远程桌面"
            product-version="${version}"
            file-version="${version}"
-           company-name="CrossDesk"
+           company-name="QianLiMu"
            copyright="Copyright (C) CrossDesk contributors"
-           original-filename="crossdesk-win-${arch}-${version}.exe">
+           original-filename="qianlimu-win-${arch}-${version}.exe">
     <authenticode-sign />
   </pe-file>
 </artifact-configuration>

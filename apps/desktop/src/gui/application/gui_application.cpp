@@ -1,4 +1,5 @@
 #include "application/gui_application.h"
+#include <account_client.h>
 #include "application/login_launch_policy.h"
 
 #include <SDL3/SDL.h>
@@ -1490,6 +1491,8 @@ struct GuiApplication::StreamView {
 };
 
 struct GuiApplication::SlintUi {
+  std::unique_ptr<qianlimu::account::Client> account;
+  std::optional<qianlimu::account::View> displayed_account;
   slint::Timer pointer_timer;
   std::optional<RemoteAction> pending_move;
   std::weak_ptr<RemoteSession> move_session;
@@ -1692,7 +1695,7 @@ int GuiApplication::Run(bool login_launch) {
   std::string activation_error;
   activation_receiver->Start(activation_error);
 #endif
-  path_manager_ = std::make_unique<PathManager>("CrossDesk");
+  path_manager_ = std::make_unique<PathManager>("QianLiMu");
   if (!path_manager_) {
     return -1;
   }
@@ -1738,7 +1741,7 @@ int GuiApplication::Run(bool login_launch) {
       platform::WindowsRuntimeDaemon::Instance().Shutdown(false);
       if (!login_launch) {
         std::wstring text =
-            L"CrossDesk could not attach to the shared machine identity.\n\n";
+            L"QianLiMu could not attach to the shared machine identity.\n\n";
         if (!identity_error.empty()) {
           const int needed = MultiByteToWideChar(
               CP_UTF8, 0, identity_error.data(),
@@ -1751,8 +1754,8 @@ int GuiApplication::Run(bool login_launch) {
             text += L"Reason: " + wide_error + L"\n\n";
           }
         }
-        text += L"Correct the reported problem, then open CrossDesk again.";
-        MessageBoxW(nullptr, text.c_str(), L"CrossDesk",
+        text += L"Correct the reported problem, then open QianLiMu again.";
+        MessageBoxW(nullptr, text.c_str(), L"QianLiMu",
                     MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
       }
       return -1;
@@ -1764,7 +1767,7 @@ int GuiApplication::Run(bool login_launch) {
   StartMacPermissionMigration(false);
 #endif
 
-  LOG_INFO("CrossDesk version: {} (Slint UI)", CROSSDESK_VERSION);
+  LOG_INFO("QianLiMu version: {} (Slint UI)", CROSSDESK_VERSION);
 
   strncpy(signal_server_ip_self_, config_center_->GetSignalServerHost().c_str(),
           sizeof(signal_server_ip_self_) - 1);
@@ -1826,8 +1829,8 @@ int GuiApplication::Run(bool login_launch) {
   LOG_INFO("Slint backend: {}; {}", backend.backend, backend.diagnostic);
 #endif
   InitializeModules();
-  update_checker_ = std::make_unique<UpdateChecker>(CROSSDESK_VERSION,
-      [this] { return CheckUpdateViaProxy(config_center_->GetUpdateProxy()); });
+  // 自建发布服务就绪前，不请求上游清单，也不向用户提供上游安装包。
+  update_checker_ = std::make_unique<UpdateChecker>(CROSSDESK_VERSION);
 #if CROSSDESK_HAS_UPDATER
   updater_ = std::make_unique<updater::Controller>(path_manager_->GetCachePath());
 #endif
@@ -1874,7 +1877,7 @@ int GuiApplication::Run(bool login_launch) {
     session_cleanup_queue_.Stop();
     while (!StopInstalledServiceForTrayExit()) {
       const auto message = localization::GetTrayServiceStopError(localization_language_index_);
-      if (MessageBoxW(nullptr, message, L"CrossDesk",
+      if (MessageBoxW(nullptr, message, L"QianLiMu",
                       MB_RETRYCANCEL | MB_ICONERROR | MB_SETFOREGROUND) != IDRETRY) break;
     }
   }
@@ -1935,7 +1938,7 @@ bool GuiApplication::InitializeSDL() {
 #ifdef _WIN32
   // Slint owns the visible windows. SDL needs a window of its own to take
   // ownership of the Win32 clipboard. SDL_Quit destroys it with the video driver.
-  if (!SDL_CreateWindow("CrossDesk Clipboard", 1, 1, SDL_WINDOW_HIDDEN)) {
+  if (!SDL_CreateWindow("QianLiMu Clipboard", 1, 1, SDL_WINDOW_HIDDEN)) {
     LOG_WARN("Failed to create clipboard owner window: {}", SDL_GetError());
   }
 #endif
@@ -2009,9 +2012,9 @@ void GuiApplication::InitializeUi() {
     wayland_display_guard.emplace("WAYLAND_DISPLAY");
     wayland_socket_guard.emplace("WAYLAND_SOCKET");
   }
-  // Match crossdesk.desktop even when the Debian launcher runs crossdesk-bin.
+  // Debian 启动器使用独立的二进制文件，桌面应用标识仍需匹配 qianlimu.desktop。
   // Set this before creating any windows so X11 and Wayland share the same id.
-  slint::set_xdg_app_id("crossdesk");
+  slint::set_xdg_app_id("qianlimu");
 #endif
   ui_ = std::make_unique<SlintUi>();
   drain_keyboard_ = std::make_shared<std::function<void()>>([this] {
@@ -2264,19 +2267,19 @@ void GuiApplication::InitializeSystemTray() {
   ui_->tray = std::make_unique<WinTray>(
       std::move(show_window), std::move(hide_window),
       std::move(open_settings), std::move(exit_app), LoadSlintTrayIcon(),
-      L"CrossDesk", localization_language_index_);
+      localization::GetAppDisplayName(localization_language_index_), localization_language_index_);
 #elif defined(__APPLE__)
   ui_->tray = std::make_unique<MacTray>(
       std::move(show_window), std::move(hide_window), std::move(open_settings),
-      std::move(exit_app), "CrossDesk", localization_language_index_);
+      std::move(exit_app), localization::app_display_name[localization_language_index_], localization_language_index_);
 #elif defined(__OHOS__)
   ui_->tray = std::make_unique<HarmonyTray>(
       std::move(show_window), std::move(hide_window), std::move(open_settings),
-      std::move(exit_app), "CrossDesk", localization_language_index_);
+      std::move(exit_app), localization::app_display_name[localization_language_index_], localization_language_index_);
 #elif (defined(__linux__) && !defined(__OHOS__))
   ui_->tray = std::make_unique<LinuxTray>(
       std::move(show_window), std::move(hide_window),
-      std::move(open_settings), std::move(exit_app), "CrossDesk",
+      std::move(open_settings), std::move(exit_app), localization::app_display_name[localization_language_index_],
       localization_language_index_);
 #endif
 #endif
@@ -2330,6 +2333,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
         main->global<ui::LanStrings>().invoke_error_message(UiText(error.what())));
   }
   main->set_force_relay_enabled(config_center_->IsForceRelay());
+  main->set_relay_transport_index(config_center_->GetRelayTransportIndex());
   main->set_self_hosted_enabled(enable_self_hosted_);
 #ifdef _WIN32
   // The machine setting can also be changed by the CLI or another admin.
@@ -2425,6 +2429,37 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       SendKeyInput(std::string(text), pressed, ctrl, alt, shift, meta);
   });
   main->on_open_gallery([this] { ShowGalleryWindow(); });
+  main->on_account_action([this, main, gallery_window](slint::SharedString action) {
+    if (gallery_window) return;
+    // 首次打开时才读取独立服务地址，浏览首页、局域网直连和开启桌面墙都不会发起账号请求。
+    if (!ui_->account) {
+      ui_->account = std::make_unique<qianlimu::account::Client>(path_manager_->GetConfigPath() / "account");
+      main->set_account_origin(UiText(ui_->account->origin()));
+    }
+    auto& account = *ui_->account;
+    if (action == "start" || action == "portal" || action == "check") {
+      if (account.SetOrigin(std::string(main->get_account_origin()))) {
+        main->set_account_origin(UiText(account.origin()));
+        if (action == "start") account.Start(std::string(main->get_account_label_input()));
+        else if (action == "check") account.CheckService();
+        else OpenUrl(account.browser_url());
+      }
+    }
+    if (action == "show") {
+      main->set_account_origin(UiText(account.origin()));
+      account.Refresh();
+    }
+    if (action == "close") {
+      main->set_account_label_input({});
+      account.Cancel();
+    }
+    if (action == "logout") account.Logout();
+    if (action == "browser" && !account.browser_url().empty()) {
+      // 浏览器只接收固定站点和页面路径，禁止通过链接传输票据、短码和令牌。
+      if (!OpenUrl(account.browser_url())) main->set_account_origin(UiText(account.browser_url()));
+    }
+    PollAccount();
+  });
   main->on_connection_mode_changed([this, main](bool lan_mode) {
     if (!IdConnectionsAllowed()) return;
     const auto mode = lan_mode ? ConfigCenter::CONNECTION_MODE::DIRECT_IP
@@ -2700,6 +2735,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     try {
       const auto [address, port] = lan::ParseEndpoint(Trim(std::string(endpoint)), 52888);
       if (!LanAvailable()) return UiText(lan_error_.empty() ? "Busy" : lan_error_);
+      if (lan::IsIpAddress(address) && !lan::IsLanPeerAddress(address, lan_->interfaces()))
+        return UiText("UnsupportedNetworkPath");
       lan_expected_key_.clear();
       lan_saved_password_ = false;
       main->set_lan_key_change("");
@@ -2940,7 +2977,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_open_manual_download([this] {
     const auto& latest = update_checker_->latest();
     OpenUrl(latest && !latest->download_url.empty() ? latest->download_url
-                                                   : "https://crossdesk.cn");
+                                                   : "https://github.com/zoumh001207/qianlimu");
   });
   main->on_open_download([this, main] {
 #if CROSSDESK_HAS_UPDATER
@@ -2978,7 +3015,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     const std::string link(url);
     if (link.starts_with("https://")) OpenUrl(link);
   });
-  main->on_open_website([this] { OpenUrl("https://crossdesk.cn"); });
+  main->on_open_website([this] { OpenUrl("https://github.com/zoumh001207/qianlimu"); });
   main->on_prepare_vb_cable([this] {
 #ifdef _WIN32
     std::lock_guard lock(incoming_microphone_mutex_);
@@ -2986,7 +3023,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
 #endif
   });
   main->on_open_feedback_github([this, main] {
-    if (!OpenUrl("https://github.com/kunkundi/crossdesk/issues/new/choose")) {
+    if (!OpenUrl("https://github.com/zoumh001207/qianlimu/issues/new/choose")) {
       main->set_feedback_succeeded(false);
       main->set_feedback_status(UiText(localization::Literal(
           "无法打开浏览器，请访问 GitHub 项目页面。", localization_language_index_)));
@@ -3868,6 +3905,7 @@ void GuiApplication::Tick() {
                                : lan_error_;
   lan_dialog->set_lan_message(UiText(lan_message));
   PollUpdateCheck();
+  PollAccount();
   HandleSessionCleanup();
   HandlePasswordChangeResult();
   HandleCredentialRecovery();
@@ -3954,7 +3992,7 @@ void GuiApplication::Tick() {
         ui_->main_activation_attempts = 0;
     } else {
       if (!ui_->x11_focus_display) ui_->x11_focus_display = XOpenDisplay(nullptr);
-      if (X11ActivateWindow(ui_->x11_focus_display, "CrossDesk"))
+      if (X11ActivateWindow(ui_->x11_focus_display, std::string(ui_->main->get_window_title())))
         ui_->main_activation_attempts = 0;
     }
     if (ui_->main_activation_attempts == 0) ui_->main_activation_token.clear();
@@ -4114,6 +4152,30 @@ void GuiApplication::Tick() {
   if (ui_->tray) ui_->tray->SyncDockVisibility();
 #endif
   UpdateTickInterval();
+}
+
+void GuiApplication::PollAccount() {
+  if (!ui_->account) return;
+  auto& client = *ui_->account;
+  client.Tick();
+  const auto& state = client.view();
+  if (ui_->displayed_account == state) return;
+  ui_->displayed_account = state;
+  auto& main = ui_->main;
+  main->set_account_stage(static_cast<int>(state.stage));
+  main->set_account_slowed(state.slowed);
+  main->set_account_confirming(state.confirming);
+  main->set_account_until(state.user_id.empty() ? slint::SharedString{} :
+      LocalDateTime(std::chrono::system_clock::to_time_t(state.expires_at)));
+  main->set_account_methods(static_cast<int>(state.methods));
+  main->set_account_checked_origin(UiText(state.checked_origin));
+  main->set_account_device_label(UiText(state.device_label));
+  main->set_account_code(UiText(state.code));
+  main->set_account_nickname(UiText(state.nickname));
+  main->set_account_user_id(UiText(state.user_id));
+  char remaining[16]{};
+  std::snprintf(remaining, sizeof(remaining), "%02d:%02d", state.remaining / 60, state.remaining % 60);
+  main->set_account_remaining(state.confirming && state.remaining == 0 ? slint::SharedString{} : UiText(remaining));
 }
 
 void GuiApplication::PollUpdateCheck() {
@@ -5344,7 +5406,7 @@ void GuiApplication::SyncXWaylandWindowActivation() {
   const auto pid = active_window ? X11GetWindowProcessId(display, active_window) : std::nullopt;
   const auto title = active_window && (!pid || *pid == static_cast<unsigned long>(getpid()))
                          ? X11WindowTitle(display, active_window) : std::string{};
-  ui_->main->set_window_active(title == "CrossDesk");
+  ui_->main->set_window_active(title == std::string(ui_->main->get_window_title()));
   const bool wall_active = title == std::string(ui_->wall->get_window_title());
   ui_->wall->set_window_active(wall_active);
   if (!wall_active && !ui_->gallery_control_id.empty()) ReleaseControl();
@@ -5697,7 +5759,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
     view.endpoint = FormatPeerId(view.session->remote_id_.c_str());
   }
 #if defined(__linux__) && !defined(__OHOS__)
-  stream->window().set_xdg_app_id("crossdesk-remote-control");
+  stream->window().set_xdg_app_id("qianlimu-remote-control");
   stream->set_custom_titlebar(ui_->main->get_custom_titlebar());
 #endif
 #if defined(_WIN32)
@@ -5833,7 +5895,7 @@ void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
 #if defined(_WIN32)
   window->set_windows_titlebar(view.window->get_windows_titlebar());
 #elif defined(__linux__) && !defined(__OHOS__)
-  window->window().set_xdg_app_id("crossdesk-remote-control");
+  window->window().set_xdg_app_id("qianlimu-remote-control");
   window->set_custom_titlebar(view.window->get_custom_titlebar());
   window->on_stream_title_drag([&display](int phase, float x, float y) {
     DragWindow(display.window, phase, x, y, display.drag);
@@ -6139,7 +6201,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   auto& stream = view.window;
   const auto& props = view.session;
   const auto name = SessionDisplayName(props->remote_id_);
-  auto title = "CrossDesk — " + (name.empty() ? view.endpoint : name + " (" + view.endpoint + ")");
+  auto title = localization::brand_name[localization_language_index_] + " — " + (name.empty() ? view.endpoint : name + " (" + view.endpoint + ")");
   if (view.endpoint_window_number > 1) title += " #" + std::to_string(view.endpoint_window_number);
   stream->set_session_title(UiText(title));
 #if _WIN32
@@ -7497,6 +7559,11 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   const bool ip_only = main->get_ip_only_draft();
   const bool saved_ip_only = config_center_->IsIpDirectOnly();
   const bool change_ip_only = ip_only != saved_ip_only;
+  if (!ip_only && !main->get_self_hosted_enabled()) {
+    main->set_settings_tab(0);
+    main->set_settings_save_error(UiText(localization::self_hosted_required[localization_language_index_]));
+    return false;
+  }
   if (change_ip_only && !CanChangeIpOnlyPolicy()) {
     main->set_settings_save_error(UiText(localization::ip_only_unavailable[localization_language_index_]));
     return false;
@@ -7708,12 +7775,14 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
-  if (config_center_->SetForceRelay(main->get_force_relay_enabled()) != 0) {
+  if (config_center_->SetRelayChoice(main->get_force_relay_enabled(),
+                                     main->get_relay_transport_index()) != 0) {
     if (wall_changed) previous_wall.Save(shared_wall_path);
     main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
   main->set_force_relay_enabled(config_center_->IsForceRelay());
+  main->set_relay_transport_index(config_center_->GetRelayTransportIndex());
   if (config_center_->SetTrustedDevicesOnly(main->get_trusted_devices_only()) != 0) {
     main->set_settings_save_error(UiText(localization::Literal(
         "无法保存可信设备设置，请重试。", localization_language_index_)));
@@ -8737,7 +8806,7 @@ std::string GuiApplication::DiagnosticReport(bool failure) const {
   char report[2048]{};
   if (MiniRtcReadDiagnosticReport(DiagnosticDirectory().c_str(), host.c_str(), port,
                                   failure, report, sizeof(report)) != 0) return {};
-  return std::string("CrossDesk ") + CROSSDESK_VERSION + " (" + SDL_GetPlatform() + ")\n" + report;
+  return std::string("QianLiMu ") + CROSSDESK_VERSION + " (" + SDL_GetPlatform() + ")\n" + report;
 }
 
 void GuiApplication::ExportDiagnosticLogs() {
@@ -8781,7 +8850,7 @@ void GuiApplication::ExportDiagnosticLogs() {
       directories.application = exec_log_path_;
       directories.transport = dll_log_path_;
 #ifdef _WIN32
-      directories.user_profile = platform::GetLogPath("CrossDesk");
+      directories.user_profile = platform::GetLogPath("QianLiMu");
       if (managed_host_frontend_) {
         directories.host = PathFromUtf8(local_host_status_.diagnostic_log_directory);
         directories.host_components = PathFromUtf8(local_host_status_.diagnostic_component_directory);

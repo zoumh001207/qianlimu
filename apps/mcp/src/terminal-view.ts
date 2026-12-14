@@ -16,16 +16,17 @@ async function connect(client: TerminalClient) {
   try {
     const { devices, defaults } = await client.call("devices");
     const status = await client.call("status");
-    process.stdout.write("CrossDesk MCP · 终端画面\n");
+    process.stdout.write("千里目 MCP · 终端画面\n");
     for (const d of devices)
       process.stdout.write(`${d.device_alias} (${d.device_id})\n`);
     const selected = (await ask(`设备别名或 9 位 ID${status.device_alias ? ` [${status.device_alias}]` : ""}：`)) || status.device_alias;
     const device = devices.find((d: Data) => d.device_alias === selected);
     const args: Data = device ? { device_alias: selected } : {
       device_id: selected,
-      server: (await ask(`服务器 [${defaults.server}]：`)) || defaults.server,
+      server: (await ask(defaults.server ? `服务器 [${defaults.server}]：` : "自建信令服务器（必填）：")) || defaults.server,
       port: Number((await ask(`端口 [${defaults.port}]：`)) || defaults.port),
     };
+    if (!device && !args.server) throw new Failure("SERVER_REQUIRED");
     args.mode = (await ask("允许 Agent 操作？[y/N]：")).toLowerCase() === "y" ? "control" : "observe";
     args.display_index = Number((await ask("显示器索引 [0]：")) || "0");
     const saved = device?.credential_provider !== "none" && !!device;

@@ -1,7 +1,7 @@
 {
   "modelVersion": "6.0.0",
-  "name": "crossdesk-harmony",
+  "name": "qianlimu-harmony",
   "version": "0.1.0",
-  "description": "CrossDesk for HarmonyOS PC and phone",
+  "description": "千里目远程桌面 HarmonyOS 电脑版和手机版",
   "dependencies": {}
 }

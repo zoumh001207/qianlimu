@@ -25,7 +25,7 @@ export class MobileStore {
   readonly previewDirectory: string;
   private previewEpoch: number = 0;
   constructor(context: common.UIAbilityContext) {
-    this.data = preferences.getPreferencesSync(context, { name: 'crossdesk_mobile' });
+    this.data = preferences.getPreferencesSync(context, { name: 'qianlimu_mobile' });
     this.directory = `${context.filesDir}/mobile`;
     this.previewDirectory = `${context.cacheDir}/mobile-previews`;
     try { fs.mkdirSync(this.previewDirectory, true); } catch {}
@@ -44,7 +44,7 @@ export class MobileStore {
   }
   private async query(key: string): Promise<asset.AssetMap> {
     const query: asset.AssetMap = new Map();
-    query.set(asset.Tag.ALIAS, new util.TextEncoder().encodeInto(await MobileStore.hash(`crossdesk-mobile:${key}`)));
+    query.set(asset.Tag.ALIAS, new util.TextEncoder().encodeInto(await MobileStore.hash(`qianlimu-mobile:${key}`)));
     return query;
   }
   async secret(key: string): Promise<string> {

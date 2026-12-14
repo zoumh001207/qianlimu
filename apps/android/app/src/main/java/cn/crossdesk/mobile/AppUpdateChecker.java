@@ -16,7 +16,7 @@ final class AppUpdateChecker {
     String availableVersion = "";
 
     AppUpdateChecker(String currentVersion, Runnable changed) {
-        this(currentVersion, RemoteVersionCheck.ReleaseRequest::start,
+        this(currentVersion, RemoteVersionCheck.RELEASE_URL.isEmpty() ? null : RemoteVersionCheck.ReleaseRequest::start,
                 NativeSession::nCheckMobileUpdate, changed);
     }
 
@@ -27,10 +27,13 @@ final class AppUpdateChecker {
         this.changed = changed;
     }
 
+    // 界面遵循当前检查器的实际能力，局域网默认构建没有版本服务。
+    boolean configured() { return fetcher != null; }
+
     boolean updateAvailable() { return !availableVersion.isEmpty(); }
 
     void setEnabled(boolean value) {
-        if (enabled == value) return;
+        if (fetcher == null || enabled == value) return;
         enabled = value;
         if (enabled) { checkNow(); return; }
         ++generation;

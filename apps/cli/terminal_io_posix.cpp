@@ -218,7 +218,7 @@ std::string Password() {
   throw std::runtime_error("password entry cancelled or too long");
 }
 std::string Logs() {
-  char path[] = "/tmp/crossdesk-cli-XXXXXX";
+  char path[] = "/tmp/qianlimu-cli-XXXXXX";
   char *dir = mkdtemp(path);
   if (!dir)
     throw std::runtime_error("cannot create private log directory");

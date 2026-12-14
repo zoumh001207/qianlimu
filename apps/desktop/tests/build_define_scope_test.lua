@@ -36,7 +36,7 @@ function main(plat, portable)
             assert(not define:startswith("CROSSDESK_PORTABLE"), name .. " inherits portable macros")
         end
     end
-    for _, name in ipairs({"gui", "crossdesk", "path_manager"}) do
+    for _, name in ipairs({"gui", "qianlimu", "path_manager"}) do
         assert(contains(effective_defines(targets[name]), "CROSSDESK_PORTABLE=1") ==
             (portable == "true"), name .. " has inconsistent portable layout/configuration")
     end
@@ -65,10 +65,11 @@ function main(plat, portable)
                 (portable == "true"), name .. " has inconsistent autostart privilege policy")
         end
         local resources = {
-            crossdesk = portable == "true" and "crossdesk_portable" or "crossdesk",
+            qianlimu = portable == "true" and "crossdesk_portable" or "crossdesk",
             crossdesk_service = "crossdesk_service",
             crossdesk_session_helper = "crossdesk_session_helper",
             crossdesk_privacy_window = "crossdesk_privacy_window",
+            crossdesk_privacy_cursor_helper = "qianlimu_privacy_cursor_helper",
             wgc_plugin = "wgc_plugin"
         }
         for name, resource in pairs(resources) do

@@ -4,8 +4,8 @@ import Foundation
 /// A missing value (including an upgrade from older versions) is not consent.
 struct PrivacyPreferences {
     private let defaults: UserDefaults
-    private let networkKey = "crossdesk.mobile.network-consent.v1"
-    private let thumbnailsKey = "crossdesk.mobile.save-thumbnails.v1"
+    private let networkKey = "qianlimu.mobile.network-consent.v1"
+    private let thumbnailsKey = "qianlimu.mobile.save-thumbnails.v1"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

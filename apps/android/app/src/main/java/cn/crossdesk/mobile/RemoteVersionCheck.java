@@ -12,7 +12,8 @@ import javax.net.ssl.HttpsURLConnection;
 /** One check per desktop session. State and completion callbacks run on main. */
 final class RemoteVersionCheck {
     static final String NOTICE = "被控端版本过低，请升级到最新版本。";
-    static final String RELEASE_URL = "https://version.crossdesk.cn/version.json";
+    // 千里目尚未配置发布渠道，直连会话不访问上游版本服务。
+    static final String RELEASE_URL = "";
     interface Cancellation { void cancel(); }
     interface Fetcher { Cancellation fetch(Consumer<byte[]> completion); }
 
@@ -23,7 +24,7 @@ final class RemoteVersionCheck {
     private long generation;
     private Cancellation request;
 
-    RemoteVersionCheck(Runnable notify) { this(ReleaseRequest::start, notify); }
+    RemoteVersionCheck(Runnable notify) { this(RELEASE_URL.isEmpty() ? null : ReleaseRequest::start, notify); }
     RemoteVersionCheck(Fetcher fetcher, Runnable notify) {
         this.fetcher = fetcher;
         this.notify = notify;
@@ -40,7 +41,7 @@ final class RemoteVersionCheck {
     }
 
     private void check() {
-        if (!connected || !receivedHostInfo || attempted) return;
+        if (fetcher == null || !connected || !receivedHostInfo || attempted) return;
         attempted = true;
         // iOS treats missing/invalid peer versions as legacy, without a request.
         if (version.isEmpty()) { notify.run(); return; }
@@ -73,7 +74,7 @@ final class RemoteVersionCheck {
         static Cancellation start(Consumer<byte[]> completion) {
             ReleaseRequest request = new ReleaseRequest(completion);
             request.main.postDelayed(request.timeout, 15000);
-            Thread worker = new Thread(request, "CrossDesk version check");
+            Thread worker = new Thread(request, "QianLiMu version check");
             worker.setDaemon(true);
             worker.start();
             return request;

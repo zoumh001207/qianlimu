@@ -477,6 +477,7 @@ final class LocalizationKeys {
         IDS.put("正在请求锁屏…", R.string.text_03a6c091cc4ad892);
         IDS.put("未能确认锁屏，连接已保留。", R.string.text_e0b8bcd2c9b2d98d);
         IDS.put("强制中继连接", R.string.text_7ed8f91d833e03eb);
+        IDS.put("中继传输", R.string.text_63faf54a0ce86ca9);
         IDS.put("控制端", R.string.text_46fb6889281c6f75);
         IDS.put("被控端", R.string.text_19e8822a72232927);
         IDS.put("采集方式", R.string.text_1a18594eba52255c);
@@ -488,6 +489,47 @@ final class LocalizationKeys {
         IDS.put("已复制远端文本", R.string.text_7f0fc27034b520a0);
         IDS.put("尚未收到远端文本", R.string.text_2cf2fd55b6881321);
         IDS.put("双指滚动远程页面。放大后可用三指拖动画面。", R.string.text_22eedb0c11e246f8);
+        IDS.put("千里目远程桌面", R.string.text_68084fe7c8c6aa2e);
+        IDS.put("千里目", R.string.text_aa1e8813db678702);
+        IDS.put("先保存自托管服务器设置，再启用 ID 连接。", R.string.text_516be7d8a8edd21e);
+        IDS.put("仅 IP 直连", R.string.text_8dabb8666dac66d2);
+        IDS.put("IP 或域名", R.string.text_c0325588e521a269);
+        IDS.put("账号中心", R.string.text_944cbca6317b35f5);
+        IDS.put("登录后可以管理设备。局域网直连无需登录。", R.string.text_d8b45e5a0ba3480f);
+        IDS.put("获取设备码", R.string.text_701249d88099f1b3);
+        IDS.put("打开账号中心", R.string.text_ac2e6bbd2ea7ef59);
+        IDS.put("前往浏览器确认", R.string.text_729a6b095ff48e9d);
+        IDS.put("在浏览器中输入设备码，核对后确认登录。请勿转发。", R.string.text_0a10745f69ebefc9);
+        IDS.put("有效时间", R.string.text_4827d8bab4f0249f);
+        IDS.put("登录有效至", R.string.text_926e2f2bfab82059);
+        IDS.put("正在确认登录…", R.string.text_0aa0be30e8629974);
+        IDS.put("设备码或登录已失效，请重新获取设备码。", R.string.text_0960b37faa90ca59);
+        IDS.put("无法连接账号服务。请检查服务地址与启动状态，局域网直连仍可使用。", R.string.text_e83b7b7c2313e59b);
+        IDS.put("已登录千里目。账号登录不会授予远程控制权限。", R.string.text_e4abf1d3f7a5d8d7);
+        IDS.put("退出登录", R.string.text_3ab8cc15939f3b5c);
+        IDS.put("账号服务暂未开通登录。", R.string.text_7454867fcec29b30);
+        IDS.put("正在连接账号服务…", R.string.text_0aea318a3102b155);
+        IDS.put("请求过于频繁，请稍后再试。", R.string.text_c7dcedfb83090600);
+        IDS.put("账号服务地址无效，请使用可信的 HTTPS 地址。", R.string.text_a56cffec3e56c5ed);
+        IDS.put("暂时无法确认登录状态，稍后将自动重试。", R.string.text_be4bc844b0f87d19);
+        IDS.put("本机已退出。请在账号中心检查并撤销剩余会话。", R.string.text_241685cdf0102658);
+        IDS.put("账号服务地址", R.string.text_30c5a1181b5e0d56);
+        IDS.put("设备数量已达上限。请先在账号中心移除不用的设备。", R.string.text_8ab907f576e77935);
+        IDS.put("设备码", R.string.text_78ebef8854481636);
+        IDS.put("无法打开网页", R.string.text_6b6b1a1be9546c50);
+        IDS.put("检查服务", R.string.text_167f9a21842324f6);
+        IDS.put("仅测试信箱，不发送真实邮件", R.string.text_d3fd689c6d675a59);
+        IDS.put("支持邮箱登录", R.string.text_321b6af6c1139771);
+        IDS.put("支持 QQ 邮箱登录", R.string.text_33783f503563f6fc);
+        IDS.put("支持微信登录", R.string.text_e12601823b447d75);
+        IDS.put("支持邮箱和微信登录", R.string.text_35157a65def2070c);
+        IDS.put("支持 QQ 邮箱和微信登录", R.string.text_dfa90f8a5e804d81);
+        IDS.put("设备名称（可选）", R.string.text_4e692054af81a4ea);
+        IDS.put("留空使用平台名称", R.string.text_4d5715e488f97cf9);
+        IDS.put("设备名称可留空，填写时请使用 1 至 24 个可显示字符。", R.string.text_e28a3eaa8dded12b);
+        IDS.put("设备名称", R.string.text_65d8f92232ae77b0);
+        IDS.put("填入千里目公网内测地址", R.string.text_2149c209af6c6029);
+        IDS.put("点「完成」保存，返回或收起可取消本次填入。", R.string.text_1937f79976af3f69);
     }
     private LocalizationKeys() {}
 }

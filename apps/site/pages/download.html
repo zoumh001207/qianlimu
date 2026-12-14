@@ -1,0 +1,26 @@
+<div class="page-head"><div class="wrap"><h1>下载与内测</h1><p>当前版本 $version · 通过邮件申请内测，暂未开放安装包直接下载。</p></div></div>
+<div class="wrap downloads">
+  <div class="editions">
+    <section id="windows">
+      <div class="edition-name"><span class="mark">$device</span><div><h2>Windows</h2><p>x64 · 便携版</p></div></div>
+      <p>可控制其他电脑，也可作为被控端。完整解压到新的可写目录后，运行 <code>QianLiMu.exe</code>。</p>
+      <div class="advisory">$info <span>内测版未正式签名。请保留系统安全保护，解压后再运行。</span></div>
+      $draft_windows
+    </section>
+    <section id="android">
+      <div class="edition-name"><span class="mark">$phone</span><div><h2>Android</h2><p>Android 8.0 及以上 · ARM64</p></div></div>
+      <p>用手机或平板连接已授权的 Windows 电脑。此版本仅用作控制端，不能让他人远程操作手机。</p>
+      <div class="advisory">$info <span>内测版使用调试签名。遇到签名冲突请保留原应用和数据，换用测试设备。</span></div>
+      $draft_android
+    </section>
+  </div>
+  <section class="inbox">
+    <div><h2>如何申请</h2><p>选择平台后会打开邮件应用，请核对并手动发送。若没有唤起应用，复制模板发到下方邮箱即可。不需要注册账号或提交设备码。</p>
+      <div class="contact"><a href="mailto:$contact">$mail $contact</a> $copy_contact</div>
+    </div>
+    <div><h2>收到文件后</h2><p>核对文件名、版本和随交付提供的 SHA-256。内测版未启用自动更新，请勿使用来历不明的安装包或转发用过的便携目录。</p>
+      <a class="next" href="/guide/#install">查看安装和校验步骤 $right</a>
+    </div>
+  </section>
+  <div class="source-line">$code <p>需要核对具体版本的改动？可独立申请该版本的完整对应源码和构建说明。</p><a class="next" href="/open-source/#source">获取对应源码 $right</a></div>
+</div>

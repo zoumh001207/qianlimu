@@ -59,7 +59,7 @@ bool WriteFile(int directory, const std::string& source, const std::string& toke
   const auto path = PathFromUtf8(source);
   const auto native_name = path.filename().u8string();
   const std::string name(native_name.begin(), native_name.end());
-  const std::string staging = ".crossdesk-receiving-" + token + "-" + std::to_string(index);
+  const std::string staging = ".qianlimu-receiving-" + token + "-" + std::to_string(index);
   const int input = open(source.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
   if (input < 0) return false;
   const int output =
@@ -153,8 +153,8 @@ bool Clipboard::SetFileOffer(std::shared_ptr<ClipboardFilePromise> offer, FileOf
     auto state = std::make_shared<PasteState>();
     state->offer = std::move(offer);
     state->token = NSUUID.UUID.UUIDString.UTF8String;
-    state->marker = ".crossdesk-paste-" + state->token;
-    std::string pattern = std::string(NSTemporaryDirectory().UTF8String) + "crossdesk-paste-XXXXXX";
+    state->marker = ".qianlimu-paste-" + state->token;
+    std::string pattern = std::string(NSTemporaryDirectory().UTF8String) + "qianlimu-paste-XXXXXX";
     if (!mkdtemp(pattern.data())) return false;
     state->directory = pattern;
     const auto source = pattern + "/" + state->marker;

@@ -43,6 +43,12 @@ struct ConfigCenter::IniStorage : CSimpleIniA {
 
 namespace {
 
+bool ValidServerEndpoint(const std::string& host, long port) {
+  MiniRtcSignalServerAddress address{};
+  return port >= 1 && port <= 65535 &&
+         MiniRtcParseSignalServerAddress(host.data(), host.size(), &address) == 0;
+}
+
 ProxySettings ReadProxy(const CSimpleIniA& ini, const char* section) {
   ProxySettings p;
   const std::string legacy = ini.GetValue(section, "signaling_proxy", "");
@@ -185,10 +191,10 @@ int ConfigCenter::Load(LoadMode mode) {
       ini_->GetLongValue(section_, "language", LanguageSettingValue(language_)));
 
   enable_ip_direct_ = ini_->GetBoolValue(section_, "enable_ip_direct", true);
-  ip_direct_only_ = ini_->GetBoolValue(section_, "ip_direct_only", false);
+  ip_direct_only_ = ini_->GetBoolValue(section_, "ip_direct_only", true);
   connection_mode_ =
       enable_ip_direct_ &&
-              std::strcmp(ini_->GetValue(section_, "connection_mode", "id"), "ip") == 0
+              std::strcmp(ini_->GetValue(section_, "connection_mode", "ip"), "ip") == 0
           ? CONNECTION_MODE::DIRECT_IP
           : CONNECTION_MODE::DEVICE_ID;
 
@@ -289,6 +295,13 @@ int ConfigCenter::Load(LoadMode mode) {
         static_cast<int>(ini_->GetLongValue(section_, "signal_server_port", 0));
   } else {
     signal_server_port_ = 0;
+  }
+  // 没有有效的自建信令地址时，旧配置也不能启动 ID 连接。
+  if (!enable_self_hosted_ || !ValidServerEndpoint(signal_server_host_, signal_server_port_)) {
+    enable_self_hosted_ = false;
+    ip_direct_only_ = true;
+    enable_ip_direct_ = true;
+    connection_mode_ = CONNECTION_MODE::DIRECT_IP;
   }
   enable_autostart_ =
       ini_->GetBoolValue(section_, "enable_autostart", enable_autostart_);
@@ -537,7 +550,7 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only,
   host.SetBoolValue(section_, "save_remote_previews", false);
   host.SetBoolValue(section_, "enable_ip_direct", enable_ip.value_or(enable_ip_direct_));
   host.SetBoolValue(section_, "shared_lan_policy", true);
-  host.SetBoolValue(section_, "ip_direct_only", ip_only.value_or(IsIpDirectOnly()));
+  host.SetBoolValue(section_, "ip_direct_only", !IsSelfHosted() || ip_only.value_or(IsIpDirectOnly()));
   std::string contents;
   host.Save(contents);
   return contents;
@@ -552,13 +565,14 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
       host.GetLongValue(section_, "shared_identity_config_version", 0) != 1) return -1;
   // Only bootstrap may import the policy. Ordinary asynchronous config
   // snapshots cannot re-enable ID behind the separate policy handshake.
-  const bool ip_only = import_ip_policy
-      ? host.GetBoolValue(section_, "ip_direct_only", false) : IsIpDirectOnly();
+  const bool requested_ip_only = import_ip_policy
+      ? host.GetBoolValue(section_, "ip_direct_only", true) : IsIpDirectOnly();
   // Older hosts hardcoded enable_ip_direct=false for their headless copy.
   const bool enable_ip = (import_ip_policy || apply_lan_availability) &&
       host.GetBoolValue(section_, "shared_lan_policy", false)
       ? host.GetBoolValue(section_, "enable_ip_direct", false) : enable_ip_direct_;
   const bool self_hosted = host.GetBoolValue(section_, "enable_self_hosted", false);
+  const bool ip_only = requested_ip_only || !self_hosted;
   const auto proxy = ReadProxy(host, section_);
   if (!ValidProxySettings(proxy)) return -1;
   const std::string server = host.GetValue(section_, "signal_server_host", "");
@@ -577,10 +591,8 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
       kDefaultDisableReceiverPaddingProbing);
   const bool trusted = host.GetBoolValue(section_, "trusted_devices_only", false);
   const bool lock = host.GetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
-  MiniRtcSignalServerAddress address{};
   if (!MiniRtcIsValidTurnMode(turn) || !format ||
-      (self_hosted && (port < 1 || port > 65535 ||
-       MiniRtcParseSignalServerAddress(server.data(), server.size(), &address) != 0))) return -1;
+      (self_hosted && !ValidServerEndpoint(server, port))) return -1;
 #ifdef _WIN32
   const auto old_proxy = GetProxySettings();
   const auto directory = config_path_.parent_path();
@@ -662,6 +674,7 @@ int ConfigCenter::SetConnectionMode(CONNECTION_MODE mode) {
 }
 
 int ConfigCenter::SetNetworkAccess(bool enable_ip, bool ip_only) {
+  if ((ip_only && !enable_ip) || (!ip_only && !IsSelfHosted())) return -1;
   if (enable_ip == enable_ip_direct_ && ip_only == ip_direct_only_) return 0;
   const auto mode = enable_ip ? connection_mode_ : CONNECTION_MODE::DEVICE_ID;
   if (StoreValues({{"enable_ip_direct", enable_ip ? "true" : "false"},
@@ -677,8 +690,9 @@ int ConfigCenter::SetNetworkAccess(bool enable_ip, bool ip_only) {
 int ConfigCenter::MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip) {
   // RTC callbacks immediately follow the protected machine snapshot. Retry a
   // failed user-cache write on later heartbeats, even if live policy matches.
+  only = only || !IsSelfHosted();
   UsePersistedHostIpPolicy(only, enable_ip);
-  if (ini_->GetBoolValue(section_, "ip_direct_only", false) == only &&
+  if (ini_->GetBoolValue(section_, "ip_direct_only", true) == only &&
       ini_->GetBoolValue(section_, "enable_ip_direct", true) == enable_ip_direct_) return 0;
   return StoreValues({{"ip_direct_only", only ? "true" : "false"},
                       {"enable_ip_direct", enable_ip_direct_ ? "true" : "false"}});
@@ -712,6 +726,21 @@ int ConfigCenter::SetForceRelay(bool force_relay) {
   // when the user leaves the checkbox in its current state.
   if (force_relay == IsForceRelay()) return 0;
   return SetTurnMode(force_relay ? TURN_MODE::FORCE_UDP_TCP : TURN_MODE::AUTO_UDP_TCP);
+}
+
+int ConfigCenter::GetRelayTransportIndex() const {
+  if (turn_mode_ == TURN_MODE::FORCE_TCP) return 1;
+  if (turn_mode_ == TURN_MODE::FORCE_UDP) return 2;
+  return 0;
+}
+
+int ConfigCenter::SetRelayChoice(bool enabled, int transport_index) {
+  // 只在明确强制中继后指定传输方式。关闭开关时保留原有的禁用策略。
+  if (transport_index < 0 || transport_index > 2) return -1;
+  if (!enabled) return SetForceRelay(false);
+  const auto next = transport_index == 1 ? TURN_MODE::FORCE_TCP :
+                    transport_index == 2 ? TURN_MODE::FORCE_UDP : TURN_MODE::FORCE_UDP_TCP;
+  return turn_mode_ == next ? 0 : SetTurnMode(next);
 }
 
 std::optional<std::string> ConfigCenter::NormalizeSignalingProxy(const std::string& proxy) {
@@ -783,15 +812,14 @@ int ConfigCenter::SetSignalingProxy(const std::string& proxy) {
 int ConfigCenter::PublicProxySignalPort() { return CROSSDESK_PUBLIC_PROXY_WSS_PORT; }
 
 MiniRtcPeerPtr* ConfigCenter::CreateIdPeer(const MiniRtcParams* params, const char* log, MiniRtcVideoCodec codec) const {
+  if (IsIpDirectOnly() || !IsSelfHosted()) return nullptr;
   const auto p = GetProxySettings();
   if (!ValidProxySettings(p)) return nullptr;
   if (!p.Full()) return MiniRtcCreatePeerWithSignalingProxy(params, log, codec, p.url.c_str());
   std::string password;
   if (!GetProxyPassword(p, password)) return nullptr;
   MiniRtcNetworkProxy route{sizeof(route), MiniRtcNetworkProxyVersion, p.url.c_str(), p.username.c_str(), password.c_str()};
-  auto routed = *params;
-  if (!IsSelfHosted()) routed.signal_server_port = PublicProxySignalPort();
-  return MiniRtcCreatePeerWithNetworkProxy(&routed, log, codec, &route);
+  return MiniRtcCreatePeerWithNetworkProxy(params, log, codec, &route);
 }
 
 int ConfigCenter::SetServerHost(const std::string& host) {
@@ -824,7 +852,8 @@ int ConfigCenter::SetServerPort(int port) {
 }
 
 int ConfigCenter::SetSelfHosted(bool enabled) {
-  if (enabled && (signal_server_host_.empty() || signal_server_port_ < 1 || signal_server_port_ > 65535)) return -1;
+  if (!enabled && !IsIpDirectOnly()) return -1;
+  if (enabled && !ValidServerEndpoint(signal_server_host_, signal_server_port_)) return -1;
   if (StoreValues({{"enable_self_hosted", enabled ? "true" : "false"}}) != 0) return -1;
   enable_self_hosted_ = enabled;
   return 0;
@@ -838,8 +867,8 @@ bool LegacyAutostartEnabled(const CSimpleIniA& ini) {
 }
 
 bool MigrateLoginEntry(bool restore_missing) {
-  return platform::MigrateLegacyAutostart("CrossDesk") &&
-         (!restore_missing || IsAutostartEnabled("CrossDesk") || EnableAutostart("CrossDesk"));
+  return platform::MigrateLegacyAutostart("QianLiMu") &&
+         (!restore_missing || IsAutostartEnabled("QianLiMu") || EnableAutostart("QianLiMu"));
 }
 }  // namespace
 
@@ -896,12 +925,12 @@ int ConfigCenter::SetAutostart(bool enabled) {
   std::string error;
   return SetAutostart(enabled, error);
 #else
-  const bool previous = IsAutostartEnabled("CrossDesk");
+  const bool previous = IsAutostartEnabled("QianLiMu");
   const auto configure = [](bool value) {
-    return value ? EnableAutostart("CrossDesk") : DisableAutostart("CrossDesk");
+    return value ? EnableAutostart("QianLiMu") : DisableAutostart("QianLiMu");
   };
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-  if (enabled && previous && !platform::MigrateLegacyAutostart("CrossDesk")) {
+  if (enabled && previous && !platform::MigrateLegacyAutostart("QianLiMu")) {
     LOG_ERROR("Failed to migrate the existing autostart entry");
     return -1;
   }
@@ -1226,7 +1255,8 @@ std::string ConfigCenter::GetSignalServerHost() const {
 int ConfigCenter::GetSignalServerPort() const { return signal_server_port_; }
 
 std::string ConfigCenter::GetDefaultServerHost() const {
-  return signal_server_host_default_;
+  // 千里目不内置公共服务器，只有显式保存的自建服务可以启用 ID 连接。
+  return {};
 }
 
 int ConfigCenter::GetDefaultSignalServerPort() const {
@@ -1241,7 +1271,7 @@ bool ConfigCenter::IsEnableAutostart() const {
 #elif defined(__linux__) && !defined(__OHOS__)
   // Uninstalling or desktop startup settings can remove the registration while
   // leaving config.ini intact. Report the actual entry, not the saved intent.
-  return IsAutostartEnabled("CrossDesk");
+  return IsAutostartEnabled("QianLiMu");
 #else
   return enable_autostart_;
 #endif

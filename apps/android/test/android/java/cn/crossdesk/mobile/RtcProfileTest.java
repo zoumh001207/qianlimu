@@ -1,0 +1,251 @@
+package cn.crossdesk.mobile;
+
+import android.app.Dialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+
+/** 默认只测试离线交互。公网登记只在显式指定的空白测试模拟器运行，禁止打印设备身份。 */
+@RunWith(AndroidJUnit4.class)
+public class RtcProfileTest {
+    private SharedPreferences settings;
+    private Map<String, ?> original;
+
+    private static boolean enabled(String name) {
+        return "1".equals(InstrumentationRegistry.getArguments().getString(name));
+    }
+
+    @Before public void prepare() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        original = settings.getAll();
+        assertTrue(settings.edit().putBoolean("networkConsent", false).putString("host", "")
+                .remove("port").remove(NativeSession.PROXY_PREFERENCE).remove(NativeSession.SESSION_PROXY_PREFERENCE)
+                .remove(NativeSession.FORCE_RELAY_PREFERENCE).remove(NativeSession.RELAY_TRANSPORT_PREFERENCE).commit());
+    }
+
+    @After public void restore() {
+        if (settings == null || original == null) return;
+        SharedPreferences.Editor editor = settings.edit();
+        for (String key : new String[]{"networkConsent", "host", "port", NativeSession.PROXY_PREFERENCE,
+                NativeSession.SESSION_PROXY_PREFERENCE, NativeSession.FORCE_RELAY_PREFERENCE,
+                NativeSession.RELAY_TRANSPORT_PREFERENCE}) {
+            editor.remove(key);
+            Object value = original.get(key);
+            if (value instanceof String s) editor.putString(key, s);
+            if (value instanceof Boolean b) editor.putBoolean(key, b);
+            if (value instanceof Integer i) editor.putInt(key, i);
+        }
+        assertTrue(editor.commit());
+    }
+
+    private static Object field(MainActivity activity, String name) {
+        try {
+            var field = MainActivity.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(activity);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+
+    private static TextView find(View view, String value) {
+        if (view instanceof TextView label && label.getText().toString().equals(value)) return label;
+        if (view instanceof ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); ++i) {
+                TextView child = find(parent.getChildAt(i), value);
+                if (child != null) return child;
+            }
+        }
+        return null;
+    }
+
+    private static void click(View view) {
+        assertNotNull(view);
+        assertTrue(view.isShown());
+        assertTrue(view.performClick());
+    }
+
+    private static View open(MainActivity activity) {
+        Dialog dialog = (Dialog) field(activity, "privacyDialog");
+        if (dialog != null && dialog.isShowing()) click(find(dialog.getWindow().getDecorView(), L10n.tr("暂不同意")));
+        try {
+            var method = MainActivity.class.getDeclaredMethod("settings");
+            method.setAccessible(true);
+            method.invoke(activity);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        View root = (View) field(activity, "root");
+        click(header(root));
+        return root;
+    }
+
+    private static View header(View root) {
+        return (View) find(root, L10n.tr("服务器")).getParent();
+    }
+
+    private static TextView presetButton(View root) {
+        return find(root, L10n.tr("填入千里目公网内测地址"));
+    }
+
+    private void offline(MainActivity activity) {
+        assertEquals("", settings.getString("host", ""));
+        assertEquals("", field(activity, "host"));
+        assertNull(field(activity, "signaling"));
+    }
+
+    @Test public void previewDoesNotConnectOrSaveUntilConfirmed() {
+        String preset = NativeSession.publicServerPreset();
+        if (enabled("qlmExpectPublic")) assertTrue(preset.matches("[0-9.]+:19099"));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                offline(activity);
+                if (preset.isEmpty()) {
+                    assertNull(presetButton(root));
+                    return;
+                }
+                String[] endpoint = preset.split(":");
+                click(presetButton(root));
+                assertNotNull(find(root, endpoint[0]));
+                assertNotNull(find(root, endpoint[1]));
+                offline(activity);
+                click(header(root));
+                offline(activity);
+                click(header(root));
+                assertNull(find(root, endpoint[0]));
+                click(presetButton(root));
+                ((Runnable) field(activity, "backAction")).run();
+                offline(activity);
+                root = open(activity);
+                click(presetButton(root));
+                click(find(root, L10n.tr("完成")));
+                assertEquals(endpoint[0], settings.getString("host", ""));
+                assertEquals(Integer.parseInt(endpoint[1]), settings.getInt("port", -1));
+                // 拒绝联网授权后，即使已经保存服务器，也不能创建连接。
+                assertNull(field(activity, "signaling"));
+            });
+        }
+    }
+
+    private void toggleRelay(View root) {
+        ViewGroup row = (ViewGroup) find(root, L10n.tr("强制中继连接")).getParent();
+        android.widget.Switch toggle = (android.widget.Switch) row.getChildAt(1);
+        assertTrue(toggle.isShown() && toggle.isEnabled());
+        boolean next = !toggle.isChecked();
+        // 开关只注册了状态监听。验证实际选中状态和持久化结果，不依赖普通点击监听的返回值。
+        toggle.performClick();
+        assertEquals(next, toggle.isChecked());
+        assertTrue(settings.contains(NativeSession.FORCE_RELAY_PREFERENCE));
+        assertEquals(next, settings.getBoolean(NativeSession.FORCE_RELAY_PREFERENCE, !next));
+    }
+
+    private static ViewGroup relaySelector(View root) {
+        return (ViewGroup) find(root, "UDP / TCP").getParent();
+    }
+
+    private static void verifyRelayLayout(MainActivity activity) {
+        ViewGroup picker = relaySelector((View) field(activity, "root"));
+        assertTrue(picker.isShown());
+        for (int i = 0; i < 3; ++i) {
+            TextView choice = (TextView) picker.getChildAt(i);
+            assertTrue(choice.getWidth() > 0 && choice.getHeight() > 0);
+            assertNotNull(choice.getContentDescription());
+            assertTrue(choice.getPaint().measureText(choice.getText().toString()) <= choice.getWidth());
+        }
+        if (!enabled("qlmRelayProof")) return;
+        // 只在独立模拟器上输出正在测试的中继卡片，不读取窗口、屏幕或其他设置。
+        assertTrue(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"));
+        View card = (View) picker.getParent().getParent().getParent();
+        assertTrue(card.getWidth() > 0 && card.getHeight() > 0);
+        android.graphics.Bitmap image = android.graphics.Bitmap.createBitmap(
+                card.getWidth(), card.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        try (var output = activity.openFileOutput("qa-relay.png", Context.MODE_PRIVATE)) {
+            card.draw(new android.graphics.Canvas(image));
+            assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output));
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
+        finally { image.recycle(); }
+    }
+
+    @Test public void relaySelectionPersistsButCannotStartNetworking() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                assertFalse(relaySelector(root).isShown());
+                toggleRelay(root);
+                assertTrue(relaySelector(root).isShown());
+                assertTrue(relaySelector(root).getChildAt(0).isSelected());
+                click(find(relaySelector(root), "TCP"));
+                offline(activity);
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            assertEquals(1, NativeSession.relayTransport(settings));
+            // 等待原生选择控件的短动画完成，再按实际布局宽度核对内容。
+            SystemClock.sleep(320);
+            scenario.onActivity(RtcProfileTest::verifyRelayLayout);
+            scenario.recreate();
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                assertTrue(find(relaySelector(root), "TCP").isSelected());
+                toggleRelay(root);
+                assertFalse(relaySelector(root).isShown());
+                assertFalse(NativeSession.canSelectRelayTransport(settings));
+                toggleRelay(root);
+                click(find(relaySelector(root), "UDP"));
+                offline(activity);
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            assertEquals(2, NativeSession.relayTransport(settings));
+        }
+    }
+
+    @Test public void proxyOwnsMediaAndInvalidPreferenceReturnsToDualTransport() {
+        assertTrue(settings.edit().putBoolean(NativeSession.FORCE_RELAY_PREFERENCE, true)
+                .putString(NativeSession.PROXY_PREFERENCE, "http://proxy.example.test:8080")
+                .putBoolean(NativeSession.SESSION_PROXY_PREFERENCE, true)
+                .putInt(NativeSession.RELAY_TRANSPORT_PREFERENCE, 99).commit());
+        assertFalse(NativeSession.canSelectRelayTransport(settings));
+        assertEquals(0, NativeSession.relayTransport(settings));
+        assertTrue(settings.edit().putBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false)
+                .putString(NativeSession.RELAY_TRANSPORT_PREFERENCE, "bad").commit());
+        assertTrue(NativeSession.canSelectRelayTransport(settings));
+        assertEquals(0, NativeSession.relayTransport(settings));
+    }
+
+    @Test public void explicitDisposableEmulatorGetsDeviceId() {
+        assumeTrue(enabled("qlmLiveRtc"));
+        assertTrue(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"));
+        assertFalse(NativeSession.publicServerPreset().isEmpty());
+        assertTrue(original.getOrDefault("host", null) == null || "".equals(original.get("host")));
+        assertTrue(settings.edit().putBoolean("networkConsent", true).commit());
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                click(presetButton(root));
+                offline(activity);
+                click(find(root, L10n.tr("完成")));
+            });
+            AtomicBoolean loggedIn = new AtomicBoolean();
+            long deadline = SystemClock.elapsedRealtime() + 35000;
+            while (!loggedIn.get() && SystemClock.elapsedRealtime() < deadline) {
+                scenario.onActivity(activity -> loggedIn.set(Integer.valueOf(1).equals(field(activity, "signalState"))
+                        && ((String) field(activity, "localIdentity")).matches("[0-9]{9}")));
+                if (!loggedIn.get()) SystemClock.sleep(200);
+            }
+            assertTrue("模拟器未取得设备 ID", loggedIn.get());
+        }
+    }
+}

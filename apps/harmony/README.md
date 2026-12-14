@@ -1,4 +1,6 @@
-# CrossDesk HarmonyOS
+# 千里目远程桌面 HarmonyOS
+
+默认使用局域网 IP 直连，详见[使用与配置](../../docs/QIANLIMU.md)。
 
 [使用指南](../../docs/USER_GUIDE.md#harmonyos) · [构建与安装](#构建) · [PC 平台适配](desktop-port/README.md) · [移动端功能](MOBILE_PARITY.md)
 
@@ -94,8 +96,8 @@ Slint 主机编译器使用官方 1.19.1 Linux x64 预编译包并校验 SHA-256
 这只适配 CI 构建环境，原本面向 macOS 的本机默认路径和客户端行为不变。
 鸿蒙任务独立运行，不作为原有平台发布的前置条件；构建失败会明确显示，不以跳过任务冒充成功。
 
-成功后下载 `crossdesk-harmony-desktop-arm64-unsigned` 和
-`crossdesk-harmony-mobile-arm64-unsigned` 两份 Actions artifact。它们是**未签名 HAP**，
+成功后下载 `qianlimu-harmony-desktop-arm64-unsigned` 和
+`qianlimu-harmony-mobile-arm64-unsigned` 两份 Actions artifact。它们是**未签名 HAP**，
 不是可直接安装的正式发行包；设备安装仍需要按下文使用自己的 DevEco 签名配置。
 GitHub 编译和打包通过也不代表真机录屏、输入或中继会话已经验收。
 
@@ -106,7 +108,7 @@ GitHub 编译和打包通过也不代表真机录屏、输入或中继会话已�
 | PC | `apps/harmony/.native/slint-poc/desktop-project` |
 | 手机 / 平板 | `apps/harmony/.native/mobile-project` |
 
-HAP 均位于对应工程的 `entry/build/default/outputs/default/entry-default-unsigned.hap`。PC 的 `slint-poc` 缓存名保留以复用现有 Rust 构建缓存，源码中已没有验证程序。PC 与手机 / 平板共用 `AppScope/app.json5` 和应用名称资源，包名统一为 `com.chunkdash.crossdesk`，名称统一为 **CrossDesk**。旧 PC 验证包 `cn.crossdesk.slintdesktop` 与新包属于不同应用，已有数据不会自动迁移。
+HAP 均位于对应工程的 `entry/build/default/outputs/default/entry-default-unsigned.hap`。PC、手机和平板共用 `AppScope/app.json5` 和应用名称资源，包名为 `cn.qianlimu.mobile`。简体中文显示“千里目远程桌面”，英文显示“QianLiMu”。
 
 使用 DevEco 打开生成工程进行调试和签名。请修改本目录源码后重新执行脚本；生成工程不是源码入口。移动端构建会重新生成源码与库目录；PC 首次从旧构建迁移时会清除旧桥接目标的产物。两端打包后均检查实际 HAP 的设备类型、权限、ArkTS、ARM64 库、SONAME 和依赖，拒绝混入已移除入口的库。
 

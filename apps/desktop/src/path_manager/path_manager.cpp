@@ -39,7 +39,7 @@ PathManager::PathManager(const std::string& app_name) : app_name_(app_name) {
 
 std::filesystem::path PathManager::GetConfigPath() {
 #if CROSSDESK_PORTABLE
-  return GetPortableRootPath() / "data";
+  return GetPortableRootPath() / app_name_ / "data";
 #else
   return platform::GetConfigPath(app_name_);
 #endif
@@ -47,7 +47,7 @@ std::filesystem::path PathManager::GetConfigPath() {
 
 std::filesystem::path PathManager::GetCachePath() {
 #if CROSSDESK_PORTABLE
-  return GetPortableRootPath() / "data";
+  return GetPortableRootPath() / app_name_ / "data";
 #else
   return platform::GetCachePath(app_name_);
 #endif
@@ -55,7 +55,7 @@ std::filesystem::path PathManager::GetCachePath() {
 
 std::filesystem::path PathManager::GetLogPath() {
 #if CROSSDESK_PORTABLE
-  return GetPortableRootPath() / "logs";
+  return GetPortableRootPath() / app_name_ / "logs";
 #else
   return platform::GetLogPath(app_name_);
 #endif

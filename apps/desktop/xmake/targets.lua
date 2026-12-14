@@ -4,6 +4,11 @@ function setup_targets()
     local windows_resource_defines = {
         "CROSSDESK_VERSION_STRING=\"" .. crossdesk_version .. "\""
     }
+    -- RC 不一定主动跟踪图标和共享版本模板，资源摘要变动时只重新编译资源文件。
+    local resource_digest = os.getenv("QIANLIMU_WIN_RESOURCE_DIGEST")
+    if resource_digest and #resource_digest == 128 and resource_digest:match("^%x+$") then
+        table.insert(windows_resource_defines, "QIANLIMU_RESOURCE_" .. resource_digest .. "=1")
+    end
     local version_base = crossdesk_version:gsub("^v", ""):match("^(%d[%d%.]*)") or "0.0.0"
     local version_parts = {}
     for part in version_base:gmatch("%d+") do
@@ -318,7 +323,7 @@ function setup_targets()
         add_deps("crossdesk_ui")
         add_includedirs("apps/desktop/src/gui", "apps/desktop/src/gui/assets/fonts",
             "apps/desktop/src/gui/assets/localization")
-        add_files("apps/desktop/tests/slint_ui_smoke_test.cpp")
+        add_files("apps/desktop/tests/slint_ui_smoke_test.cpp", {defines = version_define})
         add_rules("crossdesk.slint_runtime")
 
     if is_os("linux") then
@@ -392,6 +397,32 @@ function setup_targets()
             add_frameworks("Security", "CoreFoundation")
         end
 
+    target("qianlimu_account")
+        set_kind("static")
+        set_languages("c++20")
+        add_deps("private_file")
+        add_packages("cpp-httplib", "nlohmann_json", "openssl3")
+        add_includedirs("apps/desktop/src/account", {public = true})
+        add_files("apps/desktop/src/account/account_client.cpp")
+        if is_os("macosx") then
+            add_defines("CPPHTTPLIB_USE_CERTS_FROM_MACOSX_KEYCHAIN")
+            add_frameworks("Security", "CoreFoundation", {public = true})
+        end
+
+    target("account_client_test")
+        set_kind("binary")
+        set_default(false)
+        set_languages("c++20")
+        add_packages("cpp-httplib", "nlohmann_json")
+        add_deps("qianlimu_account")
+        add_files("apps/desktop/tests/account_client_test.cpp")
+
+    target("network_defaults_test")
+        set_kind("binary")
+        set_default(false)
+        add_deps("config_center", "minirtc")
+        add_files("apps/desktop/tests/network_defaults_test.cpp")
+
     target("update_checker_test")
         set_kind("binary")
         set_default(false)
@@ -420,6 +451,7 @@ function setup_targets()
 
     if is_os("windows") then
         target("crossdesk_privacy_window")
+            set_basename("qianlimu_privacy_window")
             set_kind("shared")
             set_runtimes("MT")
             add_files("apps/desktop/src/platform/windows/privacy/band_module/main.cpp")
@@ -429,8 +461,11 @@ function setup_targets()
             add_syslinks("user32", "gdi32", "dwmapi")
 
         target("crossdesk_privacy_cursor_helper")
+            set_basename("qianlimu_privacy_cursor_helper")
             set_kind("binary")
             add_files("apps/desktop/src/platform/windows/privacy/cursor_helper/main.cpp")
+            add_files("apps/desktop/resources/windows/qianlimu_privacy_cursor_helper.rc",
+                {defines = windows_resource_defines})
     end
 
     target("screen_capturer")
@@ -702,6 +737,7 @@ function setup_targets()
 
     if not is_config("CROSSDESK_PORTABLE", true) then
         target("crossdesk_updater")
+            set_basename("qianlimu_updater")
             set_kind("binary")
             add_deps("updater_core", "single_instance")
             add_packages("nlohmann_json")
@@ -777,7 +813,7 @@ function setup_targets()
         add_deps("rd_log", "desktop_common", "assets", "config_center", "minirtc",
             "single_instance",
             "path_manager", "screen_capturer", "speaker_capturer",
-            "device_controller", "thumbnail", "version_checker", "tools",
+            "device_controller", "thumbnail", "version_checker", "qianlimu_account", "tools",
             "crossdesk_wire", "crossdesk_file_browser", "privacy", "crossdesk_ui")
         add_files("apps/desktop/src/gui/render.cpp", "apps/desktop/src/gui/application/gui_application.cpp",
             "apps/desktop/src/gui/rendering/*.cpp",
@@ -869,7 +905,7 @@ function setup_targets()
         target("windows_hdr_capture")
             set_kind("static")
             add_files("apps/desktop/src/platform/windows/screen_capturer/hdr_capture.cpp")
-            add_includedirs("apps/desktop/src/platform/windows/screen_capturer", {public = true})
+            add_includedirs("apps/desktop/src/platform/windows/screen_capturer")
             add_syslinks("d3dcompiler", "d3d11", "dxgi", "user32", {public = true})
 
         target("wgc_plugin")
@@ -891,12 +927,14 @@ function setup_targets()
                 "deps/submodules/minirtc/src/api")
 
         target("crossdesk_unlock")
+            set_basename("qianlimu_unlock")
             set_kind("shared")
             add_files("apps/desktop/src/platform/windows/unlock/*.cpp",
                 "apps/desktop/src/platform/windows/unlock/credential_provider.def")
             add_syslinks("Advapi32", "Wtsapi32", "Credui", "Crypt32", "Secur32", "Shlwapi", "Ole32", "Uuid")
 
         target("crossdesk_service")
+            set_basename("qianlimu_service")
             set_kind("binary")
             add_packages("nlohmann_json")
             add_includedirs("libs/wire/include")
@@ -911,6 +949,7 @@ function setup_targets()
                 "apps/desktop/src/platform/windows/screen_capturer")
 
         target("crossdesk_session_helper")
+            set_basename("qianlimu_session_helper")
             set_kind("binary")
             add_deps("wgc_plugin", {inherit = false})
             add_packages("libyuv", "nlohmann_json")
@@ -931,7 +970,8 @@ function setup_targets()
             add_includedirs("libs/wire/include")
     end
 
-    target("crossdesk")
+    target("qianlimu")
+        set_basename(is_plat("linux") and "qianlimu" or "QianLiMu")
         set_kind("binary")
         add_deps("rd_log", "desktop_common", "gui", "single_instance")
         if not is_config("CROSSDESK_PORTABLE", true) then

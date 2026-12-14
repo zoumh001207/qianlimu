@@ -1,0 +1,46 @@
+# 只发布客户端用到的 TURN/TCP、TURN/UDP 和 STUN。媒体使用客户端会话加密。
+listening-ip={bind}
+relay-ip={bind}
+listening-port=13478
+min-port=28100
+max-port=28163
+realm=qianlimu
+fingerprint
+use-auth-secret
+static-auth-secret={secret}
+stateless-nonce-secret={nonce}
+stale-nonce=600
+no-tcp-relay
+no-multicast-peers
+no-tls
+pidfile=/tmp/turnserver.pid
+no-rfc5780
+no-software-attribute
+cli=false
+# Coturn 在分配时预留单会话额度，600 万除以 60 万可容纳十个分配。
+# 一个客户端可能同时申请多种传输，分配数量不能当作用户数。
+user-quota=6
+total-quota=10
+max-bps=600000
+bps-capacity=6000000
+relay-threads=2
+log-file=stdout
+log-min-level=warning
+# 限制私网、元数据服务、保留地址和回环目标。中继只提供 IPv4。
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.0.0.0-192.0.0.255
+denied-peer-ip=192.0.2.0-192.0.2.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=198.18.0.0-198.19.255.255
+denied-peer-ip=198.51.100.0-198.51.100.255
+denied-peer-ip=203.0.113.0-203.0.113.255
+denied-peer-ip=224.0.0.0-255.255.255.255
+# 完整 IPv6 地址范围会同时匹配映射的 IPv4，按具体地址段限制。
+denied-peer-ip=::1
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff

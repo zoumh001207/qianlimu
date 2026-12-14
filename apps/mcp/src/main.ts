@@ -55,14 +55,15 @@ async function setup(store: DeviceStore, view?: string) {
   try {
     const config = await store.config();
     process.stdout.write(
-      "CrossDesk MCP · 本地设备配置\n密码只保存到系统凭据库，不写入设备配置。\n",
+      "千里目 MCP · 本地设备配置\n密码只保存到系统凭据库，不写入设备配置。\n",
     );
     const name = await question("设备别名：");
     const previous = config.devices.find((d) => d.alias === name);
     const device = previous?.device_id ?? (await question("9 位设备 ID："));
     const server =
       previous?.server ??
-      ((await question(`服务器 [${config.server}]：`)) || config.server);
+      ((await question(config.server ? `服务器 [${config.server}]：` : "自建信令服务器（必填）：")) || config.server);
+    if (!server) throw new Failure("SERVER_REQUIRED");
     const port =
       previous?.port ??
       Number((await question(`端口 [${config.port}]：`)) || config.port);

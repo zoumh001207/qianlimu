@@ -497,7 +497,7 @@ private struct ConnectionHomeView: View {
             }
 
             HStack(spacing: 10) {
-                TextField(NSLocalizedString("设备 ID、IP 或域名", comment: ""), text: groupedRemoteID)
+                TextField(session.customServer == nil ? NSLocalizedString("IP 或域名", comment: "") : NSLocalizedString("设备 ID、IP 或域名", comment: ""), text: groupedRemoteID)
                     .keyboardType(.asciiCapable)
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
@@ -1336,7 +1336,7 @@ private struct ServerSettingsView: View {
                 HStack {
                     Text(NSLocalizedString("服务器", comment: ""))
                     Spacer()
-                    Text(usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("默认", comment: ""))
+                    Text(usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("仅 IP 直连", comment: ""))
                         .foregroundStyle(.secondary)
                 }
             }

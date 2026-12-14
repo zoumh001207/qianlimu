@@ -1,4 +1,7 @@
-#define CROSSDESK_FILE_DESCRIPTION "CrossDesk Windows Graphics Capture Plugin"
+// 使用与便携主程序相同的千里目多尺寸图标。
+IDI_ICON1 ICON "crossdesk.ico"
+
+#define CROSSDESK_FILE_DESCRIPTION "QianLiMu Windows Graphics Capture Plugin"
 #define CROSSDESK_ORIGINAL_FILENAME "wgc_plugin.dll"
 #define CROSSDESK_FILE_TYPE VFT_DLL
 

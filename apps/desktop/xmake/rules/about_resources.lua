@@ -17,7 +17,7 @@ rule("crossdesk.about_resources")
             try {function() result = os.iorunv("git", table.join({"-C", directory}, args)) end}
             return result and result:trim() or ""
         end
-        local repository = "https://github.com/kunkundi/crossdesk"
+        local repository = "https://github.com/zoumh001207/qianlimu"
         local revision = git(root, {"rev-parse", "HEAD"})
         local source = repository .. (revision ~= "" and "/tree/" .. revision or "")
         local mini_root = path.join(root, "deps/submodules/minirtc")
@@ -39,8 +39,12 @@ rule("crossdesk.about_resources")
             aom = {"libaom", "https://aomedia.googlesource.com/aom/+/v"}
         }
         local components = {{
-            id = "crossdesk", name = "CrossDesk", version = config.get("CROSSDESK_VERSION") or "0.0.0",
+            id = "qianlimu", name = "QianLiMu", version = config.get("CROSSDESK_VERSION") or "0.0.0",
             license = "GPL-3.0-only", sourceURL = source,
+            documents = {{title = "GNU GPL v3", text = read("LICENSE")}}
+        }, {
+            id = "crossdesk", name = "CrossDesk", version = "1.7.10",
+            license = "GPL-3.0-only", sourceURL = "https://github.com/kunkundi/crossdesk/tree/v1.7.10",
             documents = {{title = "GNU GPL v3", text = read("LICENSE")}}
         }, {
             id = "minirtc", name = "MiniRTC", version = mini_revision:sub(1, 12),
@@ -129,8 +133,8 @@ rule("crossdesk.about_resources")
         end
         table.sort(components, function(a, b)
             if a.id == b.id then return false end
-            if a.id == "crossdesk" then return true end
-            if b.id == "crossdesk" then return false end
+            if a.id == "qianlimu" then return true end
+            if b.id == "qianlimu" then return false end
             return a.name:lower() < b.name:lower()
         end)
         local data = json.encode({components = components, revision = revision:sub(1, 12),

@@ -1,0 +1,4 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#128EF1"
+        android:centerColor="@color/qianlimu_launcher" android:endColor="#1736B1" />
+</shape>

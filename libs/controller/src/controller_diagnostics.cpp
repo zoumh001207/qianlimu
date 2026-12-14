@@ -79,7 +79,7 @@ public:
       : file_(directory + "/transport.log", 1024 * 1024, 2) {}
   void Write(const std::string &event, const MiniRtcLogRecord *record = nullptr) {
     if (event.empty()) return;
-    spdlog::details::log_msg message("crossdesk", spdlog::level::info, event);
+    spdlog::details::log_msg message("qianlimu", spdlog::level::info, event);
     if (record) {
       message.level = static_cast<spdlog::level::level_enum>(record->level);
       message.time = spdlog::log_clock::time_point(std::chrono::microseconds(record->timestamp_us));

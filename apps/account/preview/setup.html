@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+  <title>正式登录接入清单 · 千里目</title>
+  <link rel="icon" type="image/svg+xml" href="images/qianlimu.svg">
+  <link rel="stylesheet" href="preview.css">
+  <link rel="stylesheet" href="setup.css">
+  <script src="setup.js" defer></script>
+</head>
+<body class="setup">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <metadata>Lucide 0.468.0
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+    </metadata>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
+    <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" /><rect x="6" y="14" width="12" height="8" rx="1" /></symbol>
+    <symbol id="i-list-checks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" /><path d="M13 6h8" /><path d="M13 12h8" /><path d="M13 18h8" /></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></symbol>
+    <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+  </svg>
+  <header><div class="wrap top">
+    <a class="brand" href="index.html"><img src="images/qianlimu.svg" alt="" width="36" height="36"><strong>千里目</strong><span>远程桌面</span></a>
+    <nav aria-label="预览导航"><a href="index.html"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"/></svg>返回预览</a><a href="verification.html">验收记录</a></nav>
+  </div></header>
+  <main class="wrap">
+    <div class="heading">
+      <div>
+        <div class="eyebrow"><span aria-hidden="true"></span>本机离线核对</div>
+        <h1>正式登录接入清单</h1>
+        <p>选择计划开通的登录方式，核对所需材料。填入公开域名后可查看对应的配置和回调地址。</p>
+      </div>
+      <button type="button" id="print">
+        <svg class="icon" aria-hidden="true"><use href="#i-printer"/></svg>
+        打印清单
+      </button>
+    </div>
+    <noscript>请启用本地脚本以切换登录方式和计算回调地址。</noscript>
+    <div class="layout">
+      <div class="work">
+        <section class="options" aria-labelledby="options-title">
+          <h2 id="options-title"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>选择登录方式</h2>
+          <fieldset>
+            <legend class="sr">计划启用的登录方式</legend>
+            <label><input type="radio" name="mode" value="both" checked autocomplete="off"><span>邮箱和微信</span></label>
+            <label><input type="radio" name="mode" value="qq" autocomplete="off"><span>QQ 邮箱</span></label>
+            <label><input type="radio" name="mode" value="wechat" autocomplete="off"><span>微信扫码</span></label>
+          </fieldset>
+          <p id="summary"></p>
+          <label for="site">正式站点域名 <small>选填</small></label>
+          <div class="site-input">
+            <input id="site" type="text" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="account.example.com" aria-describedby="site-help site-error">
+            <button id="example" type="button">试用示例</button>
+          </div>
+          <p id="site-help">只输入公开域名，可带 HTTPS 前缀和端口。请勿输入密码、授权码或密钥。修改域名会清空勾选。</p>
+          <p id="site-error" role="status" hidden></p>
+        </section>
+        <section id="tasks" aria-labelledby="tasks-title">
+          <div class="list-head">
+            <h2 id="tasks-title"><svg class="icon" aria-hidden="true"><use href="#i-list-checks"/></svg>逐项核对</h2>
+            <button id="clear" type="button" disabled>清除勾选</button>
+          </div>
+          <div id="groups"></div>
+        </section>
+      </div>
+      <aside aria-labelledby="values-title">
+        <div class="panel">
+          <div id="progress" role="status"><span>本页核对进度</span><b id="count"></b></div>
+          <progress id="meter" aria-label="本页已手动核对的项目" max="1" value="0"></progress>
+          <a class="to-tasks" href="#tasks">逐项核对<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></a>
+          <p id="progress-note">仅记录本页手动勾选的项目。刷新或关闭即清空。</p>
+          <hr>
+          <h2 id="values-title"><svg class="icon" aria-hidden="true"><use href="#i-book-open"/></svg>站点配置对照</h2>
+          <dl id="settings"></dl>
+          <div id="callback">
+            <h3>微信回调地址</h3>
+            <p id="domain-note">在网站应用内核对授权回调域名。</p>
+            <code id="redirect" dir="ltr">填写域名后生成</code>
+            <button id="select" type="button" disabled>选中回调地址</button>
+          </div>
+          <h3>部署目录只读检查</h3>
+          <code id="command" dir="ltr"></code>
+          <p>在千里目的正式部署目录运行。该命令检查本项目的静态配置，真实收信和扫码仍需单独验收。</p>
+        </div>
+        <p class="footnote">本页不保存输入、不发送请求、不修改服务器。域名检查只核对书写格式，无法判断可用性。测试信箱和真实身份必须使用独立环境。</p>
+      </aside>
+    </div>
+  </main>
+  <footer class="wrap"><a href="index.html">返回千里目预览</a><span>千里目 · QianLiMu @@VERSION@@</span><a href="verification.html">查看验收记录</a></footer>
+</body>
+</html>

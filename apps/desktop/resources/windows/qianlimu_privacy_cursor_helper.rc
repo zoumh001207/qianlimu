@@ -1,0 +1,7 @@
+// 与隐私窗口使用同一套千里目图标和产品版本，方便核对发行包中的进程。
+IDI_ICON1 ICON "crossdesk.ico"
+
+#define CROSSDESK_FILE_DESCRIPTION "QianLiMu Privacy Cursor Helper"
+#define CROSSDESK_ORIGINAL_FILENAME "qianlimu_privacy_cursor_helper.exe"
+
+#include "version_info.rcinc"

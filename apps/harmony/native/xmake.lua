@@ -1,10 +1,11 @@
-set_project("crossdesk_harmony")
 set_xmakever("3.1.1")
 set_languages("c++17")
 add_rules("mode.release", "mode.debug")
 set_policy("package.precompiled", false)
 add_cxflags("-fPIC")
 includes("../../../deps/submodules/minirtc")
+-- MiniRTC 也会设置工程名，加载依赖后再声明本工程名称。
+set_project("qianlimu_harmony")
 add_requires("openssl3 3.3.2", {system = false, configs = {shared = false}})
 
 option("harmony_desktop_network")

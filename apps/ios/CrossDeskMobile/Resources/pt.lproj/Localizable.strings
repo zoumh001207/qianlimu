@@ -5,7 +5,7 @@
 "%1$@ 条未读" = "Itens não lidos %1$@";
 "%1$@键盘页" = "Página do teclado %1$@";
 "%1$@，接收 %2$@，发送 %3$@，丢包率 %4$@" = "%1$@, recebendo %2$@, enviando %3$@, taxa de perda de pacotes %4$@";
-"CrossDesk 使用局域网发现并建立原生 P2P 远程控制连接。" = "CrossDesk usa a rede local para descobrir e estabelecer conexões de controle remoto P2P nativas.";
+"CrossDesk 使用局域网发现并建立原生 P2P 远程控制连接。" = "QianLiMu usa a rede local para descobrir e estabelecer conexões de controle remoto P2P nativas.";
 "Ctrl+Alt+Del 需要远端启用 Windows 系统服务" = "Ctrl+Alt+Del requer ativação remota dos serviços do sistema Windows";
 "GNU GPL 第 3 版" = "GNU GPL versão 3";
 "OpenFEC 告知" = "Aviso OpenFEC";
@@ -35,7 +35,7 @@
 "公告详情" = "Detalhes do anúncio";
 "共 %1$@ 条 · %2$@ 条未读" = "Total de itens %1$@· Itens não lidos %2$@";
 "关于" = "Sobre";
-"关于 CrossDesk" = "Sobre o CrossDesk";
+"关于 CrossDesk" = "Sobre o QianLiMu";
 "关于，有新版本" = "Sobre, há uma nova versão";
 "关闭" = "Fechar";
 "关闭控制栏" = "Fechar barra de controle";
@@ -454,3 +454,8 @@
 "已发送，请在远端粘贴" = "Enviado, cole no terminal remoto";
 "已复制远端文本" = "Texto remoto copiado";
 "尚未收到远端文本" = "Texto remoto ainda não recebido";
+"千里目远程桌面" = "QianLiMu";
+"千里目" = "QianLiMu";
+"先保存自托管服务器设置，再启用 ID 连接。" = "Salve as configurações do seu servidor antes de ativar as conexões por ID.";
+"仅 IP 直连" = "Somente conexão direta por IP";
+"IP 或域名" = "Endereço IP ou domínio";

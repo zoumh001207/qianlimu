@@ -144,7 +144,7 @@ void MouseMovedOrEntered(NSView* view, SEL selector, NSEvent* event) {
 CrossDeskNativeStreamCursor* Install(NSView* view) {
   const Class original = object_getClass(view);
   if (original != view.class) return nil;  // A KVO view reports its original class.
-  NSString* name = [@"CrossDeskNativeCursor_" stringByAppendingString:NSStringFromClass(original)];
+  NSString* name = [@"QianLiMuNativeCursor_" stringByAppendingString:NSStringFromClass(original)];
   Class subclass = objc_lookUpClass(name.UTF8String);
   if (!subclass) {
     subclass = objc_allocateClassPair(original, name.UTF8String, 0);

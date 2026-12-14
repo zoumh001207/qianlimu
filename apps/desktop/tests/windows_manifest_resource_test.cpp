@@ -100,7 +100,24 @@ int main() {
       ReadFile(repo_root / "apps/desktop/resources/windows/crossdesk_portable.manifest");
   const std::string targets = ReadFile(repo_root / "apps/desktop/xmake/targets.lua");
 
+  const auto installer = ReadFile(repo_root / "apps/desktop/scripts/windows/nsis_script.nsi");
+  const auto repair = ReadFile(repo_root / "apps/desktop/scripts/windows/Repair-CrossDesk-Service.cmd.in");
+  const auto package = ReadFile(repo_root / "apps/desktop/scripts/windows/pkg.ps1");
   bool ok = true;
+  ok &= ExpectContains("crossdesk.rc", rc, "QianLiMu.exe");
+  ok &= ExpectContains("crossdesk_portable.rc", portable_rc, "QianLiMu.exe");
+  ok &= ExpectContains("targets.lua", targets, "target(\"qianlimu\")");
+  ok &= ExpectContains("nsis_script.nsi", installer, "APP_NAME \"QianLiMu\"");
+  ok &= ExpectContains("nsis_script.nsi", installer, "PRODUCT_SERVICE_NAME \"QianLiMuService\"");
+  ok &= ExpectNotContains("nsis_script.nsi", installer, "Software\\${PRODUCT_NAME}");
+  for (const auto* filename : {"QianLiMu.exe", "qianlimu_service.exe", "qianlimu_session_helper.exe",
+                               "qianlimu_updater.exe", "qianlimu_privacy_window.dll",
+                               "qianlimu_privacy_cursor_helper.exe", "qianlimu_unlock.dll"}) {
+    ok &= ExpectContains("nsis_script.nsi", installer, filename);
+    ok &= ExpectContains("pkg.ps1", package, filename);
+  }
+  ok &= ExpectContains("repair", repair, "%~dp0qianlimu_service.exe");
+  ok &= ExpectContains("repair", repair, "%~dp0QianLiMu.exe");
   ok &= ExpectContains("crossdesk.rc", rc, "crossdesk.manifest");
   ok &= ExpectContains("crossdesk.rc", rc, "crossdesk_debug.manifest");
   ok &= ExpectContains("crossdesk.rc", rc, "CROSSDESK_DEBUG");
@@ -112,9 +129,9 @@ int main() {
   ok &= ExpectContains("crossdesk_portable.rc", portable_rc,
                        "version_info.rcinc");
   ok &= ExpectContains("crossdesk_service.rc", service_rc,
-                       "crossdesk_service.exe");
+                       "qianlimu_service.exe");
   ok &= ExpectContains("crossdesk_session_helper.rc", session_helper_rc,
-                       "crossdesk_session_helper.exe");
+                       "qianlimu_session_helper.exe");
   ok &= ExpectContains("crossdesk_session_helper.rc", session_helper_rc,
                        "CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "
                        "\"crossdesk_session_helper.manifest\"");

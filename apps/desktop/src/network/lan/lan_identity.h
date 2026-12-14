@@ -42,6 +42,8 @@ unsigned ParsePort(const std::string& value);
 std::pair<std::string, unsigned> ParseEndpoint(const std::string& value,
                                                unsigned default_port);
 bool IsIpAddress(const std::string& value);
+// 仅允许内网、链路本地或本机网卡所在子网中的直连目标。
+bool IsLanPeerAddress(const std::string& address, const std::vector<Interface>& interfaces);
 std::string NormalizeAddress(const std::string& value);
 std::string FormatEndpoint(const std::string& address, unsigned port);
 inline constexpr char kAllInterfaces[] = "::";

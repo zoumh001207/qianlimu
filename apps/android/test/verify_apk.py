@@ -12,7 +12,10 @@ import zipfile
 def verify_package_version(badging, version_name, version_code):
     package = next((line for line in badging.splitlines() if line.startswith('package: ')), '')
     attributes = dict(re.findall(r"(\w+)='([^']*)'", package))
-    expected = {'name': 'cn.crossdesk.mobile', 'versionName': version_name, 'versionCode': str(version_code)}
+    expected = {'name': 'cn.qianlimu.mobile', 'versionName': version_name, 'versionCode': str(version_code)}
+    for label in ("application-label:'QianLiMu'", "application-label-zh-Hans:'千里目远程桌面'"):
+        if label not in badging.splitlines():
+            raise ValueError(f'缺少千里目应用名称 {label}')
     for key, value in expected.items():
         if attributes.get(key) != value:
             raise ValueError(f'Unexpected APK {key}: expected {value!r}, got {attributes.get(key)!r}')

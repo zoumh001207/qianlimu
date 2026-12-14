@@ -20,11 +20,11 @@ The HarmonyOS Slint desktop port compiles the shared desktop UI and application 
 Install Visual Studio 2022 with the **Desktop development with C++** workload, Windows SDK, and **C++ Clang Compiler for Windows** component, plus Xmake. Windows x64 builds use clang-cl for libyuv to enable SIMD conversion and scaling; the application still uses MSVC. In a developer PowerShell, run:
 
 ```powershell
-git clone --recurse-submodules https://github.com/kunkundi/crossdesk.git
-cd crossdesk
-xmake f -c -p windows -a x64 -m release --CROSSDESK_VERSION=1.4.3 --USE_CUDA=false -y
-xmake b -vy crossdesk
-xmake r crossdesk
+git clone --recurse-submodules https://github.com/zoumh001207/qianlimu.git
+cd qianlimu
+xmake f -c -p windows -a x64 -m release --CROSSDESK_VERSION=1.7.10 --USE_CUDA=false -y
+xmake b -vy qianlimu
+xmake r qianlimu
 ```
 
 Use `release` for performance measurements; `debug` keeps symbols and disables application compiler optimizations.
@@ -33,8 +33,8 @@ To build the x86 portable client for 32-bit Windows 10 on an x64 build machine:
 
 ```powershell
 xmake f -c -p windows -a x86 -m release --CROSSDESK_PORTABLE=true --USE_CUDA=false -y
-xmake b crossdesk
-.\build\windows\x86\release\crossdesk.exe
+xmake b qianlimu
+.\build\windows\x86\release\QianLiMu.exe
 ```
 
 Distribute the EXEs, DLLs and `usbmmidd_v2` folder from that output directory together. High-band privacy masking requires an x64 process.
@@ -42,14 +42,14 @@ Distribute the EXEs, DLLs and `usbmmidd_v2` folder from that output directory to
 Installer packaging requires NSIS with `makensis` on `PATH`. To build the x86 installer with the updater and Windows service, use a separate output directory for the non-portable build:
 
 ```powershell
-xmake f -c -p windows -a x86 -m release -o build/installer --CROSSDESK_VERSION=1.7.8 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y
-xmake b crossdesk
-.\apps\desktop\scripts\windows\pkg.ps1 -Arch x86 -Version v1.7.8 -BuildRoot build/installer
+xmake f -c -p windows -a x86 -m release -o build/installer --CROSSDESK_VERSION=1.7.10 --CROSSDESK_PORTABLE=false --USE_CUDA=false -y
+xmake b qianlimu
+.\apps\desktop\scripts\windows\pkg.ps1 -Arch x86 -Version v1.7.10 -BuildRoot build/installer
 ```
 
-The installer is written to `apps/desktop/scripts/windows/crossdesk-win-x86-v1.7.8.exe`. For the x64 installer, use `x64` in both architecture arguments. See the [Windows packaging script](../apps/desktop/scripts/windows/pkg.ps1) and [CI workflow](../.github/workflows/build.yml) for the full process. Manual deployment must retain the runtime libraries, both service helpers and the `usbmmidd_v2` driver folder (copied into the output directory by xmake after the build); see [Windows Service](../README.md#windows-service).
+The installer is written to `apps/desktop/scripts/windows/qianlimu-win-x86-v1.7.10.exe`. For the x64 installer, use `x64` in both architecture arguments. See the [Windows packaging script](../apps/desktop/scripts/windows/pkg.ps1) and [CI workflow](../.github/workflows/build.yml) for the full process. Manual deployment must retain the runtime libraries, both service helpers and the `usbmmidd_v2` driver folder (copied into the output directory by xmake after the build); see [Windows Service](../README.md#windows-service).
 
-After a portable build, use `pkg.ps1 -Arch x86 -Version v1.7.8 -Portable` to create the ZIP. The build workflow uploads installers and portable ZIPs for both x86 and x64. Only x64 enables CUDA. Desktop version tags publish all four files to GitHub Releases and the download server and update `version.json`.
+After a portable build, use `pkg.ps1 -Arch x86 -Version v1.7.10 -Portable` to create the ZIP. The build workflow uploads installers and portable ZIPs for both x86 and x64. Only x64 enables CUDA. Desktop version tags publish all four files to GitHub Releases and the download server and update `version.json`.
 
 The manual `sign_windows_test` option submits both installers for test signing. Before using it for both architectures, sync the SignPath project's artifact configuration with the [repository XML](../apps/desktop/scripts/windows/signpath-installer.xml) so it accepts the `arch` and `version` parameters.
 
@@ -58,11 +58,11 @@ The manual `sign_windows_test` option submits both installers for test signing. 
 Install Xcode and its command-line tools, plus Xmake, then run:
 
 ```bash
-git clone --recurse-submodules https://github.com/kunkundi/crossdesk.git
-cd crossdesk
-xmake f -c -m release --target_minver=14.0 --CROSSDESK_VERSION=1.4.3 --USE_CUDA=false -y
-xmake b -vy crossdesk
-xmake r crossdesk
+git clone --recurse-submodules https://github.com/zoumh001207/qianlimu.git
+cd qianlimu
+xmake f -c -m release --target_minver=14.0 --CROSSDESK_VERSION=1.7.10 --USE_CUDA=false -y
+xmake b -vy qianlimu
+xmake r qianlimu
 ```
 
 The current CI sets macOS 14.0 as the minimum target for both Intel and Apple Silicon. Check the [workflow](../.github/workflows/build.yml) for its Xcode/SDK versions. Package with the script matching your architecture:
@@ -76,9 +76,9 @@ The current CI sets macOS 14.0 as the minimum target for both Intel and Apple Si
 
 The scripts create an `.app` and `.pkg` containing the Slint runtime. Release updates can normally retain Screen Recording, Accessibility and other grants when they use Developer ID signing from the same team, the same bundle ID and compatible code signing requirements. Use a consistent application path when testing host functionality.
 
-Developer ID installers inspect the old app in `preinstall`. For unsigned or ad-hoc builds, they atomically record a migration marker at `/Library/Application Support/CrossDesk/permission-migration.json` on the target volume. After installation, quit the old app and launch the new version. The Developer ID app migrates Accessibility and Screen Recording in the background for the current user. The marker also supports offline target volumes and users who log in later.
+Developer ID installers inspect the old app in `preinstall`. For unsigned or ad-hoc builds, they atomically record a migration marker at `/Library/Application Support/QianLiMu/permission-migration.json` on the target volume. After installation, quit the old app and launch the new version. The Developer ID app migrates Accessibility and Screen Recording in the background for the current user. The marker also supports offline target volumes and users who log in later.
 
-Per-service progress is stored in `~/Library/Application Support/cn.crossdesk.app/PermissionMigration/progress.json` for each user. On first use of this path, the app imports existing progress from the old directory. Completed services and valid grants are preserved. Failed or interrupted services can be retried from **Settings → System permissions → Retry migration**. Choose **Later** to continue using the app while migration is running or needs attention. Affected host features become available after authorization. Failure to record the installer marker is logged and installation continues. For stale grants from earlier installations or changes between certificate signing identities, see [macOS permission repair](FAQ.md#repair-macos-permissions).
+Per-service progress is stored in `~/Library/Application Support/cn.qianlimu.app/PermissionMigration/progress.json` for each user. On first use of this path, the app imports existing progress from the old directory. Completed services and valid grants are preserved. Failed or interrupted services can be retried from **Settings → System permissions → Retry migration**. Choose **Later** to continue using the app while migration is running or needs attention. Affected host features become available after authorization. Failure to record the installer marker is logged and installation continues. For stale grants from earlier installations or changes between certificate signing identities, see [macOS permission repair](FAQ.md#repair-macos-permissions).
 
 ### Developer ID signing and notarization
 
@@ -102,7 +102,7 @@ To notarize an existing signed installer separately:
 
 ```bash
 CROSSDESK_MACOS_NOTARY_PROFILE=crossdesk-notary \
-  bash apps/desktop/scripts/macos/notarize_pkg.sh crossdesk-macos-arm64-1.4.3.pkg
+  bash apps/desktop/scripts/macos/notarize_pkg.sh qianlimu-macos-arm64-1.4.3.pkg
 ```
 
 After a successful upload, the submission ID is printed immediately and saved in `.notary-submit.json`. The result and log are saved next to the installer as `.notary.json` and `.notary-log.json`. Failure or timeout stops packaging and preserves the artifact and submission ID. The default wait is 30 minutes; override it with `CROSSDESK_MACOS_NOTARY_TIMEOUT`. After a timeout, resume waiting with `xcrun notarytool wait <submission-id> --keychain-profile crossdesk-notary`; after confirming `Accepted`, run `xcrun stapler staple <package>`, `xcrun stapler validate <package>` and `spctl --assess --type install --verbose=2 <package>`.
@@ -172,23 +172,23 @@ below selects it explicitly.
 Clone the submodules and build a release binary:
 
 ```bash
-git clone --recurse-submodules https://github.com/kunkundi/crossdesk.git
-cd crossdesk
+git clone --recurse-submodules https://github.com/zoumh001207/qianlimu.git
+cd qianlimu
 
 # Run this when the repository has already been cloned
 git submodule update --init --recursive
 
-xmake f -c -m release --CROSSDESK_VERSION=1.4.3 --USE_CUDA=false --toolchain=gcc-10 -y
-xmake b -vy crossdesk
+xmake f -c -m release --CROSSDESK_VERSION=1.7.10 --USE_CUDA=false --toolchain=gcc-10 -y
+xmake b -vy qianlimu
 ```
 
-Use `--toolchain=gcc-10` so that both CrossDesk and third-party packages such
+Use `--toolchain=gcc-10` so that both QianLiMu and third-party packages such
 as libyuv, which xmake builds during configuration, use GCC 10. Specifying only
 `--cc`/`--cxx` may still let dependency builds fall back to the system
 `/bin/cc` and `/bin/c++`. Keep `-c` when switching compilers to clear the old
 configuration.
 
-The amd64 binary is written to `build/linux/x86_64/release/crossdesk`; the arm64 binary is written to `build/linux/arm64/release/crossdesk`.
+The amd64 binary is written to `build/linux/x86_64/release/qianlimu`; the arm64 binary is written to `build/linux/arm64/release/qianlimu`.
 
 The base X11 build uses D-Bus for power management during screen sharing. DRM capture also needs `libdrm-dev`, and Wayland capture needs the PipeWire development headers.
 Ubuntu 20.04 uses the repository's PipeWire header SDK; Ubuntu 22.04 and later
@@ -200,8 +200,8 @@ sudo apt-get install -y libdrm-dev
 sudo ./docker/linux-build/install-pipewire-sdk.sh
 
 xmake f -c -m release --USE_WAYLAND=true --USE_DRM=true --USE_CUDA=false \
-  --CROSSDESK_VERSION=1.4.3 --toolchain=gcc-10 -y
-xmake b -vy crossdesk
+  --CROSSDESK_VERSION=1.7.10 --toolchain=gcc-10 -y
+xmake b -vy qianlimu
 ```
 
 Build a Debian package after compiling a release binary on the matching architecture:
@@ -214,10 +214,10 @@ Build a Debian package after compiling a release binary on the matching architec
 ./apps/desktop/scripts/linux/pkg_arm64.sh 1.4.3
 ```
 
-Each packaging run uses the same compiled application to create the standard `crossdesk-linux-<arch>-<version>.deb` and `crossdesk-virtual-desktop-xfce-linux-<arch>-<version>.deb`. Both contain the complete application; only the latter requires Xvfb, Xfce and D-Bus session tools. Building and packaging need none of these optional runtime components. To run a complete virtual desktop from source, install them as described in [headless operation](HEADLESS_EN.md). The build image and CI can retain them for testing.
+Each packaging run uses the same compiled application to create the standard `qianlimu-linux-<arch>-<version>.deb` and `qianlimu-virtual-desktop-xfce-linux-<arch>-<version>.deb`. Both contain the complete application; only the latter requires Xvfb, Xfce and D-Bus session tools. Building and packaging need none of these optional runtime components. To run a complete virtual desktop from source, install them as described in [headless operation](HEADLESS_EN.md). The build image and CI can retain them for testing.
 
-The package scripts install the shared Slint runtime in the private `/usr/lib/crossdesk` directory, so users do not need to install `libslint_cpp.so` separately. The package-managed `package-name` file beside it identifies the update download variant without changing user settings.
-PipeWire is not a mandatory runtime dependency. CrossDesk detects the host's
+The package scripts install the shared Slint runtime in the private `/usr/lib/qianlimu` directory, so users do not need to install `libslint_cpp.so` separately. The package-managed `package-name` file beside it identifies the update download variant without changing user settings.
+PipeWire is not a mandatory runtime dependency. QianLiMu detects the host's
 PipeWire 0.3 runtime dynamically and can still use X11 capture (and DRM when
 enabled at build time) when it is unavailable.
 
@@ -228,31 +228,31 @@ enabled at build time) when it is unavailable.
 --USE_WAYLAND=true/false: Enable Wayland/PipeWire capture on Linux, disabled by default
 --USE_DRM=true/false: Enable DRM capture on Linux, disabled by default
 --CROSSDESK_PORTABLE=true/false: Build the portable variant, disabled by default
---CROSSDESK_VERSION=xxx: Set the CrossDesk version
+--CROSSDESK_VERSION=xxx: Set the QianLiMu version
 --CROSSDESK_UPDATE_PUBLIC_KEY=xxx: Optional Ed25519 update verification key, 64 lowercase hex characters; empty by default, disabling in-app update installation
 --MINIRTC_ENABLE_AOM=true/false: Build the optional libaom backend, disabled by default. AV1 software fallback uses SVT-AV1 and dav1d.
 
 # Example
-xmake f --CROSSDESK_VERSION=1.4.3 --USE_CUDA=true
+xmake f --CROSSDESK_VERSION=1.7.10 --USE_CUDA=true
 ```
 
 Run:
 
 ```bash
-xmake r crossdesk
+xmake r qianlimu
 ```
 
 <a id="update-public-key"></a>
 
 ### Update public key (optional)
 
-`CROSSDESK_UPDATE_PUBLIC_KEY` is embedded in the desktop client at build time to verify Ed25519 signatures on update manifests. Your own builds can omit it: the app still builds, runs, and checks for new versions, but only offers manual downloads without in-app update installation.
+QianLiMu disables update checks and downloads by default. Once a self-hosted update service and a check task are enabled, `CROSSDESK_UPDATE_PUBLIC_KEY` verifies the Ed25519 signature of update manifests.
 
 For in-app update installation, add this option to your platform's `xmake f` configuration command before building. For example, after configuring the platform, run the following with the placeholder replaced by your actual public key:
 
 ```sh
 xmake f --CROSSDESK_UPDATE_PUBLIC_KEY="<64 lowercase hex characters>"
-xmake b crossdesk
+xmake b qianlimu
 ```
 
 You can also set the environment variable with the same name before building; the Xmake configuration value takes precedence. The value must encode a 32-byte Ed25519 public key as 64 lowercase hexadecimal characters. A nonempty value with an invalid format fails build configuration. Update manifests must be signed with the matching private key, and the installation must meet the other updater requirements, including a supported installation location. Portable builds always use manual downloads.
@@ -272,8 +272,8 @@ See the [build image notes](../docker/linux-build/README.md) for image tags and 
 export CUDA_PATH=/usr/local/cuda
 export XMAKE_GLOBALDIR=/data
 
-xmake f --root -c -m release --CROSSDESK_VERSION=1.4.3 --USE_CUDA=true --toolchain=gcc-10 -y
-xmake b --root -vy crossdesk
+xmake f --root -c -m release --CROSSDESK_VERSION=1.7.10 --USE_CUDA=true --toolchain=gcc-10 -y
+xmake b --root -vy qianlimu
 ```
 
 For **Windows developers without a CUDA environment** installed, run the following command to install the CUDA build environment:
@@ -301,7 +301,7 @@ Then re-run:
 
 ```powershell
 xmake f --USE_CUDA=true
-xmake b -vy crossdesk
+xmake b -vy qianlimu
 ```
 
 ### Connection issues at runtime
@@ -344,14 +344,14 @@ xmake f -m debug
 -y : Automatically confirm prompts
 
 # Example
-xmake b -vy crossdesk
+xmake b -vy qianlimu
 ```
 
 ### Run Options
 
 ```bash
 # Launch the current build in a debugger; this does not select Debug build mode
-xmake r -d crossdesk
+xmake r -d qianlimu
 ```
 
 For more information, please refer to the [official Xmake documentation](https://xmake.io/guide/quick-start.html).
