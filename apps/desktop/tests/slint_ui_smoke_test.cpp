@@ -1,3 +1,7 @@
+// 发布版的界面回归同样需要执行断言，避免构建参数将校验静默移除。
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include "crossdesk_ui.h"
 #include "application/window_presentation.h"
 #include "fa_solid_900.h"
@@ -22,14 +26,75 @@
 
 namespace {
 
+// 使用逻辑像素定位无边框内容区域，系统标题栏和 DPI 由窗口自行换算。
+constexpr float kHomeWidth = 704.0f;
+constexpr float kHomeHeight = 512.0f;
+constexpr float kHomeCardsY = 66.0f;
+constexpr float kHomeHistoryY = 326.0f;
+
 // Set the CROSSDESK_*_UI_SNAPSHOT variables while using Slint's software
 // renderer to export deterministic active and inactive visual-check images.
-bool WriteWindowSnapshot(const slint::Window &window, const char *path) {
+bool WriteWindowSnapshot(const slint::Window &window, const char *path,
+                         float home_height = 0, int account_stage = -1) {
   const auto snapshot = window.take_snapshot();
   if (!snapshot) {
     return false;
   }
 
+  if (home_height > 0) {
+    // 用实际渲染结果检查顶部标志和连接按钮，防止品牌栏自动居中遮住操作区。
+    const float scale = snapshot->height() / home_height;
+    const float title_height = home_height - kHomeHeight;
+    // 地址及名称表单比设备码和账号资料多一行。按当前面板的逻辑边界核对实际像素。
+    const bool account_panel = account_stage >= 0;
+    const bool editing = account_panel && account_stage != 2 && account_stage != 3 && account_stage != 9;
+    const float panel_height = editing ? 436.0f : 368.0f;
+    const float top = (kHomeHeight - panel_height) * 0.5f;
+    const float bottom = top + panel_height;
+    int logo = 0, connect = 0, name_label = 0, device = 0, origin = 0, expiry = 0;
+    size_t index = 0;
+    for (const auto &pixel : *snapshot) {
+      const float x = (index % snapshot->width()) / scale;
+      const float y = (index / snapshot->width()) / scale - title_height;
+      ++index;
+      if (editing && x >= 165 && x < 536 && y >= top + 225 && y < top + 252 &&
+          pixel.r < 150 && pixel.g < 164 && pixel.b < 195) ++name_label;
+      if ((account_stage == 2 || account_stage == 3) && x >= 165 && x < 536 &&
+          pixel.r < 158 && pixel.g < 170 && pixel.b < 199) {
+        if (y >= top + 244 && y < top + 263) ++device;
+        if (y >= top + 264 && y < top + 284) ++origin;
+      }
+      if ((account_stage == 3 || account_stage == 9) && x >= 165 && x < 536 &&
+          y >= top + (account_stage == 3 ? 204 : 198) && y < top + (account_stage == 3 ? 225 : 220) && pixel.r < 160 && pixel.g < 175 && pixel.b < 200) ++expiry;
+      if (pixel.b < 175 || pixel.r > 100 || pixel.g > 150) continue;
+      if (account_panel) {
+        // 弹窗会主动遮住主页，改为核对弹窗内的标志和主要操作按钮。
+        if (x >= 138 && x < 174 && y >= top + 29 && y < top + 65) ++logo;
+        if (x >= 360 && x < 564 && y >= bottom - 59 && y < bottom - 28) ++connect;
+      } else {
+        if (x >= 20 && x < 50 && y >= 11 && y < 41) ++logo;
+        if (x >= 388 && x < 660 && y >= 232 && y < 256) ++connect;
+      }
+    }
+    if ((account_stage == 2 || account_stage == 3) &&
+        (device < 32 * scale * scale || origin < 32 * scale * scale)) {
+      std::cerr << "设备名称或服务地址未能分行显示 " << device << " / " << origin << "\n";
+      return false;
+    }
+    if ((account_stage == 3 || account_stage == 9) && expiry < 46 * scale * scale) {
+      std::cerr << "账号期限未渲染 " << expiry << "\n";
+      return false;
+    }
+    if (editing && name_label < 32 * scale * scale) {
+      std::cerr << "设备名称标签未渲染 " << name_label << "\n";
+      return false;
+    }
+    if (logo < 260 * scale * scale || connect < 2400 * scale * scale) {
+      std::cerr << (account_panel ? "账号面板" : "直连首页") << "图标或主按钮被遮挡 "
+                << logo << " / " << connect << "\n";
+      return false;
+    }
+  }
   std::ofstream output(path, std::ios::binary);
   output << "P6\n"
          << snapshot->width() << ' ' << snapshot->height() << "\n255\n";
@@ -461,7 +526,85 @@ int RunCaptureMode(
     window->window().set_size(size);
   }
   // Workbench states use the same rendered components and demo-only data.
-  if (options.page == "main-empty" || options.page == "main-empty-group") {
+  if (options.page.starts_with("main-lan")) {
+    // 只向界面注入示例数据，截图过程不读取本机配置，也不建立连接。
+    window->set_ip_direct_enabled(true);
+    window->set_id_connections_blocked(true);
+    window->set_lan_mode(true);
+    window->set_lan_interfaces(std::make_shared<slint::VectorModel<slint::SharedString>>(
+        std::vector<slint::SharedString>{"192.168.1.36", "10.0.0.12"}));
+    window->set_lan_listener_ip("192.168.1.36");
+    window->set_lan_listener_port("52888");
+    window->set_lan_local_port("52888");
+    window->set_lan_listening(true);
+    window->set_lan_new_password("123456");
+    window->set_signal_connected(false);
+#ifdef CROSSDESK_VERSION
+    window->set_current_version(CROSSDESK_VERSION);
+#endif
+    window->set_remote_id_input("");
+    window->set_connection_input_error("");
+    std::vector<crossdesk::ui::RecentConnection> devices;
+    if (options.page.starts_with("main-lan-account")) {
+      window->set_account_open(true);
+      window->set_account_origin("http://127.0.0.1:18581");
+      if (options.page == "main-lan-account-checked" || options.page == "main-lan-account-qq" ||
+          options.page == "main-lan-account-disabled" || options.page == "main-lan-account-edited") {
+        window->set_account_checked_origin("http://127.0.0.1:18581");
+        window->set_account_methods(options.page == "main-lan-account-qq" ? 6 :
+                                    options.page == "main-lan-account-disabled" ? 7 : 1);
+        if (options.page == "main-lan-account-edited") window->set_account_origin("https://example.test");
+      } else if (options.page == "main-lan-account-wait" || options.page == "main-lan-account-slow") {
+        window->set_account_stage(2);
+        window->set_account_slowed(options.page == "main-lan-account-slow");
+        window->set_account_code("QJHF-3BC9");
+        window->set_account_device_label("Studio PC");
+        window->set_account_remaining("04:56");
+      } else if (options.page == "main-lan-account-named") {
+        window->set_account_label_input("书房电脑");
+      } else if (options.page == "main-lan-account-name-error") {
+        window->set_account_label_input("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        window->set_account_stage(14);
+      } else if (options.page == "main-lan-account-ready") {
+        window->set_account_stage(3);
+        window->set_account_nickname("一川");
+        window->set_account_device_label("书房电脑");
+        window->set_account_user_id("QM72XWV49F");
+        window->set_account_until("2026-12-20 08:30");
+      } else if (options.page == "main-lan-account-confirming") {
+        window->set_account_stage(9);
+        window->set_account_confirming(true);
+        window->set_account_remaining("01:42");
+      } else if (options.page == "main-lan-account-capacity") {
+        window->set_account_stage(13);
+      } else if (options.page == "main-lan-account-error") {
+        window->set_account_stage(4);
+      }
+    } else if (options.page == "main-lan-recent") {
+      const char *names[] = {"Office PC", "Studio Mac", "Home Linux"};
+      const char *platforms[] = {"windows", "macos", "linux"};
+      for (int index = 0; index < 3; ++index) {
+        crossdesk::ui::RecentConnection device{};
+        const std::string endpoint = "192.168.1." + std::to_string(120 + index) + ":52888";
+        device.lan = true;
+        device.endpoint = endpoint.c_str();
+        device.remote_id = device.endpoint;
+        device.host_name = device.display_name = names[index];
+        device.platform = platforms[index];
+        devices.push_back(std::move(device));
+      }
+    } else if (options.page == "main-lan-error") {
+      window->set_remote_id_input("192.168.1.120:65536");
+      window->on_lan_prepare_connect([](slint::SharedString, bool) {
+        return slint::SharedString("Invalid LAN port");
+      });
+      window->invoke_request_lan_connection(window->get_remote_id_input(), "", false, false);
+    } else if (options.page == "main-lan-incoming") {
+      window->set_recent_incoming(true);
+    }
+    window->set_recent_connections(
+        std::make_shared<slint::VectorModel<crossdesk::ui::RecentConnection>>(std::move(devices)));
+  } else if (options.page == "main-empty" || options.page == "main-empty-group") {
     window->set_recent_connections(
         std::make_shared<slint::VectorModel<crossdesk::ui::RecentConnection>>());
     window->set_recent_group_index(options.page == "main-empty-group" ? 1 : 0);
@@ -539,9 +682,9 @@ int RunCaptureMode(
           options.page == "main-device-tooltip-moved" ||
           options.page == "main-device-tooltip-edge" ||
           options.page == "main-device-tooltip-exit") {
-        const float titlebar = window->get_minimum_window_height() - 472.0f;
+        const float titlebar = window->get_minimum_window_height() - kHomeHeight;
         window->window().dispatch_pointer_move_event(
-            slint::LogicalPosition(slint::Point<float>{90.0f, titlebar + 330.0f}));
+            slint::LogicalPosition(slint::Point<float>{90.0f, titlebar + kHomeHistoryY + 42.0f}));
         if (options.page != "main-device-tooltip") {
           // A second event in the same card verifies hover movement without
           // pressing the mouse or relying on another enter/leave event.
@@ -551,7 +694,7 @@ int RunCaptureMode(
             const bool leave = options.page == "main-device-tooltip-exit";
             window->window().dispatch_pointer_move_event(slint::LogicalPosition(
                 slint::Point<float>{leave ? 2.0f : edge ? window->get_minimum_window_width() - 40.0f : 170.0f,
-                    leave ? 2.0f : titlebar + 340.0f}));
+                    leave ? 2.0f : titlebar + kHomeHistoryY + 52.0f}));
           });
         }
       } else if (options.page == "settings-scroll-hover" ||
@@ -585,7 +728,7 @@ int RunCaptureMode(
       } else if (options.page == "main-recent-scrolled") {
         window->window().dispatch_pointer_scroll_event(
             slint::LogicalPosition(slint::Point<float>{
-                400.0f, window->get_minimum_window_height() - 472.0f + 360.0f}),
+                400.0f, window->get_minimum_window_height() - kHomeHeight + kHomeHistoryY + 72.0f}),
             -400.0f, 0.0f);
         window->window().dispatch_pointer_move_event(
             slint::LogicalPosition(slint::Point<float>{2.0f, 2.0f}));
@@ -593,7 +736,7 @@ int RunCaptureMode(
                  options.page == "main-menu-badges") {
         const auto menu_position = slint::LogicalPosition(
             slint::Point<float>{window->get_minimum_window_width() - 38.0f,
-                window->get_minimum_window_height() - 472.0f + 20.0f});
+                window->get_minimum_window_height() - kHomeHeight + 26.0f});
         window->window().dispatch_pointer_press_event(
             menu_position, slint::PointerEventButton::Left);
         window->window().dispatch_pointer_release_event(
@@ -605,14 +748,14 @@ int RunCaptureMode(
         const bool copy = options.page == "main-copy-tooltip";
         window->window().dispatch_pointer_move_event(slint::LogicalPosition(
             slint::Point<float>{window->get_minimum_window_width() / 2 - (copy ? 48.0f : 38.0f),
-                window->get_minimum_window_height() - 472.0f +
-                    (copy ? 150.0f : 184.0f)}));
+                window->get_minimum_window_height() - kHomeHeight +
+                    kHomeCardsY + (copy ? 110.0f : 144.0f)}));
       } else if (options.page == "main-copy-released" ||
                  options.page == "main-copy-released-outside" ||
                  options.page == "main-keyboard-tab") {
         const auto copy_position = slint::LogicalPosition(slint::Point<float>{
             window->get_minimum_window_width() / 2 - 48.0f,
-            window->get_minimum_window_height() - 472.0f + 150.0f});
+            window->get_minimum_window_height() - kHomeHeight + kHomeCardsY + 110.0f});
         window->window().dispatch_pointer_move_event(copy_position);
         window->window().dispatch_pointer_press_event(
             copy_position, slint::PointerEventButton::Left);
@@ -635,7 +778,11 @@ int RunCaptureMode(
                                 std::chrono::milliseconds(
                                     options.page.rfind("settings", 0) == 0 ? 350 : 150), [&] {
         snapshot_written =
-            WriteWindowSnapshot(*capture_window, options.snapshot_path.c_str());
+            WriteWindowSnapshot(*capture_window, options.snapshot_path.c_str(),
+                                options.page.starts_with("main-lan")
+                                    ? window->get_minimum_window_height() : 0,
+                                options.page.starts_with("main-lan-account")
+                                    ? window->get_account_stage() : -1);
         slint::quit_event_loop();
       });
     });
@@ -660,7 +807,7 @@ bool VerifyMainWindowGeometry() {
     crossdesk::gallery::WindowState placement;
     const float width = component->get_minimum_window_width();
     const float height = component->get_minimum_window_height();
-    if (width != 640.0f || height != 472.0f) return false;
+    if (width != kHomeWidth || height != kHomeHeight) return false;
     if (restore) {
       placement.BeginRestore();
       placement.PrepareForShow(
@@ -701,6 +848,14 @@ bool VerifyMainWindowGeometry() {
   return true;
 }
 
+// 弹窗使用短定时器获取焦点。先派发这一轮事件，再模拟后续用户输入。
+void SettleInputEvents() {
+  for (int i = 0; i < 10; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    slint::platform::update_timers_and_animations();
+  }
+}
+
 // Exercise hit targets after the workbench layout change, rather than calling
 // callbacks directly: overlapping surfaces must not swallow these actions.
 bool VerifyWorkbenchActions() {
@@ -725,42 +880,42 @@ bool VerifyWorkbenchActions() {
   window->on_connect_requested([&](slint::SharedString id) {
     if (id == "987 654 321") ++connections;
   });
-  click(width / 2 - 48, 150);
-  click(width / 2 - 98, 184);
-  click(width / 2 - 68, 184);
-  click(width / 2 - 38, 184);
+  click(width / 2 - 48, kHomeCardsY + 110);
+  click(width / 2 - 98, kHomeCardsY + 144);
+  click(width / 2 - 68, kHomeCardsY + 144);
+  click(width / 2 - 38, kHomeCardsY + 144);
   if (copies != 1 || visibility_changes != 1 || refreshes != 1 ||
       !window->get_reset_password_open()) return false;
   window->set_reset_password_open(false);
   window->set_password_change_pending(true);
-  click(width / 2 - 68, 184);
-  click(width / 2 - 38, 184);
+  click(width / 2 - 68, kHomeCardsY + 144);
+  click(width / 2 - 38, kHomeCardsY + 144);
   if (refreshes != 1 || window->get_reset_password_open()) return false;
-  click(width * 0.75f - 6, 216);
+  click(width * 0.75f - 6, kHomeCardsY + 178);
   // Space activates the focused primary button; pending state blocks repeats.
   window->window().dispatch_key_press_event(" ");
   window->window().dispatch_key_release_event(" ");
   if (connections != 2) return false;
   window->set_connection_pending(true);
-  click(width * 0.75f - 6, 216);
+  click(width * 0.75f - 6, kHomeCardsY + 178);
   if (connections != 2) return false;
   window->set_connection_pending(false);
-  click(width - 38, 20);
-  click(width - 78, 56);
+  click(width - 38, 26);
+  click(width - 78, 64);
   if (!window->get_settings_open()) return false;
   // Both tabs must remain at the same position, including with a save error.
-  click(width / 2 + 87, 89);
+  click(width / 2 + 87, kHomeHeight / 2 - 147);
   if (window->get_settings_tab() != 1) return false;
-  click(width / 2 - 87, 89);
+  click(width / 2 - 87, kHomeHeight / 2 - 147);
   if (window->get_settings_tab() != 0) return false;
-  click(width / 2 + 87, 89);
+  click(width / 2 + 87, kHomeHeight / 2 - 147);
   window->set_gallery_settings_error("Unable to save settings. Please try again.");
-  click(width / 2 - 87, 89);
+  click(width / 2 - 87, kHomeHeight / 2 - 147);
   if (window->get_settings_tab() != 0) return false;
   window->set_gallery_settings_error("");
   window->set_settings_open(false);
   // DeskHub follows the ID/IP mode switch when direct IP connections are enabled.
-  click(window->get_ip_direct_enabled() ? 204 : 60, 20);
+  click(width - 104, 26);
   if (!gallery_opened) return false;
   crossdesk::ui::RecentConnection device{};
   device.remote_id = "987654321";
@@ -773,7 +928,7 @@ bool VerifyWorkbenchActions() {
   window->on_recent_connect([&](slint::SharedString id) {
     recent_connected = id == "987654321";
   });
-  click(100, 344);
+  click(100, kHomeHistoryY + 56);
   if (!recent_connected) return false;
   bool password_submitted = false, cancelled = false;
   window->on_connection_submit_password([&](slint::SharedString value, bool) {
@@ -783,8 +938,9 @@ bool VerifyWorkbenchActions() {
   window->set_connection_password("654321");
   window->set_connection_password_required(true);
   window->set_connection_dialog_open(true);
-  click(width / 2 + 62, 312);
-  click(width / 2 - 62, 312);
+  SettleInputEvents();
+  click(width / 2 + 62, kHomeHeight / 2 + 76);
+  click(width / 2 - 62, kHomeHeight / 2 + 76);
   if (!password_submitted || !cancelled) return false;
   window->set_connection_dialog_open(false);
 
@@ -797,19 +953,55 @@ bool VerifyWorkbenchActions() {
     }
   };
   bool renamed = false;
+  int renames = 0;
   window->on_recent_edit_alias([&](slint::SharedString, slint::SharedString name) {
+    ++renames;
     renamed = name == "Office";
   });
   window->set_alias_input("");
   window->set_alias_open(true);
-  click(width / 2, 238);
+  SettleInputEvents();
+  click(width / 2, kHomeHeight / 2 + 2);
+  SettleInputEvents();
   type("Office\n");
-  if (!renamed || window->get_alias_open()) {
+  if (!renamed || renames != 1 || window->get_alias_open()) {
     std::cerr << "Alias editor did not accept the typed name; text="
               << std::string(window->get_alias_input()) << '\n';
     return false;
   }
 
+  // 别名和账号弹窗的独立键盘操作由有渲染帧的弹窗测试核对。
+
+  // 在仅直连模式下验证输入框、清空动作及回车路由，不发起真实连接。
+  crossdesk::ui_localization::ApplyMainWindowStrings(window, 1);
+  window->set_ip_direct_enabled(true);
+  window->set_id_connections_blocked(true);
+  window->set_lan_mode(true);
+  window->set_remote_id_input("192.168.0.30");
+  window->set_connection_input_error("Invalid LAN endpoint");
+  click(width - 54, kHomeCardsY + 110);
+  if (!window->get_remote_id_input().empty() || !window->get_connection_input_error().empty()) {
+    std::cerr << "LAN address reset failed\n";
+    return false;
+  }
+  std::string prepared;
+  window->on_lan_prepare_connect([&](slint::SharedString address, bool) {
+    prepared = std::string(address);
+    return slint::SharedString("Invalid LAN endpoint");
+  });
+  type("192.168.0.5:52888\n");
+  if (prepared != "192.168.0.5:52888" || connections != 2 ||
+      window->get_connection_input_error().empty()) {
+    std::cerr << "LAN submission failed: address=" << prepared
+              << ", input=" << std::string(window->get_remote_id_input())
+              << ", ID requests=" << connections << ", error="
+              << std::string(window->get_connection_input_error()) << '\n';
+    return false;
+  }
+
+  window->set_lan_mode(false);
+  window->set_id_connections_blocked(false);
+  window->set_connection_input_error("");
   bool added = false;
   window->on_gallery_add_device([&](slint::SharedString id,
       slint::SharedString password, slint::SharedString group, bool) {
@@ -838,24 +1030,18 @@ bool VerifyRemoteIdEditing() {
     window->window().dispatch_key_press_event(text);
     window->window().dispatch_key_release_event(text);
   };
-  const auto settle = [] {
-    for (int i = 0; i < 10; ++i) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(2));
-      slint::platform::update_timers_and_animations();
-    }
-  };
-  settle(); // Let the initial timer state settle before the first user edit.
+  SettleInputEvents();
   for (char digit : std::string("1234")) {
     key(slint::SharedString(std::string(1, digit)));
-    settle(); // Separate edits must not leave the formatter repeating.
+    SettleInputEvents();  // 分次编辑时格式化程序不能反复触发。
   }
   if (std::string(window->get_remote_id_input()) != "1234") return false;
   window->window().dispatch_key_press_event(slint::platform::key_codes::Control);
   key("a");
   window->window().dispatch_key_release_event(slint::platform::key_codes::Control);
-  settle(); // Formatting must not repeatedly collapse the selection.
+  SettleInputEvents();  // 格式化不能清除全选状态。
   key("5");
-  settle();
+  SettleInputEvents();
   return std::string(window->get_remote_id_input()) == "5";
 }
 
@@ -888,6 +1074,22 @@ int main() {
   window->set_connection_dialog_open(true);
   window->set_connection_password_required(true);
   window->set_custom_titlebar(true);
+  // 局域网和接管媒体传输的代理不应提供一个实际不会生效的传输选择。
+  window->set_network_mode_index(1);
+  window->set_force_relay_enabled(true);
+  assert(!window->get_relay_transport_visible());
+  window->set_network_mode_index(2);
+  assert(window->get_relay_transport_visible());
+  window->set_relay_transport_index(1);
+  for (int proxy : {1, 2, 3, 0}) {
+    window->set_proxy_mode_index(proxy);
+    assert(window->get_relay_transport_visible() == (proxy == 0 || proxy == 3));
+    assert(window->get_relay_transport_index() == 1);
+  }
+  window->set_force_relay_enabled(false);
+  assert(!window->get_relay_transport_visible());
+  window->set_relay_transport_index(0);
+  window->set_network_mode_index(1);
   window->set_settings_session_active(true);
   window->set_portable_service_settings_visible(true);
   assert(std::string(window->get_local_id()) == "123 456 789");

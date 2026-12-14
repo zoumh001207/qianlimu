@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(crossdesk_harmony LANGUAGES CXX)
+project(qianlimu_harmony LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 get_filename_component(HARMONY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
 set(CORE_LIBRARY "${HARMONY_ROOT}/entry/libs/${OHOS_ARCH}/libcrossdesk_harmony_core.so")

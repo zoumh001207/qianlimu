@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>千里目远程桌面 · 开发预览</title>
+  <link rel="icon" type="image/svg+xml" href="images/qianlimu.svg">
+  <link rel="preload" href="images/panorama.webp" as="image" type="image/webp">
+  <link rel="stylesheet" href="preview.css">
+  <script src="preview.js" defer></script>
+</head>
+<body class="home" id="home">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <metadata>Lucide 0.468.0
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+    </metadata>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 7h10v10" /><path d="M7 17 17 7" /></symbol>
+    <symbol id="i-arrow-down-to-line" viewBox="0 0 24 24"><path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" /></symbol>
+    <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></symbol>
+    <symbol id="i-smartphone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2" /><path d="M12 18h.01" /></symbol>
+    <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" /></symbol>
+    <symbol id="i-app-window" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="M10 4v4" /><path d="M2 8h20" /><path d="M6 4v4" /></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /></symbol>
+    <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" /><line x1="11" x2="11" y1="8" y2="14" /><line x1="8" x2="14" y1="11" y2="11" /></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2" /><rect width="20" height="8" x="2" y="14" rx="2" ry="2" /><line x1="6" x2="6.01" y1="6" y2="6" /><line x1="6" x2="6.01" y1="18" y2="18" /></symbol>
+    <symbol id="i-square-check-big" viewBox="0 0 24 24"><path d="M21 10.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.5" /><path d="m9 11 3 3L22 4" /></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" /></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+    <symbol id="i-file-check-2" viewBox="0 0 24 24"><path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" /><path d="M14 2v4a2 2 0 0 0 2 2h4" /><path d="m3 15 2 2 4-4" /></symbol>
+    <symbol id="i-circle-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol>
+  </svg>
+  <a class="skip" href="#showcase">跳到界面预览</a>
+  <header><div class="wrap top">
+    <a class="brand" href="#home" aria-label="千里目远程桌面首页"><img src="images/qianlimu.svg" alt="" width="38" height="38"><strong>千里目</strong><span>远程桌面</span></a>
+    <button type="button" id="nav-toggle" aria-expanded="false" aria-controls="site-nav" aria-label="打开导航"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    <nav aria-label="预览导航" id="site-nav">
+      <a href="#showcase">界面预览</a><a href="#try">快速体验</a><a href="#packages">下载中心</a>
+      <a href="setup.html" class="docs"><svg class="icon" aria-hidden="true"><use href="#i-book-open"/></svg>接入清单</a><a href="verification.html" target="_blank" rel="noopener">验收记录<svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
+    </nav>
+  </div></header>
+  <main>
+    <section class="hero" aria-labelledby="page-title">
+      <div class="wrap">
+        <div class="hero-copy">
+          <div class="edition"><span aria-hidden="true"></span>开发预览 <b>v@@VERSION@@</b></div>
+          <h1 id="page-title">千里目远程桌面</h1>
+          <p>同一局域网，输入 IP 即可直连，无需注册。<br>登录账号后，随时查看和管理你的设备。</p>
+          <div class="hero-actions">
+            <a class="action primary" href="QianLiMu-@@VERSION@@-windows-x64-portable.zip" download><svg class="icon" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg>下载 Windows 版</a>
+            <a class="action secondary" href="#packages"><svg class="icon" aria-hidden="true"><use href="#i-smartphone"/></svg>其他版本</a>
+          </div>
+          <p class="platform-note">Windows x64 便携版，解压后即可使用</p>
+        </div>
+      </div>
+    </section>
+    <section class="wrap showcase" id="showcase" aria-labelledby="showcase-title">
+      <div class="section-head">
+        <h2 id="showcase-title">界面预览</h2>
+        <div id="choices" role="tablist" aria-label="选择产品界面">
+          <button type="button" role="tab" id="web" aria-selected="true" aria-controls="gallery"><svg class="icon" aria-hidden="true"><use href="#i-app-window"/></svg>账号登录</button>
+          <button type="button" role="tab" id="desktop" aria-selected="false" aria-controls="gallery" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg>Windows</button>
+          <button type="button" role="tab" id="android" aria-selected="false" aria-controls="gallery" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-smartphone"/></svg>Android</button>
+          <button type="button" role="tab" id="admin" aria-selected="false" aria-controls="gallery" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-shield-check"/></svg>设备与安全</button>
+        </div>
+      </div>
+      <div id="gallery" role="tabpanel" aria-labelledby="web">
+        <div class="frame">
+          <a id="large" href="images/login.png" target="_blank" rel="noopener" aria-label="查看原图">
+            <img id="shot" src="images/login.png" alt="千里目测试邮箱登录页">
+            <span class="zoom"><svg class="icon" aria-hidden="true"><use href="#i-zoom-in"/></svg></span>
+          </a>
+          <a id="second" href="images/android-signed.png" target="_blank" rel="noopener" hidden>
+            <img id="side" alt="手机端已登录" src="images/android-signed.png">
+            <span class="zoom"><svg class="icon" aria-hidden="true"><use href="#i-zoom-in"/></svg></span>
+          </a>
+        </div>
+        <div class="tour">
+          <div class="tour-heading">
+            <h3 id="tour-title">网页注册与登录</h3>
+            <span id="counter" aria-hidden="true"></span>
+          </div>
+          <p id="tour-hint">用邮箱验证码或微信扫码登录，在浏览器确认新设备。</p>
+          <div id="dots" role="group" aria-label="选择预览画面"></div>
+          <div class="pager">
+            <div class="arrows">
+              <button type="button" aria-label="上一张" id="prev"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+              <button type="button" id="next" aria-label="下一张"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+            </div>
+            <span class="caption" id="caption" aria-live="polite" aria-atomic="true">本机测试信箱</span>
+          </div>
+        </div>
+      </div>
+      <p class="sample-note">以上为测试环境截图，账号和设备均为示例。点击画面可放大，用左右方向键切换。</p>
+    </section>
+    <section class="band" id="try" aria-labelledby="try-title"><div class="wrap">
+      <div class="section-head"><h2 id="try-title">快速体验账号中心</h2><span>Windows 本机需要 Java 21</span></div>
+      <ol>
+        <li><h3>启动本机服务</h3><p>打开 <a href="account/">account 文件夹</a>，双击 <code>start-preview.cmd</code>，保持命令行窗口开启。</p></li>
+        <li><h3>用测试邮箱登录</h3><p>打开 <a href="http://127.0.0.1:18581/" target="_blank" rel="noopener noreferrer">本机账号中心<svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>，输入 <code>demo@qianlimu.test</code>，在启动窗口查看验证码。</p></li>
+        <li><h3>添加设备</h3><p>在 Windows 客户端的「账号中心」检查服务。确认是测试信箱后，获取设备码并到网页核对。</p></li>
+      </ol>
+      <div class="notice"><svg class="icon" aria-hidden="true"><use href="#i-circle-help"/></svg><p>本机演示仅接受测试邮箱，关闭窗口即清空演示数据。真实 QQ 邮箱和微信登录尚未启用，详见<a href="setup.html">接入清单</a>。账号授权仅用于登录，远程控制仍需单独验证。</p></div>
+    </div></section>
+    <section id="packages" class="wrap packages" aria-labelledby="download-title">
+      <div class="section-head"><h2 id="download-title">下载中心</h2><a href="SHA256SUMS.txt" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-file-check-2"/></svg>SHA-256 校验清单<svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a></div>
+      <div class="downloads">
+          <a id="windows-package" href="QianLiMu-@@VERSION@@-windows-x64-portable.zip" download data-bytes="@@bytes:windows-x64-portable.zip@@" data-sha256="@@sha256:windows-x64-portable.zip@@">
+            <svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg><span><b>Windows x64</b><small>便携版，解压后运行 QianLiMu.exe</small><span class="size"></span></span><svg class="icon" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg>
+          </a>
+          <a id="android-package" href="QianLiMu-@@VERSION@@-android-arm64-debug.apk" download data-bytes="@@bytes:android-arm64-debug.apk@@" data-sha256="@@sha256:android-arm64-debug.apk@@">
+            <svg class="icon" aria-hidden="true"><use href="#i-smartphone"/></svg><span><b>Android ARM64</b><small>调试版，账号服务仅支持 HTTPS</small><span class="size"></span></span><svg class="icon" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg>
+          </a>
+          <a id="service-package" href="QianLiMu-@@VERSION@@-account-local.zip" download data-bytes="@@bytes:account-local.zip@@" data-sha256="@@sha256:account-local.zip@@">
+            <svg class="icon" aria-hidden="true"><use href="#i-server"/></svg><span><b>本机账号服务</b><small>Java 21，含启动脚本和使用说明</small><span class="size"></span></span><svg class="icon" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg>
+          </a>
+      </div>
+      <details class="file-check" id="integrity">
+        <summary><svg class="icon" aria-hidden="true"><use href="#i-square-check-big"/></svg>在本机核对安装包</summary>
+        <p id="check-help">选择上方同名的一个或多个安装包。浏览器在本机计算 SHA-256，不上传文件。结果只表示与这份清单是否一致，不能代替发布者签名。</p>
+        <div class="check-controls">
+          <input type="file" multiple accept=".apk,.zip" id="check-files" hidden aria-label="选择要核对的安装包">
+          <button type="button" id="select-files" aria-describedby="check-help">选择安装包</button>
+          <button type="button" id="clear-check" hidden>清除结果</button>
+        </div>
+        <p role="status" id="check-summary" aria-live="polite">浏览器需要启用 JavaScript 才能自动核对。</p>
+        <ul id="check-results"></ul>
+      </details>
+    </section>
+  </main>
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-bar">
+      <h2 id="viewer-title" aria-live="polite" aria-atomic="true">预览画面</h2>
+      <button type="button" id="close-viewer" aria-label="关闭大图" autofocus><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="viewer-stage" id="viewer-stage" tabindex="0" aria-label="预览区域" role="region">
+      <img id="viewer-image" src="images/login.png" alt="">
+    </div>
+    <div class="viewer-bar viewer-tools">
+      <button type="button" id="viewer-prev" aria-label="上一张大图"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+      <span id="viewer-count"></span>
+      <button type="button" id="viewer-next" aria-label="下一张大图"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+      <button type="button" id="viewer-zoom" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-zoom-in"/></svg><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg><span id="zoom-label">实际大小</span></button>
+      <a id="viewer-original" href="images/login.png" target="_blank" rel="noopener" aria-label="在新窗口打开原图">原图<svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
+    </div>
+  </dialog>
+  <footer class="wrap">
+    <a href="#home" class="endmark"><img src="images/qianlimu.svg" width="25" height="25" alt="">千里目远程桌面</a>
+    <a href="verification.html">验收记录</a><a href="account/PRIVACY.md">隐私说明</a><a href="account/LICENSE">开源许可证</a>
+  </footer>
+</body>
+</html>

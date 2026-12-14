@@ -29,7 +29,7 @@ class UpdateChecker {
   enum class Status { Idle, Checking, UpToDate, Available, Failed, CertificateError };
 
   explicit UpdateChecker(std::string current_version,
-                         Fetch fetch = CheckUpdate);
+                         Fetch fetch = {});
   ~UpdateChecker();
 
   // Manual requests bypass the schedule, but share an already running check.

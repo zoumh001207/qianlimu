@@ -1,0 +1,72 @@
+.receipt .wrap {width:min(1140px,91vw)}
+.receipt .brand {color:var(--ink)}
+.receipt main {padding:48px 0 42px;overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1fr) 216px;column-gap:clamp(28px,5vw,78px);align-items:start}
+.report-title {grid-column:1/-1;margin-bottom:15px}
+.receipt article,.receipt #hashes {grid-column:1;min-width:0}
+.contents {grid-column:2;grid-row:2/4;position:sticky;top:24px;display:flex;flex-direction:column;gap:1px;border-left:1px solid var(--line);padding-left:15px;max-height:calc(100vh - 48px);overflow:auto}
+.contents strong {display:flex;gap:8px;align-items:center;font-size:15px;padding:3px 12px;margin-bottom:9px}
+.contents strong .icon {color:var(--blue);width:18px;height:18px}
+.receipt .contents a {display:flex;align-items:center;font-size:14px;text-decoration:none;color:#435d78;padding:8px 12px;line-height:1.5;border-radius:8px;min-height:42px;outline-offset:-3px}
+.receipt .contents a:is(:hover,:focus-visible) {color:var(--blue);background:var(--soft)}
+.receipt :is(article h2,#hashes) {scroll-margin-top:26px}
+.receipt #hashes .icon {width:23px;height:23px;margin-right:9px;color:var(--blue);vertical-align:-3px}
+.receipt article>:first-child {margin-top:0}
+.receipt article h2:target,.receipt #hashes:target h2 {color:var(--blue)}
+.receipt main h1 {text-wrap:balance;font-size:clamp(28px,3vw,38px);letter-spacing:-.02em;margin:15px 0 10px}
+.receipt h2 {font-size:24px;line-height:1.4;margin:44px 0 16px}
+.receipt main :is(p,ul,table,dl) {text-wrap:pretty;font-size:15px;line-height:1.95;color:#344b6c}
+.receipt main p+p {margin-top:12px}
+.receipt ul {padding:0 0 0 1.2em;margin:0}
+.receipt li::marker {color:#4978dc}
+.receipt li+li {margin-top:10px}
+.receipt main a {text-decoration:underline;text-underline-offset:3px;text-decoration-color:#a4bafa}
+.receipt main a:hover {text-decoration-color:currentColor}
+.receipt table {border-collapse:separate;border-spacing:0;width:100%;background:#fff;border-radius:15px;overflow:hidden;border:1px solid var(--line)}
+.receipt table th,.receipt table td {padding:16px 20px;vertical-align:top;text-align:left}
+.receipt table th {font-weight:650;color:var(--ink)}
+.receipt tbody th {width:23%}
+.receipt thead {background:#ecf3ff}
+.receipt tbody :is(th,td) {border-top:1px solid var(--line)}
+.receipt dl {padding:8px 22px;background:#f5f8ff;border:1px solid var(--line);border-radius:15px}
+.receipt dt {margin:12px 0 2px;font-weight:600}
+.receipt dd {margin:0 0 12px}
+.receipt dd+dt {border-top:1px solid var(--line);padding-top:12px}
+.receipt dd code {background:none;padding:0;font-size:14px}
+@media(max-width:870px) {
+  .receipt main {display:block}
+  .contents {position:static;flex-direction:row;flex-wrap:wrap;gap:2px 5px;max-height:none;overflow:visible;background:#f3f7fc;padding:12px;border:0;border-radius:13px;margin:24px 0}
+  .contents strong {flex-basis:100%;padding:3px 8px;margin-bottom:2px}
+  .receipt .contents a {color:#1f53aa;padding:6px 8px;min-height:44px}
+}
+@media(max-width:425px) {
+  .receipt .top {flex-wrap:wrap;gap:0;padding-top:14px}
+  .receipt nav {flex-basis:100%;justify-content:space-between}
+  .receipt nav a {font-size:14px}
+  .receipt .brand img {width:32px;height:32px}
+  .receipt .brand strong {font-size:20px}
+  .receipt .brand span {display:block}
+  .receipt .contents a {font-size:13px}
+}
+@media(max-width:740px) {
+  .receipt main {padding:32px 0}
+  .receipt h2 {font-size:21px;margin-top:32px}
+  .receipt main :is(p,ul,table,dl) {font-size:14px;line-height:1.85}
+  .receipt tbody th {width:30%}
+  .receipt table th,.receipt table td {padding:10px}
+  .receipt dl {padding:5px 14px}
+  .receipt dd code {font-size:12px}
+}
+@media print {
+  .receipt nav,.receipt footer,.receipt .contents {display:none}
+  .receipt main {display:block}
+  .receipt,.receipt dl {background:white}
+  .receipt .wrap {width:100%}
+  .receipt header .top {min-height:0;height:48px;padding:0}
+  .receipt main {padding:18px 0}
+  .receipt main h1 {font-size:21pt}
+  .receipt h2 {font-size:15pt;margin:24px 0 8px;break-after:avoid}
+  .receipt tr,.receipt li,.receipt dl {break-inside:avoid}
+  .receipt main :is(p,ul,table,dl,code),.receipt dd code {font-size:10pt;line-height:1.55;color:#172b45}
+  .receipt table th,.receipt table td {padding:7px 10px}
+  .receipt main a {color:inherit;text-decoration:none}
+}

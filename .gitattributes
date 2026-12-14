@@ -3,3 +3,16 @@
 *.lua linguist-language=Xmake
 deps/thirdparty/slint/patches/*.patch text eol=lf whitespace=-blank-at-eol
 apps/harmony/desktop-port/*.patch text eol=lf whitespace=-blank-at-eol
+*.sh text eol=lf
+PRIVACY.md text eol=lf
+apps/account/** text eol=lf
+# 官网按文件字节核对发布版本，固定资源与许可原文的检出换行，避免不同平台生成不同摘要。
+apps/site/** text eol=lf
+apps/desktop/resources/brand/qianlimu.svg text eol=lf
+LICENSE text eol=crlf
+apps/site/assets/*.woff2 binary -eol
+# 山水插图是二进制文件，换行转换会损坏压缩数据。
+*.webp binary -eol
+apps/account/deploy/*.cmd text eol=crlf
+apps/android/test/account/*.java text eol=lf
+apps/android/app/src/main/java/cn/crossdesk/mobile/MobileAccountClient.java text eol=lf

@@ -129,8 +129,13 @@ int main() {
     std::cerr << "connection_runtime.cpp synthesizes a Failed status\n";
     ok = false;
   }
+  // 当前实现通过原子交换判断是否首次连通，直连回调则交给独立的会话管理器。
   ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,
-                       "props->connection_status_.store(status);");
+                       "previous_status = props->connection_status_.exchange(status);");
+  ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,
+                       "previous_status != MiniRtcConnectionStatus::MiniRtcConnectionConnected");
+  ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,
+                       "session->Status(status);");
   ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,
                        "case MiniRtcConnectionStatus::MiniRtcConnectionFailed:");
   ok &= ExpectContains("connection_runtime.cpp", connection_runtime_cpp,

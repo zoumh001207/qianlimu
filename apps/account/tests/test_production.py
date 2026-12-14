@@ -1,0 +1,263 @@
+"""验证千里目正式配置工具，不连接网络或真实邮箱、微信，容器操作均为替身。"""
+from contextlib import redirect_stdout
+import copy
+import getpass
+import io
+import json
+import os
+from pathlib import Path
+import secrets
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import warnings
+
+DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
+sys.path.insert(0, str(DEPLOY))
+import production as prod
+import upgrade
+
+
+def resolved(values):
+    # 这里模拟 docker compose config 对测试输入的展开，真实展开另由服务器上的 rehearse 验证。
+    env = {k: v for k, v in values.items() if k not in {"QLM_DB_ROOT", "QLM_AUTHORITY"}}
+    env.update(QLM_DB_USER="qianlimu", QLM_DB_URL="jdbc:mysql://db:3306/qianlimu?sslMode=REQUIRED")
+    db = {"MYSQL_DATABASE": "qianlimu", "MYSQL_USER": "qianlimu", "MYSQL_PASSWORD": values["QLM_DB_PASSWORD"],
+          "MYSQL_ROOT_PASSWORD": values["QLM_DB_ROOT"]}
+    return {"services": {"account": {"environment": env, "healthcheck": {"test": ["Host: " + values["QLM_AUTHORITY"]]},
+                                       "networks": {"front": None, "data": None}},
+                         "db": {"environment": db, "image": "mysql:8.4", "networks": {"data": None},
+                                "volumes": [{"type": "volume", "source": "account-data", "target": "/var/lib/mysql"}]}},
+            "volumes": {"account-data": {"name": "qianlimu-live_account-data"}},
+            "networks": {"data": {"internal": True, "name": "qianlimu-live_data"},
+                         "front": {"name": "qianlimu-live_front"}}}
+
+
+class ProductionTest(unittest.TestCase):
+    def setUp(self):
+        self.workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(self.workspace.cleanup)
+        self.root = Path(self.workspace.name) / "account-live"
+        self.root.mkdir(mode=0o700)
+        self.env = self.root / ".env"
+        for obj, key, val in ((prod, "ROOT", self.root), (prod, "ENV", self.env),
+                              (upgrade, "ROOT", self.root), (upgrade, "PROJECT", "qianlimu-live"),
+                              (upgrade, "LIVE", True), (upgrade, "PUBLISHED", "18582")):
+            p = patch.object(obj, key, val)
+            p.start()
+            self.addCleanup(p.stop)
+        self.common = prod.initial("Id.Qianlimu.CN", "测试服务主体", "contact@example.invalid")
+        self.qq = prod.with_qq(self.common, "mailbox-test@qq.com", secrets.token_hex(12))
+        self.wx = prod.with_wechat(self.common, "wx" + secrets.token_hex(8), secrets.token_hex(16))
+        self.both = prod.with_wechat(self.qq, self.wx["QLM_WECHAT_ID"], self.wx["QLM_WECHAT_SECRET"])
+
+    def test_isolated_template(self):
+        preview = (DEPLOY / "compose.yaml").read_text(encoding="utf8")
+        live = prod.render_compose(preview)
+        self.assertTrue(live.startswith("name: qianlimu-live\n"))
+        self.assertIn("127.0.0.1:18582:18581", live)
+        self.assertNotIn("127.0.0.1:18581:18581", live)
+        self.assertNotIn("QLM_OUTBOX", live)
+        self.assertIn("QLM_AUTHORITY:?", live)
+        self.assertIn("QLM_ORIGIN:?", live)
+        with self.assertRaises(upgrade.Refused):
+            prod.render_compose(live)
+        with self.assertRaises(upgrade.Refused):
+            prod.render_compose(preview.replace("127.0.0.1:18581", "0.0.0.0:18581"))
+
+    def test_real_hostname_required(self):
+        self.assertEqual(self.common["QLM_ORIGIN"], "https://id.qianlimu.cn")
+        for name in ("localhost", "10.0.0.1", "127.1", "https://example.cn", "example.cn/path", "test.invalid",
+                     "www.example.com", "id.a.test", "foo.0xff", "demo@site.cn", "abc..cn", "服务.cn", "[::1]", "x.cn:443"):
+            with self.subTest(name=name), self.assertRaises(upgrade.Refused):
+                prod.origin(name)
+        with self.assertRaises(upgrade.Refused):
+            prod.initial("id.qianlimu.cn", "", "user")
+        with self.assertRaises(upgrade.Refused):
+            prod.initial("id.qianlimu.cn", "user", "contact", "127.0.0.1, 127.0.0.2")
+
+    def test_private_credential_handling(self):
+        for x in ("x\nQLM_DB_ROOT=bad", "x'", "x\\", "$abc", " " * 2, "a\tb", "\x00", "a" * 321):
+            with self.assertRaises(upgrade.Refused):
+                prod.serialize(dict(self.qq, QLM_OPERATOR=x))
+        for sender, code in (("x@foxmail.com", secrets.token_hex(10)), ("u@qq.com", "bad"),
+                             ("<sender>@qq.com", secrets.token_hex(10)), ("x@qq.com", "!" * 18)):
+            with self.assertRaises(upgrade.Refused):
+                prod.with_qq(self.common, sender, code)
+        with self.assertRaises(upgrade.Refused):
+            prod.with_wechat(self.common, "bad", secrets.token_hex(12))
+        with self.assertRaises(upgrade.Refused):
+            prod.with_wechat(self.wx, "wx" + secrets.token_hex(8), secrets.token_hex(16))
+        with self.assertRaises(upgrade.Refused):
+            prod.with_qq(self.qq, "other@qq.com", secrets.token_hex(12))
+
+    def test_no_noninteractive_or_echo_fallback(self):
+        with patch.object(sys.stdin, "isatty", return_value=False), patch.object(getpass, "getpass") as read:
+            with self.assertRaises(upgrade.Refused):
+                prod.ask_secret("测试")
+            read.assert_not_called()
+        def unsafe(*args):
+            warnings.warn("unsafe", getpass.GetPassWarning)
+            return "unexpected"
+        with patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stderr, "isatty", return_value=True), \
+             patch.object(getpass, "getpass", side_effect=unsafe), self.assertRaises(getpass.GetPassWarning):
+            prod.ask_secret("测试")
+
+    def test_independent_keys_and_strict_file(self):
+        self.assertEqual(len({self.common[k] for k in ("QLM_SECRET", "QLM_DB_ROOT", "QLM_DB_PASSWORD")}), 3)
+        self.assertNotEqual(self.common["QLM_SECRET"], prod.initial("id.qianlimu.cn", "a", "b")["QLM_SECRET"])
+        raw = prod.serialize(self.both)
+        self.assertEqual(prod.parse(raw), self.both)
+        for data in (raw + b"EXTRA='X'\n", raw + raw, raw.replace(b"QLM_SECRET=", b""),
+                     raw.replace(b"\n", b"\r\n"), raw + b"\n", b""):
+            with self.assertRaises(upgrade.Refused):
+                prod.parse(data)
+
+    def test_all_modes_sanitize_output(self):
+        def render(*, candidate):
+            return resolved(prod.parse(candidate.read_bytes()))
+        output = io.StringIO()
+        with patch.object(upgrade, "settings_check", side_effect=render) as check, redirect_stdout(output):
+            prod.rehearse()
+        self.assertEqual(check.call_count, 3)
+        self.assertNotIn("qianlimu.invalid", output.getvalue())
+        self.assertNotIn("@qq.com", output.getvalue())
+        self.assertFalse(list(self.root.iterdir()))
+        for mode, values in (("qq", self.qq), ("wechat", self.wx), ("both", self.both)):
+            with patch.object(upgrade, "settings_check", return_value=resolved(values)):
+                self.assertEqual(prod.verify(values, None), mode)
+
+    def test_invalid_settings_cannot_escape(self):
+        for change in ({"QLM_DELIVERY":"outbox"}, {"QLM_QQ_ONLY":"false"}, {"QLM_SMTP_HOST":"other.qq.com"},
+                       {"QLM_OPERATOR":self.both["QLM_WECHAT_SECRET"]}, {"QLM_DB_ROOT":self.both["QLM_SECRET"]}):
+            values = dict(self.both, **change)
+            with patch.object(upgrade, "settings_check", return_value=resolved(values)), self.assertRaises(upgrade.Refused) as exc:
+                prod.verify(values, None)
+            self.assertNotIn(self.both["QLM_WECHAT_SECRET"], str(exc.exception))
+        with patch.object(upgrade, "settings_check", return_value=resolved(self.qq)), self.assertRaises(upgrade.Refused):
+            prod.verify(self.both, None)
+
+    def test_reject_other_volume_or_network(self):
+        cfg = resolved(self.both)
+        upgrade.verify_live_scope(cfg)
+        for path, replacement in ((("volumes","account-data","name"), "qianlimu_account-data"),
+                                  (("volumes","account-data","driver_opts"), {"device":"/opt"}),
+                                  (("networks","data","internal"), False),
+                                  (("networks","front","name"), "qianlimu_front"),
+                                  (("services","db","network_mode"), "host"),
+                                  (("services","account","privileged"), True),
+                                  (("services","account","environment","QLM_DELIVERY"), "outbox")):
+            bad = copy.deepcopy(cfg)
+            key = bad
+            for name in path[:-1]:
+                key = key[name]
+            key[path[-1]] = replacement
+            with self.assertRaises(upgrade.Refused):
+                upgrade.verify_live_scope(bad)
+
+    def test_production_gateway(self):
+        with patch.object(prod, "ROOT", DEPLOY):
+            rendered = prod.gateway("login.qianlimu.cn")
+            self.assertIn("server_name login.qianlimu.cn;", rendered)
+            self.assertIn("proxy_pass http://127.0.0.1:18582;", rendered)
+            self.assertIn("access_log off;", rendered)
+            self.assertNotIn("18581", rendered)
+            self.assertNotIn("@ACCOUNT_HOST@", rendered)
+            self.assertNotIn(self.qq["QLM_SMTP_PASSWORD"], rendered)
+            for wrong in ("id.example.com", "q.cn; return 200;", "q.cn:123", "q.cn/"):
+                with self.assertRaises(upgrade.Refused):
+                    prod.gateway(wrong)
+
+    def test_existing_instances(self):
+        database = "d" * 64
+        application = "a" * 64
+        db_mount = [{"Type":"volume", "Destination":"/var/lib/mysql", "Name":"qianlimu-live_account-data"}]
+        app_mount = [{"Type":"bind", "Destination":"/app/qianlimu.jar", "Source":str(upgrade.ACTIVE), "RW":False}]
+        bindings = {"18581/tcp":[{"HostIp":"127.0.0.1","HostPort":"18582"}]}
+        base = [database + "\n" + application, f"{self.root}\ndb\nnull\n" + json.dumps(db_mount),
+                f"{self.root}\naccount\n" + json.dumps(bindings) + "\n" + json.dumps(app_mount)]
+        with patch.object(upgrade, "run", side_effect=base):
+            self.assertEqual(prod.containers(), {"account": application, "db": database})
+        for original, replacement in ((str(self.root), "other"), ("qianlimu-live_", "qianlimu_"),
+                                      ("127.0.0.1", "0.0.0.0"), ("18582", "18581"), ('"RW": false','"RW": true')):
+            with patch.object(upgrade, "run", side_effect=[s.replace(original, replacement) for s in base]), \
+                 self.assertRaises(upgrade.Refused):
+                prod.containers()
+
+    def test_start_checks_fresh_scope_or_retains_existing_database(self):
+        target = {"account":"a" * 64, "db":"d" * 64}
+        for existing in ({}, {"account":"b" * 64,"db":target["db"]}):
+            with patch.object(upgrade, "local_project"), patch.object(prod, "read_env", return_value=self.both), \
+                 patch.object(prod, "verify", return_value="both"), patch.object(prod, "fresh_project") as fresh, \
+                 patch.object(prod, "containers", side_effect=[existing, target]), \
+                 patch.object(upgrade, "run") as call, patch.object(upgrade, "digest", return_value="1"*64), \
+                 patch.object(upgrade, "inspect_jar"), patch.object(upgrade, "recreate") as recreate, \
+                 patch.object(upgrade, "container", return_value=(target["db"], "healthy")), \
+                 patch.object(upgrade, "check_running", return_value=(target["account"], target["db"])), \
+                 redirect_stdout(io.StringIO()):
+                prod.start()
+                self.assertIn("never", call.call_args.args[0])
+                self.assertIn("--no-build", call.call_args.args[0])
+                if existing:
+                    recreate.assert_called_once_with("1"*64, target["db"])
+                    fresh.assert_not_called()
+                    self.assertIn("--no-recreate", call.call_args.args[0])
+                    self.assertEqual("db", call.call_args.args[0][-1])
+                else:
+                    fresh.assert_called_once()
+                    recreate.assert_not_called()
+
+    def test_no_takeover(self):
+        for index in range(3):
+            with patch.object(upgrade, "run", side_effect=[""] * index + ["busy"]), self.assertRaises(upgrade.Refused):
+                prod.fresh_project()
+
+    def test_confirm_live_container(self):
+        cid = "a" * 64
+        data = f"qianlimu-live\naccount\n{self.root}\nhealthy\n"
+        mapping = json.dumps({"18581/tcp": [{"HostIp":"127.0.0.1", "HostPort":"18582"}]})
+        with patch.object(upgrade, "run", side_effect=[cid, data + mapping]):
+            self.assertEqual(upgrade.container("account"), (cid, "healthy"))
+        with patch.object(upgrade, "run", side_effect=[cid, data + mapping.replace("18582", "18581")]), \
+             self.assertRaises(upgrade.Refused):
+            upgrade.container("account")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "正式部署只在 Linux 环境落盘")
+    def test_create_then_add_provider(self):
+        def render(*, candidate):
+            return resolved(prod.parse(candidate.read_bytes()))
+        with patch.object(upgrade, "settings_check", side_effect=render):
+            self.assertEqual(prod.save(self.qq), "qq")
+            self.assertEqual(self.env.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(FileExistsError):
+                prod.save(self.wx)
+            self.assertEqual(prod.read_env(), self.qq)
+            self.assertEqual(prod.save(self.both, self.qq), "both")
+            with self.assertRaises(upgrade.Refused):
+                prod.save(dict(self.both, QLM_SECRET=secrets.token_urlsafe(48)), self.both)
+            with self.assertRaises(upgrade.Refused):
+                prod.save(self.both, self.qq)
+            self.assertEqual(prod.read_env(), self.both)
+        self.assertEqual(list(self.root.iterdir()), [self.env])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "私有目录和链接检查适用于 Linux")
+    def test_failed_check_keeps_configuration(self):
+        self.env.write_bytes(prod.serialize(self.qq))
+        self.env.chmod(0o600)
+        with patch.object(upgrade, "settings_check", side_effect=upgrade.Refused("预检失败")), self.assertRaises(upgrade.Refused):
+            prod.save(self.both, self.qq)
+        self.assertEqual(prod.read_env(), self.qq)
+        self.assertFalse(list(self.root.glob(".candidate-*")))
+        link = self.root / "link"
+        os.link(self.env, link)
+        with self.assertRaises(upgrade.Refused):
+            prod.read_env()
+        link.unlink()
+        self.env.chmod(0o644)
+        with self.assertRaises(upgrade.Refused):
+            prod.read_env()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,14 +12,14 @@
 #include <cstdint>
 #include <string>
 
-#include "secure_desktop_cursor_state.h"
+#include "../screen_capturer/secure_desktop_cursor_state.h"
 
 namespace crossdesk {
 
 inline constexpr wchar_t kCrossDeskSessionHelperPipePrefix[] =
-    L"\\\\.\\pipe\\CrossDeskSessionHelper-";
+    L"\\\\.\\pipe\\QianLiMuSessionHelper-";
 inline constexpr wchar_t kCrossDeskSecureInputHelperPipePrefix[] =
-    L"\\\\.\\pipe\\CrossDeskSecureInputHelper-";
+    L"\\\\.\\pipe\\QianLiMuSecureInputHelper-";
 inline constexpr char kCrossDeskSessionHelperStatusCommand[] = "status";
 inline constexpr char kCrossDeskSecureInputKeyboardCommandPrefix[] =
     "keyboard:";
@@ -36,9 +36,9 @@ inline constexpr char kCrossDeskSecureInputCaptureStopCommand[] =
     "capture-stop";
 inline constexpr DWORD kCrossDeskSecureInputPipeBufferBytes = 16 * 1024 * 1024;
 inline constexpr wchar_t kCrossDeskSecureDesktopFrameMappingPrefix[] =
-    L"Global\\CrossDeskSecureDesktopFrame-";
+    L"Global\\QianLiMuSecureDesktopFrame-";
 inline constexpr wchar_t kCrossDeskSecureDesktopFrameReadyEventPrefix[] =
-    L"Global\\CrossDeskSecureDesktopFrameReady-";
+    L"Global\\QianLiMuSecureDesktopFrameReady-";
 inline constexpr uint32_t kCrossDeskSecureDesktopFrameMagic = 0x50444358;
 // Version 3 distinguishes embedded, hidden and unavailable cursor states.
 // The GUI and local session helper must be deployed together.

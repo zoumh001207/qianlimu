@@ -458,6 +458,7 @@ export class Sessions {
           server: p.server ?? config.server,
           port: p.port ?? config.port,
         };
+    if (!d.server) throw new Failure("SERVER_REQUIRED");
     if (p.device_alias && (p.server || p.port || p.label))
       throw new Failure("INVALID_ARGUMENT");
     if ((p.remember_password || p.remember_unlock_password || p.persistent_authorization) && !p.save_device)

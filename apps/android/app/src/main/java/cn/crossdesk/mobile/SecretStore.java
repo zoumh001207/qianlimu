@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /** Server-scoped credentials encrypted with a non-exportable Android Keystore key. */
 final class SecretStore {
-    private static final String ALIAS = "crossdesk.signaling.v1";
+    private static final String ALIAS = "qianlimu.signaling.v1";
     private final SharedPreferences preferences;
     SecretStore(Context context) { preferences = context.getSharedPreferences("identities", Context.MODE_PRIVATE); }
     private SecretKey key() throws Exception {

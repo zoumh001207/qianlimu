@@ -1,0 +1,11 @@
+private/
+state/
+backups/
+*.qlmbak
+bind.env
+.owner
+.previous/
+__pycache__/
+*.pem
+*.key
+*.crt

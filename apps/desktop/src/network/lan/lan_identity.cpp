@@ -192,7 +192,7 @@ void CreateCertificate(const std::filesystem::path& key_path,
   auto* name = X509_get_subject_name(cert.get());
   X509_NAME_add_entry_by_txt(
       name, "CN", MBSTRING_ASC,
-      reinterpret_cast<const unsigned char*>("CrossDesk LAN"), -1, -1, 0);
+      reinterpret_cast<const unsigned char*>("QianLiMu LAN"), -1, -1, 0);
   X509_set_issuer_name(cert.get(), name);
   for (const auto& extension :
        {std::pair<int, const char*>{NID_basic_constraints, "critical,CA:FALSE"},
@@ -230,6 +230,38 @@ unsigned ParsePort(const std::string& value) {
 bool IsIpAddress(const std::string& value) {
   char normalized[129]{};
   return MiniRtcNormalizeDirectAddress(value.data(), value.size(), normalized, sizeof(normalized)) == 0;
+}
+bool IsLanPeerAddress(const std::string& address, const std::vector<Interface>& interfaces) {
+  if (!IsIpAddress(address)) return false;
+  const bool v4 = address.find(':') == std::string::npos;
+  const int family = v4 ? AF_INET : AF_INET6;
+  const auto parse = [family](const std::string& ip, std::array<unsigned char, 16>& bytes) {
+    return inet_pton(family, ip.substr(0, ip.find('%')).c_str(), bytes.data()) == 1;
+  };
+  std::array<unsigned char, 16> peer{};
+  if (!parse(address, peer)) return false;
+
+  // 保留企业内网跨子网直连，并支持 IPv4/IPv6 链路本地地址和 IPv6 唯一本地地址。
+  if (v4) {
+    if (peer[0] == 10 || (peer[0] == 172 && (peer[1] & 0xf0) == 16) ||
+        (peer[0] == 192 && peer[1] == 168) || (peer[0] == 169 && peer[1] == 254))
+      return true;
+  } else if ((peer[0] & 0xfe) == 0xfc || (peer[0] == 0xfe && (peer[1] & 0xc0) == 0x80)) {
+    return true;
+  }
+
+  // 使用全球单播地址的局域网也可以直连，但必须匹配本地网卡的实际前缀，忽略默认路由。
+  for (const auto& nic : interfaces) {
+    const auto bits = nic.prefix_length;
+    if (!bits || bits > (v4 ? 32u : 128u)) continue;
+    std::array<unsigned char, 16> local{};
+    if (!parse(nic.address, local)) continue;
+    const auto full = bits / 8, rest = bits % 8;
+    if (std::equal(peer.begin(), peer.begin() + full, local.begin()) &&
+        (!rest || ((peer[full] ^ local[full]) >> (8 - rest)) == 0))
+      return true;
+  }
+  return false;
 }
 std::string NormalizeAddress(const std::string& value) {
   char normalized[129]{};
@@ -421,7 +453,8 @@ std::vector<Interface> EnumerateInterfaces(InterfaceFilter filter) {
 #endif
     if (physical_only && !physical) continue;
     unsigned prefix = 0;
-    if (multicast_only && a->ifa_netmask) {
+    // 普通直连和组播发现都要使用网卡前缀判断地址是否位于同一子网。
+    if (a->ifa_netmask) {
       const bool v4 = a->ifa_addr->sa_family == AF_INET;
       const auto* mask =
           v4 ? reinterpret_cast<const unsigned char*>(

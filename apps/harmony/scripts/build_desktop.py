@@ -55,12 +55,14 @@ def write_about_resources(output, version):
 
     revision = git(ROOT, 'rev-parse', 'HEAD')
     mini = git(ROOT / 'deps/submodules/minirtc', 'rev-parse', 'HEAD')
-    repository = 'https://github.com/kunkundi/crossdesk'
+    repository = 'https://github.com/zoumh001207/qianlimu'
     source = repository + (f'/tree/{revision}' if revision else '')
     gpl = {'title': 'GNU GPL v3', 'text': (ROOT / 'LICENSE').read_text()}
     components = [
-        {'id': 'crossdesk', 'name': 'CrossDesk', 'version': version,
+        {'id': 'qianlimu', 'name': 'QianLiMu', 'version': version,
          'license': 'GPL-3.0-only', 'sourceURL': source, 'documents': [gpl]},
+        {'id': 'crossdesk', 'name': 'CrossDesk', 'version': '1.7.10',
+         'license': 'GPL-3.0-only', 'sourceURL': 'https://github.com/kunkundi/crossdesk/tree/v1.7.10', 'documents': [gpl]},
         {'id': 'minirtc', 'name': 'MiniRTC', 'version': mini[:12],
          'license': 'LGPL-3.0-only',
          'sourceURL': 'https://github.com/kunkundi/minirtc' + (f'/tree/{mini}' if mini else ''),
@@ -82,7 +84,7 @@ def write_about_resources(output, version):
                                      'v' + item['version'].removeprefix('v')]):
             components.append(item)
             seen.add(name)
-    components.sort(key=lambda item: (item['id'] != 'crossdesk', item['name'].lower()))
+    components.sort(key=lambda item: (item['id'] != 'qianlimu', item['name'].lower()))
     data = json.dumps({'components': components, 'revision': revision[:12],
                        'sourceURL': source,
                        'buildURL': f'{repository}/blob/{revision or "main"}/apps/harmony/README.md'},

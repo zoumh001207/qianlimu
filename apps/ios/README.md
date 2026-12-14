@@ -1,10 +1,10 @@
-# CrossDesk Mobile (native iOS)
+# QianLiMu (native iOS)
 
-[App Store](https://apps.apple.com/app/id6828859211) · [User guide](../../docs/USER_GUIDE_EN.md#ios) · [Build and signing](#build) · [Licenses](#third-party-licenses)
+[LAN setup](../../docs/QIANLIMU.md) · [User guide](../../docs/USER_GUIDE_EN.md#ios) · [Build and signing](#build) · [Licenses](#third-party-licenses)
 
-The native iPhone and iPad app controls remote computers. Install from the App Store or build and sign a copy with the steps below.
+Build and sign the native QianLiMu controller for iPhone and iPad using the instructions below.
 
-On the home screen, enter the computer’s nine-digit device ID and connection password. For a reachable LAN host, paste the address shown in its direct IP mode and use its separate direct IP password. Allow Local Network access when prompted. During a session, choose **Native touch** in the floating menu to send finger gestures to a host that supports touch input. See [direct IP connections](../../docs/USER_GUIDE_EN.md#lan-direct) and [mobile input modes](../../docs/USER_GUIDE_EN.md#mobile-input).
+Direct IP is the default. A nine-digit device ID requires a configured self-hosted server. On the home screen, paste the address shown in its direct IP mode and use its separate direct IP password. Allow Local Network access when prompted. During a session, choose **Native touch** in the floating menu to send finger gestures to a host that supports touch input. See [direct IP connections](../../docs/USER_GUIDE_EN.md#lan-direct) and [mobile input modes](../../docs/USER_GUIDE_EN.md#mobile-input).
 
 This target is a native MiniRTC controller. It uses the same WebSocket
 signaling, libnice ICE, SRTP/RTP and data-stream protocol as the desktop app.
@@ -93,15 +93,15 @@ Clone the repository with its submodules. Run these commands from the parent
 directory where you want to place the checkout:
 
 ```sh
-git clone --recurse-submodules https://github.com/kunkundi/crossdesk.git
-cd crossdesk
+git clone --recurse-submodules https://github.com/zoumh001207/qianlimu.git
+cd qianlimu
 ```
 
 For an existing checkout, run `git submodule update --init --recursive` from
 the repository root. All remaining commands below use that root directory.
 For a released app, select the tag shown in **Settings → About and open-source
 licenses** when cloning: `git clone --branch <source-tag> --recurse-submodules
-https://github.com/kunkundi/crossdesk.git`. Combined releases share the desktop
+https://github.com/zoumh001207/qianlimu.git`. Combined releases share the desktop
 tag's numeric version. Use the source tag or commit recorded in the app to
 identify its exact source.
 
@@ -120,9 +120,7 @@ with Xmake precompiled package downloads disabled.
 
 1. Open `apps/ios/CrossDeskMobile.xcodeproj` and select the `CrossDeskMobile`
    target and scheme.
-2. Under **Signing & Capabilities**, select your own development team and set
-   a bundle identifier available to that team. The checked-in signing team
-   and `com.chunkdash.crossdesk` identifier belong to ChunkDash.
+2. Under **Signing & Capabilities**, select your own development team. Use `cn.qianlimu.mobile` if available to your team, or set a bundle ID you control.
 3. Connect and select a physical iPhone or iPad, configure device trust and
    Developer Mode as prompted by Xcode, then build and run. See Apple's
    [device setup guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices).
@@ -226,10 +224,10 @@ The workflow builds with the minimum supported Xmake version (3.1.1) and retains
 the pinned Xcode/SDK, dependency cache, native input validation, unsigned arm64
 Release build, and app-bundle verification. Unit tests run locally as needed.
 
-- `crossdesk-ios-arm64-unsigned-v<version>-<date>.ipa` contains the verified app
+- `qianlimu-ios-arm64-unsigned-v<version>-<date>.ipa` contains the verified app
   in `Payload/CrossDeskMobile.app`. Sign it with your own development identity
   and a provisioning profile for your device before installing it.
-- `crossdesk-ios-arm64-unsigned-v<version>-<date>.zip` contains the same app,
+- `qianlimu-ios-arm64-unsigned-v<version>-<date>.zip` contains the same app,
   source metadata, third-party source catalog, rights notice and debug symbols.
 
 For combined `v*` releases, both files use the same version,
@@ -255,25 +253,13 @@ git push origin ios-v1.7.6-20261112
 ```
 
 The tag starts the iOS build, publishes the IPA and ZIP to a dedicated
-GitHub Release and uploads the ZIP to the download server. The tag version must
+GitHub Release and optionally uploads the ZIP to a configured download server. The tag version must
 match the iOS target, and its date must be valid. To retry a release, run `Release Mobile`
 manually and enter the existing tag in `source_tag`; it builds that tag's source
 even when the workflow is dispatched from a different branch. Source metadata
 records the iOS tag and exact application/MiniRTC commits.
 
-Mobile releases keep the desktop `latest` tag and GitHub's latest release
-selection unchanged. After uploading the ZIP, the workflow merges its server
-URL, version and release date into `downloads.ios-arm64` in the shared
-`https://version.crossdesk.cn/version.json`.
-This entry describes the unsigned download artifact; the iOS app checks the
-App Store listing for its own updates instead.
-Top-level desktop version information and other platforms' entries are retained.
-Uploads preserve other platforms' files and use the existing `SERVER_HOST`,
-`SERVER_USER` and `SERVER_KEY` repository secrets. Regular desktop version tags
-still publish all platforms and update their download entries through
-`Build and Release`. All publishing jobs share one queue when updating the manifest.
-To upload an existing release and refresh its download metadata without rebuilding,
-run `Update version.json from Release` with its existing `source_tag`.
+Mobile releases keep the desktop `latest` tag. Publishing to an independent download server requires both `QIANLIMU_VERSION_URL` and `QIANLIMU_DOWNLOAD_BASE`. Without these variables the server upload and version manifest steps are skipped.
 
 No Apple signing secrets are needed. Sign the app yourself before installing
 it on a device. Push any referenced MiniRTC commit before the parent repository
@@ -392,33 +378,7 @@ forwarding. Actual password entry still requires validation on updated Windows.
 
 ## App updates
 
-After network consent, the app queries Apple's public Lookup API on launch,
-on return from the background, and after a remote connection ends while active.
-Successful results are reused in memory for six hours; failed checks defer the
-next automatic attempt for 15 minutes. There is no timer or automatic retry.
-**检查更新** bypasses this cooldown. Concurrent triggers share the pending
-request. Backgrounding or withdrawing consent cancels requests and ignores
-stale replies; failures retain an already discovered update.
-
-`CrossDeskAppStoreID` in `CrossDeskMobile/Info.plist` identifies the App Store
-listing (`6828859211`). Forks must set their own App ID and bundle identifier;
-responses are accepted only when both identities match. Lookup uses the current
-StoreKit storefront, converting its three-letter country code to two letters.
-When StoreKit has no storefront, the device's region is used; an unknown region
-fails the check instead of silently querying the US store.
-
-Only the published App Store `version` is compared numerically with
-`CFBundleShortVersionString`. Desktop patches, build dates, `CFBundleVersion`,
-TestFlight builds and unsigned GitHub artifacts do not trigger App Store update
-notices. An empty Lookup result has its own unavailable message, not an
-up-to-date message. A newer release requiring a newer iOS version shows that
-requirement without an installable-update badge.
-
-Installable new releases show the existing red badge on the home Settings
-button and “新版本” with a red dot in Settings → About. About shows the version
-and **前往 App Store 更新**, linking directly to the application's App Store
-page. The remote desktop's separate upgrade check still uses the CrossDesk
-version manifest.
+Automatic checks are disabled by default. A future App Store release needs a matching bundle identifier and `QianLiMuAppStoreID`. The optional remote desktop version source is configured separately with `QianLiMuReleaseURL`. The original CrossDesk App Store listing is not used.
 
 ## Announcements
 

@@ -1,44 +1,48 @@
-# CrossDesk Privacy Policy
+# 千里目远程桌面隐私政策 · QianLiMu Privacy Policy
 
-Last updated: December 9, 2026
+Last updated: December 14, 2026
 
 [中文](#中文) | [English](#english)
 
 ## 中文
 
-更新日期：2026 年 12 月 9 日
+更新日期：2026 年 12 月 14 日
 
-CrossDesk 重视您的个人信息与隐私保护。本政策说明我们在提供远程桌面服务时如何处理相关信息，以及您可以如何管理授权、保存的内容和数据请求。请在使用前阅读并了解本政策。
+千里目远程桌面提供局域网直连。使用直连无需注册或登录账号。本文介绍客户端和可选账号服务怎样处理信息，以及您可以怎样管理授权和数据。
 
 ### 一、适用范围
 
-本政策适用于 CrossDesk 桌面客户端、iOS、Android 与鸿蒙移动客户端，以及由 CrossDesk 项目维护者（以下简称“我们”）提供的默认网络服务。
+本政策适用于千里目桌面客户端、iOS、Android 和鸿蒙移动客户端。支持账号中心的客户端会显示单独入口。各平台功能以所用版本为准。
+
+千里目项目组运营的[官网](https://qlm.zoumh.com/)和[公网账号中心](https://qlm.zoumh.com/account/)使用境外基础设施。当前公网账号仅开放 QQ 邮箱验证。使用前请查阅[官网隐私政策](https://qlm.zoumh.com/privacy/)，了解访问、邮件、可选连接服务、处理地点及待核实的托管信息。本机预览与自托管环境的处理方式请分别核对。
 
 如果您选择自行部署或使用其他运营者提供的服务器，该服务器所处理的信息、保存期限及安全管理由相应运营者负责。请在使用前了解其隐私政策。本政策中有关客户端本地数据处理的说明仍适用。
 
 ### 二、我们处理的信息及用途
 
-**设备连接与身份验证。** 为登记设备、验证连接权限、查询在线状态及建立远程连接，客户端与服务端会处理设备 ID、认证信息及在线状态。服务端还会保存设备身份及认证校验信息、在线与离线时间、客户端版本与平台、设备关联记录，并生成必要的运行和安全日志，用于维持服务、排查故障及防止滥用。
+**局域网直连。** 在您发起或接受连接时，参与连接的设备会处理网络地址、设备身份、指纹和验证信息。默认不向公共信令或中继服务器登记设备。使用可选的自建连接服务时，运营者可能为验证权限、查询在线状态和排查故障保存设备标识、身份校验信息、在线时间、平台、版本和相关日志。
 
-**故障诊断。** 桌面、移动和命令行客户端为每个信令服务分别在本地保存随机诊断 ID，在登录时随请求发送。服务端用该 ID 关联登录、远控请求和断开日志，并为登录和远控请求分配事件编号。客户端保留最近一次信令或网络故障的服务地址、时间、错误码和可用的事件编号，供您主动复制反馈。诊断 ID 不作为访问凭据。
+**可选公网内测。** 只有在内测客户端选择千里目内测服务器、启用 ID 连接并完成所需的联网授权后，客户端才向该服务登记设备。信令服务处理设备标识、公钥、在线状态、来源地址、连接时间和诊断信息。服务端配置为定期清理超过 14 天的连接日志和连续离线超过 90 天的设备记录。中继服务使用有时限的凭据转发数据。返回仅 IP 直连可停止 ID 登录，已保存的服务端记录不会因此立即删除。无需邮箱或微信账号即可使用内测连接服务。
+
+**故障诊断。** 使用信令服务时，客户端可按服务分别保存随机诊断标识，用于关联登录和连接事件。客户端可能保留最近故障的服务地址、时间、错误码和事件编号，供您主动复制反馈。使用域名连接时，域名会交给系统的名称解析服务。
 
 **必要的网络信息。** 建立连接、网络地址转换穿透及中继转发需要处理 IP 地址、端口等网络信息。这些信息用于通信和网络诊断，不等同于读取设备的定位权限。连接服务、中继服务及网络请求可能产生相应日志。
 
 **远程会话内容。** 您发起或接受远程连接后，软件根据使用的功能在参与会话的设备之间传输画面、音频、键盘和鼠标操作、剪贴板文本及文件。会话内容可能包含个人或工作信息，请仅连接您拥有或已获授权使用的设备，并按需管理共享内容。
 
-只有您主动为某个会话开启麦克风透传时，CrossDesk 才会采集本机麦克风并向该远端设备发送声音，关闭透传或断开会话即停止采集。Android、iOS 和鸿蒙移动端仅在前台控制会话中经您授权使用麦克风，切到后台或仅观看即停止共享。
+只有您主动为某个会话开启麦克风透传时，千里目 才会采集本机麦克风并向该远端设备发送声音，关闭透传或断开会话即停止采集。Android、iOS 和鸿蒙移动端仅在前台控制会话中经您授权使用麦克风，切到后台或仅观看即停止共享。
 
-**版本检查。** 桌面客户端启动后会获取版本信息；iOS 与 Android 客户端在连接成功并收到远端版本信息后，会获取最新桌面版本信息，用于提示升级。该请求不携带设备 ID 或远端版本号，但网络服务会处理完成请求所必需的网络信息。
+**更新与联网。** 本版本默认关闭公共版本检查。打开网站、选择账号登录或配置自建服务会向所选服务发起网络请求，相关服务可以看到连接来源地址。
 
-CrossDesk 未集成广告投放、广告追踪或用户行为分析功能。客户端不会主动上传诊断日志、崩溃报告或用户行为分析数据。您主动向我们提交问题或日志时，请先移除与问题无关的个人信息及连接凭据。
+千里目 未集成广告投放、广告追踪或用户行为分析功能。客户端不会主动上传诊断日志、崩溃报告或用户行为分析数据。您主动向我们提交问题或日志时，请先移除与问题无关的个人信息及连接凭据。
 
 ### 三、数据传输与相关服务
 
-我们提供设备登记、连接协商、中继转发及版本检查服务。即使您使用自托管连接服务，客户端仍会按前述条件访问我们提供的版本服务。
+**可选账号服务。** 仅当您选择使用账号功能时，客户端才会联系您指定的账号服务。账号登录和设备授权用于管理登录设备，不会授予远程控制权限。账号服务不接收直连密码、远程画面、剪贴板和会话文件。
 
 远程会话内容优先在参与会话的设备间直接传输，必要时通过配置的中继服务器转发。中继服务用于实时转发，不提供会话录像或文件归档。客户端本地保存的画面预览和接收文件，按本政策相关说明处理。
 
-自托管服务器由您选择的运营者管理。更换连接服务器后，设备登记、连接协商及中继数据将由相应运营者处理。
+**登录和验证。** 邮箱登录需要提供邮箱地址。启用真实邮件服务后，发信服务商和收件方邮箱会处理地址和验证码邮件。演示信箱只接受以 @qianlimu.test 结尾的虚构地址，测试邮件保存在演示环境内。请勿使用真实个人信息。启用微信登录后，浏览器会打开微信授权页，服务器用临时授权码换取身份标识，保存其带密钥的摘要用于识别账号。服务器不索取邮箱或微信密码。
 
 ### 四、信息保存与安全措施
 
@@ -50,19 +54,23 @@ Android 中的设备身份及您选择保存的访问密码使用 Android Keysto
 
 **接收的文件。** iOS 接收文件保存在本应用的文件目录中，您可通过系统“文件”应用管理或删除。清除画面预览不会删除接收文件或最近连接记录。
 
-**服务端记录。** 为支持再次连接、服务运维和安全排查，设备身份、状态、关联记录及运行日志可能在连接结束后继续保存。保存范围和期限受服务运行需要、部署规则及适用的保留要求约束。您可以通过下述联系方式查询与您设备相关的信息及保存期限，或提出删除请求。撤回隐私授权、删除本地记录或卸载客户端，不会自动删除已产生的服务端记录；日志、备份和快照需分别核查和处理。
+**账号数据。** 账号中心保存账号编号、昵称、已绑定的邮箱地址或微信标识摘要、协议版本与时间。授权设备时会处理平台、设备名称、随机安装标识的摘要、授权时间和最近使用时间。客户端在本机保存账号服务地址或相应安装标识，登录令牌只保留在进程内存中。网页使用必要的会话 Cookie。您可以在账号中心退出会话、移除设备或注销账号。
 
-iOS 通过系统钥匙串和文件保护机制保护相应本地数据，默认信令连接进行 TLS 证书校验。请妥善保管设备和连接凭据，避免向无关人员共享访问密码。
+**保存期限。** 邮箱验证码和设备码在 5 分钟后失效。验证码仅可使用一次。网页会话最长 12 小时，客户端会话最长 7 天。服务定期清理已过期的临时记录、限流摘要及超过 30 天的安全事件。删除账号会删除该账号的登录方式、设备记录、会话和安全事件。已投递的邮件、独立备份及运营者维护的网络日志按对应服务规则处理。
 
-Android 与鸿蒙移动端默认信令连接同样进行 TLS 证书校验。
+iOS 使用系统钥匙串和文件保护机制保护相应本地数据。请核实服务地址，妥善保管设备和连接凭据，不向他人提供访问密码、邮箱验证码或设备码。
+
+**Windows 本机 QQ 邮箱模式。** 启用后，账号及设备记录存放在本机加密数据库中，不会自动同步到其他电脑。当前 Windows 用户的数据保护功能用于保存发信设置和数据库密钥。设置发信邮箱时会向 QQ 邮箱验证授权，申请验证码时会向指定的 QQ 邮箱投递邮件。浏览器会为本机账号中心保存一个随机值，与会话 Cookie 配对使用。清除该站点的浏览器数据后需重新登录。
+
+正式站点和 Android 账号客户端要求 HTTPS。本机 QQ 邮箱服务只允许通过 `http://127.0.0.1:18581` 访问。演示和用户主动建立的回环隧道也可在本机使用 HTTP。
 
 鸿蒙移动端使用系统 Asset Store 加密保存设备身份及您选择保存的访问密码，明确禁止凭据跨设备同步。设置和连接记录按服务器隔离。远程预览默认关闭，单独确认后从下一次连接起保存一张 640×360 预览；预览保存在应用私有缓存中，不上传，可随时清除，也可能被系统回收。关闭预览或撤回联网授权会清除预览。接收文件保存在应用私有目录，您可在会话中通过系统文件选择器导出。
 
 ### 五、移动端权限与授权选择
 
-**隐私授权。** iOS、Android 与鸿蒙移动端 首次使用，或从未提供此选择的旧版升级时，您需阅读本政策、主动勾选并点击同意后，客户端才会登记本机身份、连接信令服务和查询设备在线状态。拒绝后仍可查看设置、离线隐私政策和本地连接记录，远程连接功能暂不可用。未授权时，重新打开或从后台返回应用会再次提示。
+**隐私授权。** iOS、Android 和鸿蒙移动端首次使用或从没有此选项的旧版升级时，需要您阅读、勾选并同意隐私政策后才能使用连接功能。拒绝后仍可查看设置、离线隐私政策和本地连接记录。未授权时，客户端可能在重新打开或返回前台时再次提示。
 
-**撤回同意。** 您可以在“设置 → 隐私 → 隐私与授权”中查看隐私政策、授权状态或撤回授权。客户端将停止远程会话、信令连接和版本检查，关闭并清除本地画面预览。再次使用连接功能前需重新同意；重新同意不会自动开启画面预览保存。撤回不影响撤回前已经发生的信息处理，也不等同于删除服务端数据。
+**撤回同意。** 您可以在“设置 → 隐私 → 隐私与授权”中查看隐私政策、授权状态或撤回授权。撤回后客户端停止远程会话，关闭并清除本地画面预览。Android 还会清除当前客户端的账号登录状态。再次使用连接功能前需重新同意，重新同意不会自动开启画面预览保存。撤回不影响先前处理，也不会注销账号。您可从账号中心的其他已登录浏览器撤销会话。
 
 **系统权限与会话功能。** iOS 客户端作为控制端接收远程电脑的画面与音频，不采集本机屏幕或摄像头。局域网访问权限用于连接本地网络中的设备，您可在系统设置中管理。发送文件通过系统文件选择器选择，不要求开放整个文件库。当前 iOS 界面不读取或发送本机剪贴板文本；远端发送的剪贴板文本可在会话中写入本机剪贴板。
 
@@ -70,7 +78,7 @@ Android 客户端同样作为控制端接收远程画面与音频，不采集本
 
 Android 远程会话优先使用系统画中画在切换应用后继续显示画面。画中画不可用时，通过前台服务和连接通知保持您已建立的远程连接；后台暂停本地画面渲染和音频播放，不申请悬浮窗权限。通知权限用于提供返回及断开入口，CPU 唤醒锁用于会话后台期间维持连接，返回前台或会话结束时释放。您可以在应用或连接通知中断开，移除应用任务也会结束会话及保活服务。
 
-鸿蒙手机和平板只作为控制端，不申请本机录屏、输入注入或摄像头权限；文件选择和剪贴板操作由您主动触发。已建立会话在切入后台时优先使用系统画中画，提供静音控制；画中画不可用时申请数据传输后台任务并显示系统通知。若系统不允许或停止后台任务且画中画不可用，会话会断开。后台切换释放远端按键；空闲后台不维持信令连接。完成联网授权后，应用在前台检查鸿蒙本机版本，并在连接后检查远端版本；版本请求不携带设备身份或远端版本。
+鸿蒙手机和平板只作为控制端，不申请本机录屏、输入注入或摄像头权限；文件选择和剪贴板操作由您主动触发。已建立会话在切入后台时优先使用系统画中画，提供静音控制；画中画不可用时申请数据传输后台任务并显示系统通知。若系统不允许或停止后台任务且画中画不可用，会话会断开。后台切换释放远端按键；空闲后台不维持信令连接。
 
 应用及通信组件使用本地文件元数据、应用偏好和计时接口实现文件传输、设置保存及网络计时，不使用这些信息制作设备指纹或进行广告追踪。
 
@@ -78,7 +86,7 @@ Android 远程会话优先使用系统画中画在切换应用后继续显示画
 
 您可以管理本地最近连接记录、保存的画面预览及接收文件。删除某条最近连接记录时，其预览及已保存的远程连接密码也会删除。
 
-如需查询、获取数据摘要或删除默认服务中与您设备相关的记录，请通过下述邮箱联系我们，说明设备 ID 和请求范围。为避免未经授权的披露或删除，我们会核实请求权限；请勿通过邮件发送访问密码、私钥或其他敏感凭据。
+进入账号中心的安全设置，您可以管理已绑定的登录方式、退出其他会话或申请注销。注销将使相关登录凭据失效。需要进一步查询或删除服务端数据时，请向所选服务的运营者提供必要的请求范围。请勿发送密码、验证码、设备码、私钥或登录令牌。
 
 删除服务端设备身份后，原身份及对应凭据将失效，再次连接可能登记为新设备。数据库记录的删除不表示日志、备份或其他设备上已接收的内容同时删除。使用自托管服务时，请向相应服务器运营者提出服务端数据请求。
 
@@ -86,29 +94,33 @@ Android 远程会话优先使用系统画中画在切换应用后继续显示画
 
 本政策可能随功能及服务方式调整而更新，更新后的内容和日期将在隐私政策中公布。您可随时在应用设置中查阅当前随应用提供的政策文本。
 
-如对本政策或个人信息处理有疑问，请联系：
+千里目项目组的客服与个人信息联系邮箱为 [498735193@qq.com](mailto:498735193@qq.com)。可查阅[账号注销](https://qlm.zoumh.com/support/#close)、[数据删除](https://qlm.zoumh.com/support/#delete)和[投诉举报](https://qlm.zoumh.com/support/#report)说明。邮件中请勿附带密码或验证码。使用其他账号或连接服务时，请联系对应运营者。本地演示请联系部署演示环境的人员。
 
-邮箱：[junkun.di@hotmail.com](mailto:junkun.di@hotmail.com)
+本项目基于 CrossDesk 二次开发。上游项目的隐私政策作为历史资料保留在源代码仓库中。千里目的自建服务由各自部署者管理。
 
 ---
 
 ## English
 
-Updated: December 9, 2026
+Updated: December 14, 2026
 
-CrossDesk respects your privacy. This policy explains how information is processed when we provide remote desktop services and how you can manage consent, locally saved content and data requests. Please read this policy before using the software.
+QianLiMu supports direct connections on a local network without an account. This notice describes the clients, the optional account service and your choices about consent and stored data.
 
 ### 1. Scope
 
-This policy applies to the CrossDesk desktop, iOS, Android and HarmonyOS mobile clients and the default network services provided by the CrossDesk project maintainers ("we" or "us").
+This notice covers QianLiMu for desktop, iOS, Android and HarmonyOS. Clients that support accounts include a separate entry point. Features vary by platform and build.
+
+The QianLiMu project team (千里目项目组) uses infrastructure outside mainland China for its [website](https://qlm.zoumh.com/) and [public account center](https://qlm.zoumh.com/account/). The public account center currently supports QQ Mail verification only. See the [online privacy notice in Chinese](https://qlm.zoumh.com/privacy/) for details on web access, email, optional connectivity, processing locations and hosting information still awaiting verification. Check the operator's notice for local previews and self-hosted services.
 
 If you deploy your own server or choose a server provided by another operator, that operator is responsible for its data processing, retention and security practices. Please review its privacy policy before use. The descriptions of local client data processing in this policy still apply.
 
 ### 2. Information processed and its purposes
 
-**Device connections and authentication.** To register devices, verify connection permissions, query availability and establish remote connections, the clients and server process device IDs, authentication information and presence. The server also retains device identity and authentication verification records, online and offline times, client versions and platforms, and device associations. Necessary operational and security logs support service operation, troubleshooting and abuse prevention.
+**Direct connections.** Connecting devices process network addresses, device identities, fingerprints and authentication data. Public signaling and relay registration are off by default. If you configure a separate connection service, its operator may store device identifiers, authentication verifiers, presence, platform, version and logs to check permissions or diagnose issues.
 
-**Diagnostics.** Desktop, mobile, and command-line clients store a separate random diagnostic ID for each signaling service and send it during login. The server uses the ID to correlate login, remote connection and disconnect logs. Login and remote connection requests also receive event references. The client keeps details of its latest signaling or network failure, including the server, time, error code and available event reference, for you to copy when reporting a problem. Diagnostic IDs have no authentication privileges.
+**Optional public beta.** A beta client registers a device with the QianLiMu test service only after the user selects this server, enables ID connections and grants any required network permission. Signaling processes device identifiers, public keys, online status, source addresses, connection times and diagnostics. The service is configured to periodically remove connection logs older than 14 days and device records that have been offline for over 90 days. Relays use time-limited credentials. Returning to IP-only access stops ID sign-in. It does not immediately erase existing server records. Beta connections do not require an email or WeChat account.
+
+**Diagnostics.** Clients using signaling may keep a separate random diagnostic identifier for each service. Clients may retain a recent error, server address, time and event reference for you to share. Entering a host name sends it to the system name resolver.
 
 **Necessary network information.** Connections, network address translation traversal and relay forwarding require IP addresses, ports and other network information. This supports communication and network diagnostics and does not involve reading the device's location permission. Connection services, relay services and network requests may generate related logs.
 
@@ -116,17 +128,17 @@ If you deploy your own server or choose a server provided by another operator, t
 
 The controller captures your local microphone and sends audio to the selected remote device only when you turn on microphone forwarding for that session. Capture stops when you turn forwarding off or disconnect. Android, iOS and HarmonyOS mobile controllers request microphone permission when you choose to share. Sharing stops when the app enters the background or you switch to view-only mode.
 
-**Version checks.** The desktop client retrieves release information after startup. After connecting and receiving the remote host's version, the iOS and Android clients retrieve the latest desktop release information to suggest updates. These requests do not contain device IDs or the remote host's version, but the service processes network information necessary to complete the request.
+**Updates and network requests.** Public release checks are off by default in this build. Opening links, signing in or using self-hosted services contacts the corresponding service, which can see the source address.
 
-CrossDesk does not integrate advertising, advertising tracking or behavioral analytics. The clients do not proactively upload diagnostic logs, crash reports or behavioral analytics data. If you choose to submit an issue or logs, remove unrelated personal information and connection credentials first.
+QianLiMu does not integrate advertising, advertising tracking or behavioral analytics. The clients do not proactively upload diagnostic logs, crash reports or behavioral analytics data. If you choose to submit an issue or logs, remove unrelated personal information and connection credentials first.
 
 ### 3. Data transmission and related services
 
-We provide device registration, connection negotiation, relay forwarding and version checks. Even when you use a self-hosted connection service, the client still accesses our version service under the conditions described above.
+**Optional account service.** The account client contacts the selected service when you choose to use account features. Authorizing a device lets you manage its account session. Remote control still requires separate permission. The account service does not receive direct connection passwords, remote screens, clipboard content or transferred files.
 
 Remote-session content is transmitted directly between participating devices where possible, or through the configured relay server when needed. The relay service forwards content in real time and does not provide session recording or file archiving. Locally saved previews and received files are handled as described in this policy.
 
-Self-hosted servers are managed by the operator you choose. If you change the connection server, the corresponding operator will process device registration, connection negotiation and relay data.
+**Sign-in and verification.** Email sign-in uses your email address. When real delivery is enabled, mail providers handle the address and verification message. The demo accepts fictional addresses ending in @qianlimu.test and keeps test messages inside the demo environment. Use fictional information only. If WeChat is enabled, your browser opens its authorization page. The server exchanges a temporary code for identity information and stores keyed digests of the identifiers. The service never requests your mailbox or WeChat password.
 
 ### 4. Storage and security measures
 
@@ -138,19 +150,23 @@ On Android, device identities and access passwords you choose to save are encryp
 
 **Received files.** Received files on iOS are stored in the app's file directory and can be managed or deleted through Files. Clearing previews does not delete received files or recent-connection records.
 
-**Server records.** Device identities, presence, associations and operational logs may remain after a connection ends to support reconnection, service operation and security troubleshooting. Their scope and retention depend on operational needs, deployment rules and applicable retention requirements. You can contact us below to ask about records and retention periods related to your device or request deletion. Withdrawing network consent, deleting local records or uninstalling the client does not automatically delete existing server records. Logs, backups and snapshots require separate review and handling.
+**Account records.** The service stores an account number, nickname, linked email address or WeChat identifier digests, and the date and revision of the accepted agreement. Device authorization uses the platform, device name, a digest of a random installation identifier, authorization time and last use. Clients store the service address or installation identifier locally. Client tokens remain in process memory. The portal uses required session cookies. You can sign out sessions, remove devices and close your account.
 
-On iOS, the system Keychain and file protection mechanisms protect the relevant local data, and default signaling connections validate TLS certificates. Keep your devices and connection credentials secure and avoid sharing access passwords with unrelated people.
+**Retention.** Email and device codes expire after five minutes. Email codes are single use. Browser sessions last up to 12 hours and client sessions up to seven days. The service periodically clears expired temporary records and rate-limit digests, and security events older than 30 days. Closing an account removes linked identities, device records, sessions and security events. Delivered messages, independent backups and network logs follow the relevant operator’s rules.
 
-Default signaling connections on Android and HarmonyOS mobile also validate TLS certificates.
+iOS protects local data using the system Keychain and file protection. Verify service addresses and keep access passwords, verification codes and device codes private.
+
+**Local QQ Mail mode on Windows.** Account and device records stay in an encrypted database on this computer and do not automatically sync to other computers. Windows protects the sender settings and database keys for the current user. Setup verifies the sender with QQ Mail. Requesting a code sends an email to the specified QQ mailbox. The browser stores a random value for the local site and uses it together with the session cookie. Clearing site data requires signing in again.
+
+Production sites and Android account clients require HTTPS. Local QQ Mail mode accepts requests only at `http://127.0.0.1:18581`. Local demos and user-established loopback tunnels may also use HTTP on the same computer.
 
 HarmonyOS mobile uses the system Asset Store to encrypt device identities and saved access passwords, with cross-device credential synchronization disabled. Settings and connection records are scoped to the server. Remote previews are off by default. After separate confirmation, one 640×360 preview is saved per connection starting with the next connection. Previews remain in private app cache, are never uploaded, can be cleared and may be reclaimed by the system. Disabling previews or withdrawing network consent clears them. Received files remain in private app storage and can be exported through the system document picker during the session.
 
 ### 5. Mobile permissions and consent choices
 
-**Privacy authorization.** On first use of iOS, Android or HarmonyOS mobile, or when upgrading from a version without this choice, you must read this policy, actively select the checkbox and agree before the client registers a local identity, connects to signaling or queries device presence. If you decline, settings, the offline policy and local connection history remain available, while remote connections are unavailable. Without consent, reopening the app or returning from the background presents the notice again.
+**Privacy authorization.** On first use or after upgrading from a version without this choice, iOS, Android and HarmonyOS require you to read and accept the notice before connecting. If you decline, settings, the offline policy and local records remain available. The app may ask again upon reopening or returning to the foreground.
 
-**Withdrawal.** You can review the privacy policy and your authorization status or withdraw consent in Settings → Privacy → Privacy and Authorization. The client stops remote sessions, signaling and version checks, disables preview saving and clears local previews. Consent is required again before reconnecting. Agreeing again does not automatically enable preview saving. Withdrawal does not undo processing that already occurred or delete server data.
+**Withdrawal.** In Settings → Privacy → Privacy and Authorization you can review the policy and withdraw consent. The app stops remote sessions, disables preview saving and clears local previews. Android also clears the local account sign-in. You must agree again to reconnect. Saving previews remains off. Withdrawal does not undo earlier processing or close your account. You can revoke sessions from another signed-in browser.
 
 **System permissions and session features.** The iOS client receives remote computer screens and audio as a controller; it does not capture the local screen or camera. Local network access supports connections to devices on your network and can be managed in system settings. File sending uses the system document picker without requiring access to the entire file library. The current iOS interface does not read or send local clipboard text. Text sent by the remote device may be written to the local clipboard during a session.
 
@@ -158,7 +174,7 @@ The Android client also receives remote screens and audio as a controller and do
 
 Android remote sessions prefer system picture-in-picture to continue displaying video when you switch apps. If picture-in-picture is unavailable, a foreground service and connection notification maintain the remote connection you have established. Local video rendering and audio playback pause in the background; no overlay permission is requested. Notification permission provides return and disconnect actions. A CPU wake lock helps maintain the connection while the session is backgrounded and is released on foreground return or session end. You can disconnect in the app or its connection notification; removing the app task also ends the session and its foreground service.
 
-HarmonyOS phones and tablets act only as controllers and do not request local screen recording, input injection or camera permissions. File selection and clipboard actions are user initiated. An established session prefers system picture-in-picture with a mute control when backgrounded. If unavailable, the app requests a data-transfer background task with a system notification. The session ends if the system disallows or stops that task while picture-in-picture is unavailable. Backgrounding releases remote keys; idle background sessions do not retain signaling. After network consent, the foreground app checks the local HarmonyOS version and checks the remote version after connection. These requests contain neither device identity nor the remote version.
+HarmonyOS phones and tablets act only as controllers and do not request local screen recording, input injection or camera permissions. File selection and clipboard actions are user initiated. An established session prefers system picture-in-picture with a mute control when backgrounded. If unavailable, the app requests a data-transfer background task with a system notification. The session ends if the system disallows or stops that task while picture-in-picture is unavailable. Backgrounding releases remote keys; idle background sessions do not retain signaling.
 
 The app and its communication components use local file metadata, preferences and timing APIs for file transfer, settings and network timing, not for device fingerprinting or advertising tracking.
 
@@ -166,7 +182,7 @@ The app and its communication components use local file metadata, preferences an
 
 You can manage local recent connections, saved previews and received files. Removing a recent connection also removes its preview and remembered remote connection password.
 
-To request access to information, a data summary or deletion of records associated with your device in the default service, contact the email address below with the device ID and scope of your request. We verify the requester's authority to avoid unauthorized disclosure or deletion. Do not send access passwords, private keys or other sensitive credentials by email.
+Use the security settings in the account center to manage linked sign-in methods, sign out other sessions or close the account. Closing invalidates related sessions. Contact your service operator for additional access or deletion requests. Do not send passwords, codes, private keys or session tokens.
 
 Deleting a server-side device identity invalidates that identity and its credentials; reconnecting may register a new device. Deleting database records does not mean that logs, backups or content already received by other devices are also deleted. For a self-hosted service, direct server-side data requests to its operator.
 
@@ -174,6 +190,6 @@ Deleting a server-side device identity invalidates that identity and its credent
 
 This policy may be updated as features and services change. Updated text and its date will be published in the privacy policy. You can review the policy bundled with your app in its settings at any time.
 
-For questions about this policy or the processing of personal information, contact:
+For the QianLiMu project team's services, email [498735193@qq.com](mailto:498735193@qq.com). See the instructions in Chinese for [account closure](https://qlm.zoumh.com/support/#close), [data deletion](https://qlm.zoumh.com/support/#delete) and [complaints](https://qlm.zoumh.com/support/#report). Never send passwords or verification codes. For other account or connection services, contact their respective operators. For local demos, contact the person who set up the demo.
 
-Email: [junkun.di@hotmail.com](mailto:junkun.di@hotmail.com)
+QianLiMu is derived from CrossDesk. The original privacy notice remains in the source repository for historical reference. Operators of QianLiMu deployments manage their own services.

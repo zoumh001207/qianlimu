@@ -71,7 +71,7 @@ export class MobileState {
   privacyAvailable: boolean = false;
   modal: string = '';
   notice: string = '';
-  server: string = 'api.crossdesk.cn';
+  server: string = '';
   proxyRemoteSession: boolean = false;
   signalingProxy: string = '';
   port: string = '9099';
@@ -217,7 +217,7 @@ export class MobileController {
     this.context = context; this.store = new MobileStore(context);
     this.resolutionStore = new RemoteResolutionStore((key: string) => this.store.text(key, '[]'),
       (key: string, value: string) => this.store.put(key, value));
-    this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', 'api.crossdesk.cn');
+    this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', '');
     this.state.signalingProxy = this.store.text('signalingProxy');
     this.state.proxyRemoteSession = this.store.flag('proxyRemoteSession');
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
@@ -250,7 +250,7 @@ export class MobileController {
     if (!this.state.consent) this.state.modal = 'consent'; else this.resume();
   }
   private send(command: Command): void { bridge.mobileCommand(JSON.stringify(command)); }
-  scope(): string { return MobileStore.scope(this.state.server, Number(this.state.port)); }
+  scope(): string { return this.state.server ? MobileStore.scope(this.state.server, Number(this.state.port)) : 'lan'; }
   now(): number { return systemDateTime.getUptime(systemDateTime.TimeType.STARTUP, false); }
   toast(text: string): void { if (this.foreground) promptAction.showToast({ message: text, duration: 3000 }); else this.state.notice = text; }
   async consent(): Promise<void> {
@@ -267,7 +267,7 @@ export class MobileController {
     const afterBackground = !this.foreground;
     this.foreground = true; this.platform.resume(); this.syncPrivacy();
     if (this.state.consent) {
-      if (this.started) this.send({ op: afterBackground ? 'resumeSignaling' : 'verifySignaling', session: this.session });
+      if (this.started && this.state.server) this.send({ op: afterBackground ? 'resumeSignaling' : 'verifySignaling', session: this.session });
       else this.ensureSignal();
       this.checkLocal(); this.inbox.connect(this.state.signal === 1);
     }
@@ -282,14 +282,22 @@ export class MobileController {
   destroy(): void { this.foreground = false; this.end(''); this.stopSignal(); this.platform.dispose(); if (this.timer >= 0) clearTimeout(this.timer); this.timer = -1; }
   private async ensureSignal(): Promise<void> {
     if (!this.foreground || !this.state.consent || this.started || this.starting) return;
+    const directOnly = !this.state.server;
+    if (directOnly) {
+      this.state.signalText = tr("仅 IP 直连");
+      // 只有用户发起 IP 连接后，才初始化本地身份和媒体组件。
+      if (!this.state.connecting) return;
+    }
     this.starting = true; const session = ++this.session, scope = this.scope();
     try {
-      let identity = await this.store.secret(`identity:${scope}`);
+      let identity = directOnly ? '' : await this.store.secret(`identity:${scope}`);
       const trustKey = await this.store.trustKey();
       // A public ID alone is not a login credential. Discard legacy incomplete records.
       if (identity && !/^[0-9]{9}@.+$/.test(identity)) { await this.store.removeSecret(`identity:${scope}`); identity = ''; }
       if (session !== this.session || !this.foreground || !this.state.consent) return;
-      this.state.signalText = tr("正在连接…"); this.state.signal = 0; this.started = true;
+      this.state.signalText = directOnly ? tr("仅 IP 直连") : tr("正在连接…");
+      this.state.signal = directOnly ? -1 : 0;
+      this.started = true;
       this.send({ op: 'start', session: session, server: this.state.server, port: Number(this.state.port), proxy: this.state.signalingProxy, fullProxy: this.state.proxyRemoteSession, identity: identity,
         trustKey: trustKey, logs: this.context.cacheDir, certificates: '/etc/security/certificates', directory: this.store.directory,
         previewDirectory: this.store.previewDirectory, version: this.state.version });
@@ -310,7 +318,7 @@ export class MobileController {
   reconnect(): void { if (!this.state.consent) { this.state.modal = 'consent'; return; } this.stopSignal(); this.ensureSignal(); }
   saveSettings(server: string, port: string, proxy: string = this.state.signalingProxy, full: boolean = this.state.proxyRemoteSession): boolean {
     server = server.trim(); const number = Number(port);
-    if (!server || server.length > 253 || /[\s/@?#]/.test(server) || !Number.isInteger(number) || number < 1 || number > 65535) {
+    if (server.length > 253 || /[\s/@?#]/.test(server) || !Number.isInteger(number) || number < 1 || number > 65535) {
       this.toast(tr("请输入有效的服务器地址和端口")); return false;
     }
     const normalized = proxy === '' ? '' : bridge.mobileNormalizeProxy(proxy, full);
@@ -340,7 +348,7 @@ export class MobileController {
         host: this.state.server, port: Number(this.state.port), failure: failure }));
       if (!report) throw new Error('diagnostics unavailable');
       await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN,
-        `CrossDesk ${this.state.version} (HarmonyOS)\n${report}`));
+        `QianLiMu ${this.state.version} (HarmonyOS)\n${report}`));
       this.toast(tr("已复制到剪贴板"));
     } catch { this.toast(tr("复制失败，请重试")); }
   }
@@ -384,6 +392,9 @@ export class MobileController {
   async requestConnection(id: string, viewOnly: boolean = this.state.connectViewOnly): Promise<void> {
     if (this.state.connecting || this.state.ready || this.state.modal === 'password' || this.passwordLookupEpoch === this.uiEpoch) return;
     id = id.trim(); if (/^[0-9 ]+$/.test(id)) id = id.replace(/ /g, ''); this.state.remote = id;
+    if (!this.state.server && /^[0-9]{9}$/.test(id)) {
+      this.toast(tr("先保存自托管服务器设置，再启用 ID 连接。")); return;
+    }
     if (!/^[0-9]{9}$/.test(id)) {
       const endpoint = bridge.mobileDirectEndpoint(id);
       if (!endpoint) { this.toast(tr("请输入设备 ID、IP 或域名")); return; }
@@ -741,7 +752,7 @@ export class MobileController {
     if (controller) this.platform.surface(controller, this.state.width, this.state.height);
   }
   async checkLocal(manual: boolean = false): Promise<void> {
-    if (!this.state.consent || !this.foreground || this.checkingLocal) return;
+    if (!this.platform.releaseUrl || !this.state.consent || !this.foreground || this.checkingLocal) return;
     this.checkingLocal = true; const request = ++this.versionRequest; this.localVersionRequest = request;
     const epoch = this.uiEpoch; if (manual) this.state.updateStatus = tr("正在检查…");
     const body = await this.platform.version();
@@ -751,7 +762,7 @@ export class MobileController {
     else if (manual) this.state.updateStatus = tr("检查失败，请稍后重试");
   }
   private async checkRemote(version: string): Promise<void> {
-    if (this.checkedRemote || !this.foreground || !this.state.consent || !this.state.ready) return;
+    if (!this.platform.releaseUrl || this.checkedRemote || !this.foreground || !this.state.consent || !this.state.ready) return;
     this.checkedRemote = true;
     if (!version || !/^\d+\.\d+\.\d+/.test(version)) { this.state.notice = tr("被控端版本过低，请升级到最新版本。"); this.state.modal = 'upgrade'; return; }
     const request = ++this.versionRequest, connection = this.connection; this.remoteVersionRequest = request;

@@ -1,3 +1,26 @@
+# 千里目远程桌面
+
+**千里目（QianLiMu）** 是基于 CrossDesk v1.7.10 开发的远程桌面客户端。项目标识为 `qianlimu`，Windows 主程序为 `QianLiMu.exe`。
+
+[千里目官网](https://qlm.zoumh.com/) · [下载与内测](https://qlm.zoumh.com/download/) · [使用教程](https://qlm.zoumh.com/guide/) · [账号中心](https://qlm.zoumh.com/account/) · [客服、注销与投诉](https://qlm.zoumh.com/support/)
+
+[用户协议](https://qlm.zoumh.com/terms/) · [隐私政策](https://qlm.zoumh.com/privacy/) · [开源许可及对应源码](https://qlm.zoumh.com/open-source/) · [官网维护](apps/site/README.md)
+
+默认使用**局域网 IP 直连**。在被控电脑上查看地址和直连密码，在控制端输入该地址（例如 `192.168.1.20:52888`）并完成验证。首次启动不会注册公共设备 ID、连接公共中继或检查更新。已配置自建服务时可从设置中启用 ID 连接。内测版需要显式启用，普通构建保持离线默认值。
+
+**账号登录可选。** Windows 可使用[本机 QQ 邮箱登录](apps/account/windows/README.md)，首次验证自动注册，账号和设备记录保存在本机。微信入口关闭。另有独立的演示信箱，仅接收虚构地址。Android 账号登录需要可信 HTTPS 站点。账号登录不会开启公共信令、中继服务或授予远程控制权限。
+
+[公网内测与撤回](apps/rtc/README.md) · [正式登录申请材料](apps/account/deploy/PRODUCTION.md) · [Android 本地签名](apps/android/SIGNING_ZH.md) · [Windows 本地签名](docs/WINDOWS_RELEASE_ZH.md)
+
+[使用和配置](docs/QIANLIMU.md) · [账号中心与本机预览](apps/account/README.md) · [私有部署](apps/account/deploy/README.md) · [本地构建](docs/BUILD.md) · [开源许可证](LICENSE) · [English](README.md)
+
+![千里目远程桌面首页，使用示例数据](docs/images/qianlimu-home.png)
+
+保留上游版权声明与第三方许可。下方归档的链接、截图、公共服务和安装说明属于原版 CrossDesk。千里目的配置及运行方式请以上方使用说明为准。
+
+<details>
+<summary>上游 CrossDesk 原始说明</summary>
+
 <div align="center">
   <img src="docs/images/crossdesk-banner.svg" width="420" alt="CrossDesk 标志：图标在左，双色文字在右" />
   <p>轻量、跨平台的远程桌面，支持电脑、浏览器、移动端和终端连接，用桌面墙集中查看与操控多台设备。</p>
@@ -456,3 +479,5 @@ CrossDesk 使用 SignPath.io 为本仓库构建的官方 Windows 发布包提供
 
 - **Committers and reviewers（代码提交与审核）：** [kunkundi](https://github.com/kunkundi)
 - **Approvers（签名审批）：** [kunkundi](https://github.com/kunkundi)
+
+</details>

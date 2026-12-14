@@ -27,7 +27,7 @@ final class AppUpdateChecker: ObservableObject {
 
     init(currentVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
          bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "",
-         appStoreID: String = Bundle.main.object(forInfoDictionaryKey: "CrossDeskAppStoreID") as? String ?? "",
+         appStoreID: String = Bundle.main.object(forInfoDictionaryKey: "QianLiMuAppStoreID") as? String ?? "",
          systemVersion: String = AppUpdateChecker.currentSystemVersion,
          fetch: Fetch? = nil,
          now: @escaping () -> Date = Date.init) {
@@ -43,8 +43,10 @@ final class AppUpdateChecker: ObservableObject {
         cancelRequest?()
     }
 
+    var isConfigured: Bool { !appStoreID.isEmpty }
+
     func setEnabled(_ value: Bool) {
-        guard enabled != value else { return }
+        guard isConfigured, enabled != value else { return }
         enabled = value
         if enabled { checkIfNeeded(); return }
         generation = UUID()
