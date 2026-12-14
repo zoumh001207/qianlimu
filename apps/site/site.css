@@ -231,7 +231,7 @@ body.privacy .page-head .wrap::before { content: '首页 / 隐私政策'; }
 .editions section > p, .inbox p, .source-line p { color: var(--text); line-height: 1.9; text-wrap: pretty; }
 .editions section > p { margin-top: 16px; }
 .advisory, .callout, .source-line { display: flex; align-items: flex-start; gap: 12px; }
-.advisory { margin: 18px 0 4px; padding: 13px 16px; background: var(--amber-bg); border-left: 3px solid var(--amber-line); color: var(--amber-ink); font-size: .93rem; line-height: 1.8; }
+.advisory { margin: 18px 0 4px; padding: 13px 16px; background: var(--amber-bg); border-left: 3px solid var(--amber-line); color: var(--amber-ink); font-size: .93rem; line-height: 1.8; text-wrap: pretty; }
 .advisory .ico, .callout .ico { margin-top: .3em; }
 .draft .actions { gap: 10px 18px; }
 .draft .btn { font-size: .98rem; }
