@@ -23,7 +23,6 @@ services:
       - ./tls/origin.key:/etc/nginx/qlm.key:ro
       - ./web:/srv/qlm:ro
       - /opt/qianlimu/downloads:/srv/downloads:rw
-      - ./ci.htpasswd:/etc/nginx/ci.htpasswd:ro
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=12m,uid=101,gid=101,mode=0700
     logging:
