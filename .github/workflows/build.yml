@@ -109,6 +109,7 @@ jobs:
     env:
       LEGAL_VERSION: ${{ needs.prepare-version.outputs.version }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -753,3 +754,54 @@ jobs:
           remote_host: ${{ secrets.SERVER_HOST }}
           remote_user: ${{ secrets.SERVER_USER }}
           remote_key: ${{ secrets.SERVER_KEY }}
+
+  publish-downloads:
+    name: Publish direct downloads
+    if: always() && github.ref == 'refs/heads/muse' && needs.build-android.result == 'success'
+    needs: [prepare-version, build-windows, build-android, build-linux, build-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Stage download files
+        env:
+          VERSION: ${{ needs.prepare-version.outputs.version }}
+        run: |
+          set -u
+          mkdir -p dl
+          for ARCH in x64 x86; do
+            cp "artifacts/qianlimu-win-${ARCH}-${VERSION}/qianlimu-win-${ARCH}-${VERSION}.exe" dl/ 2>/dev/null || true
+            cp "artifacts/qianlimu-win-${ARCH}-portable-${VERSION}/qianlimu-win-${ARCH}-portable-${VERSION}.zip" dl/ 2>/dev/null || true
+          done
+          APK=$(find artifacts -name '*.apk' | head -n 1)
+          if [ -n "$APK" ]; then cp "$APK" "dl/qianlimu-android-arm64-${VERSION}.apk"; fi
+          find artifacts -name '*.deb' -exec cp {} dl/ \; 2>/dev/null || true
+          for ARCH in x64 arm64; do
+            PKG=$(find artifacts -path "*qianlimu-macos-${ARCH}-*" -name '*.pkg' | head -n 1)
+            if [ -n "$PKG" ]; then cp "$PKG" "dl/qianlimu-macos-${ARCH}-${VERSION}.pkg"; fi
+          done
+          tar --exclude=.git --exclude=./build --exclude=./artifacts --exclude=./dl -czf "dl/qianlimu-source-${VERSION}.tar.gz" .
+          ls -lh dl/
+          test -n "$(find dl -name 'qianlimu-win-x64-*.zip' -o -name 'qianlimu-win-x64-*.exe' | head -n 1)"
+          test -f "dl/qianlimu-android-arm64-${VERSION}.apk"
+
+      - name: Upload to download server
+        env:
+          CI_UPLOAD_PASS: ${{ secrets.CI_UPLOAD_PASS }}
+        run: |
+          cd dl
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          for f in *; do
+            echo "uploading $f"
+            curl --fail --retry 3 -u "ci:${CI_UPLOAD_PASS}" -T "$f" "https://qlm.zoumh.com/ci-upload/$f"
+          done
+          echo "ALL UPLOADED"
