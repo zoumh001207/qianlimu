@@ -1,0 +1,55 @@
+<div class="page-head"><div class="wrap"><h1>下载</h1><p>当前版本 v$release · 本站直接下载，无需注册。下载后请先核对 SHA-256 校验值，再安装运行。</p></div></div>
+<div class="wrap downloads">
+  <section class="dl-sec" id="windows">
+    <p class="sec-label"><span class="no">01</span>Windows</p>
+    <div class="edition-name"><span class="mark">$device</span><div><h2>Windows</h2><p>x64 · 安装版 / 便携版</p></div></div>
+    <p>可控制其他电脑，也可作为被控端。安装版双击后按向导完成安装；便携版完整解压到新的可写目录后，运行 <code>QianLiMu.exe</code>。</p>
+    <div class="advisory">$info <span>Windows 安装包未做代码签名，首次运行 SmartScreen 可能提示「Windows 已保护你的电脑」。请先按下方方法核对 SHA-256 与本站一致，再点「更多信息 → 仍要运行」。不要关闭系统安全保护。</span></div>
+    <div class="dl-list">
+      <div class="dl-row"><a class="dl-file" href="/dl/qianlimu-win-x64-v$release.exe" download>$download qianlimu-win-x64-v$release.exe</a><span class="dl-meta">安装版 · 21.9 MB</span><span class="dl-hash">SHA-256 <code>4081a723e7ea0f690df2a95ddb4f4d9e36aa58ebe118f49305de851af8b9112f</code></span></div>
+      <div class="dl-row"><a class="dl-file" href="/dl/qianlimu-win-x64-portable-v$release.zip" download>$download qianlimu-win-x64-portable-v$release.zip</a><span class="dl-meta">便携版 · 30.2 MB</span><span class="dl-hash">SHA-256 <code>b408739a653833925e6e01f51b0f97ab28bb43d12907a76c1b650d5dcf52e16f</code></span></div>
+    </div>
+  </section>
+  <section class="dl-sec" id="android">
+    <p class="sec-label"><span class="no">02</span>Android</p>
+    <div class="edition-name"><span class="mark">$phone</span><div><h2>Android</h2><p>Android 8.0 及以上 · ARM64</p></div></div>
+    <p>用手机或平板连接已授权的 Windows 电脑。此版本仅用作控制端，不能让他人远程操作手机。</p>
+    <div class="advisory">$info <span>本版使用调试签名。若与已安装的旧版签名冲突，系统会拒绝覆盖安装：请先备份数据并卸载旧版后再安装，或改用独立测试设备。</span></div>
+    <div class="dl-list">
+      <div class="dl-row"><a class="dl-file" href="/dl/qianlimu-android-arm64-v$release.apk" download>$download qianlimu-android-arm64-v$release.apk</a><span class="dl-meta">APK · 28.7 MB</span><span class="dl-hash">SHA-256 <code>cbd4f596cd03742ce33121ed28b8deeb64c56a03ec8122feead3efb5f0853fcc</code></span></div>
+    </div>
+  </section>
+  <section class="dl-sec" id="macos">
+    <p class="sec-label"><span class="no">03</span>macOS</p>
+    <div class="edition-name"><span class="mark">$device</span><div><h2>macOS</h2><p>Apple 芯片 / Intel</p></div></div>
+    <p>在 Mac 上控制其他电脑，也可作为被控端。按芯片选择对应的安装包。</p>
+    <div class="advisory">$info <span>macOS 安装包未签名、未公证，首次打开可能被系统拦截。请先核对 SHA-256 一致，再右键点按应用选「打开」，或在「系统设置 → 隐私与安全性」中允许打开。</span></div>
+    <div class="dl-list">
+      <div class="dl-row"><a class="dl-file" href="/dl/qianlimu-macos-arm64-v$release.pkg" download>$download qianlimu-macos-arm64-v$release.pkg</a><span class="dl-meta">Apple 芯片 · 25.7 MB</span><span class="dl-hash">SHA-256 <code>fe5464fded159fdb6da4d5141aef7d9bba3aee7d4c3f4c5d758141b1a37d2d14</code></span></div>
+      <div class="dl-row"><a class="dl-file" href="/dl/qianlimu-macos-x64-v$release.pkg" download>$download qianlimu-macos-x64-v$release.pkg</a><span class="dl-meta">Intel · 28.4 MB</span><span class="dl-hash">SHA-256 <code>e5973015dd0214d4af59dd8d8d6032d506c0bab1ad0d42c24cb7fbc2c21d7d1b</code></span></div>
+    </div>
+  </section>
+  <section class="dl-sec" id="linux">
+    <p class="sec-label"><span class="no">04</span>Linux</p>
+    <div class="edition-name"><span class="mark">$device</span><div><h2>Linux</h2><p>Debian 系 · amd64 / arm64</p></div></div>
+    <p>在 Linux 桌面上控制其他电脑，也可作为被控端。本版本 Linux 安装包暂未提供，构建完成后在此页更新；需要 Linux 版可先从下方对应源码自行构建。</p>
+  </section>
+  <section class="dl-sec" id="source">
+    <p class="sec-label"><span class="no">05</span>源码与校验</p>
+    <div class="edition-name"><span class="mark">$code</span><div><h2>对应源码与校验文件</h2><p>GPL-3.0-only</p></div></div>
+    <p>源码包与 v$release 客户端对应，含完整源码、相关修改、构建说明与许可文件。全部文件的校验值汇总在 SHA256SUMS.txt。</p>
+    <div class="dl-list">
+      <div class="dl-row"><a class="dl-file" href="/dl/qianlimu-source-v$release.tar.gz" download>$download qianlimu-source-v$release.tar.gz</a><span class="dl-meta">对应源码 · 21.9 MB</span><span class="dl-hash">SHA-256 <code>6456d1b4916fd7e95b38e95912a6f7627212d0582aeb07ca57f02082f7ad4269</code></span></div>
+      <div class="dl-row"><a class="dl-file" href="/dl/SHA256SUMS.txt" download>$download SHA256SUMS.txt</a><span class="dl-meta">全部文件的 SHA-256 清单</span></div>
+    </div>
+  </section>
+  <section class="inbox">
+    <div><h2>下载后先校验</h2><p>将文件的 SHA-256 与上方列出的校验值（或 SHA256SUMS.txt）逐字核对，一致后再安装。Windows 在文件所在文件夹打开 PowerShell，把文件名替换成实际名称后运行 <code>Get-FileHash -Algorithm SHA256 -LiteralPath ".\文件名"</code>；macOS 与 Linux 运行 <code>shasum -a 256 文件名</code>。校验值不一致或来源不清楚时，请停止安装并联系项目组。</p>
+      <a class="next" href="/guide/#install">查看安装和校验步骤 $right</a>
+    </div>
+    <div><h2>安装要点</h2><p>本版未启用自动更新，新版本请回到本站下载。请勿使用来历不明的安装包，也不要转发运行过的便携目录，里面可能留有设备身份和设置。安装或连接遇到问题，可先查教程，再通过服务支持联系项目组。</p>
+      <div class="contact"><a href="mailto:$contact">$mail $contact</a> $copy_contact</div>
+    </div>
+  </section>
+  <div class="source-line">$code <p>需要核对具体版本的改动？源码包与客户端同版发布，上游原作与许可说明见开源许可页。</p><a class="next" href="/open-source/#source">源码与许可说明 $right</a></div>
+</div>

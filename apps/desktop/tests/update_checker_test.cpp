@@ -30,6 +30,13 @@ bool Complete(UpdateChecker& checker, TimePoint now) {
   return Expect("worker finishes without blocking UI polling", false);
 }
 
+bool TestDefaultOffline() {
+  UpdateChecker checker("1.0.0");
+  return Expect("未配置更新源时不会启动后台或手动检查",
+                !checker.Poll() && !checker.RequestCheck() &&
+                    checker.status() == Status::Idle && !checker.latest());
+}
+
 bool TestAsyncAndSchedule() {
   std::promise<void> release;
   const auto gate = release.get_future().share();
@@ -155,7 +162,8 @@ bool TestStopDuringFetch() {
 }  // namespace
 
 int main() {
-  bool ok = TestAsyncAndSchedule();
+  bool ok = TestDefaultOffline();
+  ok &= TestAsyncAndSchedule();
   ok &= TestRetryAndCachedResult();
   ok &= TestStopDuringFetch();
   return ok ? 0 : 1;

@@ -11,10 +11,10 @@
 #include <app_version.h>
 #include <variant>
 #include "network/https_proxy.h"
+#include "update_sources.h"
 
 namespace crossdesk {
 
-inline constexpr char kUpdateServerHost[] = "version.crossdesk.cn";
 enum class UpdateCheckError { Failed, CertificateVerification };
 using UpdateCheckResult = std::variant<UpdateCheckError, VersionInfo>;
 

@@ -18,11 +18,11 @@ NSDictionary* Query(NSString* service, NSString* account) {
 }
 
 NSDictionary* VaultQuery() {
-  return Query(@"CrossDesk Saved Passwords", @"CrossDesk/v1");
+  return Query(@"QianLiMu Saved Passwords", @"QianLiMu/v1");
 }
 
 NSDictionary* LegacyQuery(Purpose purpose, NSString* target) {
-  return Query(purpose == Purpose::Connection ? @"CrossDesk Connection" : @"CrossDesk Windows Unlock",
+  return Query(purpose == Purpose::Connection ? @"QianLiMu Connection" : @"QianLiMu Windows Unlock",
                target);
 }
 

@@ -47,7 +47,7 @@ final class NativeSession implements AutoCloseable {
         default void passwordRejected() { ended(L10n.tr("远端密码错误")); }
     }
     // Serializes all peer creation/API calls/destruction, including across activities.
-    private static final ScheduledExecutorService RTC = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "CrossDesk RTC"));
+    private static final ScheduledExecutorService RTC = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "QianLiMu RTC"));
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
     private volatile Listener listener;
@@ -57,6 +57,19 @@ final class NativeSession implements AutoCloseable {
     final String signalingProxy;
     static final String SESSION_PROXY_PREFERENCE = "proxyRemoteSession";
     static final String FORCE_RELAY_PREFERENCE = "forceRelay";
+    static final String RELAY_TRANSPORT_PREFERENCE = "relayTransport";
+    private final int relayTransport;
+
+    static int relayTransport(android.content.SharedPreferences settings) {
+        Object value = settings.getAll().get(RELAY_TRANSPORT_PREFERENCE);
+        return value instanceof Integer index && index >= 0 && index <= 2 ? index : 0;
+    }
+
+    static boolean canSelectRelayTransport(android.content.SharedPreferences settings) {
+        return settings.getBoolean(FORCE_RELAY_PREFERENCE, false)
+                && (!settings.getBoolean(SESSION_PROXY_PREFERENCE, false)
+                    || settings.getString(PROXY_PREFERENCE, "").isEmpty());
+    }
     final boolean proxyRemoteSession;
     private final boolean forceRelay;
     private final String host, scope;
@@ -204,8 +217,10 @@ final class NativeSession implements AutoCloseable {
     NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
         this.context = context.getApplicationContext(); this.listener = listener;
         this.host = host; this.port = port; this.remote = remote; this.password = password;
-        forceRelay = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                .getBoolean(FORCE_RELAY_PREFERENCE, false);
+        android.content.SharedPreferences settings = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        forceRelay = settings.getBoolean(FORCE_RELAY_PREFERENCE, false);
+        // 已建立的会话不会切换传输。IP 直连与代理接管的媒体均不套用此偏好。
+        relayTransport = !remote.contains(":") && canSelectRelayTransport(settings) ? relayTransport(settings) : 0;
         proxyRemoteSession = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
                 .getBoolean(SESSION_PROXY_PREFERENCE, false);
         signalingProxy = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(PROXY_PREFERENCE, "");
@@ -306,7 +321,7 @@ final class NativeSession implements AutoCloseable {
     private void join(String deviceId) {
         if (handle == 0 || joining) return;
         joining = true;
-        if (!nConnect(handle, deviceId, remote, password, expectedKey, savedCredential, forceRelay)) fail(L10n.tr("无法发起远程连接"));
+        if (!nConnect(handle, deviceId, remote, password, expectedKey, savedCredential, forceRelay, relayTransport)) fail(L10n.tr("无法发起远程连接"));
         password = "";
     }
     // Called on arbitrary native callback threads; borrowed payloads were copied by JNI.
@@ -643,6 +658,12 @@ final class NativeSession implements AutoCloseable {
     static native boolean nValidAppVersion(String version);
     static native boolean nHasAppUpdate(String version, byte[] releaseJson);
     static native String nCheckMobileUpdate(String version, byte[] releaseJson);
+    // 升级途中若仍使用旧版原生库，继续提供原来的直连和手动配置功能。
+    static String publicServerPreset() {
+        try { return nPublicServer(); }
+        catch (UnsatisfiedLinkError missingPreset) { return ""; }
+    }
+    private static native String nPublicServer();
     static native String diagnosticReport(String directory, String host, int port, boolean failure);
     private static native long nCreate(NativeSession owner, String host, int port, String identity, String logs, String roots, String trustKey, boolean controllerOnly);
     private static native String nGenerateTrustKey();
@@ -650,7 +671,7 @@ final class NativeSession implements AutoCloseable {
     static native String normalizeProxy(String input, boolean full);
     static native String directEndpoint(String input);
     static native boolean isDomainEndpoint(String input);
-    private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay);
+    private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay, int relayTransport);
     private static native void nReady(long handle,String appVersion,byte[] displayResolutions);
     private static native void nTouch(long handle, int display, float[] points, boolean pen);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);

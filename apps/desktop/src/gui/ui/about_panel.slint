@@ -177,7 +177,7 @@ export component AboutPanel inherits SettingsDialog {
                 }
                 for component[index] in root.components: VerticalLayout {
                     padding: 0px; spacing: 0px;
-                    if component.id != "crossdesk" && component.id != "openfec": AboutNavigationRow {
+                    if component.id != "qianlimu" && component.id != "openfec": AboutNavigationRow {
                         title: component.name;
                         subtitle: component.version + " · " + component.license;
                         clicked => { root.component-index = index; root.page = AboutPage.component; }
@@ -215,7 +215,7 @@ export component AboutPanel inherits SettingsDialog {
                 }
                 AboutNavigationRow {
                     title: GalleryStrings.texts[144]; external: true;
-                    clicked => { root.open-link("https://crossdesk.cn"); }
+                    clicked => { root.open-link("https://github.com/zoumh001207/qianlimu"); }
                 }
             }
         }

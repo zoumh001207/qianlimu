@@ -16,12 +16,14 @@ permissions:
 jobs:
   update-version-json:
     name: Upload release downloads and update version.json
-    if: github.event_name == 'workflow_dispatch' || (github.event.release.tag_name != 'latest' && !github.event.release.prerelease)
+    if: vars.QIANLIMU_VERSION_URL != '' && vars.QIANLIMU_DOWNLOAD_BASE != '' && (github.event_name == 'workflow_dispatch' || (github.event.release.tag_name != 'latest' && !github.event.release.prerelease))
     runs-on: ubuntu-24.04
     concurrency:
       group: publish-release-metadata
       cancel-in-progress: false
     env:
+      QIANLIMU_VERSION_URL: ${{ vars.QIANLIMU_VERSION_URL }}
+      QIANLIMU_DOWNLOAD_BASE: ${{ vars.QIANLIMU_DOWNLOAD_BASE }}
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ inputs.source_tag || github.event.release.tag_name }}
     steps:
@@ -49,7 +51,7 @@ jobs:
               raise ValueError('Only published stable releases update version.json')
           PY
           gh release download "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" \
-            --pattern 'crossdesk-*' --dir release
+            --pattern 'qianlimu-*' --dir release
 
       - name: Upload release assets to download server
         uses: burnett01/rsync-deployments@5.2
@@ -66,7 +68,7 @@ jobs:
         run: |
           curl --fail --silent --show-error --retry 3 --max-time 30 \
             -H 'Cache-Control: no-cache' \
-            https://version.crossdesk.cn/version.json -o current-version.json
+            --proto "=https" --url "$QIANLIMU_VERSION_URL" -o current-version.json
 
       - name: Verify public downloads and merge release metadata
         shell: bash

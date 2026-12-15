@@ -1,0 +1,105 @@
+<section class="hero" aria-labelledby="slogan">
+  <div class="wrap hero-content">
+    <div class="hero-copy">
+      <p class="kicker">千里目远程桌面</p>
+      <h1 id="slogan">千里之外<span>近在眼前<i aria-hidden="true">千里目</i></span></h1>
+      <p class="intro">用电脑或安卓手机连接 Windows 桌面。<br>同一局域网内，无需注册即可直连。</p>
+      <div class="actions">
+        <a class="btn solid" href="/dl/qianlimu-win-x64-v$release.exe" download>$download 下载 Windows 版</a>
+        <a class="text-link" href="#demo">连接演示 $right</a>
+      </div>
+      <p class="hero-meta">v$release · Windows x64 · Android ARM64 · GPL-3.0 开源</p>
+    </div>
+    <figure class="duet">
+      <picture>
+        <source media="(max-width: 860px)" srcset="/duet-small.webp">
+        <img src="/duet.webp" alt="电脑和安卓手机同时显示同一幅青绿山水桌面，演示手机远程访问电脑" width="1440" height="960" fetchpriority="high">
+      </picture>
+      <figcaption>电脑与安卓手机连接同一台 Windows 桌面 · 示例画面</figcaption>
+    </figure>
+  </div>
+  <p class="hero-side" aria-hidden="true">千里之外 · 近在眼前</p>
+</section>
+<section class="wrap benefits-sec" aria-label="产品特点">
+  <p class="sec-label"><span class="no">01</span>产品特点</p>
+  <div class="benefits">
+    <a href="/guide/#lan">
+      <span class="no">01</span>
+      <img src="/bridge.webp" width="112" height="112" alt="">
+      <div><h2>局域网直连 $right</h2><p>同一网络，输入地址即可连接。</p></div>
+    </a>
+    <a href="/guide/#remote">
+      <span class="no">02</span>
+      <img src="/sail.webp" width="112" height="112" alt="">
+      <div><h2>跨网络协助 $right</h2><p>开启跨网络连接，用设备 ID 连接。</p></div>
+    </a>
+    <a href="/guide/#permission">
+      <span class="no">03</span>
+      <img src="/lookout.webp" width="112" height="112" alt="">
+      <div><h2>按需授权 $right</h2><p>可仅观看，也可授权对方操作。</p></div>
+    </a>
+  </div>
+</section>
+<section class="walk" id="demo" aria-labelledby="demo-title">
+  <div class="wrap showcase" data-tour>
+    <div class="showcase-head">
+      <p class="sec-label"><span class="no">02</span>局域网连接演示</p>
+      <h2 id="demo-title">第一次连接，只需三步</h2>
+    </div>
+    <div class="showcase-grid">
+      <div class="lesson">
+        <ol class="steps">
+          <li><strong>查看本机地址</strong><p>将两台设备连入同一局域网。在被控电脑的「本机信息」中找到 IP 地址和端口。</p></li>
+          <li><strong>输入对方地址</strong><p>在另一台设备上选择 IP 连接，填入刚才的地址和端口。首次连接可勾选「仅观看」。</p></li>
+          <li><strong>发起连接并验证</strong><p>点击「连接」，按提示输入访问密码，或由对方核对身份后允许。用完后主动断开。</p></li>
+        </ol>
+        <a class="next" href="/guide/#lan">查看完整教程 $right</a>
+      </div>
+      <figure class="screen">
+        <a class="screen-view" href="/desktop.png" aria-label="查看 Windows 客户端示例原图">
+          <img src="/desktop.png" width="1056" height="768" loading="lazy" alt="千里目 Windows 客户端。左侧是本机信息，右侧是远端地址、仅观看开关和连接按钮。">
+        </a>
+        <figcaption>
+          <span><span class="demo-status" aria-live="polite" aria-atomic="true">示例画面</span><span class="demo-note"> · 不会连接真实设备</span></span>
+          <button class="next" type="button" data-advance hidden><span>下一步</span>$right</button>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+<section class="wrap get" aria-labelledby="get-title">
+  <div class="get-head">
+    <p class="sec-label"><span class="no">03</span>下载</p>
+    <h2 id="get-title">选择你的平台</h2>
+    <p>当前版本 v$release · 本站直接下载，无需注册。下载后请核对 SHA-256 校验值再安装。</p>
+  </div>
+  <div class="get-grid">
+    <div class="get-card">
+      <div class="edition-name"><span class="mark">$device</span><h3>Windows</h3></div>
+      <p class="spec">x64 · 安装版 / 便携版</p>
+      <p>可控制其他电脑，也可作为被控端。安装版双击后按向导完成；便携版完整解压到新的可写目录后，<span class="keep">运行 <code>QianLiMu.exe</code></span>。</p>
+      <div class="advisory">$info <span>Windows 安装包未做代码签名。首次运行时 SmartScreen 可能拦截：先核对 SHA-256 一致，再选「更多信息 → 仍要运行」。</span></div>
+      <div class="actions">
+        <a class="btn solid" href="/dl/qianlimu-win-x64-v$release.exe" download>$download 下载安装版</a>
+        <a class="btn light" href="/dl/qianlimu-win-x64-portable-v$release.zip" download>便携版</a>
+      </div>
+    </div>
+    <div class="get-card">
+      <div class="edition-name"><span class="mark">$phone</span><h3>Android</h3></div>
+      <p class="spec">Android 8.0 及以上 · ARM64</p>
+      <p>用手机或平板连接已授权的 Windows 电脑。此版本仅用作控制端，不能让他人远程操作手机。</p>
+      <div class="advisory">$info <span>本版使用调试签名。与旧版签名冲突时系统会拒绝覆盖安装：请先备份数据并卸载旧版，或改用独立测试设备。</span></div>
+      <div class="actions">
+        <a class="btn solid" href="/dl/qianlimu-android-arm64-v$release.apk" download>$download 下载 Android 版</a>
+      </div>
+    </div>
+  </div>
+  <p class="get-more">macOS、Linux、源码包与 SHA-256 校验值见<a href="/download/">下载页</a>。</p>
+</section>
+<section class="wrap">
+  <div class="help-line">
+    <div class="mark">$secure</div>
+    <div><h2>连接前，先确认对方身份</h2><p>客服不会索要访问密码、验证码或设备码。遇到可疑请求，请拒绝连接并及时举报。</p></div>
+    <a class="next" href="/support/#report">投诉与举报 $right</a>
+  </div>
+</section>

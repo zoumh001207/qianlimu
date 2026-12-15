@@ -42,7 +42,7 @@ struct NativeVideoView: UIViewRepresentable {
 /// not fabricate silent audio or repeatedly request background task time.
 final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictureControllerDelegate,
                                     AVPictureInPictureSampleBufferPlaybackDelegate {
-    private static let automaticStartKey = "crossdesk.mobile.auto-picture-in-picture"
+    private static let automaticStartKey = "qianlimu.mobile.auto-picture-in-picture"
     @Published var automaticStartEnabled = UserDefaults.standard.object(forKey: automaticStartKey) as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(automaticStartEnabled, forKey: Self.automaticStartKey)
@@ -88,7 +88,7 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
         // PiP needs an active playback session even when the remote is muted.
         // There is no generated audio: only received desktop audio is played.
         if !CrossDeskRTCBridge.activatePlaybackAudio() {
-            NSLog("CrossDesk could not activate Picture in Picture audio session")
+            NSLog("QianLiMu could not activate Picture in Picture audio session")
         }
         let source = AVPictureInPictureController.ContentSource(
             sampleBufferDisplayLayer: videoView.videoLayer, playbackDelegate: self)
@@ -147,7 +147,7 @@ final class RemotePictureInPicture: NSObject, ObservableObject, AVPictureInPictu
                                    failedToStartPictureInPictureWithError error: Error) {
         guard self.controller === controller else { return }
         starting = false
-        NSLog("CrossDesk Picture in Picture could not start: %@", error.localizedDescription)
+        NSLog("QianLiMu Picture in Picture could not start: %@", error.localizedDescription)
         failed?()
     }
 
@@ -256,7 +256,7 @@ final class SampleBufferVideoView: UIView {
         // Check recovery before deduplicating frames: a failed layer may need
         // to display the same buffer again even if no new decoded frame arrives.
         if videoLayer.status == .failed || videoLayer.requiresFlushToResumeDecoding {
-            NSLog("CrossDesk video layer failed: %@",
+            NSLog("QianLiMu video layer failed: %@",
                   videoLayer.error?.localizedDescription ?? "unknown error")
             videoLayer.flush()
             lastPixelBuffer = nil
@@ -274,7 +274,7 @@ final class SampleBufferVideoView: UIView {
             droppedFrames &+= 1
             videoLayer.flush()
             if droppedFrames == 1 || droppedFrames.isMultiple(of: 300) {
-                NSLog("CrossDesk dropped stale display frames: %llu",
+                NSLog("QianLiMu dropped stale display frames: %llu",
                       droppedFrames)
             }
         }
@@ -286,7 +286,7 @@ final class SampleBufferVideoView: UIView {
             imageBuffer: pixelBuffer,
             formatDescriptionOut: &formatDescription
         ) == noErr, let formatDescription else {
-            NSLog("CrossDesk could not create a video format description")
+            NSLog("QianLiMu could not create a video format description")
             return false
         }
 
@@ -303,7 +303,7 @@ final class SampleBufferVideoView: UIView {
             sampleTiming: &timing,
             sampleBufferOut: &sampleBuffer
         ) == noErr, let sampleBuffer else {
-            NSLog("CrossDesk could not create a video sample buffer")
+            NSLog("QianLiMu could not create a video sample buffer")
             return false
         }
 
@@ -326,7 +326,7 @@ final class SampleBufferVideoView: UIView {
         lastPixelBuffer = pixelBuffer
         submittedFrames &+= 1
         if submittedFrames == 1 || submittedFrames.isMultiple(of: 300) {
-            NSLog("CrossDesk presented video frame %llu (%zu x %zu)",
+            NSLog("QianLiMu presented video frame %llu (%zu x %zu)",
                   submittedFrames,
                   CVPixelBufferGetWidth(pixelBuffer),
                   CVPixelBufferGetHeight(pixelBuffer))
@@ -334,7 +334,7 @@ final class SampleBufferVideoView: UIView {
         if submittedFrames == 1 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 guard let self else { return }
-                NSLog("CrossDesk video layer status=%ld error=%@",
+                NSLog("QianLiMu video layer status=%ld error=%@",
                       self.videoLayer.status.rawValue,
                       self.videoLayer.error?.localizedDescription ?? "none")
             }

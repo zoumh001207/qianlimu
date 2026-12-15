@@ -78,6 +78,8 @@ class ConfigCenter {
   int SetVideoEncodeFormat(VIDEO_ENCODE_FORMAT video_encode_format);
   int SetTurnMode(TURN_MODE turn_mode);
   int SetForceRelay(bool force_relay);
+  int SetRelayChoice(bool enabled, int transport_index);
+  int GetRelayTransportIndex() const;
   int SetServerHost(const std::string& signal_server_host);
   int SetServerPort(int signal_server_port);
   static std::optional<std::string> NormalizeSignalingProxy(const std::string& proxy);
@@ -197,7 +199,7 @@ class ConfigCenter {
   // The caller must successfully publish it before changing live policy.
   void UsePersistedHostIpPolicy(bool only, std::optional<bool> enable_ip = {}) {
     if (enable_ip) enable_ip_direct_ = *enable_ip;
-    ip_direct_only_ = only;
+    ip_direct_only_ = only || !IsSelfHosted();
   }
   int MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip = {});
   int ApplySharedHostConfig(const std::string& contents, bool* save_failed = nullptr,
@@ -213,9 +215,9 @@ class ConfigCenter {
   const char* section_ = "Settings";
 
   LANGUAGE language_ = LANGUAGE::SYSTEM;
-  CONNECTION_MODE connection_mode_ = CONNECTION_MODE::DEVICE_ID;
+  CONNECTION_MODE connection_mode_ = CONNECTION_MODE::DIRECT_IP;
   bool enable_ip_direct_ = true;
-  std::atomic<bool> ip_direct_only_{false};
+  std::atomic<bool> ip_direct_only_{true};
   std::atomic<bool> desktop_realtime_rate_control_{true};
   VIDEO_ENCODE_FORMAT video_encode_format_ = VIDEO_ENCODE_FORMAT::H265;
   TURN_MODE turn_mode_ = TURN_MODE::AUTO_UDP_TCP;
@@ -228,7 +230,6 @@ class ConfigCenter {
   mutable std::mutex proxy_mutex_;
   ProxySettings proxy_;
   std::string signal_server_host_ = "";
-  std::string signal_server_host_default_ = "api.crossdesk.cn";
   int signal_server_port_ = 0;
   int server_port_default_ = 9099;
   bool enable_self_hosted_ = false;

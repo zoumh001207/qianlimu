@@ -67,7 +67,7 @@ struct Mobile {
       this.editingProxy = this.state.signalingProxy;
       this.proxyRemoteSession = this.state.proxyRemoteSession;
       this.editingServer = this.state.server; this.editingPort = this.state.port;
-      this.customServer = this.state.server !== 'api.crossdesk.cn' || this.state.port !== '9099';
+      this.customServer = this.state.server.length > 0;
       this.previewToggle = this.state.previews;
     }
     this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseInOut }, () => this.controller?.navigate(page));
@@ -99,7 +99,11 @@ struct Mobile {
   }
   private openAnnouncement(item: AnnouncementItem): void { this.controller?.inbox.markRead(item); this.state.announcement = item; this.navigate('announcement'); }
   private saveServer(): boolean {
-    const saved = this.controller?.saveSettings(this.editingServer, this.editingPort, this.editingProxy, this.proxyRemoteSession) ?? false;
+    if (this.customServer && !this.editingServer.trim()) {
+      this.controller?.toast(tr("请输入有效的服务器地址和端口"));
+      return false;
+    }
+    const saved = this.controller?.saveSettings(this.customServer ? this.editingServer : '', this.editingPort, this.editingProxy, this.proxyRemoteSession) ?? false;
     if (saved) {
       this.editingProxy = this.state.signalingProxy;
       this.proxyRemoteSession = this.state.proxyRemoteSession;
@@ -175,7 +179,7 @@ struct Mobile {
           .onChange((value: boolean) => { this.state.connectViewOnly = value; }).accessibilityText(tr("仅观看"))
       }.width('100%').constraintSize({ minHeight: 44 })
       Row({ space: 10 }) {
-        TextInput({ text: this.formatId(this.state.remote), placeholder: tr("设备 ID、IP 或域名") }).type(InputType.Normal)
+        TextInput({ text: this.formatId(this.state.remote), placeholder: this.state.server ? tr("设备 ID、IP 或域名") : tr("IP 或域名") }).type(InputType.Normal)
           .fontSize(20).fontWeight(500).fontColor(MobileTheme.ink).placeholderColor(MobileTheme.secondary)
           .height(54).layoutWeight(1).backgroundColor(MobileTheme.background).borderRadius(12)
           .border({ width: this.idFocused ? 2 : 1, color: this.idFocused ? MobileTheme.blue : MobileTheme.line })
@@ -489,7 +493,7 @@ struct Mobile {
         (value: boolean) => this.controller?.setForceRelay(value))
       this.Rule()
       this.SettingsRowButton({
-        label: tr("服务器"), detail: this.customServer ? tr("自定义") : tr("默认"), expanded: this.serverExpanded,
+        label: tr("服务器"), detail: this.customServer ? tr("自定义") : tr("仅 IP 直连"), expanded: this.serverExpanded,
         action: () => { if (this.serverExpanded) this.saveServer(); else this.serverExpanded = true; }
       })
       if (this.serverExpanded) {
@@ -500,7 +504,7 @@ struct Mobile {
             Toggle({ type: ToggleType.Switch, isOn: this.customServer }).selectedColor(MobileTheme.green)
               .margin(0).onChange((value: boolean) => {
                 this.customServer = value;
-                if (!value) { this.editingServer = 'api.crossdesk.cn'; this.editingPort = '9099'; }
+                if (!value) { this.editingServer = ''; this.editingPort = '9099'; }
               }).accessibilityText(tr("使用自定义服务器"))
           }.constraintSize({ minHeight: 48 }).width('100%')
           Column({ space: 12 }) {
@@ -586,10 +590,12 @@ struct Mobile {
         this.ValueRow(tr("版本"), this.state.version)
         this.SettingRow(tr("复制诊断 ID"), '', () => this.controller?.copyDiagnostics(false))
         this.SettingRow(tr("复制最近故障信息"), '', () => this.controller?.copyDiagnostics(true))
-        if (this.state.update) { this.Rule(); this.SettingRow(tr("新版本可用"), `v${this.state.update}`, () => this.controller?.platform.openLink('https://crossdesk.cn')) }
+        if (this.state.update) { this.Rule(); this.SettingRow(tr("新版本可用"), `v${this.state.update}`, () => this.controller?.platform.openLink('https://github.com/zoumh001207/qianlimu')) }
         if (this.state.updateStatus) { this.Footer(this.state.updateStatus) }
-        this.Rule()
-        this.Action(tr("检查更新"), () => this.controller?.checkLocal(true))
+        if (this.controller?.platform.releaseUrl) {
+          this.Rule()
+          this.Action(tr("检查更新"), () => this.controller?.checkLocal(true))
+        }
       }.width('100%').backgroundColor(Color.White).borderRadius(12).clip(true).border({ width: 0.5, color: MobileTheme.line })
       Column() {
         this.SettingRow(tr("软件许可"), 'GPL-3.0-only', () => this.controller?.document('LICENSE', tr("软件许可")))

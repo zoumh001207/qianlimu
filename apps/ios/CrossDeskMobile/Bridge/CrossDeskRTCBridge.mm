@@ -164,13 +164,13 @@ std::string ProvisionedIdentityCredential(const std::string &received,
 
 NSString *IdentityCredentialAccount(NSString *host, NSInteger port) {
   // Preserve the old server-scoped key so upgrades retain the same identity.
-  return [NSString stringWithFormat:@"CrossDeskIdentity.%@.%ld", host, (long)port];
+  return [NSString stringWithFormat:@"QianLiMuIdentity.%@.%ld", host, (long)port];
 }
 
 NSMutableDictionary *IdentityCredentialQuery(NSString *account) {
   return [@{
     (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-    (__bridge id)kSecAttrService: @"cn.crossdesk.mobile.signaling-identity",
+    (__bridge id)kSecAttrService: @"cn.qianlimu.mobile.signaling-identity",
     (__bridge id)kSecAttrAccount: account,
     (__bridge id)kSecAttrSynchronizable: @NO,
   } mutableCopy];
@@ -242,7 +242,7 @@ OSStatus LoadIdentityCredential(NSString *account, NSString **value) {
 OSStatus MigrateLegacyIdentityCredentials() {
   OSStatus first_error = errSecSuccess;
   for (NSString *key in NSUserDefaults.standardUserDefaults.dictionaryRepresentation) {
-    if (![key hasPrefix:@"CrossDeskIdentity."]) continue;
+    if (![key hasPrefix:@"QianLiMuIdentity."]) continue;
     NSString *unused = nil;
     OSStatus status = LoadIdentityCredential(key, &unused);
     if (status != errSecSuccess && status != errSecItemNotFound &&
@@ -266,7 +266,7 @@ std::unique_ptr<DeviceTrustIdentity> LoadDeviceTrustIdentity() {
   std::lock_guard<std::mutex> lock(mutex);
   NSDictionary *query = @{
     (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-    (__bridge id)kSecAttrService: @"cn.crossdesk.mobile.device-trust",
+    (__bridge id)kSecAttrService: @"cn.qianlimu.mobile.device-trust",
     (__bridge id)kSecAttrAccount: @"v1",
     (__bridge id)kSecAttrSynchronizable: @NO,
   };
@@ -283,7 +283,7 @@ std::unique_ptr<DeviceTrustIdentity> LoadDeviceTrustIdentity() {
       NSData *data = object;
       seed.assign(static_cast<const char *>(data.bytes), data.length);
     } else if (status == errSecItemNotFound &&
-        ![NSUserDefaults.standardUserDefaults boolForKey:@"CrossDeskDeviceTrustInitialized.v1"]) {
+        ![NSUserDefaults.standardUserDefaults boolForKey:@"QianLiMuDeviceTrustInitialized.v1"]) {
       seed = DeviceTrustIdentity::GeneratePrivateKey();
       NSMutableDictionary *item = [query mutableCopy];
       item[(__bridge id)kSecValueData] = [NSData dataWithBytes:seed.data() length:seed.size()];
@@ -295,7 +295,7 @@ std::unique_ptr<DeviceTrustIdentity> LoadDeviceTrustIdentity() {
       throw std::runtime_error("Device signing identity unavailable");
     }
     auto identity = std::make_unique<DeviceTrustIdentity>(seed);
-    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"CrossDeskDeviceTrustInitialized.v1"];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"QianLiMuDeviceTrustInitialized.v1"];
     return identity;
   }
   throw std::runtime_error("Device signing identity unavailable");
@@ -610,7 +610,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 + (NSURL *)diagnosticDirectory {
   NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
                                                        inDomains:NSUserDomainMask].firstObject;
-  NSURL *directory = [support URLByAppendingPathComponent:@"CrossDeskMobile/Diagnostics" isDirectory:YES];
+  NSURL *directory = [support URLByAppendingPathComponent:@"QianLiMu/Diagnostics" isDirectory:YES];
   if (![NSFileManager.defaultManager createDirectoryAtURL:directory withIntermediateDirectories:YES
                                                attributes:@{NSFilePosixPermissions: @0700} error:nil]) return nil;
   if (![directory setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil]) return nil;
@@ -650,7 +650,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 + (nullable NSDictionary<NSString *, NSString *> *)deviceTrustInfoForDeviceID:(NSString *)deviceID {
   try {
     auto trust = LoadDeviceTrustIdentity();
-    auto pairing = trust->PairingInfo(BaseIdentity(deviceID.UTF8String ?: ""), "CrossDesk iOS");
+    auto pairing = trust->PairingInfo(BaseIdentity(deviceID.UTF8String ?: ""), "QianLiMu iOS");
     return @{@"pairing": [NSString stringWithUTF8String:pairing.c_str()],
              @"fingerprint": [NSString stringWithUTF8String:trust->Fingerprint().c_str()]};
   } catch (const std::exception&) { return nil; }
@@ -678,7 +678,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     _state->controller_context.owner = self;
     _state->controller_context.role = PeerRole::Controller;
     _state->controller_context.direct = &_state->direct;
-    _rtcQueue = dispatch_queue_create("cn.crossdesk.mobile.minirtc",
+    _rtcQueue = dispatch_queue_create("cn.qianlimu.mobile.minirtc",
                                       DISPATCH_QUEUE_SERIAL);
     dispatch_queue_set_specific(_rtcQueue, &kRTCQueueSpecificKey,
                                 _state.get(), nullptr);
@@ -732,13 +732,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   const char *host_c_string = trimmed.UTF8String;
   const std::string host_value = host_c_string ? host_c_string : "";
   const auto proxy_value = std::string(proxy.UTF8String);
-  if (host_value.empty() || signalPort <= 0) return;
+  if (signalPort <= 0 || signalPort > 65535) return;
 
   NSString *cache = NSSearchPathForDirectoriesInDomains(
                         NSCachesDirectory, NSUserDomainMask, YES)
                         .firstObject;
   NSString *logDirectory = [cache stringByAppendingPathComponent:
-                                     @"CrossDeskMobile/MiniRTC"];
+                                     @"QianLiMu/MiniRTC"];
   [[NSFileManager defaultManager] createDirectoryAtPath:logDirectory
                            withIntermediateDirectories:YES
                                             attributes:nil
@@ -753,9 +753,12 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                            self->_state->signal_port == signalPort &&
                            self->_state->signaling_proxy == proxy_value &&
                            self->_state->proxy_remote_session == bool(full) &&
-                           self->_state->identity_peer != nullptr;
-    const OSStatus migration_status = MigrateLegacyIdentityCredentials();
-    [self reportIdentityStorageStatus:migration_status];
+                           (host_value.empty() ? self->_state->trust != nullptr
+                                               : self->_state->identity_peer != nullptr);
+    if (!host_value.empty()) {
+      const OSStatus migration_status = MigrateLegacyIdentityCredentials();
+      [self reportIdentityStorageStatus:migration_status];
+    }
     if (unchanged) {
       if (IsReusableIdentity(self->_state->identity_with_password)) {
         NSString *value = [NSString stringWithUTF8String:self->_state->identity_with_password.c_str()];
@@ -786,6 +789,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       return;
     }
 
+    // 直连同样需要本机可信设备密钥，不需要读取信令账号或创建登录连接。
+    if (host_value.empty()) return;
     NSString *cached = nil;
     OSStatus load_status = LoadIdentityCredential(
         IdentityCredentialAccount(trimmed, signalPort), &cached);
@@ -1135,7 +1140,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   // mouse stream.
 #if DEBUG
   if (action != CrossDeskPointerActionMove) {
-    NSLog(@"CrossDesk pointer action=%ld normalized=(%.5f, %.5f)",
+    NSLog(@"QianLiMu pointer action=%ld normalized=(%.5f, %.5f)",
           static_cast<long>(action), x, y);
   }
 #endif
@@ -1479,7 +1484,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   const BOOL has_error = status != errSecSuccess;
   if (has_error) {
     // Log only the OSStatus, never an account, credential or Keychain payload.
-    NSLog(@"CrossDesk identity Keychain operation failed (%d)", (int)status);
+    NSLog(@"QianLiMu identity Keychain operation failed (%d)", (int)status);
   }
   DispatchMain(^{
     id<CrossDeskRTCBridgeDelegate> delegate = self.delegate;
@@ -1499,7 +1504,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   MiniRtcSetDiagnosticDirectory(_state->identity_peer, CrossDeskRTCBridge.diagnosticDirectory.fileSystemRepresentation);
   NSString *cache = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
   MiniRtcSetAnnouncementCacheDirectory(_state->identity_peer,
-      [cache stringByAppendingPathComponent:@"CrossDeskMobile/AnnouncementCatalog"].fileSystemRepresentation);
+      [cache stringByAppendingPathComponent:@"QianLiMu/AnnouncementCatalog"].fileSystemRepresentation);
   if (!_state->identity_peer || MiniRtcInit(_state->identity_peer) != 0) {
     [self destroyIdentityPeer];
     [self handleSignalState:CrossDeskSignalStateFailed
@@ -2044,7 +2049,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                                     ? static_cast<double>(luma_total) /
                                           static_cast<double>(luma_samples)
                                     : 0.0;
-    NSLog(@"CrossDesk first-frame luma min=%u max=%u average=%.1f",
+    NSLog(@"QianLiMu first-frame luma min=%u max=%u average=%.1f",
           minimum_luma, maximum_luma, average_luma);
   }
 
@@ -2104,7 +2109,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     if (!latest_buffer) return;
     const uint64_t frame_count = ++self->_receivedVideoFrames;
     if (frame_count == 1 || frame_count % 300 == 0) {
-      NSLog(@"CrossDesk delivered latest frame %llu (%ld x %ld)",
+      NSLog(@"QianLiMu delivered latest frame %llu (%ld x %ld)",
             static_cast<unsigned long long>(frame_count), (long)latest_width,
             (long)latest_height);
     }
@@ -2190,7 +2195,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
         if (![self isControllerGenerationActive:generation] || !self->_state->controller_peer ||
             !self->_state->trust) return;
         auto proof = self->_state->trust->ChallengeResponse(challenge,
-            self->_state->identity_base, "CrossDesk iOS");
+            self->_state->identity_base, "QianLiMu iOS");
         if (proof && !proof->empty())
           MiniRtcSendReliableDataFrame(self->_state->controller_peer, proof->data(), proof->size(), kControlStream);
       });

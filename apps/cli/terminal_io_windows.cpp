@@ -485,7 +485,7 @@ std::string Logs() {
   SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
   std::random_device random;
   for (int attempt = 0; attempt < 10; ++attempt) {
-    std::wstring path = std::wstring(root) + L"crossdesk-cli-" +
+    std::wstring path = std::wstring(root) + L"qianlimu-cli-" +
                         std::to_wstring(random()) + L"-" +
                         std::to_wstring(random());
     if (CreateDirectoryW(path.c_str(), &security))

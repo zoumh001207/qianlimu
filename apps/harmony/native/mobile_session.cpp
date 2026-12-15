@@ -188,7 +188,7 @@ class MobileSession {
         s->connecting_ = false;
         s->connected_ = true;
         s->first_frame_retry_ = {};
-        auto info = MakeHostInformation("CrossDesk HarmonyOS Mobile", {}, true, s->version_, HostPlatform::HarmonyOS);
+        auto info = MakeHostInformation("QianLiMu HarmonyOS Mobile", {}, true, s->version_, HostPlatform::HarmonyOS);
         info.i.supports_video_codec_status = true;
         info.i.supports_cursor_image = true;
         info.preferred_display_resolutions = s->preferred_display_resolutions_;
@@ -245,7 +245,7 @@ class MobileSession {
       } else if (name == kControlStream) {
         if (s->trust_) {
           if (auto proof = s->trust_->ChallengeResponse(bytes, s->login_.substr(0, s->login_.find('@')),
-                  "CrossDesk HarmonyOS Mobile")) {
+                  "QianLiMu HarmonyOS Mobile")) {
             if (!proof->empty()) MiniRtcSendReliableDataFrame(s->controller_, proof->data(), proof->size(), kControlStream);
             return;
           }
@@ -371,11 +371,13 @@ class MobileSession {
       logs_=v.at("logs").get<std::string>(); login_=v.value("identity",""); version_=v.value("version","0.1.0");
       const auto roots=v.at("certificates").get<std::string>(); directory_=v.at("directory").get<std::string>();
       preview_directory_=v.at("previewDirectory").get<std::string>();
-      if (server_.empty()||server_.size()>=256||server_.find('@')!=std::string::npos||port_<1||port_>65535||
+      if (server_.size()>=256||server_.find('@')!=std::string::npos||port_<1||port_>65535||
           logs_.size()>=256||roots.empty()||directory_.empty()) throw std::runtime_error("Invalid configuration");
       setenv("SSL_CERT_DIR",roots.c_str(),1);
       if (MiniRtcConfigureLogging(MiniRtcLogOff, nullptr, nullptr) != 0)
         throw std::runtime_error("Unable to configure MiniRTC logging");
+      // 保留可信设备密钥和文件目录，直连不初始化信令身份或中继。
+      if (server_.empty()) return;
       identity_context_=std::make_unique<Context>(Context{this,false,session_});
       auto p=Parameters(false);
       identity_=mobile_controller::CreateIdPeer(p, proxy_, full_proxy_);
@@ -734,7 +736,7 @@ std::string MobileDiagnosticReport(const std::string& request) {
 
 std::string MobileTrustInfo(const std::string& seed, const std::string& device_id) {
   mobile_controller::DeviceTrustIdentity trust(seed);
-  return json{{"pairing", trust.PairingInfo(device_id.substr(0, device_id.find('@')), "CrossDesk HarmonyOS Mobile")},
+  return json{{"pairing", trust.PairingInfo(device_id.substr(0, device_id.find('@')), "QianLiMu HarmonyOS Mobile")},
               {"fingerprint", trust.Fingerprint()}}.dump();
 }
 }

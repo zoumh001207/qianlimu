@@ -13,6 +13,7 @@ export class MobileLifecycle {
   static destroy: () => void = () => {};
 }
 export class MobilePlatform {
+  readonly releaseUrl: string = '';
   private pip?: PiPWindow.PiPController;
   private pipPending: number = -1;
   private videoWidth: number = 0;
@@ -202,9 +203,10 @@ export class MobilePlatform {
     finally { if (generation === this.generation) this.setChoosing(false); }
   }
   async version(): Promise<string | undefined> {
+    if (!this.releaseUrl) return undefined;
     const request = http.createHttp(); this.requests.push(request);
     try {
-      const response = await request.request('https://version.crossdesk.cn/version.json', {
+      const response = await request.request(this.releaseUrl, {
         method: http.RequestMethod.GET, connectTimeout: 15000, readTimeout: 15000,
         expectDataType: http.HttpDataType.STRING, usingCache: false, maxLimit: 256 * 1024
       });

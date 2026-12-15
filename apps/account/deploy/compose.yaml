@@ -1,0 +1,89 @@
+name: qianlimu
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin", "--max-connections=48", "--innodb-buffer-pool-size=128M"]
+    environment:
+      MYSQL_DATABASE: qianlimu
+      MYSQL_USER: qianlimu
+      MYSQL_PASSWORD: ${QLM_DB_PASSWORD:?需要独立的数据库密码}
+      MYSQL_ROOT_PASSWORD: ${QLM_DB_ROOT:?需要独立的数据库管理员密码}
+      MYSQL_ROOT_HOST: localhost
+    volumes:
+      - account-data:/var/lib/mysql
+    networks: [data]
+    mem_limit: 700m
+    cpus: 0.8
+    pids_limit: 160
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 4s
+      retries: 16
+      start_period: 40s
+    logging:
+      options:
+        max-size: 5m
+        max-file: "3"
+
+  account:
+    image: eclipse-temurin:21-jre-jammy
+    restart: unless-stopped
+    user: "10001:10001"
+    init: true
+    entrypoint: ["java", "-Xms64m", "-Xmx256m", "-XX:ActiveProcessorCount=2", "-Dfile.encoding=UTF-8", "-jar", "/app/qianlimu.jar"]
+    working_dir: /app
+    environment:
+      QLM_ORIGIN: ${QLM_ORIGIN:-http://127.0.0.1:18581}
+      QLM_LISTEN: 0.0.0.0
+      QLM_PORT: 18581
+      QLM_SECRET: ${QLM_SECRET:?需要独立的摘要密钥}
+      QLM_DB_URL: jdbc:mysql://db:3306/qianlimu?sslMode=REQUIRED&connectionTimeZone=UTC&characterEncoding=UTF-8&connectTimeout=5000&socketTimeout=15000
+      QLM_DB_USER: qianlimu
+      QLM_DB_PASSWORD: ${QLM_DB_PASSWORD}
+      QLM_DELIVERY: ${QLM_DELIVERY:-disabled}
+      QLM_OUTBOX: /run/qlm/outbox
+      QLM_QQ_ONLY: ${QLM_QQ_ONLY:-true}
+      QLM_SMTP_HOST: ${QLM_SMTP_HOST:-}
+      QLM_SMTP_PORT: ${QLM_SMTP_PORT:-465}
+      QLM_SMTP_USER: ${QLM_SMTP_USER:-}
+      QLM_SMTP_PASSWORD: ${QLM_SMTP_PASSWORD:-}
+      QLM_SMTP_FROM: ${QLM_SMTP_FROM:-}
+      QLM_WECHAT_ID: ${QLM_WECHAT_ID:-}
+      QLM_WECHAT_SECRET: ${QLM_WECHAT_SECRET:-}
+      QLM_OPERATOR: ${QLM_OPERATOR:-}
+      QLM_CONTACT: ${QLM_CONTACT:-}
+      QLM_TRUSTED_PROXY: ${QLM_TRUSTED_PROXY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ["127.0.0.1:18581:18581"]
+    volumes:
+      - ./qianlimu-account.jar:/app/qianlimu.jar:ro
+    networks: [front, data]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=48m,uid=10001,gid=10001,mode=0700
+      - /run/qlm:rw,noexec,nosuid,size=2m,uid=10001,gid=10001,mode=0700
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "3", "-H", "Host: ${QLM_AUTHORITY:-127.0.0.1:18581}", "http://127.0.0.1:18581/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    logging:
+      options:
+        max-size: 5m
+        max-file: "3"
+networks:
+  front:
+  data:
+    internal: true
+volumes:
+  account-data:

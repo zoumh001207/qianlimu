@@ -1,0 +1,31 @@
+/* 只随官网发布，不影响离线账号中心或客户端内测试环境。 */
+@font-face {
+  font-family: QlmBrush;
+  src: url('/brush.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: QlmSerif;
+  src: url('/serif.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+.brand, .login-content h1 { font-family: QlmSerif, "Songti SC", SimSun, serif; font-weight: 700; }
+.brand span { font-family: system-ui, sans-serif; }
+@media (min-width: 741px) {
+  .scenic .slogan { font: 400 clamp(46px, min(5vw, 8vh), 78px)/1.1 QlmBrush, KaiTi, serif; color: var(--ink); }
+  .scenic .slogan span { color: #1052b8; margin-left: .3em; }
+}
+.region { margin: 6px 0 0; color: var(--muted); font-size: .86rem; line-height: 1.6; }
+.region .link { font-size: inherit; }
+footer { flex-wrap: wrap; gap: 4px 24px; }
+footer a.subtle { display: inline-flex; align-items: center; min-height: 40px; }
+#dialog-inner > a.subtle { display: inline-flex; align-items: center; min-height: 44px; color: var(--blue); }
+#dialog-inner > a.subtle:hover { text-decoration: underline; }
+@media (max-width: 740px) {
+  .region { margin-top: 13px; }
+  footer, body:has(#login:not([hidden])) footer { gap: 0 16px; justify-content: center; padding: 10px 0; }
+  footer .row { order: -1; flex-basis: 100%; justify-content: center; }
+  footer a.subtle { min-height: 44px; }
+}

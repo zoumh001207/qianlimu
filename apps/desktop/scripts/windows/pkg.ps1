@@ -4,6 +4,7 @@ param(
   [ValidateSet("x64", "x86")]
   [string]$Arch = "x64",
   [switch]$Portable,
+  [string]$PortableArchive,
   [string]$BuildRoot = (Join-Path $PSScriptRoot "..\..\..\..\build")
 )
 
@@ -63,16 +64,16 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Arch = $Arch.ToLowerInvariant()
 $releaseDir = (Resolve-Path -LiteralPath (Join-Path $BuildRoot "windows\$Arch\release")).Path
 
-$application = Get-Item -LiteralPath (Join-Path $releaseDir "CrossDesk.exe")
-if (($application.VersionInfo.FileDescription -eq "CrossDesk Portable") -ne $Portable.IsPresent) {
-  throw "The CrossDesk build in $releaseDir does not match the requested package type."
+$application = Get-Item -LiteralPath (Join-Path $releaseDir "QianLiMu.exe")
+if (($application.VersionInfo.FileDescription -eq "QianLiMu Portable") -ne $Portable.IsPresent) {
+  throw "The QianLiMu build in $releaseDir does not match the requested package type."
 }
 
 # Check the application and runtime DLLs, not the NSIS bootstrap or the
 # virtual display driver bundle (which deliberately contains both architectures).
-$requiredFiles = @("CrossDesk.exe", "crossdesk_service.exe", "crossdesk_session_helper.exe",
-    "crossdesk_privacy_cursor_helper.exe", "crossdesk_privacy_window.dll", "slint_cpp.dll", "wgc_plugin.dll")
-if (!$Portable) { $requiredFiles += @("crossdesk_updater.exe", "crossdesk_unlock.dll") }
+$requiredFiles = @("QianLiMu.exe", "qianlimu_service.exe", "qianlimu_session_helper.exe",
+    "qianlimu_privacy_cursor_helper.exe", "qianlimu_privacy_window.dll", "slint_cpp.dll", "wgc_plugin.dll")
+if (!$Portable) { $requiredFiles += @("qianlimu_updater.exe", "qianlimu_unlock.dll") }
 $payload = @(foreach ($name in $requiredFiles) { Join-Path $releaseDir $name })
 $payload += @(Get-ChildItem -LiteralPath $releaseDir -File -Filter "*.dll" |
     Where-Object { $_.Name -notin $requiredFiles } | ForEach-Object FullName)
@@ -101,10 +102,19 @@ $vbCable = Join-Path $releaseDir "VBCABLE_Driver_Pack46.zip"
 if (!(Test-Path -LiteralPath $vbCable -PathType Leaf)) { throw "Missing VB-CABLE driver package: $vbCable" }
 
 if ($Portable) {
+  # 便携版解压后即可查看原始许可证，客户端“关于”仍保留第三方许可全文。
+  $payload += (Get-Item -LiteralPath (Join-Path $scriptDir "..\..\..\..\LICENSE")).FullName
+  $payload += (Get-Item -LiteralPath (Join-Path $scriptDir "..\..\..\..\PRIVACY.md")).FullName
   $payload += $driverDir
   $payload += $vbCable
-  $archive = Join-Path $scriptDir "crossdesk-win-$Arch-portable-$normalizedVersion.zip"
-  $temporary = Join-Path $scriptDir ("portable-" + [guid]::NewGuid() + ".zip")
+  $archive = Join-Path $scriptDir "qianlimu-win-$Arch-portable-$normalizedVersion.zip"
+  if ($PortableArchive) {
+    if ([System.IO.Path]::GetExtension($PortableArchive) -ne ".zip") {
+      throw "便携包输出文件必须为 .zip 格式。"
+    }
+    $archive = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PortableArchive)
+  }
+  $temporary = Join-Path (Split-Path -Parent $archive) ("portable-" + [guid]::NewGuid() + ".zip")
   try {
     Compress-Archive -LiteralPath $payload -DestinationPath $temporary
     Move-Item -LiteralPath $temporary -Destination $archive -Force
@@ -118,7 +128,7 @@ $repairScript = [System.IO.Path]::GetTempFileName()
 Push-Location $scriptDir
 try {
   # Pin the identity before extracting anything on the destination machine.
-  $serviceBuild = & (Join-Path $releaseDir "crossdesk_service.exe") --build-id
+  $serviceBuild = & (Join-Path $releaseDir "qianlimu_service.exe") --build-id
   if ($LASTEXITCODE -ne 0 -or $serviceBuild -isnot [string] -or
       $serviceBuild -notmatch '^[a-zA-Z0-9._/: -]+$') {
     throw "The packaged service did not report a valid build identity for $Version."

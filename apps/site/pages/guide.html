@@ -1,0 +1,66 @@
+<p class="lead">先在同一个网络连接两台设备。确认能看到对方桌面后，再决定是否需要跨网络连接。两种方式都可以不注册千里目账号。</p>
+<div class="jump"><a href="#lan">同一局域网 $arrow</a><a href="#remote">不在同一网络 $arrow</a><a href="#account">管理登录设备 $arrow</a></div>
+<section>
+  <h2 id="install">准备客户端</h2>
+  <p>在<a href="/download/">下载页</a>选择合适的平台，直接下载 v$release 客户端。请在自己管理的设备上使用，并保留现有数据。</p>
+  <h3>先核对文件</h3>
+  <p>取得文件后，将它的 SHA-256 与下载页列出的同一版本、同一平台校验值（或 SHA256SUMS.txt）逐字核对。在 Windows 上，可在文件所在文件夹打开 PowerShell，把下方文件名替换成实际名称后运行。</p>
+  <pre><code>Get-FileHash -Algorithm SHA256 -LiteralPath ".\收到的文件名"</code></pre>
+  <p>macOS 与 Linux 可运行 <code>shasum -a 256 文件名</code>。校验值不一致、来源不清楚或系统提示有风险时，请停止安装并<a href="/support/#feedback">联系项目组</a>。校验值只用于比对文件，不能代替发布者签名。</p>
+  <h3>Windows 电脑</h3>
+  <p>安装版双击后按向导完成安装。便携版将文件完整解压到一个新的可写文件夹，再启动 <code>QianLiMu.exe</code>；每台电脑独立解压，不要覆盖旧目录，也不要把运行过的文件夹发给别人，里面可能留有设备身份和设置。本版未做代码签名，首次运行 SmartScreen 可能拦截：核对 SHA-256 一致后，点「更多信息 → 仍要运行」。</p>
+  <h3>Android 手机或平板</h3>
+  <p>需要 Android 8.0 及以上的 ARM64 设备。当前仅支持作为控制端。请阅读应用内隐私说明，自行决定是否授权联网。本版使用调试签名：如遇签名冲突，请先备份数据并卸载旧版后再安装，或改用独立测试设备。</p>
+  <h3>macOS 与 Linux</h3>
+  <p>macOS 按芯片下载对应的 .pkg 安装。本版未签名、未公证，首次打开被拦截时，核对 SHA-256 一致后右键点按应用选「打开」，或在「系统设置 → 隐私与安全性」中允许。Linux 下载对应架构的 .deb，用系统包管理器安装。</p>
+</section>
+<section>
+  <h2 id="lan">同一局域网直连</h2>
+  <ol>
+    <li><strong>被控电脑</strong>打开千里目，在「本机信息」查看与控制端处于同一网络的 IP 地址和端口。多张网卡可点「切换 IP」核对。</li>
+    <li><strong>控制端</strong>选择 IP 连接，输入实际地址和端口，例如 <code>192.168.1.36:52888</code>。默认端口为 <code>52888</code>，被控端改过端口时以它显示的为准。</li>
+    <li>第一次可选「仅观看」，再点「连接」。按提示输入被控端提供的访问密码，或由被控端核对请求后允许。</li>
+    <li>确认画面来自正确的设备。协助结束后，主动断开会话。</li>
+  </ol>
+  <figure><a href="/desktop.png" aria-label="查看 Windows 客户端原图"><img src="/desktop.png" width="1056" height="768" alt="千里目本机信息和连接设备位置示意" loading="lazy"></a><figcaption>示例界面，可点开原图。请使用自己设备显示的地址。</figcaption></figure>
+</section>
+<section>
+  <h2 id="remote">跨网络使用设备 ID</h2>
+  <p>此功能使用可选的公网内测服务，连接时可能经中继转发。请先了解<a href="/privacy/#providers">服务位置及处理的信息</a>，再决定是否开启。</p>
+  <ol>
+    <li>在 Windows 上打开「设置 → 连接模式」，将「仅 IP 直连」改为「ID/IP 双模式」并保存，等待出现 9 位设备 ID。两台 Windows 互连时，两端都要启用。</li>
+    <li>使用 Android 控制时，进入「设置 → 服务器」，选择「填入千里目公网内测地址」，按提示确认联网授权并点「完成」。</li>
+    <li>在控制端选择 ID 连接，输入被控 Windows 设备的 9 位 ID，再单独完成访问验证。请勿把账号网址填入信令服务器设置。</li>
+    <li>结束时断开会话。不再需要联网服务时，Windows 切回「仅 IP 直连」并保存，Android 关闭「使用自定义服务器」并点「完成」。</li>
+  </ol>
+  <p class="callout">$info<span>内测连接受网络和服务容量影响。无需将电脑的直连端口暴露到公网，也请勿为排查问题关闭系统安全保护。</span></p>
+</section>
+<section>
+  <h2 id="account">QQ 邮箱登录与设备授权</h2>
+  <p>在<a href="/account/">账号中心</a>可管理登录设备。只使用远程连接时可以跳过本节。</p>
+  <ol>
+    <li>阅读<a href="/terms/">用户协议</a>和<a href="/privacy/">隐私政策</a>。在账号中心输入本人 QQ 邮箱，获取并填写 6 位验证码。确认同意后点「注册 / 登录」。首次验证成功会自动注册，以后请用同一邮箱登录。</li>
+    <li>需要在客户端登录时，从 Windows 首页或 Android 设置打开「账号中心」。服务地址填写 <code>$origin</code>，不加其他路径。点击「检查服务」核对站点后，发起登录。</li>
+    <li>客户端显示设备码后，保持它打开。在浏览器进入<a href="/account/#activate">登录并确认设备</a>，也可以从「我的设备 → 添加设备」进入。仅输入自己刚申请的设备码，核对名称和平台后再确认。</li>
+    <li>等待客户端完成登录。可在「我的设备」查看、修改名称或移除设备，在「登录与安全」撤销会话。<a href="/support/#close">注销前可先下载账号资料</a>。</li>
+  </ol>
+</section>
+<section>
+  <h2 id="permission">怎样安全地结束协助</h2>
+  <p>只允许本人或已获授权的人连接。协助前关闭私密窗口，按需使用仅观看、剪贴板、文件传输与音频功能。出现陌生请求时请拒绝，发现异常立即断开会话。</p>
+  <dl class="glossary">
+    <dt>邮箱验证码</dt><dd>只在本人发起操作的账号页面填写，不提供给客服。</dd>
+    <dt>设备码</dt><dd>让指定客户端登录账号，不能用来控制桌面。</dd>
+    <dt>设备 ID</dt><dd>供跨网络寻找目标电脑使用，连接时仍需验证访问权限。</dd>
+    <dt>访问密码</dt><dd>用于远程会话。怀疑泄露时，请断开连接并在被控端更换密码。</dd>
+  </dl>
+  <p>退出账号或移除设备不能代替断开远程连接。若怀疑账户被冒用，请到<a href="/account/#security">登录与安全</a>退出其他会话，并<a href="/support/#report">向项目组举报</a>。</p>
+</section>
+<section>
+  <h2 id="faq">常见问题</h2>
+  <details><summary>在同一个 Wi-Fi 下，为什么仍然连不上？</summary><p>确认被控端已启动，IP、端口与当前显示一致。访客网络可能隔离设备，多网卡电脑要选对地址。可请网络管理员核对设备间是否允许通信。</p></details>
+  <details><summary>画面卡住或经常断开怎么办？</summary><p>先检查两端网络。在 ID 模式下，可在两端「设置」临时启用「强制中继连接」，对照不同中继传输方式的表现。Windows 需保存设置。测试后关闭强制中继，恢复自动选路。此设置不影响局域网 IP 直连。</p></details>
+  <details><summary>收不到 QQ 邮箱验证码怎么办？</summary><p>核对地址并检查垃圾邮件。验证码 5 分钟内有效，只能用于申请时选择的操作。发送后请至少等待 60 秒再试。若页面要求等待更久，请按倒计时操作。</p></details>
+  <details><summary>设备码已失效或填错怎么办？</summary><p>回到本人客户端重新发起登录，使用新显示的设备码。若已误授权，请在「我的设备」取消待领取授权或移除设备，并核对「活动记录」。</p></details>
+  <details><summary>如何删除记录、注销账号或投诉？</summary><p><a href="/support/#close">自助注销</a>会清理在线账号记录。其他服务数据和本地文件需要分别处理。可查看<a href="/support/#delete">数据删除说明</a>或<a href="/support/#report">发起投诉</a>。</p></details>
+</section>

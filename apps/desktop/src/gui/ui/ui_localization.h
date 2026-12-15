@@ -133,8 +133,47 @@ inline int ApplyMainWindowStrings(
   messages.set_delete_error(Text(localization::message_delete_error[language]));
   messages.set_cancel(Text(localization::cancel[language]));
 
+  strings.set_app_display_name(Text(localization::app_display_name[language]));
+  strings.set_brand_name(Text(localization::brand_name[language]));
+  strings.set_self_hosted_required(Text(localization::self_hosted_required[language]));
   strings.set_local_desktop(Text(localization::local_desktop[language]));
   strings.set_remote_desktop(Text(localization::remote_desktop[language]));
+  strings.set_lan_direct(Text(localization::lan_direct[language]));
+  strings.set_account_center(Text(localization::account_center[language]));
+  strings.set_account_intro(Text(localization::account_intro[language]));
+  strings.set_account_get_code(Text(localization::account_get_code[language]));
+  strings.set_account_browser(Text(localization::account_browser[language]));
+  strings.set_account_auth(Text(localization::account_auth[language]));
+  strings.set_account_wait(Text(localization::account_wait[language]));
+  strings.set_account_expiry(Text(localization::account_expiry[language]));
+  strings.set_account_signed_until(Text(localization::account_signed_until[language]));
+  strings.set_account_confirming(Text(localization::account_confirming[language]));
+  strings.set_account_expired(Text(localization::account_expired[language]));
+  strings.set_account_error(Text(localization::account_error[language]));
+  strings.set_account_signed(Text(localization::account_signed[language]));
+  strings.set_account_logout(Text(localization::account_logout[language]));
+  strings.set_account_unavailable(Text(localization::account_unavailable[language]));
+  strings.set_account_busy(Text(localization::account_busy[language]));
+  strings.set_account_limit(Text(localization::account_limit[language]));
+  strings.set_account_invalid(Text(localization::account_invalid[language]));
+  strings.set_account_offline(Text(localization::account_offline[language]));
+  strings.set_account_local_logout(Text(localization::account_local_logout[language]));
+  strings.set_account_service(Text(localization::account_service[language]));
+  strings.set_account_trust(Text(localization::account_trust[language]));
+  strings.set_account_capacity(Text(localization::account_capacity[language]));
+  strings.set_account_check(Text(localization::account_check[language]));
+  strings.set_account_preview(Text(localization::account_preview[language]));
+  strings.set_account_email(Text(localization::account_email[language]));
+  strings.set_account_qq(Text(localization::account_qq[language]));
+  strings.set_account_wechat(Text(localization::account_wechat[language]));
+  strings.set_account_email_wechat(Text(localization::account_email_wechat[language]));
+  strings.set_account_qq_wechat(Text(localization::account_qq_wechat[language]));
+  strings.set_account_label(Text(localization::account_label[language]));
+  strings.set_account_label_hint(Text(localization::account_label_hint[language]));
+  strings.set_account_label_invalid(Text(localization::account_label_invalid[language]));
+  strings.set_account_code(Text(localization::account_code[language]));
+  strings.set_lan_share_hint(Text(localization::lan_share_hint[language]));
+  strings.set_clear_address(Text(localization::clear_address[language]));
   strings.set_view_only(Text(localization::Literal("仅观看", language)));
   strings.set_recent_connections(
       Text(localization::recent_connections[language]));
@@ -178,6 +217,7 @@ inline int ApplyMainWindowStrings(
   strings.set_pause_video_when_minimized_hint(
       Text(localization::pause_video_when_minimized_hint[language]));
   strings.set_force_relay(Text(localization::force_relay[language]));
+  strings.set_relay_transport(Text(localization::relay_transport[language]));
   strings.set_proxy_credential_hint(Text(localization::proxy_credential_hint[language]));
   strings.set_proxy_host_pending(Text(localization::proxy_host_pending[language]));
   strings.set_network_proxy(Text(localization::network_proxy[language]));

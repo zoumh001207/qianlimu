@@ -1,4 +1,7 @@
 #include <jni.h>
+#ifdef QIANLIMU_RTC_PRESET
+#include "qianlimu_rtc_profile.h"
+#endif
 #include <filesystem>
 #include <android/native_window_jni.h>
 #include <android/data_space.h>
@@ -287,7 +290,7 @@ void Data(const char* data, size_t size, const char* sender, size_t sender_size,
   }
   if (name == kControlStream) {
     if (auto proof = ctx->owner->trust->ChallengeResponse(std::string_view(data, size),
-            ctx->owner->controller_login.substr(2), "CrossDesk Android")) {
+            ctx->owner->controller_login.substr(2), "QianLiMu Android")) {
       ctx->owner->Send(kControlStream, *proof);
       return;
     }
@@ -443,6 +446,16 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM* java_vm, void*) {
   return JNI_VERSION_1_6;
 }
 #define JNI_METHOD(name) Java_cn_crossdesk_mobile_NativeSession_##name
+// 地址只取自与信令校验共用的编译期配置，普通版本不提供公网入口。
+extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nPublicServer)(JNIEnv* env, jclass) {
+#ifdef QIANLIMU_RTC_PRESET
+  const auto address = std::string(qianlimu::rtc::kHost) + ":" +
+                       std::to_string(qianlimu::rtc::kSignalPort);
+  return env->NewStringUTF(address.c_str());
+#else
+  return env->NewStringUTF("");
+#endif
+}
 extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nGenerateTrustKey)(JNIEnv* env, jclass) {
   try {
     auto seed = mobile_controller::DeviceTrustIdentity::GeneratePrivateKey();
@@ -458,7 +471,7 @@ extern "C" JNIEXPORT jstring JNICALL JNI_METHOD(nTrustInfo)(
     // Clean the temporary JNI copy even when key validation fails.
     struct Clean { std::string& value; ~Clean() { mobile_controller::DeviceTrustIdentity::ClearSecret(value); } } clean{seed};
     mobile_controller::DeviceTrustIdentity trust(seed);
-    const auto info = json{{"pairing", trust.PairingInfo(String(env, device_id), "CrossDesk Android")},
+    const auto info = json{{"pairing", trust.PairingInfo(String(env, device_id), "QianLiMu Android")},
                            {"fingerprint", trust.Fingerprint()}}.dump();
     return env->NewStringUTF(info.c_str());
   } catch (const std::exception&) { return nullptr; }
@@ -533,10 +546,11 @@ extern "C" JNIEXPORT jlong JNICALL JNI_METHOD(nCreate)(
     if (controller_only) return reinterpret_cast<jlong>(s.release());
     auto params = Parameters(s.get(), false);
     s->identity = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
+    if (!s->identity) return 0;
     MiniRtcSetDiagnosticDirectory(s->identity, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
     const auto announcement_cache = std::filesystem::path(s->log_path).parent_path() / "announcement_catalog";
     MiniRtcSetAnnouncementCacheDirectory(s->identity, announcement_cache.c_str());
-    if (!s->identity || MiniRtcInit(s->identity) != 0) return 0;
+    if (MiniRtcInit(s->identity) != 0) return 0;
     return reinterpret_cast<jlong>(s.release());
   } catch (const std::exception&) { return 0; }
 }
@@ -563,14 +577,25 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(isDomainEndpoint)(JNIEnv* env, 
   return mobile_controller::DirectConnection::IsDomain(String(env, input));
 }
 extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
-    JNIEnv* env, jclass, jlong handle, jstring identity, jstring remote, jstring password, jstring expectedKey, jboolean saved, jboolean force_relay) {
+    JNIEnv* env, jclass, jlong handle, jstring identity, jstring remote, jstring password, jstring expectedKey, jboolean saved, jboolean force_relay, jint relay_transport) {
   auto* s = From(handle);
   if (!s || s->controller) return false;
   s->controller_login = "C-" + String(env, identity);
   s->remote = String(env, remote);
   auto params = Parameters(s, true);
-  if (force_relay && s->remote.find(':') == std::string::npos) params.turn_mode = MiniRtcTurnForceUdpTcp;
-  s->controller = mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
+  const bool direct = s->remote.find(':') != std::string::npos;
+  if (force_relay && !direct) {
+    // 默认保留两类候选。只在强制中继且媒体不经过代理时限制传输协议。
+    params.turn_mode = MiniRtcTurnForceUdpTcp;
+    if (s->proxy.empty() || !s->proxy_remote_session) {
+      if (relay_transport == 1) params.turn_mode = MiniRtcTurnForceTcp;
+      if (relay_transport == 2) params.turn_mode = MiniRtcTurnForceUdp;
+    }
+  }
+  // IP 直连使用独立的媒体对等端，不套用 ID 信令或网络代理设置。
+  s->controller = direct
+      ? MiniRtcCreatePeer(&params)
+      : mobile_controller::CreateIdPeer(params, s->proxy, s->proxy_remote_session);
   if (!s->controller) return false;
   MiniRtcSetDiagnosticDirectory(s->controller, (std::filesystem::path(s->log_path).parent_path() / "diagnostics").c_str());
   MiniRtcAddAudioStream(s->controller, kAudioStream);
@@ -578,7 +603,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
   MiniRtcAddDataStream(s->controller, kDataStream, false);
   for (const char* name : {kMouseStream, kKeyboardStream, kControlStream,
                           kCursorImageStream, kClipboardStream, kFileStream, kFileFeedbackStream}) MiniRtcAddDataStream(s->controller, name, true);
-  if (s->remote.find(':') != std::string::npos) {
+  if (direct) {
     return s->direct.Start(s->controller, s->remote, String(env, password),
         String(env, expectedKey), saved, [s](MiniRtcConnectionStatus status, const std::string& detail) {
           s->Event(2, {{"status", status}, {"detail", detail}});
@@ -590,7 +615,7 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_METHOD(nConnect)(
 }
 extern "C" JNIEXPORT void JNICALL JNI_METHOD(nReady)(JNIEnv* env, jclass, jlong handle, jstring version, jbyteArray preferences) {
   auto* s = From(handle); if (!s || !s->controller) return;
-  auto action = MakeHostInformation("CrossDesk Android", {}, true, String(env, version), HostPlatform::Android);
+  auto action = MakeHostInformation("QianLiMu Android", {}, true, String(env, version), HostPlatform::Android);
   action.i.supports_video_codec_status = true;
   action.i.supports_cursor_image = true;
   if (preferences && env->GetArrayLength(preferences) <= 65536) {

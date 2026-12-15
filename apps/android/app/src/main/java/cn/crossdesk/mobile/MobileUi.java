@@ -7,10 +7,10 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
 
-/** Shared visual tokens matching the SwiftUI mobile screens. Values are in dp/sp. */
+/** 千里目移动端的颜色、字号和控件样式。布局使用 dp，文字使用 sp。 */
 final class MobileUi {
-    static final int BACKGROUND=0xFFF2F2F7, INK=0xFF1C1C1E, SECONDARY=0xFF737378,
-            LINE=0xFFE2E2E7, BLUE=0xFF2E7ADB, RED=0xFFFF3B30, GREEN=0xFF248A3D;
+    static final int BACKGROUND=0xFFF5F8FC, INK=0xFF102746, SECONDARY=0xFF526782,
+            LINE=0xFFDBE5F0, BLUE=0xFF1257D7, RED=0xFFBC2A37, GREEN=0xFF057153;
     // Match the iOS 26 Form sections and segmented Picker dimensions.
     static final int SETTINGS_CARD_RADIUS=26, SEGMENT_HEIGHT=32, SEGMENT_INSET=2;
     final Context context;
@@ -20,6 +20,143 @@ final class MobileUi {
         GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;
     }
     void card(View view,int radius) { GradientDrawable shape=background(Color.WHITE,radius);shape.setStroke(dp(.5f),LINE);view.setBackground(shape);view.setClipToOutline(true); }
+    ImageView brand() {
+        ImageView logo = new ImageView(context);
+        logo.setImageResource(R.drawable.mobile_brand);
+        logo.setBackground(background(BLUE, 10));
+        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        logo.setClipToOutline(true);
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return logo;
+    }
+
+    // 山水图只作装饰，标题按实际字号撑开，避免大字体时被图片裁掉。
+    FrameLayout illustratedHeading(LinearLayout heading) {
+        FrameLayout frame = new FrameLayout(context);
+        frame.setMinimumHeight(dp(100));
+        ImageView art = new ImageView(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                // 先由文字和最小高度决定标题区域，再把配图铺到实际可用范围。
+                setMeasuredDimension(MeasureSpec.getSize(widthSpec), resolveSize(0, heightSpec));
+            }
+        };
+        art.setImageResource(R.drawable.panorama);
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        frame.addView(art, new FrameLayout.LayoutParams(-1, -1));
+        GradientDrawable mist = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFFF1F8FF, 0xEBF2FAFF, 0x0BF2FAFF});
+        heading.setBackground(mist);
+        heading.setPadding(dp(18), dp(20), dp(18), dp(20));
+        frame.addView(heading, new FrameLayout.LayoutParams(-1, -1));
+        return frame;
+    }
+
+    // 以文字实际排版宽度决定是否换行，切换时保留原来的开关、焦点和选中状态。
+    LinearLayout connectionHeader(TextView title, Switch toggle) {
+        LinearLayout identity = row();
+        identity.addView(brand(), size(34, 34));
+        identity.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout row = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int available = MeasureSpec.getSize(widthSpec);
+                int flexible = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+                title.measure(flexible, flexible);
+                toggle.measure(flexible, flexible);
+                int required = dp(34) + title.getMeasuredWidth() + toggle.getMeasuredWidth();
+                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && required > available;
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                LinearLayout.LayoutParams identitySize = (LinearLayout.LayoutParams) identity.getLayoutParams();
+                identitySize.width = stack ? -1 : 0;
+                identitySize.weight = stack ? 0 : 1;
+                LinearLayout.LayoutParams toggleSize = (LinearLayout.LayoutParams) toggle.getLayoutParams();
+                toggleSize.width = stack ? -1 : -2;
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(identity, size(-2, -2));
+        toggle.setMinimumHeight(dp(48));
+        row.addView(toggle, size(-2, -2));
+        return row;
+    }
+
+    // 首次使用时把山景留在说明文字下方。分屏、软键盘或大字占满空间时自动收起。
+    final class EmptyHistory extends FrameLayout {
+        private final LinearLayout message;
+        private final ImageView landscape;
+        int neededHeight;
+
+        EmptyHistory(LinearLayout message) {
+            super(MobileUi.this.context);
+            this.message = message;
+            landscape = new ImageView(context);
+            landscape.setImageResource(R.drawable.panorama);
+            landscape.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            landscape.setForeground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{Color.WHITE, 0x90FFFFFF, 0x30FFFFFF}));
+            landscape.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(landscape, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
+            addView(message, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int height = MeasureSpec.getSize(heightSpec);
+            message.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            neededHeight = message.getMeasuredHeight() + dp(24);
+            int space = Math.max(0, height - message.getMeasuredHeight());
+            int artHeight = Math.min(dp(164), space / 2 - dp(4));
+            FrameLayout.LayoutParams art = (FrameLayout.LayoutParams) landscape.getLayoutParams();
+            art.height = artHeight >= dp(86) ? artHeight : 0;
+            FrameLayout.LayoutParams copy = (FrameLayout.LayoutParams) message.getLayoutParams();
+            copy.bottomMargin = art.height / 3;
+            super.onMeasure(widthSpec, heightSpec);
+        }
+    }
+
+    // 与桌面端使用相同的设备配色。加载到上次的桌面预览后，整组占位内容会一起隐藏。
+    LinearLayout platformLabel(FrameLayout preview, String platform) {
+        boolean laptop = "macos".equals(platform);
+        boolean terminal = "linux".equals(platform);
+        int ink = laptop ? 0xFF116557 : terminal ? 0xFF404F95 : 0xFF2154B6;
+        preview.setBackgroundColor(laptop ? 0xFFE2F5F1 : terminal ? 0xFFEBEFFF : 0xFFE6F1FF);
+        String title = laptop ? "macOS" : terminal ? "Linux" : "windows".equals(platform)
+                ? "Windows" : L10n.tr("远程电脑");
+        TextView name = text(title, 14, true);
+        name.setMaxLines(2);
+        name.setGravity(Gravity.CENTER);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setTextColor(ink);
+        // 使用译文的单行实际宽度，避免英文等长名称在窄卡片上被图标挤掉。
+        LinearLayout label = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int available = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+                float required = dp(22) + dp(7) + android.text.Layout.getDesiredWidth(title, name.getPaint());
+                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && required > available;
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                name.setPaddingRelative(stack ? 0 : dp(7), stack ? dp(3) : 0, 0, 0);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(dp(8), dp(13), dp(8), 0);
+        label.addView(icon(laptop ? "laptop" : terminal ? "terminal" : "display", ink), size(22, 22));
+        label.addView(name, size(-2, -2));
+        preview.addView(label, new FrameLayout.LayoutParams(-1, -1));
+        return label;
+    }
+
+    // 文本框的焦点轮廓由系统焦点状态驱动，不覆盖输入组件的业务监听。
+    void accountInput(EditText field) {
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        GradientDrawable active = background(Color.WHITE, 12);
+        active.setStroke(dp(2), BLUE);
+        GradientDrawable normal = background(Color.WHITE, 12);
+        normal.setStroke(dp(1), 0xFFBDCCE0);
+        states.addState(new int[]{android.R.attr.state_focused}, active);
+        states.addState(new int[]{}, normal);
+        field.setBackground(states);
+    }
     FrameLayout shadowCard(View content,int radius) {
         card(content,radius);
         FrameLayout wrapper=new FrameLayout(context);
@@ -53,7 +190,10 @@ final class MobileUi {
     TextView primary(String title,Runnable click) {
         TextView v=action(title,Color.WHITE,click);
         v.setMaxLines(2);v.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{BLUE,0xFF1F61C7});gradient.setCornerRadius(dp(12));v.setBackground(gradient);return v;
+        GradientDrawable shape = background(BLUE, 12);
+        android.content.res.ColorStateList ripple = android.content.res.ColorStateList.valueOf(0x45FFFFFF);
+        v.setBackground(new android.graphics.drawable.RippleDrawable(ripple, shape, null));
+        return v;
     }
     View iconButton(String icon,String label,Runnable click) {
         FrameLayout box=new FrameLayout(context);box.setBackground(background(Color.WHITE,10));
@@ -133,6 +273,16 @@ final class MobileUi {
                     path(c,6,10,10,10);path(c,8,8,8,12);c.drawPoint(15,11,paint);c.drawPoint(18,9,paint);break;
                 case "keyboard":
                     c.drawRoundRect(2,5,22,19,3,3,paint);for(int y=9;y<=12;y+=3)for(int x=6;x<=18;x+=4)c.drawPoint(x,y,paint);c.drawLine(7,16,17,16,paint);break;
+                case "laptop":
+                    c.drawRoundRect(4,4,20,16,2,2,paint);
+                    path(c,2,16,22,16,21,19,19,20,5,20,3,19,2,16);
+                    path(c,11,17,13,17);
+                    break;
+                case "terminal":
+                    c.drawRoundRect(2.25f,3,21.75f,21,3,3,paint);
+                    path(c,6.6f,8.6f,9.9f,12,6.6f,15.4f);
+                    path(c,13,15.4f,17.4f,15.4f);
+                    break;
                 case "display":
                 case "monitor_eye":
                     c.drawRoundRect(2,3,22,17,2,2,paint);

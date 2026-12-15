@@ -341,7 +341,7 @@ jobs:
       - name: Package CrossDesk Mobile
         shell: bash
         env:
-          PACKAGE_NAME: crossdesk-ios-arm64-unsigned-${{ env.VERSION_NUM }}
+          PACKAGE_NAME: qianlimu-ios-arm64-unsigned-${{ env.VERSION_NUM }}
         run: |
           APP_PATH="${DERIVED_DATA}/Build/Products/Release-iphoneos/CrossDeskMobile.app"
           STAGE="$(mktemp -d "${RUNNER_TEMP}/crossdesk-ios.XXXXXX")"
@@ -367,6 +367,6 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v6
         with:
-          name: crossdesk-ios-arm64-unsigned-${{ env.VERSION_NUM }}
+          name: qianlimu-ios-arm64-unsigned-${{ env.VERSION_NUM }}
           path: ${{ env.IOS_ARTIFACT_DIR }}
           if-no-files-found: error

@@ -1,14 +1,24 @@
-set_project("crossdesk_android")
 set_xmakever("3.1.1")
 set_languages("c++17")
 add_rules("mode.release", "mode.debug")
 set_policy("package.precompiled", false)
 add_cxflags("-fPIC")
 includes("../../../deps/submodules/minirtc")
+-- MiniRTC 也会设置工程名，加载依赖后再声明本工程名称。
+set_project("qianlimu_android")
+local profile = os.getenv("QIANLIMU_RTC_PROFILE")
+if profile and profile ~= "" then
+    includes("../../../apps/rtc/profile.lua")
+    qianlimu_rtc_profile(path.absolute("../../..", os.scriptdir()))
+end
 add_requires("openssl3 3.3.2", {system = false, configs = {shared = false}})
 
 includes("../../../libs/controller/mobile_direct.lua")
 target("crossdesk_android")
+    if profile and profile ~= "" then
+        add_includedirs(profile)
+        add_defines("QIANLIMU_RTC_PRESET=1")
+    end
     add_mobile_direct_connection("../../..")
     set_kind("shared")
     add_deps("minirtc")

@@ -214,15 +214,15 @@ void GuiRuntime::SendRemoteInput(RemoteAction action, float wheel_delta, bool pr
 #ifdef _WIN32
 namespace {
 bool StartSharedHostService(bool offer_repair, std::string& error) {
-  const auto service = platform::SiblingExecutablePath(L"crossdesk_service.exe");
+  const auto service = platform::SiblingExecutablePath(L"qianlimu_service.exe");
   DWORD query_error = ERROR_SUCCESS;
   switch (QueryCrossDeskServiceRegistration(service.wstring(), &query_error)) {
     case ServiceRegistrationState::current:
       if (StartAndWaitForCrossDeskService()) return true;
-      error = "The CrossDesk service did not start or respond";
+      error = "The QianLiMu service did not start or respond";
       return false;
     case ServiceRegistrationState::query_failed:
-      error = "Cannot query the CrossDesk service registration (Windows error " +
+      error = "Cannot query the QianLiMu service registration (Windows error " +
               std::to_string(query_error) + ")";
       return false;
     case ServiceRegistrationState::not_installed:
@@ -234,7 +234,7 @@ bool StartSharedHostService(bool offer_repair, std::string& error) {
         L"The shared device ID needs the Windows service from this folder. "
         L"Register and restart the service using the following program?\n\n" +
         service.wstring();
-    if (MessageBoxW(nullptr, prompt.c_str(), L"CrossDesk",
+    if (MessageBoxW(nullptr, prompt.c_str(), L"QianLiMu",
                     MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND) == IDYES) {
       platform::SingleInstanceGuard command;
       if (command.TryAcquire(platform::InstanceRole::kServiceCli, error) !=
@@ -245,7 +245,7 @@ bool StartSharedHostService(bool offer_repair, std::string& error) {
       if (RepairCrossDeskService(service.wstring())) return true;
     }
   }
-  error = "Repair the service from this installation with CrossDesk.exe --service-repair";
+  error = "Repair the service from this installation with QianLiMu.exe --service-repair";
   return false;
 }
 }  // namespace

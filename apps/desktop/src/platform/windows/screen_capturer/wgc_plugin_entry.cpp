@@ -11,8 +11,8 @@ namespace {
 void InitializePluginLogger() {
   static std::once_flag once;
   std::call_once(once, []() {
-    crossdesk::PathManager path_manager("CrossDesk");
-    crossdesk::InitLogger(path_manager.GetLogPath(), "crossdesk-wgc");
+    crossdesk::PathManager path_manager("QianLiMu");
+    crossdesk::InitLogger(path_manager.GetLogPath(), "qianlimu-wgc");
   });
 }
 

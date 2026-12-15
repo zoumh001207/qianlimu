@@ -26,7 +26,7 @@ class FileMount : public clipboard_detail::FileSystem {
     if (!directory_.empty()) std::filesystem::remove(directory_, ec);
   }
   bool Start(Clipboard::FileOfferError& error) {
-    std::string path = (std::filesystem::temp_directory_path() / "crossdesk-paste-XXXXXX").string();
+    std::string path = (std::filesystem::temp_directory_path() / "qianlimu-paste-XXXXXX").string();
     if (!mkdtemp(path.data())) return false;
     directory_ = path;
     bool fuse3_available = false, fuse2_available = false;

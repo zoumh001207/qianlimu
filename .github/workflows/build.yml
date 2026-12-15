@@ -109,6 +109,7 @@ jobs:
     env:
       LEGAL_VERSION: ${{ needs.prepare-version.outputs.version }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -165,7 +166,7 @@ jobs:
           test -f /opt/crossdesk-pipewire-sdk/include/pipewire-0.3/pipewire/pipewire.h
           test -f /opt/crossdesk-pipewire-sdk/include/spa-0.2/spa/param/video/format-utils.h
 
-      - name: Build CrossDesk
+      - name: Build QianLiMu
         env:
           CUDA_PATH: /usr/local/cuda
           XMAKE_GLOBALDIR: /data
@@ -174,7 +175,7 @@ jobs:
           # meson/meson~host self-test directory races and preserving full errors.
           xmake f -v --CROSSDESK_VERSION=${LEGAL_VERSION} --USE_CUDA=true --USE_WAYLAND=true \
             --cc=gcc-10 --cxx=g++-10 --root -y
-          xmake b -vy --root crossdesk
+          xmake b -vy --root qianlimu
 
       - name: Install Linux headless runtime dependencies
         run: |
@@ -189,13 +190,13 @@ jobs:
       - name: Verify Ubuntu 20.04 package dependency resolution
         run: |
           apt-get update
-          for PACKAGE in crossdesk crossdesk-virtual-desktop-xfce; do
+          for PACKAGE in qianlimu qianlimu-virtual-desktop-xfce; do
             apt-get install --simulate "${GITHUB_WORKSPACE}/${PACKAGE}-linux-${{ matrix.arch }}-${LEGAL_VERSION}.deb"
           done
 
       - name: Verify packaged Ubuntu 20.04 glibc baseline
         run: |
-          for PACKAGE in crossdesk crossdesk-virtual-desktop-xfce; do
+          for PACKAGE in qianlimu qianlimu-virtual-desktop-xfce; do
             PACKAGE_FILE="${GITHUB_WORKSPACE}/${PACKAGE}-linux-${{ matrix.arch }}-${LEGAL_VERSION}.deb"
             VERIFY_DIR="${RUNNER_TEMP}/${PACKAGE}-glibc-${{ matrix.arch }}"
             install -d "${VERIFY_DIR}"
@@ -207,7 +208,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p linux-artifacts
-          for PACKAGE in crossdesk crossdesk-virtual-desktop-xfce; do
+          for PACKAGE in qianlimu qianlimu-virtual-desktop-xfce; do
             FILE="${PACKAGE}-linux-${{ matrix.arch }}-${LEGAL_VERSION}.deb"
             if [[ ! -s "${FILE}" ]]; then
               echo "::error::Missing or empty Linux package: ${FILE}"
@@ -219,7 +220,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: crossdesk-linux-${{ matrix.arch }}-${{ env.LEGAL_VERSION }}
+          name: qianlimu-linux-${{ matrix.arch }}-${{ env.LEGAL_VERSION }}
           # A single relative directory avoids container translation of multiline
           # absolute paths and keeps both package filenames at the artifact root.
           path: linux-artifacts/
@@ -243,13 +244,13 @@ jobs:
             binary_arch: x86_64
             runner: macos-26-intel
             cache-key: intel-macos26-xcode26.6-min14
-            out-dir: ./build/macosx/x86_64/release/crossdesk
+            out-dir: ./build/macosx/x86_64/release/QianLiMu
             package_script: ./apps/desktop/scripts/macos/pkg_x64.sh
           - arch: arm64
             binary_arch: arm64
             runner: macos-26
             cache-key: arm-macos26-xcode26.6-min14
-            out-dir: ./build/macosx/arm64/release/crossdesk
+            out-dir: ./build/macosx/arm64/release/QianLiMu
             package_script: ./apps/desktop/scripts/macos/pkg_arm64.sh
 
     steps:
@@ -307,10 +308,10 @@ jobs:
       - name: Update xmake repositories
         run: xmake repo -u
 
-      - name: Build CrossDesk
+      - name: Build QianLiMu
         run: |
           xmake f --target_minver=${MACOSX_DEPLOYMENT_TARGET} --CROSSDESK_VERSION=${VERSION_NUM} --USE_CUDA=false -vyD
-          xmake b -vy crossdesk
+          xmake b -vy qianlimu
 
       - name: Import Developer ID certificates and notarization credentials
         id: macos_signing
@@ -325,7 +326,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash .github/scripts/setup_macos_signing.sh
 
-      - name: Package CrossDesk app
+      - name: Package QianLiMu app
         id: macos_package
         timeout-minutes: 10
         run: |
@@ -335,14 +336,14 @@ jobs:
       - name: Verify packaged app
         shell: bash
         run: |
-          PACKAGE_FILE="${GITHUB_WORKSPACE}/crossdesk-macos-${{ matrix.arch }}-${VERSION_NUM}.pkg"
-          VERIFY_DIR="$(mktemp -d "${RUNNER_TEMP}/crossdesk-macos-pkg.XXXXXX")"
+          PACKAGE_FILE="${GITHUB_WORKSPACE}/qianlimu-macos-${{ matrix.arch }}-${VERSION_NUM}.pkg"
+          VERIFY_DIR="$(mktemp -d "${RUNNER_TEMP}/qianlimu-macos-pkg.XXXXXX")"
           trap 'rm -rf "${VERIFY_DIR}"' EXIT
 
           pkgutil --expand-full "${PACKAGE_FILE}" "${VERIFY_DIR}/expanded"
-          APP_PATH="$(find "${VERIFY_DIR}/expanded" -type d -name 'CrossDesk.app' -print -quit)"
+          APP_PATH="$(find "${VERIFY_DIR}/expanded" -type d -name 'QianLiMu.app' -print -quit)"
           if [[ -z "${APP_PATH}" ]]; then
-            echo "CrossDesk.app is missing from ${PACKAGE_FILE}" >&2
+            echo "QianLiMu.app is missing from ${PACKAGE_FILE}" >&2
             exit 1
           fi
 
@@ -359,14 +360,14 @@ jobs:
           CROSSDESK_MACOS_NOTARY_S3_ACCELERATION: "false"
         run: |
           bash ./apps/desktop/scripts/macos/notarize_pkg.sh \
-            "crossdesk-macos-${{ matrix.arch }}-${VERSION_NUM}.pkg"
+            "qianlimu-macos-${{ matrix.arch }}-${VERSION_NUM}.pkg"
 
       - name: Upload macOS notarization diagnostics
         if: always() && env.MACOS_SIGNING_REQUIRED == 'true'
         uses: actions/upload-artifact@v6
         with:
           name: macos-notarization-${{ matrix.arch }}-${{ env.VERSION_NUM }}
-          path: crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg.notary*.json
+          path: qianlimu-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg.notary*.json
           if-no-files-found: ignore
           retention-days: 14
 
@@ -375,21 +376,21 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: macos-pending-notarization-${{ matrix.arch }}-${{ env.VERSION_NUM }}
-          path: crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg
+          path: qianlimu-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v6
         with:
-          name: crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}
-          path: crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg
+          name: qianlimu-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}
+          path: qianlimu-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg
           if-no-files-found: error
 
       - name: Move files to release dir
         run: |
           mkdir -p release
-          cp crossdesk-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg release/
+          cp qianlimu-macos-${{ matrix.arch }}-${{ env.VERSION_NUM }}.pkg release/
 
       - name: Remove macOS signing credentials
         if: always() && env.MACOS_SIGNING_REQUIRED == 'true'
@@ -505,7 +506,7 @@ jobs:
           }
           xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=false --USE_CUDA=$env:USE_CUDA @amfArgs -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          xmake b -vy crossdesk
+          xmake b -vy qianlimu
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:WINDOWS_ARCH
 
@@ -514,7 +515,7 @@ jobs:
         id: upload-unsigned-windows-installer
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe
+          path: ${{ github.workspace }}/apps/desktop/scripts/windows/qianlimu-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe
           archive: false
           if-no-files-found: error
           retention-days: 1
@@ -525,7 +526,7 @@ jobs:
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: crossdesk
+          project-slug: qianlimu
           signing-policy-slug: test-signing
           github-artifact-id: ${{ steps.upload-unsigned-windows-installer.outputs.artifact-id }}
           wait-for-completion: true
@@ -539,7 +540,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.sign_windows_test
         shell: pwsh
         run: |
-          $installerName = "crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe"
+          $installerName = "qianlimu-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe"
           $signedInstaller = Join-Path "${{ github.workspace }}\signpath\signed-installer" $installerName
           $destination = Join-Path "${{ github.workspace }}\apps\desktop\scripts\windows" $installerName
 
@@ -565,22 +566,22 @@ jobs:
           }
           xmake f -v -p windows -a $env:WINDOWS_ARCH -m release --CROSSDESK_VERSION=$env:VERSION_NUM --CROSSDESK_PORTABLE=true --USE_CUDA=$env:USE_CUDA @amfArgs -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          xmake b -vy crossdesk
+          xmake b -vy qianlimu
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./apps/desktop/scripts/windows/pkg.ps1 -Version $env:VERSION_NUM -Arch $env:WINDOWS_ARCH -Portable
 
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}
-          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe
+          name: qianlimu-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}
+          path: ${{ github.workspace }}/apps/desktop/scripts/windows/qianlimu-win-${{ matrix.arch }}-${{ env.VERSION_NUM }}.exe
           if-no-files-found: error
 
       - name: Upload portable artifact
         uses: actions/upload-artifact@v6
         with:
-          name: crossdesk-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}
-          path: ${{ github.workspace }}/apps/desktop/scripts/windows/crossdesk-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}.zip
+          name: qianlimu-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}
+          path: ${{ github.workspace }}/apps/desktop/scripts/windows/qianlimu-win-${{ matrix.arch }}-portable-${{ env.VERSION_NUM }}.zip
           if-no-files-found: error
 
   sign-android:
@@ -598,6 +599,9 @@ jobs:
 
   release:
     name: Publish Release
+    env:
+      QIANLIMU_VERSION_URL: ${{ vars.QIANLIMU_VERSION_URL }}
+      QIANLIMU_DOWNLOAD_BASE: ${{ vars.QIANLIMU_DOWNLOAD_BASE }}
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [prepare-version, build-linux, build-macos, build-ios, build-android, sign-android, build-windows]
     runs-on: ubuntu-latest
@@ -639,14 +643,14 @@ jobs:
           Sign the unsigned iOS IPA with your own development identity before installing it on a device.
           The iOS ZIP includes debug symbols, the exact source revision and the third-party source catalog with archive checksums.
           [Android source and rebuild instructions](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/apps/android/README.md).
-          The Android arm64 Release APK is signed with the CrossDesk publishing key and can be installed directly.
+          The Android arm64 Release APK is signed with the QianLiMu publishing key and can be installed directly.
           It includes the exact application and MiniRTC revisions, license documents and native build recipes.
 
           ## Linux packages
 
-          Choose one package for your architecture; both contain the complete CrossDesk application:
-          - Standard (recommended): crossdesk-linux-ARCH-VERSION.deb, for existing desktops.
-          - Virtual desktop: crossdesk-virtual-desktop-xfce-linux-ARCH-VERSION.deb, which additionally installs Xfce, Xvfb and D-Bus session tools through APT.
+          Choose one package for your architecture; both contain the complete QianLiMu application:
+          - Standard (recommended): qianlimu-linux-ARCH-VERSION.deb, for existing desktops.
+          - Virtual desktop: qianlimu-virtual-desktop-xfce-linux-ARCH-VERSION.deb, which additionally installs Xfce, Xvfb and D-Bus session tools through APT.
           The packages replace each other and preserve user settings. Installation does not switch your default desktop or start a virtual session.
           [Linux setup and switching packages](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/HEADLESS_EN.md).
 
@@ -658,22 +662,22 @@ jobs:
       - name: Rename artifacts
         env:
           VERSION: ${{ needs.prepare-version.outputs.version }}
-          IOS_PACKAGE: crossdesk-ios-arm64-unsigned-${{ needs.build-ios.outputs.version }}
+          IOS_PACKAGE: qianlimu-ios-arm64-unsigned-${{ needs.build-ios.outputs.version }}
         run: |
           mkdir -p release
-          cp artifacts/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-x64-${{ needs.prepare-version.outputs.version }}.pkg
-          cp artifacts/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}/* release/crossdesk-macos-arm64-${{ needs.prepare-version.outputs.version }}.pkg
+          cp artifacts/qianlimu-macos-x64-${{ needs.prepare-version.outputs.version }}/* release/qianlimu-macos-x64-${{ needs.prepare-version.outputs.version }}.pkg
+          cp artifacts/qianlimu-macos-arm64-${{ needs.prepare-version.outputs.version }}/* release/qianlimu-macos-arm64-${{ needs.prepare-version.outputs.version }}.pkg
           for ARCH in amd64 arm64; do
-            for PACKAGE in crossdesk crossdesk-virtual-desktop-xfce; do
+            for PACKAGE in qianlimu qianlimu-virtual-desktop-xfce; do
               FILE="${PACKAGE}-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}.deb"
-              cp "artifacts/crossdesk-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}/${FILE}" "release/${FILE}"
+              cp "artifacts/qianlimu-linux-${ARCH}-${{ needs.prepare-version.outputs.version }}/${FILE}" "release/${FILE}"
             done
           done
           cp "artifacts/${IOS_PACKAGE}/${IOS_PACKAGE}".{zip,ipa} release/
-          cp artifacts/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}/*.apk release/crossdesk-android-arm64-${{ needs.build-android.outputs.version }}.apk
+          cp artifacts/qianlimu-android-arm64-${{ needs.build-android.outputs.version }}/*.apk release/qianlimu-android-arm64-${{ needs.build-android.outputs.version }}.apk
           for ARCH in x64 x86; do
-            INSTALLER="crossdesk-win-${ARCH}-${VERSION}"
-            PORTABLE="crossdesk-win-${ARCH}-portable-${VERSION}"
+            INSTALLER="qianlimu-win-${ARCH}-${VERSION}"
+            PORTABLE="qianlimu-win-${ARCH}-portable-${VERSION}"
             cp "artifacts/${INSTALLER}/${INSTALLER}.exe" "release/"
             cp "artifacts/${PORTABLE}/${PORTABLE}.zip" "release/"
           done
@@ -682,6 +686,7 @@ jobs:
         run: ls -lh release/
 
       - name: Upload artifacts to server
+        if: vars.QIANLIMU_VERSION_URL != '' && vars.QIANLIMU_DOWNLOAD_BASE != ''
         uses: burnett01/rsync-deployments@5.2
         with:
           switches: -avzr --progress --exclude=*.ipa
@@ -692,12 +697,14 @@ jobs:
           remote_key: ${{ secrets.SERVER_KEY }}
 
       - name: Download current version.json
+        if: vars.QIANLIMU_VERSION_URL != '' && vars.QIANLIMU_DOWNLOAD_BASE != ''
         run: |
           curl --fail --silent --show-error --retry 3 --max-time 30 \
             -H 'Cache-Control: no-cache' \
-            https://version.crossdesk.cn/version.json -o current-version.json
+            --proto "=https" --url "$QIANLIMU_VERSION_URL" -o current-version.json
 
       - name: Verify public downloads and generate version.json for all platforms
+        if: vars.QIANLIMU_VERSION_URL != '' && vars.QIANLIMU_DOWNLOAD_BASE != ''
         env:
           RELEASE_TAG: ${{ needs.prepare-version.outputs.version }}
           CROSSDESK_UPDATE_PRIVATE_KEY: ${{ secrets.CROSSDESK_UPDATE_PRIVATE_KEY }}
@@ -738,6 +745,7 @@ jobs:
           body_path: ${{ runner.temp }}/github-release-notes.md
 
       - name: Upload version.json to server
+        if: vars.QIANLIMU_VERSION_URL != '' && vars.QIANLIMU_DOWNLOAD_BASE != ''
         uses: burnett01/rsync-deployments@5.2
         with:
           switches: -avzr
@@ -746,3 +754,54 @@ jobs:
           remote_host: ${{ secrets.SERVER_HOST }}
           remote_user: ${{ secrets.SERVER_USER }}
           remote_key: ${{ secrets.SERVER_KEY }}
+
+  publish-downloads:
+    name: Publish direct downloads
+    if: always() && github.ref == 'refs/heads/muse' && needs.build-android.result == 'success'
+    needs: [prepare-version, build-windows, build-android, build-linux, build-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Stage download files
+        env:
+          VERSION: ${{ needs.prepare-version.outputs.version }}
+        run: |
+          set -u
+          mkdir -p dl
+          for ARCH in x64 x86; do
+            cp "artifacts/qianlimu-win-${ARCH}-${VERSION}/qianlimu-win-${ARCH}-${VERSION}.exe" dl/ 2>/dev/null || true
+            cp "artifacts/qianlimu-win-${ARCH}-portable-${VERSION}/qianlimu-win-${ARCH}-portable-${VERSION}.zip" dl/ 2>/dev/null || true
+          done
+          APK=$(find artifacts -name '*.apk' | head -n 1)
+          if [ -n "$APK" ]; then cp "$APK" "dl/qianlimu-android-arm64-${VERSION}.apk"; fi
+          find artifacts -name '*.deb' -exec cp {} dl/ \; 2>/dev/null || true
+          for ARCH in x64 arm64; do
+            PKG=$(find artifacts -path "*qianlimu-macos-${ARCH}-*" -name '*.pkg' | head -n 1)
+            if [ -n "$PKG" ]; then cp "$PKG" "dl/qianlimu-macos-${ARCH}-${VERSION}.pkg"; fi
+          done
+          tar --exclude=.git --exclude=./build --exclude=./artifacts --exclude=./dl -czf "dl/qianlimu-source-${VERSION}.tar.gz" .
+          ls -lh dl/
+          test -n "$(find dl -name 'qianlimu-win-x64-*.zip' -o -name 'qianlimu-win-x64-*.exe' | head -n 1)"
+          test -f "dl/qianlimu-android-arm64-${VERSION}.apk"
+
+      - name: Upload to download server
+        env:
+          CI_UPLOAD_PASS: ${{ secrets.CI_UPLOAD_PASS }}
+        run: |
+          cd dl
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          for f in *; do
+            echo "uploading $f"
+            curl --fail --retry 3 -u "ci:${CI_UPLOAD_PASS}" -T "$f" "https://qlm.zoumh.com/ci-upload/$f"
+          done
+          echo "ALL UPLOADED"

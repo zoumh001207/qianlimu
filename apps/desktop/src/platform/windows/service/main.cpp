@@ -14,7 +14,7 @@ namespace {
 
 void PrintUsage() {
   std::cout
-      << "CrossDesk Windows service skeleton\n"
+      << "QianLiMu Windows service skeleton\n"
       << "  --service    Run under the Windows Service Control Manager\n"
       << "  --console    Run the service loop in console mode\n"
       << "  --install    Install the service for the current executable\n"
@@ -84,8 +84,8 @@ int main(int argc, char* argv[]) {
     const auto expected = argc == 3 ? std::string(argv[2]) : crossdesk::WindowsHostBuildId();
     const auto error = UpgradeVerificationError(expected);
     if (!error.empty()) {
-      crossdesk::PathManager paths("CrossDesk");
-      crossdesk::InitLogger(paths.GetLogPath(), "crossdesk-service-cli");
+      crossdesk::PathManager paths("QianLiMu");
+      crossdesk::InitLogger(paths.GetLogPath(), "qianlimu-service-cli");
       crossdesk::get_logger()->error("Service upgrade incomplete: {} Expected build: {}", error, expected);
       std::cerr << error << '\n';
       return 1;

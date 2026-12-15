@@ -5,12 +5,18 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
-/** Reflows the existing panels, keeping text, focus and scroll state during window resizing. */
+/** 窗口变化时复用已有面板，保留输入、焦点和滚动状态。 */
 @android.annotation.SuppressLint("ViewConstructor")
 final class HomeLayout extends ScrollView {
     final LinearLayout panels;
     private final MobileUi ui;
     private int panelHeight;
+    private MobileUi.EmptyHistory empty;
+
+    void addEmptyHistory(LinearLayout recent, LinearLayout message) {
+        empty = ui.new EmptyHistory(message);
+        recent.addView(empty, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
 
     HomeLayout(MobileUi ui){
         super(ui.context);this.ui=ui;
@@ -18,8 +24,12 @@ final class HomeLayout extends ScrollView {
         setFillViewport(true);setClipChildren(false);setClipToPadding(false);
         panels=new LinearLayout(ui.context){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
-                // ScrollView offers unbounded height even with an explicit LayoutParams height.
+                // 先排版实际标题与开关。软键盘和大字同时出现时，给文字留足空间后再允许整页滚动。
                 super.onMeasure(widthSpec,MeasureSpec.makeMeasureSpec(panelHeight,MeasureSpec.EXACTLY));
+                if (empty != null && empty.neededHeight > empty.getMeasuredHeight()) {
+                    int extra = empty.neededHeight - empty.getMeasuredHeight();
+                    super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(panelHeight + extra, MeasureSpec.EXACTLY));
+                }
             }
         };panels.setGravity(Gravity.TOP);
         panels.setPadding(ui.dp(20),ui.dp(24),ui.dp(20),ui.dp(12));
@@ -30,8 +40,7 @@ final class HomeLayout extends ScrollView {
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         boolean wide=MeasureSpec.getSize(widthSpec)>=ui.dp(900);
         panels.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-        // A short split window or the IME can leave less room than the two panels need.
-        // Keep the recent list usable and let the outer viewport scroll in that case.
+        // 短窗口也要留出连接列表的可用高度。
         panelHeight=Math.max(ui.dp(wide?360:440),MeasureSpec.getSize(heightSpec));
         if(panels.getChildCount()==2){
             View connection=panels.getChildAt(0),recent=panels.getChildAt(1);

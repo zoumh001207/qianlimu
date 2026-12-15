@@ -13,6 +13,8 @@
 namespace crossdesk::mobile_controller {
 inline MiniRtcPeerPtr* CreateIdPeer(const MiniRtcParams& params, const std::string& url,
                                     bool proxy_remote_session) {
+  // 直连不经过此入口，未配置自建服务时禁止创建 ID 信令连接。
+  if (!params.signal_server_ip[0]) return nullptr;
   if (url.empty() || !proxy_remote_session)
     return MiniRtcCreatePeerWithSignalingProxy(&params, nullptr, MiniRtcVideoCodec::H264, url.c_str());
   const MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, url.c_str(), nullptr, nullptr};

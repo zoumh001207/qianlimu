@@ -1,4 +1,3 @@
-set_project("crossdesk")
 set_xmakever("3.1.1")
 set_license("GPL-3.0-only")
 
@@ -30,8 +29,16 @@ option_end()
 
 local build_desktop = desktop_platform and not is_config("CROSSDESK_BUILD_DESKTOP", false)
 local build_cli = has_config("CROSSDESK_BUILD_CLI")
+if is_host("linux") or is_plat("linux") then
+    option("QIANLIMU_BUILD_LAN_TEST")
+        set_default(false)
+        set_showmenu(true)
+        set_description("Build the isolated two-peer LAN integration test")
+    option_end()
+end
+local build_lan_test = is_plat("linux") and has_config("QIANLIMU_BUILD_LAN_TEST")
 if build_cli and not desktop_platform then
-    raise("CrossDesk CLI supports Windows, macOS and Linux")
+    raise("QianLiMu CLI supports Windows, macOS and Linux")
 end
 
 if desktop_platform then
@@ -109,16 +116,72 @@ end
 if build_desktop then
     includes(path.join(source_dir, "deps/submodules"),
         path.join(source_dir, "deps/thirdparty"))
+elseif build_cli or build_lan_test then
+    -- 单独构建终端或局域网测试时，无需下载和编译桌面图形库。
+    add_requireconfs("**.openssl", "**.openssl3",
+        {version = "3.3.2", system = false, override = true})
+    includes(path.join(source_dir, "deps/thirdparty/openssl"))
+    includes(path.join(source_dir, "deps/submodules/minirtc"))
+end
+
+-- MiniRTC 也会设置工程名，加载依赖后再声明本工程名称。
+set_project("qianlimu")
+if build_desktop then
     setup_targets()
 end
 
-if build_cli then
-    -- Desktop setup already includes MiniRTC and the shared OpenSSL recipe.
-    if not build_desktop then
-        add_requireconfs("**.openssl", "**.openssl3",
-            {version = "3.3.2", system = false, override = true})
-        includes(path.join(source_dir, "deps/thirdparty/openssl"))
-        includes(path.join(source_dir, "deps/submodules/minirtc"))
+local rtc_profile = os.getenv("QIANLIMU_RTC_PROFILE")
+if rtc_profile and rtc_profile ~= "" and (build_desktop or build_cli or build_lan_test) then
+    includes(path.join(source_dir, "apps/rtc/profile.lua"))
+    qianlimu_rtc_profile(source_dir)
+    if build_desktop or build_lan_test then
+        target("qianlimu_rtc_pin_test")
+            set_default(false)
+            set_kind("binary")
+            set_languages("c++20")
+            add_packages("openssl3")
+            add_includedirs(rtc_profile, path.join(source_dir, "apps/rtc"))
+            add_files(path.join(source_dir, "apps/rtc/tests/pin_test.cpp"))
+            if is_plat("linux") then add_syslinks("pthread", "dl") end
+        target_end()
+        target("qianlimu_rtc_pair_test")
+            set_default(false)
+            set_kind("binary")
+            set_languages("c++20")
+            add_deps("minirtc")
+            add_packages("openssl3", "nlohmann_json")
+            add_includedirs(rtc_profile, path.join(source_dir, "apps/rtc"), path.join(wire_dir, "include"),
+                path.join(source_dir, "deps/submodules/minirtc/src/api"))
+            local gui = path.join(source_dir, "apps/desktop/src/gui")
+            add_includedirs(gui, path.join(source_dir, "apps/desktop/src/common"))
+            add_files(path.join(source_dir, "apps/rtc/tests/native_pair.cpp"),
+                      path.join(gui, "runtime/device_login.cpp"), path.join(gui, "runtime/trusted_devices.cpp"),
+                      path.join(gui, "runtime/device_identity_store.cpp"))
+            if build_desktop then
+                add_deps("private_file")
+            else
+                add_files(path.join(source_dir, "apps/desktop/src/common/private_file.cpp"))
+            end
+            if is_plat("linux") then add_syslinks("pthread", "dl") end
+        target_end()
     end
+end
+if build_cli then
     includes(path.join(source_dir, "apps/cli/xmake.lua"))
+end
+if build_lan_test then
+    local desktop = path.join(source_dir, "apps/desktop")
+    add_requires("openssl3 3.3.2", {system = false, configs = {shared = false}})
+    target("lan_pair_test")
+        set_default(false)
+        set_kind("binary")
+        add_deps("minirtc", "crossdesk_wire")
+        add_defines("ASIO_STANDALONE")
+        add_packages("asio", "websocketpp", "openssl3", "nlohmann_json")
+        add_includedirs(path.join(desktop, "src/network/lan"), path.join(desktop, "src/common"),
+            path.join(desktop, "src/gui/features/clipboard"), path.join(source_dir, "deps/submodules/minirtc/src/api"))
+        add_files(path.join(desktop, "src/network/lan/*.cpp"),
+            path.join(desktop, "src/common/private_file.cpp"), path.join(desktop, "tests/lan_pair_test.cpp"))
+        add_syslinks("pthread", "dl")
+    target_end()
 end

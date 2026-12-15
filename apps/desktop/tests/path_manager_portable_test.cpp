@@ -64,9 +64,9 @@ int main() {
     return 1;
   }
 
-  crossdesk::PathManager path_manager("CrossDesk");
-  const std::filesystem::path expected_data = exe_dir / "data";
-  const std::filesystem::path expected_logs = exe_dir / "logs";
+  crossdesk::PathManager path_manager("QianLiMu");
+  const std::filesystem::path expected_data = exe_dir / "QianLiMu" / "data";
+  const std::filesystem::path expected_logs = exe_dir / "QianLiMu" / "logs";
 
   bool ok = true;
   ok &= ExpectEqual("config path", path_manager.GetConfigPath(), expected_data);

@@ -33,7 +33,7 @@ std::string DiagnosticDirectory() {
     state = home / ".local" / "state";
   }
 #endif
-  const auto path = (state / "crossdesk-cli" / "diagnostics").u8string();
+  const auto path = (state / "QianLiMu" / "cli" / "diagnostics").u8string();
   return {path.begin(), path.end()};
 }
 struct Descriptor {
@@ -1049,14 +1049,14 @@ int Bridge(int fd, SessionOptions options, int password_fd) {
   return interrupted ? 130 : 0;
 }
 const char *help = R"(crossdesk-cli <9-digit-device-id> [--renderer auto|ansi|kitty|sixel] [--fps 1..30]
-               [--display 0..63] [--control] [--force-relay] [--proxy URL] [--server host] [--port 9099]
+               [--display 0..63] [--control] [--force-relay] [--proxy URL] --server host [--port 9099]
                [--quality low|balanced|high|ultra] [--ansi-detail quadrant|half] [--zoom 1..32|native]
                [--cell-aspect auto|0.2..2]
 crossdesk-cli view <9-digit-device-id> [options] (compatibility alias)
 crossdesk-cli doctor [--json]
 crossdesk-cli diagnostics [--server host] [--port 9099] [--last-failure]
-crossdesk-cli bridge --stdio [--password-fd 3] [--server host] [--port 9099]
-crossdesk-cli agent --stdio [--password-fd 3] [--video-ws] [--server host] [--port 9099]
+crossdesk-cli bridge --stdio [--password-fd 3] --server host [--port 9099]
+crossdesk-cli agent --stdio [--password-fd 3] [--video-ws] --server host [--port 9099]
 
 Connect by device ID: read-only and silent by default; hidden password prompt on the local terminal.
 Read-only: c enables control; q or Ctrl+C quits; ? shows local commands.
@@ -1072,6 +1072,7 @@ Remote previews prioritize resolution at every frame rate.
 Cell aspect is character width/height: auto detects terminal geometry; use --cell-aspect to calibrate.
 Display index is zero-based. ANSI cannot reproduce full desktop text at fit scale.
 Auto rendering prefers Kitty, then Sixel, then ANSI. Explicit pixel renderers require a successful probe.
+ID sessions require --server with a self-hosted signaling server. There is no public default.
 --force-relay uses the TURN transports supplied by the signaling server for this ID session.
 --fps controls local output (default 30). Without it, remote preview adapts to measured output speed.
 Explicit --fps keeps a fixed preview request. Kitty transport fallback keeps the local target unchanged.
@@ -1241,6 +1242,8 @@ int main(int argc, char **argv) {
       throw std::invalid_argument("unknown renderer");
     if (command != "view" && !stdio)
       throw std::invalid_argument("automation and bridge require --stdio");
+    if (options.host.empty())
+      throw std::invalid_argument("ID sessions require --server with a self-hosted signaling server");
     Descriptor output(Duplicate(1));
     if (output.value < 0)
       throw std::runtime_error("cannot preserve output channel");

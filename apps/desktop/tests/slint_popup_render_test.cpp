@@ -8,6 +8,7 @@
 #include <fstream>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 
 using namespace std::chrono_literals;
 
@@ -125,6 +126,70 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
                "Closing local menus must restore remote input");
 }
 
+// 在真实的软件渲染帧之间打开和取消弹窗。条件组件尚未布局时，单独推进定时器无法测试初始焦点。
+bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  const float width = main->get_minimum_window_width();
+  const float height = main->get_minimum_window_height();
+  main->window().set_size(slint::LogicalSize({width, height}));
+  main->show();
+  screen.Settle();
+  auto type = [&](std::string_view text) {
+    for (char character : text) {
+      const slint::SharedString key(std::string(1, character).c_str());
+      main->window().dispatch_key_press_event(key);
+      main->window().dispatch_key_release_event(key);
+    }
+    screen.Settle(3);
+  };
+  int saved = 0;
+  main->on_recent_edit_alias([&](slint::SharedString, slint::SharedString name) {
+    if (name == "Office") ++saved;
+    else saved = -100;
+  });
+  main->set_connection_password_required(true);
+  main->set_connection_dialog_open(true);
+  screen.Settle();
+  main->set_connection_dialog_open(false);
+  for (int i = 0; i < 2; ++i) {
+    main->set_alias_input("");
+    main->set_alias_open(true);
+    screen.Settle();
+    type("Desk");
+    if (!Check(main->get_alias_input() == "Desk", "Alias editor needs keyboard focus on open")) return false;
+    screen.Key(slint::platform::key_codes::Escape);
+    if (!Check(!main->get_alias_open() && saved == 0, "Escape must discard the alias draft")) return false;
+  }
+  main->set_alias_input("");
+  main->set_alias_open(true);
+  screen.Settle();
+  type("Office\n");
+  if (!Check(saved == 1 && !main->get_alias_open(), "Enter must submit the alias exactly once")) return false;
+
+  // 编辑账号服务地址、设备名称时都能退出，不发起请求、不启动外部浏览器。
+  int closed = 0, submitted = 0;
+  main->on_account_action([&](slint::SharedString action) {
+    if (action == "close") ++closed;
+    else if (action != "show") ++submitted;
+  });
+  for (int field = 0; field < 2; ++field) {
+    main->set_account_origin("");
+    main->set_account_label_input("");
+    main->set_account_open(true);
+    screen.Settle();
+    screen.Click(width / 2, height / 2 - 15 + field * 68);
+    type(field == 0 ? "https://" : "Desk");
+    if (!Check(field == 0 ? main->get_account_origin() == "https://" : main->get_account_label_input() == "Desk",
+               "Account editor did not receive text")) return false;
+    screen.Key(slint::platform::key_codes::Escape);
+    if (!Check(!main->get_account_open() && closed == field + 1 && submitted == 0,
+               "Escape must close the active account editor without starting a request")) return false;
+  }
+  main->hide();
+  return true;
+}
+
 bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -138,19 +203,23 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   int selected_group = -1;
   main->on_recent_group_selected([&](int index) { selected_group = index; });
   screen.Settle();
-  const auto filter_closed = screen.Region(width - 170, 302, 140, 70);
-  screen.Click(width - 90, 276);
-  if (!Check(screen.Region(width - 170, 302, 140, 70) != filter_closed,
+  const auto filter_closed = screen.Region(width - 170, 332, 140, 70);
+  screen.Click(width - 90, 304);
+  if (!Check(screen.Region(width - 170, 332, 140, 70) != filter_closed,
              "Group filter must reveal its contents while the pointer stays on the trigger")) return false;
   screen.Key(slint::platform::key_codes::Escape);
-  if (!Check(screen.Region(width - 170, 302, 140, 70) == filter_closed,
+  if (!Check(screen.Region(width - 170, 332, 140, 70) == filter_closed,
              "Escape must dismiss the group filter")) return false;
-  screen.Click(width - 90, 276);
-  screen.Click(width - 90, 371, 4);
+  screen.Click(width - 90, 304);
+  screen.Click(width - 110, 399, 4);
   if (!Check(selected_group == 2 && main->get_recent_group_index() == 2,
              "Group selection must survive a held click")) return false;
-  screen.Click(width - 38, 20);
-  screen.Click(width - 78, 56, 4);
+  // 在菜单项中心按住再松开，避开行间 7 像素的分隔线。
+  const auto choose_menu_item = [&](int row) {
+    screen.Click(width - 38, 26);
+    screen.Click(width - 78, 68 + row * (30 + 7), 4);
+  };
+  choose_menu_item(0);
   if (!Check(main->get_settings_open(), "Application menu must open settings on click")) return false;
   const float settings_y = (height - 446) / 2;
   screen.Click(width / 2 + 87, settings_y + 76, 4);
@@ -183,13 +252,11 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   main->set_settings_session_active(false);
   screen.Click(width / 2 + 32, settings_y + 412);
   if (!Check(!main->get_settings_open(), "Settings Cancel must close the dialog immediately")) return false;
-  screen.Click(width - 38, 20);
-  screen.Click(width - 78, 86, 4);
+  choose_menu_item(1);
   if (!Check(main->get_messages_open(), "Messages must open directly from the application menu")) return false;
   screen.Key(slint::platform::key_codes::Escape);
   if (!Check(!main->get_messages_open(), "Escape must dismiss Messages")) return false;
-  screen.Click(width - 38, 20);
-  screen.Click(width - 78, 132, 4);
+  choose_menu_item(2);
   if (!Check(main->get_about_open(), "About must open directly from the application menu")) return false;
   screen.Key(slint::platform::key_codes::Escape);
   return Check(!main->get_about_open(), "Escape must dismiss About");
@@ -415,6 +482,7 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifyHomeInputFocus(*backend)) return 7;
   if (!VerifyStreamPopups(*backend)) return 1;
   if (!VerifyWorkbenchPopups(*backend)) return 2;
   if (!VerifyGalleryPopups(*backend)) return 3;

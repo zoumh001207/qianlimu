@@ -1,0 +1,497 @@
+"""在隔离浏览器中验证账号中心。只向测试套件提供的本机服务发送请求。"""
+from pathlib import Path
+from urllib.parse import urlsplit
+import json
+import os
+import re
+import secrets
+import sys
+import urllib.error
+import urllib.request
+
+from playwright.sync_api import sync_playwright, expect
+from portal_sessions import check_sessions
+from desktop_portal import native_flow
+
+
+ORIGIN, box, out = sys.argv[1:4]
+OUTBOX = Path(box)
+OUTPUT = Path(out)
+assert re.fullmatch(r"http://127\.0\.0\.1:[0-9]+", ORIGIN)
+expect.set_options(timeout=5000)
+
+
+def api(route, body=None, token=None, status=200):
+    headers = {"X-Qlm-Request": "1", "Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(ORIGIN + "/api/v1/" + route, headers=headers,
+                                 data=None if body is None else json.dumps(body).encode())
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5) as response:
+            assert response.status == status, (route, response.status)
+            return json.loads(response.read() or "{}")
+    except urllib.error.HTTPError as e:
+        assert e.code == status, (route, e.code)
+        return json.loads(e.read())
+
+
+def snap(page, file, *, full_page=True):
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), file
+    # 只检查可见的页面标题，弹窗具有独立的标题和焦点范围。
+    levels = page.evaluate("""() => document.querySelector('dialog[open]') ? [] :
+        [...document.querySelectorAll('main :is(h1,h2,h3)')].filter(h => h.getClientRects().length)
+          .map(h => Number(h.tagName[1]))""")
+    if levels:
+        assert levels[0] == 1 and levels.count(1) == 1, (file, levels)
+        assert all(t <= s+1 for s,t in zip(levels,levels[1:])), (file, levels)
+    page.screenshot(path=OUTPUT / (file + ".png"), full_page=full_page, animations="disabled")
+
+
+def run(browser):
+    context = browser.new_context(locale="zh-CN", viewport={"width": 1366, "height": 900},
+                                  timezone_id="Asia/Shanghai", reduced_motion="reduce")
+    page = context.new_page()
+    page.set_default_timeout(6000)
+    errors = []
+    outside = []
+    page.on("pageerror", lambda e: errors.append(str(e)[:150]))
+    page.on("console", lambda entry: errors.append(entry.text[:160]) if entry.type == "error" else None)
+
+    def local_only(route):
+        if urlsplit(route.request.url).hostname != "127.0.0.1":
+            outside.append(route.request.resource_type)
+            return route.abort()
+        return route.continue_()
+
+    context.route("**/*", local_only)
+    try:
+        page.goto(ORIGIN + "/")
+        expect(page.locator("#login")).to_be_visible()
+        expect(page.locator("#wx-go")).to_be_hidden()
+        expect(page.locator("#other-methods")).to_be_hidden()
+        # 验证真实构建中的横竖配图和图标都能按预期格式加载，并检查主要控件触控范围。
+        for path in ("landscape.webp", "panorama.webp"):
+            art = context.request.get(ORIGIN + "/" + path)
+            assert art.ok and art.headers["content-type"].split(";")[0] == "image/webp"
+            assert 0 < len(art.body()) < 512 * 1024
+        assert page.locator(".brand img").evaluate("image => image.complete && image.naturalWidth > 0")
+        snap(page, "login")
+        for width in (320, 390, 768, 1024, 1440):
+            page.set_viewport_size({"width": width, "height": 844})
+            expect(page.get_by_role("heading", level=1)).to_have_text("登录千里目")
+            assert page.locator("#login .field, #login-go, #send-code").evaluate_all(
+                "items => items.every(item => item.offsetHeight >= 44 && item.scrollWidth <= item.clientWidth)")
+            assert page.locator("#login-go").bounding_box()["y"] + 50 <= 844
+            snap(page, "login-" + str(width))
+        page.set_viewport_size({"width": 1366, "height": 900})
+        page.locator("#login [data-doc=privacy]").click()
+        expect(page.locator("dialog")).to_contain_text("设备与访问记录")
+        page.keyboard.press("Escape")
+        page.locator("#help").click()
+        expect(page.locator("dialog")).to_contain_text("无需注册")
+        page.locator("#dismiss").click()
+        assert api("config")["testMailbox"]
+        page.locator("#email").fill("test")
+        expect(page.locator(".mail-suffix")).to_be_hidden()
+        page.locator("#email").fill("demo@qianlimu.test")
+        page.locator("#send-code").click()
+        expect(page.locator("#send-code")).to_contain_text("秒后重发")
+        page.locator("#email").fill("another@qianlimu.test")
+        expect(page.locator("#send-code")).to_be_enabled()
+        page.locator("#email").fill("DEMO@qianlimu.test")
+        expect(page.locator("#send-code")).to_contain_text("秒后重发")
+        mail = next(OUTBOX.glob("qlm-*.mail")).read_text(encoding="utf-8")
+        code = re.search(r"验证码为 ([0-9]{6})", mail)[1]
+        assert code not in page.locator("body").inner_text()
+        page.locator("#code").fill(code)
+        page.locator("#login-go").click()
+        expect(page.locator("#login")).to_be_visible()
+        page.locator("#agreed").check()
+        page.locator("#login-go").click()
+        expect(page.locator("#empty")).to_be_visible()
+        assert page.evaluate("document.cookie") == ""
+        assert page.evaluate("Object.keys(localStorage).length") == 0
+        page.locator("#rename").click()
+        nickname = page.locator("#new-name")
+        # UTF-16 中的辅助平面字符也只计一个码点，不能在第 12 个表情处截断。
+        nickname.fill("星" * 12 + "🌟" * 12)
+        expect(nickname).to_have_value("星" * 12 + "🌟" * 12)
+        expect(page.locator("#name-hint")).to_have_text("24 / 24")
+        assert nickname.evaluate("el => el.validity.valid")
+        for invalid in ("🌟" * 25,"名称\u202e隐藏","   "):
+            nickname.fill(invalid)
+            expect(nickname).to_have_attribute("aria-invalid","true")
+            assert not nickname.evaluate("el => el.validity.valid")
+        page.locator("#new-name").fill("一川")
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator("#nickname")).to_have_text("一川")
+        page.goto(ORIGIN + "/#devices")
+        page.reload()
+        expect(page.locator("#nickname")).to_have_text("一川")
+        snap(page, "empty")
+        if os.getenv("QLM_TEST_NATIVE") == "1":
+            native_flow(page, ORIGIN, OUTPUT)
+        else:
+            # 没有可用的本机测试程序时，也要创建足够多的事件覆盖第二页。
+            for name in ("小川", "一川"):
+                page.locator("#rename").click()
+                page.locator("#new-name").fill(name)
+                page.locator("#dialog-inner button[type=submit]").click()
+                expect(page.locator("#nickname")).to_have_text(name)
+        # 浏览器确认后先不让客户端领取，验证用户可以在本页单独撤销这一项。
+        draft = api("client/start", {"platform":"android","label":"演示平板","installation":secrets.token_hex(24)})
+        page.locator("#empty-add").click()
+        paste = """(input, value) => {
+            const data = new DataTransfer();
+            data.setData('text/plain',value);
+            input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true}));
+        }"""
+        for extra in ("ABOI-2345", draft["code"] + "0", "https://example.invalid/" + draft["code"]):
+            page.locator("#pair-code").evaluate(paste, extra)
+            expect(page.locator("#pair-code")).to_have_value("")
+            assert not page.locator("#pair-code").evaluate("el => el.validity.valid")
+        page.locator("#pair-code").evaluate(paste, draft["code"].lower().replace("-", " – "))
+        assert page.locator("#pair-code").input_value() == draft["code"]
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator("#dialog-title")).to_have_text("确认这台设备")
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator("#pending")).to_be_visible()
+        expect(page.locator("#pending-list")).to_contain_text("演示平板")
+        expect(page.locator("#device-count")).to_have_text("0")
+        expect(page.locator("#quota-info")).to_have_text("已用 1 / 30 个设备名额，其中 1 个待领取")
+        expect(page.locator("#quota-meter")).to_have_attribute("value","1")
+        expect(page.locator("#empty")).to_be_hidden()
+        assert draft["code"] not in page.locator("#pending").inner_text()
+        assert draft["ticket"] not in page.content()
+        snap(page,"pending")
+        page.set_viewport_size({"width":320,"height":700})
+        snap(page,"pending-compact")
+        page.locator("#pending-list button").click()
+        expect(page.locator("#dialog-title")).to_have_text("撤销待领取的授权？")
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator("#pending")).to_be_hidden()
+        expect(page.locator("#empty")).to_be_visible()
+        expect(page.locator("#device-quota")).to_be_hidden()
+        api("client/poll", {"ticket":draft["ticket"]}, status=404)
+        page.set_viewport_size({"width":1366,"height":900})
+        tokens = []
+        installs = {}
+        for platform, label in [("windows", "书房电脑"), ("android", "随身手机"), ("linux", "工作站")]:
+            installs[platform] = secrets.token_hex(24)
+            pending = api("client/start", {"platform":platform,"label":label,"installation":installs[platform]})
+            ticket = {"ticket":pending["ticket"]}
+            assert api("client/poll", ticket)["status"] == "waiting"
+            if not tokens:
+                page.goto(ORIGIN + "/#activate")
+                expect(page.locator("#pair-code")).to_be_visible()
+                assert page.url.endswith("#activate")
+                page.reload()
+                expect(page.locator("#pair-code")).to_be_visible()
+            else:
+                page.locator("#add").click()
+            page.locator("#pair-code").fill(pending["code"].lower())
+            page.locator("#dialog-inner button[type=submit]").click()
+            expect(page.locator("#dialog-title")).to_have_text("确认这台设备")
+            expect(page.locator("#pair-alias")).to_have_count(0)
+            expect(page.locator("#dialog-inner")).to_contain_text(label)
+            expect(page.locator("#pair-remaining")).to_contain_text("剩余确认时间")
+            expect(page.locator("#pair-value")).to_have_text(pending["code"])
+            expect(page.locator("#pair-value")).to_have_attribute("dir","ltr")
+            expect(page.locator("#pair-account bdi").first).to_have_text("一川")
+            expect(page.locator("#pair-account bdi").last).to_have_text(page.locator("#user-no").inner_text())
+            expect(page.locator(".pair-summary .badge use")).to_have_attribute(
+                "href", "#i-phone" if platform == "android" else "#i-device")
+            expect(page.locator("#dialog-inner button.secondary")).to_be_focused()
+            assert pending["ticket"] not in page.content()
+            if not tokens:
+                snap(page, "pair")
+                for width in (320, 390, 768):
+                    page.set_viewport_size({"width":width,"height":700})
+                    for part in ("dialog","#pair-value","#pair-account"):
+                        assert page.locator(part).evaluate("e => e.scrollWidth <= e.clientWidth")
+                    snap(page, "pair-" + str(width), full_page=False)
+                page.set_viewport_size({"width":1366,"height":900})
+            page.locator("#dialog-inner button[type=submit]").click()
+            expect(page.locator("dialog")).not_to_be_visible()
+            expect(page.locator("#pair-value")).to_have_count(0)
+            assert pending["code"] not in page.content()
+            expect(page.locator("#pending")).to_be_visible()
+            grant = api("client/poll", ticket)
+            assert grant["confirmWithin"] == 120 and grant["expiresIn"] == 604800
+            token = grant["token"]
+            if not tokens:
+                page.set_viewport_size({"width":320,"height":760})
+                card = page.locator(".device").filter(has_text=label)
+                expect(card).to_contain_text("待客户端确认", timeout=7500)
+                expect(card).to_contain_text("返回客户端完成登录")
+                assert card.evaluate("e => e.scrollWidth <= e.clientWidth")
+                snap(page, "receipt-compact", full_page=False)
+                page.locator('[data-section="security"]').click()
+                row = page.locator("#sessions .record").filter(has_text=label)
+                expect(row).to_contain_text("待客户端确认")
+                expect(row.locator(".until")).to_contain_text("确认期限")
+                assert row.evaluate("e => e.scrollWidth <= e.clientWidth")
+                assert token not in page.content()
+            brief = api("client/me", token=token)
+            assert brief["nickname"] == "一川" and "pendingReceipt" not in brief
+            if not tokens:
+                expect(row.locator(".until")).to_contain_text("到期时间", timeout=7500)
+                expect(row).not_to_contain_text("待客户端确认")
+                page.locator('[data-section="devices"]').click()
+                expect(card).to_contain_text("已登录")
+                page.set_viewport_size({"width":1366,"height":900})
+            tokens.append(token)
+            expect(page.locator("#device-count")).to_have_text(str(len(tokens)), timeout=7500)
+            expect(page.locator("#pending")).to_be_hidden()
+        page.reload()
+        expect(page.locator(".device")).to_have_count(3)
+        expect(page.locator("#quota-info")).to_have_text("已用 3 / 30 个设备名额")
+        expect(page.locator(".device").get_by_text("退出登录")).to_have_count(3)
+        # 只在已读取的登记中筛选，搜索文字不能出现在请求、地址栏和浏览器存储中。
+        search = page.locator("#device-search")
+        status = page.locator("#device-state")
+        visible = page.locator(".device:visible")
+        matches = page.locator("#device-matches")
+        clear = page.locator("#clear-devices")
+        expect(search).to_be_visible()
+        sent = []
+        def capture(request):
+            sent.append(request.method)
+        page.on("request", capture)
+        search.fill("ＡＮＤＲＯＩＤ  手机")
+        expect(visible).to_have_count(1)
+        expect(visible).to_contain_text("随身手机")
+        expect(matches).to_contain_text("1 / 3")
+        status.select_option("ended")
+        expect(visible).to_have_count(0)
+        expect(matches).to_contain_text("没有匹配")
+        expect(page.locator("#empty")).to_be_hidden()
+        status.select_option("active")
+        expect(visible).to_have_count(1)
+        assert not sent and "手机" not in page.url
+        assert not page.evaluate("Object.keys(localStorage).length || Object.keys(sessionStorage).length")
+        page.remove_listener("request",capture)
+        search.fill("随身手机")
+        page.locator("#profile-refresh").click()
+        expect(page.locator("#profile-refresh")).to_be_enabled()
+        expect(visible).to_have_count(1)
+        expect(search).to_have_value("随身手机")
+        expect(status).to_have_value("active")
+        for width in (1440, 1024, 768, 390, 320):
+            page.set_viewport_size({"width":width,"height":844})
+            assert page.locator("#device-tools").evaluate("e => e.scrollWidth <= e.clientWidth")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if width == 390:
+                snap(page, "device-filter-phone")
+        clear.focus()
+        page.keyboard.press("Enter")
+        expect(visible).to_have_count(3)
+        expect(search).to_be_focused()
+        expect(search).to_have_value("")
+        expect(status).to_have_value("all")
+        expect(matches).to_be_hidden()
+        page.set_viewport_size({"width":1366,"height":900})
+        print("通过  本地设备搜索、状态组合、无匹配、全角和大小写、刷新保留及键盘清除")
+        expect(page.locator('.avatar')).to_have_text('一川')
+        for card in page.locator(".device").all():
+            label = card.locator("h2").inner_text()
+            expect(card.get_by_text("重命名",exact=True)).to_have_accessible_name("重命名设备「"+label+"」")
+            expect(card.get_by_text("移除设备",exact=True)).to_have_accessible_name("移除设备「"+label+"」")
+        snap(page, "devices")
+        for width in (320, 390, 768, 1024):
+            page.set_viewport_size({"width":width,"height":844})
+            assert page.locator(".device .row").evaluate_all(
+                "rows => rows.every(r => r.scrollWidth <= r.clientWidth && Array.from(r.children).every(b => b.offsetHeight >= 44))")
+            if width == 390:
+                mobile = page.locator(".device").filter(has_text="随身手机")
+                exit_phone = mobile.get_by_role("button", name="退出「随身手机」的账号登录")
+                exit_phone.focus()
+                page.keyboard.press("Enter")
+                expect(page.locator("#dialog-inner")).to_contain_text("Android · 随身手机")
+                expect(page.locator("#dialog-inner")).to_contain_text("保留设备名称")
+                expect(page.locator("#dialog-inner")).to_contain_text("局域网直连不受影响")
+                expect(page.locator("#dialog-inner button.secondary")).to_be_focused()
+                snap(page, "device-signout-phone", full_page=False)
+                page.keyboard.press("Escape")
+                expect(exit_phone).to_be_focused()
+                assert api("client/me", token=tokens[1])["deviceLabel"] == "随身手机"
+            snap(page, "devices-" + str(width))
+        page.set_viewport_size({"width":1366,"height":900})
+        # 同一台客户端使用不同名称重新申请。不能把本次填写的名称当作已登记的备注。
+        repeat = api("client/start", {"platform":"linux", "label":"设计室电脑", "installation":installs["linux"]})
+        page.locator("#add").click()
+        page.locator("#pair-code").fill(repeat["code"])
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator("#pair-alias bdi")).to_have_text("工作站")
+        expect(page.locator(".pair-summary h3")).to_have_text("设计室电脑")
+        expect(page.locator("#pair-tip")).to_contain_text("替换这台设备的旧会话")
+        assert repeat["ticket"] not in page.content()
+        assert installs["linux"] not in page.content()
+        snap(page, "pair-again")
+        page.set_viewport_size({"width":320, "height":680})
+        assert page.locator("dialog").evaluate("e => e.scrollWidth <= e.clientWidth")
+        snap(page, "pair-again-phone", full_page=False)
+        page.keyboard.press("Escape")
+        expect(page.locator("#pair-alias")).to_have_count(0)
+        api("client/cancel", {"ticket":repeat["ticket"]})
+        page.set_viewport_size({"width":1366, "height":900})
+        page.locator(".device").first.get_by_text("重命名").click()
+        page.locator("#new-name").fill("<b>测试</b>")
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator(".device-grid")).to_contain_text("<b>测试</b>")
+        assert not page.locator(".device-grid b").count()
+        page.locator(".device").first.get_by_text("移除设备").click()
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator(".device")).to_have_count(2)
+        api("client/me", token=tokens[2], status=401)
+        for item in ["activity", "security"]:
+            page.locator("[data-section="+item+"]").click()
+            expect(page.locator("#"+item)).to_be_visible()
+            page.reload()
+            expect(page.locator("#"+item)).to_be_visible()
+            snap(page, item)
+            page.set_viewport_size({"width": 360,"height": 780})
+            if item == "security":
+                expect(page.locator("#identity-help")).to_contain_text("仅支持邮箱")
+                expect(page.locator("#sessions .until time")).to_have_count(3)
+                expect(page.locator("#verify-window")).to_contain_text("有效至")
+                for width in (320,390,560,768,1024,1366):
+                    page.set_viewport_size({"width":width,"height":780})
+                    for selector in ("#sessions","#identities","#verification-status","#security"):
+                        assert page.locator(selector).evaluate("e => e.scrollWidth <= e.clientWidth")
+                page.set_viewport_size({"width":360,"height":780})
+            snap(page, item+"-phone")
+            page.set_viewport_size({"width": 1366,"height": 900})
+        page.locator("[data-section=activity]").click()
+        # 筛选在服务器分页之前进行。登录记录和昵称变更可能已经落在第二页。
+        expect(page.locator("[data-section=activity]")).to_be_enabled()
+        page.locator("[data-events=login]").click()
+        expect(page.locator("[data-events=login]")).to_have_attribute("aria-pressed","true")
+        expect(page.locator("#session-hint")).to_be_visible()
+        expect(page.locator("#events time").first).to_contain_text(re.compile(r"\d\d:\d\d:\d\d"))
+        expect(page.locator("#events")).to_contain_text("邮箱验证码登录")
+        expect(page.locator("#events")).to_contain_text("注册千里目账号")
+        expect(page.locator("#events")).not_to_contain_text("移除设备")
+        expect(page.locator("#more-events")).to_be_hidden()
+        page.locator("#refresh").click()
+        expect(page.locator("#refresh")).to_be_enabled()
+        expect(page.locator("[data-events=login]")).to_have_attribute("aria-pressed","true")
+        for width in (320,360,390,560,768,1024,1440):
+            page.set_viewport_size({"width":width, "height":800})
+            for selector in (".event-filters","#events","#activity"):
+                assert page.locator(selector).evaluate("e => e.scrollWidth <= e.clientWidth")
+            if width == 390:
+                snap(page, "activity-login-phone")
+        page.set_viewport_size({"width":1366,"height":900})
+        page.locator("[data-events=devices]").click()
+        expect(page.locator("#session-hint")).to_be_hidden()
+        expect(page.locator("#events")).to_contain_text("移除设备")
+        expect(page.locator("#events")).not_to_contain_text("邮箱验证码登录")
+        page.locator("[data-events=account]").focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#events")).to_contain_text("修改昵称")
+        expect(page.locator("#events")).not_to_contain_text("移除设备")
+        page.locator("[data-events=all]").click()
+        expect(page.locator("[data-events=all]")).to_have_attribute("aria-pressed","true")
+        expect(page.locator("#more-events")).to_be_visible()
+        page.locator("#more-events").click()
+        expect(page.locator("#more-events")).to_be_hidden()
+        assert 12 < page.locator("#events .record").count() <= 24
+        page.locator("[data-events=login]").click()
+        page.locator("#manage-sessions").click()
+        expect(page.locator("#session-title")).to_be_focused()
+        expect(page.locator("#security")).to_be_visible()
+        expect(page.locator("#session-hint")).to_be_hidden()
+        page.locator("#account-export").click()
+        expect(page.locator("#dialog-inner")).to_contain_text("脱敏邮箱")
+        with page.expect_download() as download_info:
+            page.locator("#dialog-inner button[type=submit]").click()
+        downloaded = download_info.value
+        try:
+            assert re.fullmatch(r"QianLiMu-account-[0-9-]+\.json", downloaded.suggested_filename)
+            raw = downloaded.path().read_text(encoding="utf-8")
+            profile = json.loads(raw)
+            assert profile["昵称"] == "一川" and profile["邮箱"] == "de***@qianlimu.test"
+            assert len(profile["登录设备"]) == 2 and len(profile["活动记录"]) > 12
+            assert not profile["已绑定微信"] and len(profile["协议记录"]) == 1
+            assert not any(credential in raw for credential in tokens + ["demo@qianlimu.test","ticket","session"])
+        finally:
+            downloaded.delete()
+        expect(page.locator("dialog")).not_to_be_visible()
+        # 先核对并单独退出手机，保留桌面登录，再验证全部退出。
+        phone = page.locator("#sessions .record").filter(has_text="随身手机")
+        expect(phone).to_contain_text("Android")
+        phone.get_by_role("button", name="退出 Android · 随身手机 的会话").click()
+        expect(page.locator("#dialog-inner")).to_contain_text("Android · 随身手机")
+        expect(page.locator("#dialog-inner")).to_contain_text("登录于")
+        page.keyboard.press("Escape")
+        expect(page.locator("#sessions .record")).to_have_count(3)
+        phone.get_by_role("button").click()
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator("#sessions .record")).to_have_count(2)
+        api("client/me", token=tokens[1], status=401)
+        assert api("client/me", token=tokens[0])["nickname"] == "一川"
+        page.locator("#revoke-others").click()
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator("#sessions .record")).to_have_count(1)
+        for token in tokens[:2]:
+            api("client/me", token=token, status=401)
+        page.locator("[data-section=devices]").click()
+        expect(page.locator(".session-state.inactive")).to_have_count(2)
+        status.select_option("active")
+        expect(visible).to_have_count(0)
+        status.select_option("ended")
+        expect(visible).to_have_count(2)
+        clear.click()
+        old_cookie = next(c for c in context.cookies(ORIGIN) if c["name"] == "qlm_local")
+        (OUTBOX / "test-session-aged").touch()
+        # 模拟客户端从浏览器新文档进入，保证读取服务端推进后的复核时限。
+        # 同页片段跳转和带片段刷新已在首次添加设备时单独验证。
+        page.goto("about:blank")
+        page.goto(ORIGIN + "/#activate")
+        expect(page.locator("#dialog-title")).to_have_text("重新验证身份")
+        expect(page.locator("#pair-code")).to_have_count(0)
+        expect(page.locator("#verify-code")).to_be_visible()
+        snap(page, "reauth-email")
+        page.locator("#dialog-inner button.inline").click()
+        expect(page.locator("#dialog-inner button.inline")).to_contain_text("秒后重发")
+        fresh_mail = next(text for f in OUTBOX.glob("qlm-*.mail")
+                          if "重新验证千里目账号" in (text := f.read_text(encoding="utf-8")))
+        proof = re.search(r"验证码为 ([0-9]{6})", fresh_mail)[1]
+        page.locator("#verify-code").fill(proof)
+        page.locator("#dialog-inner button[type=submit]").click()
+        expect(page.locator("#pair-code")).to_be_visible()
+        new_cookie = next(c for c in context.cookies(ORIGIN) if c["name"] == "qlm_local")
+        assert old_cookie["value"] != new_cookie["value"]
+        assert new_cookie["httpOnly"] and new_cookie["sameSite"] == "Lax"
+        assert proof not in page.url and proof not in page.locator("body").inner_text()
+        page.keyboard.press("Escape")
+        page.locator("[data-section=security]").click()
+        expect(page.locator("#sessions .record")).to_have_count(1)
+        page.locator("#close-account").click()
+        expect(page.locator("#confirm-delete")).to_be_visible()
+        page.keyboard.press("Escape")
+        page.locator("#signout").click()
+        expect(page.locator("#login")).to_be_visible()
+        assert "一川" not in page.locator("body").text_content()
+        assert not page.locator("#dialog-inner input").count()
+        assert not outside, outside
+        assert not errors, errors
+        print("浏览器登录、三端确认、撤销待领取的授权、分页记录、脱敏下载、会话撤销、过期后邮箱复核、恢复设备确认、注销前取消与退出均通过，未请求任何外部资源。")
+    except Exception:
+        print("浏览器错误", errors, "外部请求", outside, "提示", page.locator("#toast").text_content())
+        page.screenshot(path=OUTPUT / "failure.png", full_page=True)
+        raise
+    finally:
+        context.close()
+
+
+with sync_playwright() as pw:
+    channel = os.getenv("QLM_TEST_BROWSER", "chrome")
+    browser = pw.chromium.launch(headless=True, **({"channel":channel} if channel != "chromium" else {}))
+    try:
+        run(browser)
+        check_sessions(browser, ORIGIN, OUTBOX, api)
+    finally:
+        browser.close()

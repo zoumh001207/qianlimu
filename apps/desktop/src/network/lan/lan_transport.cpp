@@ -382,6 +382,12 @@ struct Transport::Impl {
   void OpenClient(const ChannelPtr& c, const std::string& address,
                   unsigned port, const std::string& expected_key) {
     try {
+      // 所有直连入口共用校验，建立套接字前拦截非局域网地址。
+      if (!IsLanPeerAddress(address, LocalIpInterfaces())) {
+        c->state->error = "UnsupportedNetworkPath";
+        Finish(c);
+        return;
+      }
       auto client = std::make_shared<Client>();
       Configure(client.get());
       auto context = TlsContext();
@@ -632,10 +638,12 @@ struct Transport::Impl {
     std::deque<std::string> families[2];
     std::set<std::string> seen;
     int family = 0;
+    // 先筛选 DNS 和 mDNS 的返回值，防止无效结果占满可用候选名额。
+    const auto interfaces = LocalIpInterfaces();
     for (const auto& address : addresses) {
       if (address.is_v6() && address.to_v6().is_v4_mapped()) continue;
       auto ip = SocketAddress(address);
-      if (!IsIpAddress(ip) || !seen.insert(ip).second) continue;
+      if (!IsLanPeerAddress(ip, interfaces) || !seen.insert(ip).second) continue;
       if (dial->candidates.count(ip)) {
         if (!prioritize) continue;
         auto pending =
@@ -703,7 +711,8 @@ struct Transport::Impl {
       c->local_address = SocketAddress(local.address());
       c->remote_address = SocketAddress(remote.address());
       const auto interfaces = LocalIpInterfaces();
-      if (MiniRtcIsDirectAddressPair(c->local_address.data(), c->local_address.size(),
+      if (!IsLanPeerAddress(c->remote_address, interfaces) ||
+          MiniRtcIsDirectAddressPair(c->local_address.data(), c->local_address.size(),
                                     c->remote_address.data(), c->remote_address.size()) != 1 ||
           std::none_of(
               interfaces.begin(), interfaces.end(),
@@ -855,10 +864,14 @@ Transport::Listener Transport::Listen(const Identity& identity,
             Error error;
             auto connection = endpoint->get_con_from_hdl(hdl, error);
             if (error) return;
-            if (impl_->stopping || impl_->retired_listeners.count(id) ||
+            // 在 TLS 握手和密码验证之前拒绝局域网范围外的连接。
+            auto& socket = connection->get_raw_socket();
+            const auto remote = socket.remote_endpoint(error);
+            if (error || impl_->stopping || impl_->retired_listeners.count(id) ||
                 impl_->preauth >= 16 || impl_->AdmissionBlocked() ||
-                impl_->channels.size() >= 24) {
-              connection->get_raw_socket().close(error);
+                impl_->channels.size() >= 24 ||
+                !IsLanPeerAddress(SocketAddress(remote.address()), LocalIpInterfaces())) {
+              socket.close(error);
               return;
             }
             auto c = std::make_shared<Channel>();

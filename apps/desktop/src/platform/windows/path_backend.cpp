@@ -38,7 +38,7 @@ std::filesystem::path GetConfigPath(const std::string& app_name) {
 
 std::filesystem::path GetCachePath(const std::string& app_name) {
 #ifdef CROSSDESK_DEBUG
-  return "cache";
+  return std::filesystem::path(app_name) / "cache";
 #else
   return GetKnownFolder(FOLDERID_LocalAppData) / app_name / "cache";
 #endif

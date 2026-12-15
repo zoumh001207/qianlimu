@@ -26,7 +26,7 @@ std::filesystem::path MakeCache() {
   if (ec) return {};
   std::random_device random;
   for (int attempt = 0; attempt < 20; ++attempt) {
-    auto path = temp / ("crossdesk-clipboard-" + std::to_string(random()) +
+    auto path = temp / ("qianlimu-clipboard-" + std::to_string(random()) +
                        "-" + std::to_string(random()));
     if (!std::filesystem::create_directory(path, ec)) continue;
     std::filesystem::permissions(path, std::filesystem::perms::owner_all,

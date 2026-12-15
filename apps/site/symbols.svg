@@ -1,0 +1,6 @@
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v.5"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9.7 4 5.5 3.5 2 4.6V19c3.3-1.1 7.3-.5 10 1.2 2.7-1.7 6.7-2.3 10-1.2V4.6C18.5 3.5 14.3 4 12 6Zm0 0v14"/></symbol>
+<symbol id="i-connect" viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="6" rx="1.5"/><path d="M12 8v4.25m-7 3.5v-2a1.5 1.5 0 0 1 1.5-1.5h11a1.5 1.5 0 0 1 1.5 1.5v2"/><rect x="1.5" y="15.75" width="7" height="6" rx="1.5"/><rect x="15.5" y="15.75" width="7" height="6" rx="1.5"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m7 6-5.5 6L7 18m10-12 5.5 6-5.5 6M14.5 3 9.5 21"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></symbol>
