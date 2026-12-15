@@ -196,7 +196,7 @@ img { display: block; max-width: 100%; }
 .spec { margin-top: 14px; padding-block: 10px; border-block: 1px solid var(--line); color: var(--muted); font-size: .9rem; letter-spacing: .05em; }
 .get-card > p { margin-top: 16px; color: var(--text); line-height: 1.9; }
 .get-card .advisory { margin: 18px 0 24px; }
-.get-card .btn { margin-top: auto; align-self: flex-start; }
+.get-card .btn { align-self: flex-start; }
 
 /* ---------- 首页安全提示：印章红竖线横幅 ---------- */
 .help-line {
@@ -213,7 +213,7 @@ img { display: block; max-width: 100%; }
 .page-head { border-bottom: 1px solid var(--line); }
 .page-head .wrap { padding-block: clamp(44px, 5vw, 68px) clamp(36px, 4vw, 52px); }
 .page-head .wrap::before { display: block; margin-bottom: 16px; font-size: .88rem; letter-spacing: .16em; color: var(--muted); }
-body.download .page-head .wrap::before { content: '首页 / 下载与内测'; }
+body.download .page-head .wrap::before { content: '首页 / 下载'; }
 body.guide .page-head .wrap::before { content: '首页 / 使用教程'; }
 body.support .page-head .wrap::before { content: '首页 / 服务支持'; }
 body.open-source .page-head .wrap::before { content: '首页 / 开源许可'; }
@@ -246,6 +246,22 @@ body.privacy .page-head .wrap::before { content: '首页 / 隐私政策'; }
 .source-line { align-items: center; gap: 14px; margin-top: clamp(36px, 4vw, 52px); padding: 20px 0; border-block: 1px solid var(--line); }
 .source-line > .ico { color: var(--blue); width: 24px; height: 24px; }
 .source-line .next { flex: none; margin-left: auto; }
+.dl-sec { margin-top: clamp(44px, 5vw, 64px); }
+.dl-sec:first-child { margin-top: 0; }
+.dl-sec .sec-label { margin-bottom: 18px; }
+.dl-sec h2 { font-size: 1.5rem; }
+.dl-sec > p { margin-top: 16px; color: var(--text); line-height: 1.9; text-wrap: pretty; }
+.dl-list { margin-top: 20px; border-top: 1px solid var(--line); }
+.dl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 24px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.dl-file { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; color: var(--blue); overflow-wrap: anywhere; }
+.dl-file:hover { color: var(--blue-dark); text-decoration: underline; }
+.dl-meta { color: var(--muted); font-size: .9rem; letter-spacing: .04em; white-space: nowrap; }
+.dl-hash { grid-column: 1 / -1; color: var(--muted); font-size: .82rem; letter-spacing: .04em; }
+.dl-hash code { overflow-wrap: anywhere; }
+.get-card .actions { margin-top: auto; padding-top: 22px; }
+.get-more { margin-top: 28px; color: var(--muted); font-size: .94rem; }
+.get-more a { color: var(--blue); font-weight: 600; }
+.get-more a:hover { text-decoration: underline; }
 
 /* ---------- 阅读页（教程/支持/条款/隐私/开源） ---------- */
 .reading { display: grid; grid-template-columns: 224px minmax(0, 1fr); column-gap: clamp(32px, 4.5vw, 64px); margin-block: clamp(40px, 4.5vw, 60px) clamp(64px, 7vw, 96px); align-items: start; }
@@ -381,6 +397,8 @@ summary:hover { color: var(--blue); }
   .operator { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
+  .dl-row { grid-template-columns: minmax(0, 1fr); }
+  .dl-meta { white-space: normal; }
   .login { display: none; }
   .hero .actions { gap: 12px 20px; }
   .steps li { padding-left: 54px; }
