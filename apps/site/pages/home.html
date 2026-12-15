@@ -5,10 +5,10 @@
       <h1 id="slogan">千里之外<span>近在眼前<i aria-hidden="true">千里目</i></span></h1>
       <p class="intro">用电脑或安卓手机连接 Windows 桌面。<br>同一局域网内，无需注册即可直连。</p>
       <div class="actions">
-        <a class="btn solid" href="/download/">$download 申请内测</a>
+        <a class="btn solid" href="/dl/qianlimu-win-x64-v$release.exe" download>$download 下载 Windows 版</a>
         <a class="text-link" href="#demo">连接演示 $right</a>
       </div>
-      <p class="hero-meta">内测版 $version · Windows x64 · Android ARM64 · GPL-3.0 开源</p>
+      <p class="hero-meta">v$release · Windows x64 · Android ARM64 · GPL-3.0 开源</p>
     </div>
     <figure class="duet">
       <picture>
@@ -31,7 +31,7 @@
     <a href="/guide/#remote">
       <span class="no">02</span>
       <img src="/sail.webp" width="112" height="112" alt="">
-      <div><h2>跨网络协助 $right</h2><p>开启内测，用设备 ID 连接。</p></div>
+      <div><h2>跨网络协助 $right</h2><p>开启跨网络连接，用设备 ID 连接。</p></div>
     </a>
     <a href="/guide/#permission">
       <span class="no">03</span>
@@ -69,26 +69,32 @@
 </section>
 <section class="wrap get" aria-labelledby="get-title">
   <div class="get-head">
-    <p class="sec-label"><span class="no">03</span>下载与内测</p>
+    <p class="sec-label"><span class="no">03</span>下载</p>
     <h2 id="get-title">选择你的平台</h2>
-    <p>当前版本 $version · 通过邮件申请内测，暂未开放安装包直接下载。</p>
+    <p>当前版本 v$release · 本站直接下载，无需注册。下载后请核对 SHA-256 校验值再安装。</p>
   </div>
   <div class="get-grid">
     <div class="get-card">
       <div class="edition-name"><span class="mark">$device</span><h3>Windows</h3></div>
-      <p class="spec">x64 · 便携版</p>
-      <p>可控制其他电脑，也可作为被控端。完整解压到新的可写目录后，<span class="keep">运行 <code>QianLiMu.exe</code></span>。</p>
-      <div class="advisory">$info <span>内测版未正式签名。请保留系统安全保护，解压后再运行。</span></div>
-      <a class="btn solid" href="/download/#windows">$download 申请 Windows 内测</a>
+      <p class="spec">x64 · 安装版 / 便携版</p>
+      <p>可控制其他电脑，也可作为被控端。安装版双击后按向导完成；便携版完整解压到新的可写目录后，<span class="keep">运行 <code>QianLiMu.exe</code></span>。</p>
+      <div class="advisory">$info <span>Windows 安装包未做代码签名。首次运行时 SmartScreen 可能拦截：先核对 SHA-256 一致，再选「更多信息 → 仍要运行」。</span></div>
+      <div class="actions">
+        <a class="btn solid" href="/dl/qianlimu-win-x64-v$release.exe" download>$download 下载安装版</a>
+        <a class="btn light" href="/dl/qianlimu-win-x64-portable-v$release.zip" download>便携版</a>
+      </div>
     </div>
     <div class="get-card">
       <div class="edition-name"><span class="mark">$phone</span><h3>Android</h3></div>
       <p class="spec">Android 8.0 及以上 · ARM64</p>
       <p>用手机或平板连接已授权的 Windows 电脑。此版本仅用作控制端，不能让他人远程操作手机。</p>
-      <div class="advisory">$info <span>内测版使用调试签名。遇到签名冲突请保留原应用和数据，换用测试设备。</span></div>
-      <a class="btn solid" href="/download/#android">$download 申请 Android 内测</a>
+      <div class="advisory">$info <span>本版使用调试签名。与旧版签名冲突时系统会拒绝覆盖安装：请先备份数据并卸载旧版，或改用独立测试设备。</span></div>
+      <div class="actions">
+        <a class="btn solid" href="/dl/qianlimu-android-arm64-v$release.apk" download>$download 下载 Android 版</a>
+      </div>
     </div>
   </div>
+  <p class="get-more">macOS、Linux、源码包与 SHA-256 校验值见<a href="/download/">下载页</a>。</p>
 </section>
 <section class="wrap">
   <div class="help-line">
