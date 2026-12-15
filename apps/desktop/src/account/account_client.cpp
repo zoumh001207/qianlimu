@@ -396,9 +396,9 @@ void Client::Launch(Operation op, Clock::time_point now) {
         request.body = body.dump();
       }
       Response response;
-      request.content_receiver = [&](const char* data, size_t size, size_t, size_t) {
+      request.content_receiver = [&](const char* data, uint64_t size, uint64_t, uint64_t) {
         if (size > 8192 - response.body.size()) return false;
-        response.body.append(data, size);
+        response.body.append(data, static_cast<size_t>(size));
         return true;
       };
       auto result = http.send(request);
