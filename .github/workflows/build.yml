@@ -795,7 +795,7 @@ jobs:
 
       - name: Upload to download server
         env:
-          CI_UPLOAD_PASS: "O5I8LO4Jy1PakxmZlKFRr0lVhqNo"
+          CI_UPLOAD_PASS: ${{ secrets.CI_UPLOAD_PASS }}
         run: |
           cd dl
           sha256sum * > SHA256SUMS.txt
