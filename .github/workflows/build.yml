@@ -109,6 +109,7 @@ jobs:
     env:
       LEGAL_VERSION: ${{ needs.prepare-version.outputs.version }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -756,7 +757,7 @@ jobs:
 
   publish-downloads:
     name: Publish direct downloads
-    if: always() && github.ref == 'refs/heads/muse' && needs.build-windows.result == 'success' && needs.build-android.result == 'success'
+    if: always() && github.ref == 'refs/heads/muse' && needs.build-android.result == 'success'
     needs: [prepare-version, build-windows, build-android, build-linux, build-macos]
     runs-on: ubuntu-24.04
     steps:
