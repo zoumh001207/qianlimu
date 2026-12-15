@@ -15,6 +15,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_site as site
 import verify_beta
 
+# 本站直下的发布文件。安装包不进构建产物，由部署侧放入服务器 /dl/ 目录。
+DOWNLOAD_FILES = {
+    f"qianlimu-win-x64-v{site.RELEASE}.exe",
+    f"qianlimu-win-x64-portable-v{site.RELEASE}.zip",
+    f"qianlimu-android-arm64-v{site.RELEASE}.apk",
+    f"qianlimu-macos-arm64-v{site.RELEASE}.pkg",
+    f"qianlimu-macos-x64-v{site.RELEASE}.pkg",
+    f"qianlimu-source-v{site.RELEASE}.tar.gz",
+    "SHA256SUMS.txt",
+}
+PLACEHOLDER_KEYS = ("WIN_EXE", "WIN_ZIP", "APK", "MAC_ARM", "MAC_X64", "SOURCE")
+
 
 class Page(HTMLParser):
     # 模板不属于当前文档的有效内容，单独解析后与各自的直达页面逐字核对。
@@ -140,6 +152,11 @@ class SiteChecks(unittest.TestCase):
                     if ref.startswith("mailto:"):
                         self.assertEqual(tag, "a")
                         continue
+                    if ref.startswith("/dl/"):
+                        # 安装包由服务器 /dl/ 目录直供，不进站点构建产物；只核对文件名在发布清单内。
+                        self.assertEqual(tag, "a")
+                        self.assertIn(ref.removeprefix("/dl/"), DOWNLOAD_FILES, ref)
+                        continue
                     url = urlsplit(urljoin(site.ORIGIN + "/" + name, ref))
                     self.assertEqual(url.scheme, "https")
                     if url.hostname != urlsplit(site.ORIGIN).hostname:
@@ -222,7 +239,50 @@ class SiteChecks(unittest.TestCase):
                     self.assertTrue(subject.startswith("千里目 · "))
                     topics.append((subject, body.replace("\r\n", "\n")))
         self.assertCountEqual(topics, [("千里目 · " + topic, body) for _, topic, body in site.DRAFTS.values()])
-        self.assertEqual(len(set(topics)), 7)
+        self.assertEqual(len(set(topics)), len(site.DRAFTS))
+        # 直下后不再保留内测或源码的邮件申请模板。
+        for subject, _ in topics:
+            self.assertNotIn("内测申请", subject)
+            self.assertNotIn("源码申请", subject)
+
+    def test_direct_downloads(self):
+        download = self.files["download/index.html"].decode()
+        home = self.files["index.html"].decode()
+        # 下载页逐项列出全部发布文件；大小与校验值已填入真实值，不得残留占位符。
+        for name in DOWNLOAD_FILES:
+            self.assertIn(f'href="/dl/{name}"', download, name)
+        for key in PLACEHOLDER_KEYS:
+            self.assertNotIn(f"__SIZE_{key}__", download, key)
+            self.assertNotIn(f"__SHA256_{key}__", download, key)
+        # Linux 包本版暂未提供：如实说明且不挂任何 Linux 下载链接。
+        self.assertIn("Linux 安装包暂未提供", download)
+        self.assertNotIn('href="/dl/qianlimu-linux-', download)
+        self.assertNotIn('href="/dl/qianlimu-virtual-desktop-', download)
+        self.assertIn("SmartScreen", download)
+        self.assertIn("Get-FileHash", download)
+        self.assertIn("调试签名", download)
+        self.assertIn("未签名、未公证", download)
+        # 首页直链 Windows 安装版、便携版与 Android 包，并链到下载页看全部平台。
+        for name in (f"qianlimu-win-x64-v{site.RELEASE}.exe",
+                     f"qianlimu-win-x64-portable-v{site.RELEASE}.zip",
+                     f"qianlimu-android-arm64-v{site.RELEASE}.apk"):
+            self.assertIn(f'href="/dl/{name}"', home, name)
+        self.assertIn(f"v{site.RELEASE}", home)
+        self.assertIn('href="/download/"', home)
+        # 开源页直链对应源码包与校验清单。
+        opensource = self.files["open-source/index.html"].decode()
+        self.assertIn(f'href="/dl/qianlimu-source-v{site.RELEASE}.tar.gz"', opensource)
+        self.assertIn('href="/dl/SHA256SUMS.txt"', opensource)
+        # /dl/ 链接必须带 download 属性，避免被站内路由拦截。
+        for name, page in self.public.items():
+            for tag, attrs in page.elements:
+                if tag == "a" and attrs.get("href", "").startswith("/dl/"):
+                    self.assertIn("download", attrs, (name, attrs["href"]))
+        # 全站不再出现邮件申请内测的表述。
+        for name in self.public:
+            body = self.files[name].decode()
+            for phrase in ("申请内测", "邮件申请", "内测申请", "下载与内测", "暂未开放安装包直接下载"):
+                self.assertNotIn(phrase, body, (name, phrase))
 
     def test_no_other_real_mailboxes_in_static_content(self):
         # 复用的账号脚本含离线演示地址。除保留的 .test 地址外，只允许公示的联系邮箱。
