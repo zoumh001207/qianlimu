@@ -15,14 +15,16 @@ ORIGIN = "https://qlm.zoumh.com"
 OPERATOR = "千里目项目组"
 CONTACT = "498735193@qq.com"
 VERSION = "1.7.10"
+# 本站直下的发布构建号。VERSION 仍是客户端版本号，verify_beta 据此核对旧验收批次。
+RELEASE = "1.7.10-20261215"
 ACCOUNT_AGREEMENT = "2026-12-13.1"
 # 公开资源逐项列出，原始画稿、工作文件和生成说明不进入部署目录。
 ARTWORK = ("scroll.webp", "duet.webp", "duet-small.webp", "bridge.webp", "sail.webp", "lookout.webp",
            "brush.woff2", "serif.woff2", "brush-license.txt", "serif-license.txt")
 PAGES = {
     "home": ("产品介绍", "千里目远程桌面 · QianLiMu",
-             "用电脑或 Android 手机连接已获授权的 Windows 桌面。局域网可直接连接，无需注册。了解内测、使用教程与账号服务。"),
-    "download": ("下载与内测", "下载与内测", "申请 Windows x64 便携版与 Android ARM64 内测版，了解签名状态、使用限制和版本校验方法。"),
+             "用电脑或 Android 手机连接已获授权的 Windows 桌面。局域网可直接连接，无需注册。直接下载客户端，了解使用教程与账号服务。"),
+    "download": ("下载", "下载", "直接下载 Windows、Android、macOS、Linux 客户端与对应源码，查看签名状态、安装说明和 SHA-256 校验值。"),
     "guide": ("使用教程", "使用教程", "从局域网首次连接开始，了解跨网络协助、QQ 邮箱登录、设备授权与常见问题。"),
     "support": ("服务支持", "服务支持", "联系千里目项目组，反馈问题、投诉举报、申请删除数据或自助注销账号。"),
     "open-source": ("开源许可", "开源许可与源码", "查看千里目远程桌面的 GPL-3.0-only 许可证、上游版权声明和对应版本源码获取方式。"),
@@ -31,13 +33,6 @@ PAGES = {
 }
 # 邮件仅在用户的邮件应用内起草。模板中没有用户输入或来自网址的参数。
 DRAFTS = {
-    "windows": ("申请 Windows 内测", f"内测申请 · Windows x64 · {VERSION}",
-                "我想试用 Windows x64 便携版。\n系统版本（选填）\n使用场景（选填）"),
-    "android": ("申请 Android 内测", f"内测申请 · Android ARM64 · {VERSION}",
-                "我想试用 Android ARM64 控制端。\nAndroid 版本（选填）\n使用场景（选填）"),
-    "source": ("申请对应源码", f"对应版本源码申请 · {VERSION}",
-               "请提供下列千里目客户端对应的完整源码、构建说明及许可文件。\n"
-               f"版本或构建号（如 {VERSION}）\n平台及文件名（如知道）\n文件 SHA-256（选填）"),
     "feedback": ("写反馈邮件", "客服与问题反馈", "平台与版本\n遇到的问题\n复现步骤（选填）\n希望获得的帮助"),
     "close": ("联系人工协助", "账号注销协助", "我希望注销千里目账号。\n自助操作遇到的困难\n请回复核验步骤。"),
     "delete": ("申请处理个人信息", "数据删除或其他个人信息请求",
@@ -148,6 +143,7 @@ def render():
     svg += (SITE / "symbols.svg").read_text("utf-8")
     parts = {
         "contact": CONTACT, "operator": OPERATOR, "origin": ORIGIN, "version": VERSION,
+        "release": RELEASE,
         "agreement": ACCOUNT_AGREEMENT,
         "symbols": f'<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">{license_info}{svg}</svg>',
         "up": icon("right", "up-arrow"),
