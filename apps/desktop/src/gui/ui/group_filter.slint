@@ -153,7 +153,7 @@ export component GroupFilter inherits FlatSurface {
         x: parent.width - (root.embedded ? 16px : 25px);
         width: root.embedded ? 10px : 16px; height: parent.height;
         text: popup.is-open ? FontAwesomeIcons.angle-up : FontAwesomeIcons.angle-down; font-family: "Font Awesome 6 Free";
-        font-weight: 900; font-size: 11px; color: root.inverted ? white : popup.is-open ? root.focus-outline-color : ControlStyle.icon;
+        font-weight: 900; font-size: 13px; color: root.inverted ? white : popup.is-open ? root.focus-outline-color : ControlStyle.icon;
         horizontal-alignment: center; vertical-alignment: center;
         accessible-role: none;
     }
@@ -214,7 +214,7 @@ export component GroupFilter inherits FlatSurface {
                                 x: 8px;
                                 width: max(0px, parent.width - (index == root.current-index ? 30px : 12px) - parent.actions-width);
                                 height: parent.height;
-                                text: choice; color: index == root.current-index ? ControlStyle.selected-text : #30343b; font-size: 12px;
+                                text: choice; color: index == root.current-index ? ControlStyle.selected-text : #30343b; font-size: 14px;
                                 font-weight: index == root.current-index ? 600 : 400;
                                 overflow: elide; vertical-alignment: center;
                                 accessible-role: none;
@@ -222,7 +222,7 @@ export component GroupFilter inherits FlatSurface {
                             if index == root.current-index: Text {
                                 x: parent.width - 20px - parent.actions-width; width: 16px; height: parent.height;
                                 text: FontAwesomeIcons.check; font-family: "Font Awesome 6 Free";
-                                font-weight: 900; font-size: 10px; color: ControlStyle.selected-text;
+                                font-weight: 900; font-size: 12px; color: ControlStyle.selected-text;
                                 horizontal-alignment: center; vertical-alignment: center;
                                 accessible-role: none;
                             }

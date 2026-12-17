@@ -46,6 +46,8 @@
 
 #include "crossdesk_ui.h"
 #include "fa_solid_900.h"
+#include "noto_sc_bold.h"
+#include "noto_sc_regular.h"
 #include "features/about/about_catalog.h"
 #include "features/feedback/diagnostic_export.h"
 #include "features/file_transfer/transfer_notification_layout.h"
@@ -507,6 +509,20 @@ void RegisterFontAwesome(slint::Window& window) {
           fa_solid_900_ttf, fa_solid_900_ttf_len)) {
     LOG_ERROR("Failed to register Font Awesome for Slint window: {}",
               error->data());
+  }
+}
+
+// Embedded Noto Sans CJK SC keeps Chinese text rendering identical on every
+// platform instead of depending on per-system font fallback quality.
+void RegisterUiFonts(slint::Window& window) {
+  RegisterFontAwesome(window);
+  if (const auto error = window.window_handle().register_font_from_data(
+          noto_sc_regular_otf, noto_sc_regular_otf_len)) {
+    LOG_ERROR("Failed to register Noto Sans SC Regular: {}", error->data());
+  }
+  if (const auto error = window.window_handle().register_font_from_data(
+          noto_sc_bold_otf, noto_sc_bold_otf_len)) {
+    LOG_ERROR("Failed to register Noto Sans SC Bold: {}", error->data());
   }
 }
 
@@ -2173,7 +2189,7 @@ void GuiApplication::InitializeUi() {
   ui_->main->set_transfer_peers(ui_->transfer_peers);
   ui_->main->set_transfer_records(ui_->transfer_records);
   ui_->main->set_release_note_blocks(ui_->release_note_blocks_model);
-  RegisterFontAwesome(ui_->main->window());
+  RegisterUiFonts(ui_->main->window());
   ui_->main->set_recent_connections(ui_->recent_model);
   LoadHistoryWorkspace();
   ui_->wall->set_gallery_tiles(ui_->gallery_model);
@@ -2183,7 +2199,7 @@ void GuiApplication::InitializeUi() {
   ui_->wall->set_custom_titlebar(ui_->main->get_custom_titlebar());
   ui_->wall->set_release_note_blocks(ui_->release_note_blocks_model);
   ui_->wall->set_update_open(false);
-  RegisterFontAwesome(ui_->wall->window());
+  RegisterUiFonts(ui_->wall->window());
   // The first DeskHub window is 960 x 720 logical pixels including its titlebar.
   // Slint sizes the client area, which excludes native window decorations.
   auto default_gallery_size =
@@ -6065,7 +6081,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->set_fullscreen_shortcut_label("Globe+F");
 #endif
   stream->set_control_hand_cursor_supported(SupportsControlHandCursor(ui_->main->window()));
-  RegisterFontAwesome(stream->window());
+  RegisterUiFonts(stream->window());
   ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_);
   stream->set_display_full_names(view.display_model);
   stream->set_displays(view.display_tab_model);
@@ -6184,7 +6200,7 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
 void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   auto& display = view.display_windows.at(slot);
   auto& window = display.window;
-  RegisterFontAwesome(window->window());
+  RegisterUiFonts(window->window());
   window->set_show_display_tab(true);
   ui_localization::ApplyStreamWindowStrings(window, localization_language_index_);
   window->on_toggle_fullscreen([&display] {
@@ -7327,7 +7343,7 @@ void GuiApplication::SyncClipboardNotification() {
     ui_->clipboard_notification.emplace(ui::ClipboardFileNotification::create());
     ui_->clipboard_notification_id = snapshot->id;
     auto& component = *ui_->clipboard_notification;
-    RegisterFontAwesome(component->window());
+    RegisterUiFonts(component->window());
     const auto action = [this, id = snapshot->id] {
       const auto current = clipboard_.NotificationSnapshot();
       if (!current || current->id != id) return;
@@ -7597,7 +7613,7 @@ void GuiApplication::SyncFileTransferNotifications() {
   if (created) {
     ui_->transfer_window.emplace(ui::FileTransferNotification::create());
     auto& window = *ui_->transfer_window;
-    RegisterFontAwesome(window->window());
+    RegisterUiFonts(window->window());
     const auto dismiss = [this] {
       for (const auto id : ui_->visible_transfer_ids)
         ui_->transfer_notifications.at(id).presentation.dismissed = true;
