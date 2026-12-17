@@ -285,10 +285,10 @@ component StreamSettingRow inherits VerticalLayout {
     spacing: 4px;
     HorizontalLayout {
         height: 18px; spacing: 8px;
-        Text { text: root.label; color: #5c626c; font-size: 11px; overflow: elide; }
+        Text { text: root.label; color: #5c626c; font-size: 12px; overflow: elide; }
         if root.value-text != "": Text {
             text: root.value-text; color: #59636d;
-            font-size: 11px; horizontal-alignment: right; horizontal-stretch: 0;
+            font-size: 12px; horizontal-alignment: right; horizontal-stretch: 0;
         }
     }
     @children
@@ -394,10 +394,10 @@ component VideoSettingRow inherits StreamSettingRow {
                 : option-touch.pressed ? ButtonStyle.pressed-border
                 : option-touch.has-hover ? ButtonStyle.hover-border : ButtonStyle.border;
             animate background, outline-color { duration: 120ms; }
-            Text { text: option; color: !root.enabled ? #8b8f95
+            Text { text: option; color: !root.enabled ? #6b7a92
                     : root.selected == index ? white : #30343b;
                 font-weight: root.selected == index ? 600 : 400;
-                font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
             option-touch := TouchArea {
                 mouse-cursor: root.enabled ? pointer : default;
                 clicked => { if root.enabled { root.choose(index); } }
@@ -680,7 +680,7 @@ component DisplayFullscreenExit inherits Rectangle {
         }
         label := Text {
             x: 30px; width: parent.width - self.x - 9px; height: parent.height;
-            text: StreamStrings.exit-fullscreen; color: #303f55; font-size: 12px;
+            text: StreamStrings.exit-fullscreen; color: #303f55; font-size: 13px;
             horizontal-alignment: center; vertical-alignment: center; overflow: elide;
         }
     }
@@ -696,6 +696,8 @@ component DisplayFullscreenExit inherits Rectangle {
 }
 
 export component DisplayWindow inherits Window {
+    default-font-family: "Noto Sans CJK SC";
+    default-font-size: ImGuiFontStyle.base;
     in property <image> frame;
     in property <string> status;
     in property <string> display-off-text;
@@ -871,6 +873,7 @@ export component StreamWindow inherits Window {
     min-height: 360px + root.titlebar-height;
     no-frame: root.custom-titlebar || root.windows-titlebar;
     background: root.native-video-enabled || root.draws-caption ? transparent : black;
+    default-font-family: "Noto Sans CJK SC";
     default-font-size: ImGuiFontStyle.base;
 
     in property <bool> custom-titlebar: false;
@@ -2454,7 +2457,7 @@ export component StreamWindow inherits Window {
                                 width: 10px; height: 12px;
                                 text: FontAwesomeIcons.shield-halved;
                                 font-family: "Font Awesome 6 Free"; font-weight: 900;
-                                font-size: 10px; color: #238653;
+                                font-size: 11px; color: #238653;
                                 horizontal-alignment: center; vertical-alignment: center;
                             }
                         }
@@ -2549,7 +2552,7 @@ export component StreamWindow inherits Window {
                             : root.manual-disconnect-lock && root.other-controllers-connected ? StreamStrings.other-controllers
                             : StreamStrings.disconnect-description;
                         color: root.disconnect-lock-failed ? #b42318 : #667085;
-                        font-size: 12px; wrap: word-wrap;
+                        font-size: 13px; wrap: word-wrap;
                     }
                     disconnect-actions := HorizontalLayout {
                         x: disconnect-title.x; width: disconnect-title.width;
@@ -2637,7 +2640,7 @@ export component StreamWindow inherits Window {
                         padding-right: root.settings-content-height > root.video-menu-height ? 24px : 10px;
                         if root.remote-resolution-visible: VerticalLayout {
                             spacing: 4px;
-                            Text { text: StreamStrings.remote-resolution; color: #5c626c; font-size: 11px; height: 18px; }
+                            Text { text: StreamStrings.remote-resolution; color: #5c626c; font-size: 12px; height: 18px; }
                             SettingsSelect {
                                 height: 27px;
                                 width: parent.width;
@@ -2654,7 +2657,7 @@ export component StreamWindow inherits Window {
                         }
                         if root.remote-resolution-visible && root.remote-resolution-feedback != "": Text {
                             text: root.remote-resolution-feedback; wrap: word-wrap;
-                            color: #8b8f95; font-size: 11px; height: 24px;
+                            color: #6b7a92; font-size: 12px; height: 24px;
                         }
                         VideoSettingRow {
                             label: StreamStrings.video-quality;
@@ -2675,7 +2678,7 @@ export component StreamWindow inherits Window {
                         }
                         if !root.video-settings-enabled || root.video-settings-feedback != "": Text {
                             text: root.video-settings-enabled ? root.video-settings-feedback : StreamStrings.video-settings-unavailable; wrap: word-wrap;
-                            color: #8b8f95; font-size: 11px;
+                            color: #6b7a92; font-size: 12px;
                         }
                         SensitivityRow {
                             label: StreamStrings.mouse-sensitivity;
@@ -2691,7 +2694,7 @@ export component StreamWindow inherits Window {
                             height: 28px; spacing: 8px;
                             Text {
                                 text: StreamStrings.swap-macos-ctrl-cmd;
-                                color: #5c626c; font-size: 11px; overflow: elide;
+                                color: #5c626c; font-size: 12px; overflow: elide;
                                 vertical-alignment: center;
                             }
                             Rectangle {
@@ -2704,7 +2707,7 @@ export component StreamWindow inherits Window {
                             }
                         }
                         if root.sensitivity-error != "": Text {
-                            text: root.sensitivity-error; color: #59636d; font-size: 11px; wrap: word-wrap;
+                            text: root.sensitivity-error; color: #59636d; font-size: 12px; wrap: word-wrap;
                         }
                     }
                 }
@@ -2776,13 +2779,13 @@ export component StreamWindow inherits Window {
                     x: 20px; y: 20px; width: parent.width - 40px;
                     height: self.preferred-height; spacing: 12px;
                     Text { text: root.session-unlock-title; font-size: 17px; font-weight: 600; color: #1b2433; wrap: word-wrap; }
-                    Text { text: root.session-title; font-size: 12px; color: #667085; overflow: elide; }
+                    Text { text: root.session-title; font-size: 13px; color: #667085; overflow: elide; }
                     if root.session-unlock-notice != "": Text {
                         text: root.session-unlock-notice; color: #a03030; wrap: word-wrap;
                     }
                     if root.session-unlock-confirm-account != "": Text {
                         text: root.session-unlock-confirm-label + "\n" + root.session-unlock-confirm-account;
-                        wrap: word-wrap; color: #344054; font-size: 12px;
+                        wrap: word-wrap; color: #344054; font-size: 13px;
                     }
                     password := RoundedLineEdit {
                         visible: root.session-unlock-prompt; input-type: InputType.password;

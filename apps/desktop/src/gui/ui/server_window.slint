@@ -52,7 +52,7 @@ component SessionButton inherits FlatSurface {
     label := Text {
         text: root.show-alternate ? root.alternate-text : root.text;
         color: root.danger ? white : #24272d;
-        font-size: 12px; horizontal-alignment: center; vertical-alignment: center;
+        font-size: 14px; horizontal-alignment: center; vertical-alignment: center;
     }
     forward-focus: keyboard;
     keyboard := FocusScope {
@@ -182,7 +182,7 @@ export component ServerPanel inherits Rectangle {
                     status := Text {
                         visible: root.controllers.length == 1;
                         x: parent.width - self.preferred-width; height: parent.height;
-                        text: ServerStrings.connected; color: #16a34a; font-size: 12px; vertical-alignment: center;
+                        text: ServerStrings.connected; color: #16a34a; font-size: 14px; vertical-alignment: center;
                     }
                     disconnect := SessionButton {
                         visible: root.controllers.length > 1;
@@ -217,26 +217,27 @@ export component ServerPanel inherits Rectangle {
             confirmation := Text {
                 visible: root.confirming-disconnect;
                 x: 10px; y: footer.y + footer.height + 6px; width: parent.width - 20px; height: self.preferred-height;
-                text: ServerStrings.confirm-disconnect; color: #d92d20; font-size: 12px; wrap: word-wrap;
+                text: ServerStrings.confirm-disconnect; color: #d92d20; font-size: 14px; wrap: word-wrap;
             }
             if root.file-transfer-visible: VerticalLayout {
                 x: 10px; y: root.height - 62px; width: parent.width - 20px; height: 52px; spacing: 2px;
-                Text { text: root.current-file-name; color: #596575; font-size: 11px; overflow: elide; }
-                Text { text: root.file-size-text; color: #596575; font-size: 11px; overflow: elide; }
-                Text { text: round(root.file-progress * 100) + "%  " + root.file-progress-text; color: #2463c7; font-size: 11px; overflow: elide; }
+                Text { text: root.current-file-name; color: #596575; font-size: 13px; overflow: elide; }
+                Text { text: root.file-size-text; color: #596575; font-size: 13px; overflow: elide; }
+                Text { text: round(root.file-progress * 100) + "%  " + root.file-progress-text; color: #2463c7; font-size: 13px; overflow: elide; }
             }
         }
         // Draw outside the scrolling list so its last row can reveal its name.
         if root.hovered-name != "": Rectangle {
             x: 10px; y: root.tooltip-y; width: 205px; height: tip.preferred-height + 12px; z: 20;
             background: #24272d; border-radius: UiRadius.control;
-            tip := Text { x: 6px; y: 6px; width: parent.width - 12px; text: root.hovered-name; color: white; font-size: 12px; wrap: word-wrap; }
+            tip := Text { x: 6px; y: 6px; width: parent.width - 12px; text: root.hovered-name; color: white; font-size: 14px; wrap: word-wrap; }
         }
     }
 }
 
 // Standalone surface for UI snapshots and component rendering tests.
 export component ServerWindow inherits Window {
+    default-font-family: "Noto Sans CJK SC";
     preferred-width: 225px;
     preferred-height: panel.content-height;
     in property <[ControllerEntry]> controllers <=> panel.controllers;
