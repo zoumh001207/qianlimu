@@ -71,7 +71,7 @@ def download_parts():
     sums = ""
     for item in records:
         name = item["name"]
-        if (not re.fullmatch(r"qianlimu-[A-Za-z0-9_-]+-v\d+\.\d+\.\d+-\d{8}(?:-[a-z0-9-]+)?\.(?:exe|zip|apk|pkg|tar\.gz)", name)
+        if (not re.fullmatch(r"qianlimu-[A-Za-z0-9_-]+-v\d+\.\d+\.\d+-\d{8}(?:-[a-z0-9-]+)?\.(?:exe|zip|apk|pkg|deb|tar\.gz)", name)
                 or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
                 or type(item["bytes"]) is not int or item["bytes"] <= 0):
             raise ValueError("下载文件名、大小或 SHA-256 无效")
