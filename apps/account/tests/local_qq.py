@@ -140,7 +140,7 @@ def login(page, value, *, accepted=True):
         page.locator("#login-go").click()
     check(result.value.status == (200 if accepted else 400), "登录结果错误")
     if accepted:
-        expect(page.locator("#devices")).to_be_visible()
+        expect(page.locator("#overview")).to_be_visible()
         return page.locator("#user-no").inner_text()
     expect(page.locator("#toast")).to_contain_text("验证码不正确或已过期")
     page.locator("#agreed").uncheck()

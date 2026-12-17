@@ -23,6 +23,8 @@ struct RecentConnection: Codable, Identifiable, Equatable {
     var alias: String
     var groups: [String]
     var lastConnectedAt: Date
+    var connectedSeconds: Int?
+    var historyCleared = false
     var remembersPassword: Bool
     var savedPasswordRejected = false
     var thumbnailFileName: String?
@@ -54,7 +56,7 @@ struct RecentConnection: Codable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case hostName = "displayName"
-        case credentialRef, fingerprint, savedPasswordRejected
+        case credentialRef, fingerprint, savedPasswordRejected, connectedSeconds, historyCleared
         case remoteID, alias, groups, lastConnectedAt, remembersPassword, thumbnailFileName, platform, usesLegacyPassword
     }
 
@@ -65,6 +67,8 @@ struct RecentConnection: Codable, Identifiable, Equatable {
         alias = try values.decodeIfPresent(String.self, forKey: .alias) ?? ""
         groups = try values.decodeIfPresent([String].self, forKey: .groups) ?? []
         lastConnectedAt = try values.decode(Date.self, forKey: .lastConnectedAt)
+        connectedSeconds = try values.decodeIfPresent(Int.self, forKey: .connectedSeconds)
+        historyCleared = try values.decodeIfPresent(Bool.self, forKey: .historyCleared) ?? false
         remembersPassword = try values.decode(Bool.self, forKey: .remembersPassword)
         savedPasswordRejected = try values.decodeIfPresent(Bool.self, forKey: .savedPasswordRejected) ?? false
         thumbnailFileName = try values.decodeIfPresent(String.self, forKey: .thumbnailFileName)
@@ -73,6 +77,13 @@ struct RecentConnection: Codable, Identifiable, Equatable {
         usesLegacyPassword = try values.decodeIfPresent(Bool.self, forKey: .usesLegacyPassword)
         // Adding platform metadata must not discard records saved by older apps.
         platform = (try? values.decode(RemoteHostPlatform.self, forKey: .platform)) ?? .unknown
+    }
+
+    // 延用原记录结构，保留设备资料、分组、缩略图和凭据引用。
+    mutating func clearVisit() {
+        lastConnectedAt = .distantPast
+        connectedSeconds = nil
+        historyCleared = true
     }
 
     mutating func updateHostInfo(name: String, platform: RemoteHostPlatform) {

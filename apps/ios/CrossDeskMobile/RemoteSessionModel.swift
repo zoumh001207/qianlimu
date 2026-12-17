@@ -487,7 +487,11 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var isConnecting = false
     @Published private(set) var isConnected = false {
         didSet {
-            if oldValue && !isConnected { stopMicrophone(); audioPlayer.setEnabled(false) }
+            if oldValue && !isConnected {
+                stopMicrophone()
+                audioPlayer.setEnabled(false)
+                finishVisit()
+            }
         }
     }
     @Published private(set) var sessionVisible = false
@@ -521,6 +525,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var microphoneRequest: UInt32 = 0
     @Published private(set) var microphoneSharing = false
     private var nextMicrophoneRequest: UInt32 = 0
+    @Published var playRemoteAudioByDefault = UserDefaults.standard.object(forKey: "qianlimu.mobile.play-remote-audio") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(playRemoteAudioByDefault, forKey: "qianlimu.mobile.play-remote-audio") }
+    }
     @Published var audioEnabled = true
     @Published private(set) var clipboardStatus = ""
     @Published private(set) var receivedClipboard = ""
@@ -532,6 +539,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var supportsTextInput = false
     @Published private(set) var controlStatus = ""
     @Published private(set) var transferStatus = ""
+    @Published private(set) var transferFailed = false
     @Published private(set) var transferProgress = 0.0
     @Published private(set) var receivedFileURL: URL?
     @Published private(set) var history = SignalServerConfiguration.directOnly.history
@@ -577,6 +585,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published var requestedPasswordPrompt: ConnectionPasswordPrompt?
     @Published var rejectedPasswordPrompt: ConnectionPasswordPrompt?
     private var connectionRecorded = false
+    private var visitStarted: TimeInterval?
     private var shouldCaptureThumbnail = false
     private var activeDisplayName = ""
     private var remoteServiceAvailable = false
@@ -901,6 +910,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         activeDisplayName = ""
         displaySizes = []
         connectionRecorded = false
+        visitStarted = nil
+        audioEnabled = playRemoteAudioByDefault
         shouldCaptureThumbnail = savesConnectionThumbnails
         isConnecting = true
         isConnected = false
@@ -1023,6 +1034,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         receivedClipboard = ""
         controlStatus = ""
         transferStatus = ""
+        transferFailed = false
         transferProgress = 0
         receivedFileURL = nil
         resetRemoteHostInfo()
@@ -1306,6 +1318,27 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         recentConnections = updated
     }
 
+    func clearConnectionHistory() {
+        var updated = recentConnections
+        for index in updated.indices { updated[index].clearVisit() }
+        guard history.save(updated) else {
+            connectionFailureMessage = NSLocalizedString("保存失败，请重试", comment: "")
+            return
+        }
+        recentConnections = updated
+        visitStarted = nil
+    }
+
+    private func finishVisit() {
+        defer { visitStarted = nil }
+        guard let visitStarted, activeHistory == history,
+              let index = recentConnections.firstIndex(where: { $0.remoteID == activeRemoteID && !$0.historyCleared })
+        else { return }
+        var updated = recentConnections
+        updated[index].connectedSeconds = max(0, Int(ProcessInfo.processInfo.systemUptime - visitStarted))
+        if history.save(updated) { recentConnections = updated }
+    }
+
     func removeRecentConnection(_ connection: RecentConnection) {
         let account = credentialAccount(for: connection.id)
         let updated = recentConnections.filter { $0.remoteID != connection.remoteID }
@@ -1366,6 +1399,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             return
         }
         recentConnections = updated
+        visitStarted = ProcessInfo.processInfo.systemUptime
         if !pendingRememberPassword || (domain && previous?.credentialRef != nil && account != oldAccount) {
             ConnectionCredentialStore.removePassword(for: oldAccount)
         }
@@ -1626,6 +1660,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
 
     func sendFile(_ url: URL) {
         guard hasNetworkConsent, isConnected, !viewOnly else { return }
+        transferFailed = false
         transferStatus = String(format: NSLocalizedString("正在发送 %1$@", comment: ""), String(describing: url.lastPathComponent))
         transferProgress = 0
         bridge.sendFile(at: url)
@@ -1674,6 +1709,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func fileImportFailed() {
+        transferFailed = true
         transferStatus = NSLocalizedString("无法读取所选文件，请重试", comment: "")
         transferProgress = 0
     }
@@ -2050,6 +2086,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
                    progress: Double,
                    sending: Bool) {
         guard hasNetworkConsent, isConnected else { return }
+        transferFailed = progress < 0
         if progress < 0 {
             transferStatus = String(format: NSLocalizedString("%1$@ 传输失败", comment: ""), String(describing: fileName))
             transferProgress = 0
@@ -2063,6 +2100,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func rtcBridge(_ bridge: CrossDeskRTCBridge, didReceiveFileAt fileURL: URL) {
         guard hasNetworkConsent, isConnected else { return }
         receivedFileURL = fileURL
+        transferFailed = false
         transferStatus = String(format: NSLocalizedString("已接收 %1$@", comment: ""), String(describing: fileURL.lastPathComponent))
         transferProgress = 1
     }

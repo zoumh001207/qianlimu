@@ -635,7 +635,7 @@ void PeerEventHandler::OnReceiveDataBuffer(
           const auto next_id = props->video_settings_.request_id + 1;
           const auto saved = runtime->remote_display_settings_.GetVideoSettings(
               props->device_preference_key_);
-          props->video_settings_ = saved.value_or(GuiRuntime::RemoteSession::kDefaultVideoSettings);
+          props->video_settings_ = saved.value_or(props->initial_video_settings_);
           props->video_settings_.request_id = next_id;
           props->initial_video_settings_request_ = next_id;
           props->applied_video_settings_ = GuiRuntime::RemoteSession::kDefaultVideoSettings;

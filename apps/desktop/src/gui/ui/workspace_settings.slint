@@ -1,0 +1,206 @@
+import { ScrollView } from "std-widgets.slint";
+import { WorkbenchButton, WorkbenchStyle, WorkbenchCard } from "workbench_controls.slint";
+import { WorkspaceStrings } from "computer_directory.slint";
+import { FlatSurface } from "ui_surface.slint";
+
+component SectionLabel inherits Text {
+    color: WorkbenchStyle.text;
+    font-size: 15px;
+    font-weight: 700;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component PreferenceAction inherits WorkbenchButton {
+    in property <string> title;
+    in property <string> description;
+    in property <bool> switch-row: true;
+    in property <bool> menu-row;
+    in property <string> value;
+    in property <bool> checked;
+    in property <bool> divider;
+    private property <length> inset: root.width > 620px ? 22px : 16px;
+    quiet: true;
+    x: 1px;
+    height: 76px;
+    border-radius: 14px;
+    accessible-label: root.title;
+    accessible-description: root.description + " " + root.value;
+    accessible-checkable: root.switch-row;
+    accessible-checked: root.checked;
+    tooltip: title-label.preferred-width > title-label.width || hint.preferred-width > hint.width
+        ? root.title + (root.description == "" ? "" : " · " + root.description) : "";
+    title-label := Text {
+        x: root.inset;
+        width: parent.width - 2 * self.x - (root.switch-row ? 60px : item-value.width + 40px);
+        height: 22px; y: (parent.height - self.height) / 2 - (root.description == "" ? 0px : 11px);
+        text: root.title; font-weight: 600; font-size: 14px; color: WorkbenchStyle.text;
+        vertical-alignment: center; overflow: elide;
+    }
+    hint := Text {
+        x: title-label.x; width: title-label.width;
+        y: title-label.y + title-label.height + 3px; height: 18px;
+        text: root.description; font-size: 14px; color: WorkbenchStyle.muted-text;
+        vertical-alignment: center; overflow: elide;
+    }
+    if root.switch-row: Rectangle {
+        width: 42px; height: 24px; border-radius: 12px;
+        x: parent.width - self.width - root.inset; y: (parent.height - self.height) / 2;
+        background: root.checked ? WorkbenchStyle.accent : #aab8d0;
+        animate background { duration: 120ms; }
+        Rectangle {
+            x: root.checked ? 21px : 3px; y: 3px; width: 18px; height: 18px;
+            border-radius: 9px; background: white;
+            animate x { duration: 120ms; easing: ease-in-out; }
+        }
+    }
+    item-value := Text {
+        visible: !root.switch-row && !root.menu-row;
+        x: parent.width - root.inset - self.width - 24px;
+        width: min(self.preferred-width, parent.width * 0.4); height: parent.height;
+        text: root.value; color: WorkbenchStyle.muted-text; font-size: 13px; overflow: elide;
+        vertical-alignment: center; horizontal-alignment: right;
+    }
+    if !root.switch-row && !root.menu-row: Image {
+        width: 15px; height: 15px; source: @image-url("icons/nav-chevron.svg");
+        x: parent.width - root.inset - self.width; y: (parent.height - self.height) / 2;
+    }
+    if root.divider: Rectangle {
+        width: parent.width - 2 * root.inset; height: 1px;
+        x: root.inset; y: parent.height - 1px;
+        background: #e5ecfb;
+    }
+}
+
+// 常用开关逐项保存。网络、证书和其他需要整体校验的设置沿用完整对话框。
+export component WorkspaceSettings inherits Rectangle {
+    in property <int> quality;
+    in property <bool> remote-audio;
+    private property <[string]> choices: [WorkspaceStrings.quality-auto, WorkspaceStrings.quality-smooth,
+        WorkspaceStrings.quality-hd, WorkspaceStrings.quality-ultra];
+    callback select-quality(int);
+    in property <string> lock-label;
+    in property <bool> lock-available;
+    in property <bool> lock;
+    in property <string> trusted-label;
+    in property <string> manage-label;
+    in property <string> about-label;
+    in property <string> version;
+    in property <string> error;
+    callback toggle(string, bool);
+    callback advanced();
+    callback manage();
+    callback about();
+    private property <length> row-size: root.width < 620px ? 68px : 76px;
+    private property <length> gap: root.width < 620px ? 16px : 26px;
+    error-label := Text {
+        visible: root.error != ""; width: parent.width; height: self.visible ? 28px : 0px;
+        text: root.error; font-size: 13px; color: #b62d46; overflow: elide;
+        vertical-alignment: center;
+    }
+    panel := ScrollView {
+        y: error-label.height; width: parent.width; height: parent.height - self.y;
+        content-width: self.visible-width;
+        content-height: data-panel.y + data-panel.height + 12px;
+        SectionLabel {
+            y: 0px; width: parent.width; height: 24px;
+            text: WorkspaceStrings.picture-sound;
+        }
+        picture-panel := WorkbenchCard {
+            y: 37px; width: panel.visible-width; height: 2 * root.row-size + 2px; border-radius: 16px;
+            quality-action := PreferenceAction {
+                width: parent.width - 2px;
+                y: 1px; height: root.row-size; divider: true;
+                title: WorkspaceStrings.default-quality; description: WorkspaceStrings.quality-hint;
+                switch-row: false; menu-row: true; value: root.choices[root.quality + 1];
+                accessible-expandable: true; accessible-expanded: choices-popup.is-open;
+                clicked => {
+                    if choices-popup.is-open { choices-popup.close(); }
+                    else { choices-popup.show(); }
+                }
+                quality-badge := Rectangle {
+                    width: clamp(selection.preferred-width + 39px, 68px, parent.width * 0.36); height: 36px;
+                    x: parent.width - self.width - (parent.width > 620px ? 22px : 16px);
+                    y: (parent.height - self.height) / 2;
+                    background: #f1f5ff; border-radius: 8px;
+                    selection := Text {
+                        x: 8px; width: parent.width - 33px; height: parent.height;
+                        text: quality-action.value; font-size: 14px; font-weight: 600;
+                        color: WorkbenchStyle.accent; overflow: elide;
+                        vertical-alignment: center; horizontal-alignment: center;
+                    }
+                    Image {
+                        width: 14px; height: 14px; x: parent.width - 23px; y: 11px;
+                        source: @image-url("icons/chevron-down.svg"); colorize: WorkbenchStyle.accent;
+                    }
+                }
+                choices-popup := PopupWindow {
+                    x: quality-badge.x + quality-badge.width - self.width;
+                    y: quality-badge.y + quality-badge.height + 5px;
+                    width: max(136px, quality-badge.width); height: root.choices.length * 36px + 10px;
+                    close-policy: close-on-click-outside;
+                    FlatSurface {
+                        background: white; border-radius: 10px; clip: true;
+                        for label[index] in root.choices: WorkbenchButton {
+                            x: 5px; y: 5px + index * 36px; width: parent.width - 10px; height: 36px;
+                            text: label; quiet: true; border-radius: 7px;
+                            text-color: index == root.quality + 1 ? WorkbenchStyle.accent : WorkbenchStyle.text;
+                            accessible-label: label; accessible-checkable: true;
+                            accessible-checked: index == root.quality + 1;
+                            clicked => {
+                                // 关闭弹层会释放行模型，先提交所选档位。
+                                root.select-quality(index - 1);
+                                choices-popup.close();
+                            }
+                        }
+                    }
+                }
+            }
+            PreferenceAction {
+                width: parent.width - 2px;
+                y: root.row-size + 1px; height: root.row-size;
+                title: WorkspaceStrings.remote-audio;
+                description: WorkspaceStrings.remote-audio-hint;
+                checked: root.remote-audio;
+                clicked => { root.toggle("remote-audio", !root.remote-audio); }
+            }
+        }
+        access-title := SectionLabel {
+            y: picture-panel.y + picture-panel.height + root.gap; width: parent.width; height: 24px;
+            text: WorkspaceStrings.local-access;
+        }
+        access-panel := WorkbenchCard {
+            y: access-title.y + 37px; width: panel.visible-width; height: (root.lock-available ? root.row-size * 2 : root.row-size) + 2px;
+            border-radius: 16px;
+            PreferenceAction {
+                width: parent.width - 2px;
+                y: 1px; height: root.row-size; title: root.trusted-label;
+                switch-row: false; value: root.manage-label; divider: root.lock-available;
+                clicked => { root.manage(); }
+            }
+            if root.lock-available: PreferenceAction {
+                width: parent.width - 2px;
+                y: root.row-size + 1px; height: root.row-size;
+                title: root.lock-label; description: WorkspaceStrings.lock-hint;
+                checked: root.lock; clicked => { root.toggle("lock", !root.lock); }
+            }
+        }
+        data-title := SectionLabel {
+            y: access-panel.y + access-panel.height + root.gap; width: parent.width; height: 24px;
+            text: WorkspaceStrings.about-data;
+        }
+        data-panel := WorkbenchCard {
+            y: data-title.y + 37px; width: panel.visible-width; height: 122px; border-radius: 16px;
+            PreferenceAction {
+                width: parent.width - 2px;
+                y: 1px; height: 60px; title: root.about-label; value: root.version;
+                switch-row: false; divider: true; clicked => { root.about(); }
+            }
+            PreferenceAction {
+                width: parent.width - 2px;
+                y: 61px; height: 60px; title: WorkspaceStrings.more-settings;
+                switch-row: false; clicked => { root.advanced(); }
+            }
+        }
+    }
+}

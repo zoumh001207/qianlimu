@@ -17,8 +17,11 @@ class AccountRecords {
     private final Accounts accounts;
     private final Clock clock;
     private final DeviceAuthorization devices;
+    private final ComputerDirectory computers;
 
-    AccountRecords(JdbcTemplate db, Accounts accounts, Clock clock, DeviceAuthorization devices) {
+    AccountRecords(JdbcTemplate db, Accounts accounts, Clock clock, DeviceAuthorization devices,
+                   ComputerDirectory computers) {
+        this.computers = computers;
         this.devices = devices;
         this.db = db;
         this.accounts = accounts;
@@ -41,7 +44,8 @@ class AccountRecords {
             case "all" -> "";
             case "login" -> "AND event_type IN ('registered','login_email','login_wechat','login_device',"
                     + "'verify_email','verify_wechat','logout','revoke') ";
-            case "devices" -> "AND event_type IN ('approved','cancel_approval','rename_device','remove_device') ";
+            case "devices" -> "AND event_type IN ('approved','cancel_approval','rename_device','remove_device',"
+                    + "'join_computer','rename_computer','leave_computer') ";
             case "account" -> "AND event_type IN ('nickname','account_export','change_email','bind_email',"
                     + "'bind_wechat','unlink_email','unlink_wechat') ";
             default -> throw Problem.invalid();
@@ -83,6 +87,7 @@ class AccountRecords {
     public Map<String, Object> profile(Accounts.Session s) {
         Map<String, Object> result = accounts.profile(s);
         var grants = devices.approvals(s);
+        result.put("computers", computers.list(s));
         result.put("approvals", grants.items());
         result.put("reservedUntil", grants.reservedUntil());
         var recent = page(s.user(), null, PAGE_SIZE, "all");
@@ -111,6 +116,10 @@ class AccountRecords {
         out.put("devices", db.query("SELECT label,platform,paired_at,seen_at FROM qlm_device "
                         + "WHERE user_id=? ORDER BY seen_at DESC,id",
                 (r,i) -> new Device(r.getString(1), r.getString(2), r.getLong(3), r.getLong(4)), user));
+        out.put("computers", db.query("SELECT c.label,d.platform,c.joined_at,c.reported_at FROM qlm_computer c "
+                        + "JOIN qlm_device d ON d.id=c.device_id WHERE d.user_id=? ORDER BY c.joined_at,c.id",
+                (r,i) -> Map.of("label", r.getString(1), "platform", r.getString(2),
+                        "joinedAt", r.getLong(3), "reportedAt", r.getLong(4)), user));
         var history = page(user, null, EXPORT_SIZE, "all");
         out.put("events", history.items());
         out.put("eventsTruncated", history.cursor() != null);

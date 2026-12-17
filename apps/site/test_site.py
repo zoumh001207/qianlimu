@@ -1,4 +1,5 @@
 """门户及官网的离线验收。只解析生成结果，不调用浏览器、账号接口或邮件应用。"""
+from io import BytesIO
 from html import unescape
 from html.parser import HTMLParser
 from hashlib import sha256
@@ -14,18 +15,7 @@ from xml.etree import ElementTree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_site as site
 import verify_beta
-
-# 本站直下的发布文件。安装包不进构建产物，由部署侧放入服务器 /dl/ 目录。
-DOWNLOAD_FILES = {
-    f"qianlimu-win-x64-v{site.RELEASE}.exe",
-    f"qianlimu-win-x64-portable-v{site.RELEASE}.zip",
-    f"qianlimu-android-arm64-v{site.RELEASE}.apk",
-    f"qianlimu-macos-arm64-v{site.RELEASE}.pkg",
-    f"qianlimu-macos-x64-v{site.RELEASE}.pkg",
-    f"qianlimu-source-v{site.RELEASE}.tar.gz",
-    "SHA256SUMS.txt",
-}
-PLACEHOLDER_KEYS = ("WIN_EXE", "WIN_ZIP", "APK", "MAC_ARM", "MAC_X64", "SOURCE")
+import verify_downloads
 
 
 class Page(HTMLParser):
@@ -67,6 +57,10 @@ class SiteChecks(unittest.TestCase):
                      "desktop.png", "site.css", "site.js", "GPL-3.0.txt", "sitemap.xml", "robots.txt",
                      "scroll.webp", "duet.webp", "duet-small.webp", "bridge.webp", "sail.webp", "lookout.webp",
                      "brush.woff2", "serif.woff2", "brush-license.txt", "serif-license.txt"}
+        resources.update({"orbit-island.webp", "orbit-peak.webp", "orbit-sky.webp", "orbit-train.webp",
+                          "orbit-cafe.webp", "orbit-family.webp", "orbit.js", "orbit.css",
+                          "orbit-license.txt", "orbit-manrope.woff2"})
+        resources.update(f"orbit-cn-{n}.woff2" for n in range(1, 19))
         paths = {"", "guide/", "download/", "open-source/", "privacy/", "terms/", "account/", "support/"}
         self.assertEqual(set(self.files), resources | {path + "index.html" for path in paths})
         self.assertEqual(self.files, site.render())
@@ -86,24 +80,39 @@ class SiteChecks(unittest.TestCase):
     def test_responsive_artwork_and_offline_demo(self):
         home = self.pages["index.html"]
         html = home.active
-        self.assertIn(("a", "#demo"), home.refs)
+        self.assertIn("demo", home.ids)
         self.assertIn(("a", "/desktop.png"), home.refs)
         self.assertIn(("a", "/download/"), home.refs)
+        self.assertIn(("a", "/account/"), home.refs)
         self.assertEqual(self.files["qianlimu.svg"], (site.BRAND / "qianlimu.svg").read_bytes())
         self.assertEqual(html.count("<li><strong>"), 3)
-        self.assertEqual(len([attrs for _, attrs in home.elements if "data-tour" in attrs]), 1)
-        self.assertIn(("source", "/duet-small.webp"), home.refs)
-        self.assertIn(("img", "/duet.webp"), home.refs)
-        self.assertLess(len(self.files["duet-small.webp"]), len(self.files["duet.webp"]) / 2)
-        # 首屏限制主视觉与小景总量，防止误传原图。两档设备图不会同时下载。
-        shared = sum(len(self.files[n]) for n in ("scroll.webp", "bridge.webp", "sail.webp", "lookout.webp"))
-        self.assertLess(shared + len(self.files["duet.webp"]), 320 * 1024)
-        self.assertLess(shared + len(self.files["duet-small.webp"]), 215 * 1024)
+        self.assertEqual(len([attrs for _, attrs in self.pages["guide/index.html"].elements
+                              if "data-tour" in attrs]), 1)
+        for phrase in ("千里目首页", "远程控制，", "近在手边", "在线体验", "体验 PC 客户端", "体验手机 App"):
+            self.assertIn(phrase, html)
+        self.assertNotIn("伴星", html)
+        self.assertIn(("img", "/orbit-island.webp"), home.refs)
+        self.assertIn(("img", "/orbit-sky.webp"), home.refs)
+        self.assertIn(("script", "/orbit.js"), home.refs)
+        self.assertIn(("link", "/orbit.css"), home.refs)
+        # 同一份岛屿素材在两台设备中复用，场景配图延迟加载。
+        eager = {attrs["src"] for tag, attrs in home.elements if tag=="img" and attrs.get("loading")!="lazy"}
+        self.assertEqual(eager, {"/qianlimu.svg", "/orbit-island.webp", "/orbit-peak.webp", "/orbit-sky.webp"})
+        self.assertLess(sum(len(self.files[n[1:]]) for n in eager), 680 * 1024)
+        for name in site.EXPERIENCE_ART:
+            if name.endswith(".webp"):
+                self.assertEqual(self.files[name][8:12], b"WEBP")
+            else:
+                self.assertTrue(self.files[name].startswith(b"wOF2"))
+        self.assertIn(b"SIL OPEN FONT LICENSE", self.files["orbit-license.txt"])
+        self.assertNotIn(b"data:font", self.files["orbit.css"])
         for name, page in self.public.items():
             preloads = {attr["href"] for tag, attr in page.elements
                         if tag == "link" and attr.get("rel") == "preload"}
-            self.assertIn("/serif.woff2", preloads)
-            self.assertEqual("/brush.woff2" in preloads, name == "index.html")
+            if name == "index.html":
+                self.assertEqual(preloads, {"/orbit-manrope.woff2", "/orbit-island.webp"})
+            else:
+                self.assertIn("/orbit-sky.webp", preloads)
             for tag, attr in page.elements:
                 if attr.get("as") == "font":
                     self.assertIn("crossorigin", attr)
@@ -119,7 +128,7 @@ class SiteChecks(unittest.TestCase):
             if tag == "img":
                 for attr in ("alt", "width", "height"):
                     self.assertIn(attr, attrs)
-        for name in ("site.css", "portal.css"):
+        for name in ("site.css", "portal.css", "orbit.css"):
             self.assertNotIn(b"@import", self.files[name])
             self.assertNotIn(b"https://fonts.", self.files[name])
 
@@ -129,7 +138,12 @@ class SiteChecks(unittest.TestCase):
         for name, page in self.public.items():
             with self.subTest(page=name):
                 self.assertNotIn("<template", page.active)
-                paths = {site.path_for(k) for k in site.PAGES}
+                if name == "index.html":
+                    self.assertFalse(page.templates)
+                    self.assertIn((site.EXPERIENCE / "bundle/splash.html").read_bytes(), self.files[name])
+                    self.assertLess(len(gzip.compress(self.files[name], compresslevel=5)), 24 * 1024)
+                    continue
+                paths = {site.path_for(k) for k in site.PAGES if k != "home"}
                 self.assertNotIn("/account/", paths)
                 paths.remove("/" + name.removesuffix("index.html"))
                 self.assertCountEqual((values[0] for values in page.templates), paths)
@@ -143,7 +157,7 @@ class SiteChecks(unittest.TestCase):
                 self.assertLess(len(gzip.compress(self.files[name], compresslevel=5)), 24 * 1024)
 
     def test_internal_links_fragments_and_resources(self):
-        old_routes = {"activate", "devices", "security", "activity"}
+        old_routes = {"activate", "overview", "computers", "devices", "security", "activity"}
         for name, page in self.pages.items():
             with self.subTest(name=name):
                 self.assertEqual(len(page.ids), len(set(page.ids)))
@@ -152,16 +166,16 @@ class SiteChecks(unittest.TestCase):
                     if ref.startswith("mailto:"):
                         self.assertEqual(tag, "a")
                         continue
-                    if ref.startswith("/dl/"):
-                        # 安装包由服务器 /dl/ 目录直供，不进站点构建产物；只核对文件名在发布清单内。
-                        self.assertEqual(tag, "a")
-                        self.assertIn(ref.removeprefix("/dl/"), DOWNLOAD_FILES, ref)
-                        continue
                     url = urlsplit(urljoin(site.ORIGIN + "/" + name, ref))
                     self.assertEqual(url.scheme, "https")
                     if url.hostname != urlsplit(site.ORIGIN).hostname:
                         self.assertIn(url.hostname, {"github.com", "lucide.dev", "www.cloudflare.com"})
                         self.assertEqual(tag, "a")
+                        continue
+                    if url.path.startswith("/dl/"):
+                        self.assertEqual(tag, "a")
+                        self.assertIn(url.path[4:], site.DOWNLOADS)
+                        self.assertEqual(url.query + url.fragment, "")
                         continue
                     target = url.path[1:] + ("index.html" if url.path.endswith("/") else "")
                     self.assertIn(target, self.files, ref)
@@ -169,7 +183,7 @@ class SiteChecks(unittest.TestCase):
                         if target == "account/index.html" and url.fragment in old_routes:
                             continue
                         self.assertIn(url.fragment, self.pages[target].ids, ref)
-        for css in ("portal.css", "site.css"):
+        for css in ("portal.css", "site.css", "orbit.css"):
             for asset in re.findall(r"""url\(['"]?([^)'"]+)""", self.files[css].decode()):
                 self.assertIn(asset.lstrip("/"), self.files)
 
@@ -209,7 +223,8 @@ class SiteChecks(unittest.TestCase):
                 for tag, attrs in page.elements:
                     self.assertFalse(any(k == "style" or k.startswith("on") for k in attrs))
                     if tag == "script":
-                        self.assertEqual(attrs.get("src"), "/site.js")
+                        scripts = {"/site.js", "/orbit.js"} if name == "index.html" else {"/site.js"}
+                        self.assertIn(attrs.get("src"), scripts)
                 refs = {ref for tag, ref in page.refs if tag == "a"}
                 for link in ("/support/#close", "/support/#delete", "/support/#report", "/privacy/",
                              "/terms/", "/open-source/#source", "/account/", "/download/", "/guide/"):
@@ -239,50 +254,55 @@ class SiteChecks(unittest.TestCase):
                     self.assertTrue(subject.startswith("千里目 · "))
                     topics.append((subject, body.replace("\r\n", "\n")))
         self.assertCountEqual(topics, [("千里目 · " + topic, body) for _, topic, body in site.DRAFTS.values()])
-        self.assertEqual(len(set(topics)), len(site.DRAFTS))
-        # 直下后不再保留内测或源码的邮件申请模板。
-        for subject, _ in topics:
-            self.assertNotIn("内测申请", subject)
-            self.assertNotIn("源码申请", subject)
+        self.assertEqual(len(set(topics)), 5)
 
-    def test_direct_downloads(self):
-        download = self.files["download/index.html"].decode()
-        home = self.files["index.html"].decode()
-        # 下载页逐项列出全部发布文件；大小与校验值已填入真实值，不得残留占位符。
-        for name in DOWNLOAD_FILES:
-            self.assertIn(f'href="/dl/{name}"', download, name)
-        for key in PLACEHOLDER_KEYS:
-            self.assertNotIn(f"__SIZE_{key}__", download, key)
-            self.assertNotIn(f"__SHA256_{key}__", download, key)
-        # Linux 包本版暂未提供：如实说明且不挂任何 Linux 下载链接。
-        self.assertIn("Linux 安装包暂未提供", download)
-        self.assertNotIn('href="/dl/qianlimu-linux-', download)
-        self.assertNotIn('href="/dl/qianlimu-virtual-desktop-', download)
-        self.assertIn("SmartScreen", download)
-        self.assertIn("Get-FileHash", download)
-        self.assertIn("调试签名", download)
-        self.assertIn("未签名、未公证", download)
-        # 首页直链 Windows 安装版、便携版与 Android 包，并链到下载页看全部平台。
-        for name in (f"qianlimu-win-x64-v{site.RELEASE}.exe",
-                     f"qianlimu-win-x64-portable-v{site.RELEASE}.zip",
-                     f"qianlimu-android-arm64-v{site.RELEASE}.apk"):
-            self.assertIn(f'href="/dl/{name}"', home, name)
-        self.assertIn(f"v{site.RELEASE}", home)
-        self.assertIn('href="/download/"', home)
-        # 开源页直链对应源码包与校验清单。
-        opensource = self.files["open-source/index.html"].decode()
-        self.assertIn(f'href="/dl/qianlimu-source-v{site.RELEASE}.tar.gz"', opensource)
-        self.assertIn('href="/dl/SHA256SUMS.txt"', opensource)
-        # /dl/ 链接必须带 download 属性，避免被站内路由拦截。
-        for name, page in self.public.items():
-            for tag, attrs in page.elements:
-                if tag == "a" and attrs.get("href", "").startswith("/dl/"):
-                    self.assertIn("download", attrs, (name, attrs["href"]))
-        # 全站不再出现邮件申请内测的表述。
-        for name in self.public:
-            body = self.files[name].decode()
-            for phrase in ("申请内测", "邮件申请", "内测申请", "下载与内测", "暂未开放安装包直接下载"):
-                self.assertNotIn(phrase, body, (name, phrase))
+    def test_public_release_downloads(self):
+        packages = site.PACKAGES
+        page = self.pages["download/index.html"]
+        links = [a for tag, a in page.elements if tag == "a" and a.get("href", "").startswith(site.ORIGIN + "/dl/")]
+        actual = {a["href"].split("/dl/")[1] for a in links}
+        self.assertTrue(all("download" in a for a in links))
+        self.assertSetEqual(actual, site.DOWNLOADS - {"SHA256SUMS.txt", packages["legacy_android_alias"]["name"]})
+        for key in ("installer", "portable", "android", "source"):
+            self.assertIn(f'-v{site.VERSION}-{site.RELEASE["build"]}', packages[key]["name"])
+        for key in ("installer", "portable", "android", "mac_arm", "mac_intel"):
+            self.assertIn(packages[key]["sha256"], page.active)
+        self.assertIn("无法覆盖", page.active)
+        for key in ("source", "legacy_source"):
+            self.assertIn(packages[key]["sha256"], self.pages["open-source/index.html"].active)
+        with patch.dict(packages["android"], {"name": "../index.html"}):
+            with self.assertRaises(ValueError):
+                site.render()
+        with patch.dict(packages["source"], {"sha256": "0" * 64}):
+            with self.assertRaises(ValueError):
+                site.render()
+
+    def test_release_verifier_rejects_other_files_redirects_and_truncation(self):
+        payload = b"verified-package"
+        item = dict(name=site.PACKAGES["portable"]["name"], bytes=len(payload), sha256=sha256(payload).hexdigest())
+        headers = {"Content-Disposition": "attachment", "Content-Length": str(len(payload)),
+                   "Content-Type": "application/zip", "X-Content-Type-Options": "nosniff"}
+        with patch.object(verify_downloads, "HTTPSConnection") as connect:
+            with self.assertRaises(ValueError):
+                verify_downloads.verify_file({**item, "name": "../private"}, full=True)
+            connect.assert_not_called()
+            client = connect.return_value
+            reply = client.getresponse.return_value
+            reply.status = 200
+            reply.getheader.side_effect = headers.get
+            reply.read.side_effect = BytesIO(payload).read
+            self.assertEqual(verify_downloads.verify_file(item, full=True), item["name"])
+            client.close.assert_called_once()
+            self.assertEqual(client.request.call_args.args[:2], ("GET", "/dl/" + item["name"]))
+            for status, content in ((302, payload), (200, payload[:-1]), (200, b"X" + payload[1:])):
+                with self.subTest(status=status, content=content):
+                    reply.status = status
+                    reply.read.side_effect = BytesIO(content).read
+                    with self.assertRaises(ValueError):
+                        verify_downloads.verify_file(item, full=True)
+            headers["Content-Type"] = "text/html"
+            with self.assertRaises(ValueError):
+                verify_downloads.verify_file(item, full=False)
 
     def test_no_other_real_mailboxes_in_static_content(self):
         # 复用的账号脚本含离线演示地址。除保留的 .test 地址外，只允许公示的联系邮箱。

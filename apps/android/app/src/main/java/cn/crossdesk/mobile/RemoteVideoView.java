@@ -44,7 +44,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     private final Session session;
     final RemoteMouseInput mouseInput;
-    java.util.function.IntConsumer videoBottomChanged;
+    interface PictureBounds { void changed(int top, int bottom, boolean atFit); }
+    PictureBounds pictureBounds;
     Runnable remoteFocusChanged;
     private VirtualMouseBar virtualMouse;
     private boolean fixedMousePointer;
@@ -150,6 +151,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         if (active == nativeTouch) return;
         releaseMouse();
         nativeTouch = active;
+        fit();
         if (active) {
             viewport.clearMouseBarAdjustment();
             viewport.constrainOffset();
@@ -222,13 +224,19 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         releaseMouse();
         if (active) setHardwarePointerDevice(NO_MOUSE);
         gameMode = active;
+        fit();
         refreshCursorVisibility();
     }
-    void setRelative(boolean value) { releaseMouse(); relative=value; }
+    void setRelative(boolean value) {
+        releaseMouse();
+        relative = value;
+        fit();
+    }
     void setFixedMousePointer(boolean value) {
         if (fixedMousePointer == value) return;
         releaseMouse();
         fixedMousePointer = value;
+        fit();
         if (virtualMouse != null) {
             int oldHeight = virtualMouse.getLayoutParams().height;
             virtualMouse.setPinned(value);
@@ -379,8 +387,13 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         twoFingerTap.cancel();
         if (getWidth() == 0 || getHeight() == 0) return;
         RemoteViewport active=pictureInPicture?pictureInPictureViewport:viewport;
-        boolean resized = active.fit(getWidth(), getHeight(), frameWidth, frameHeight);
-        video.setLayoutParams(new LayoutParams(active.baseWidth(),active.baseHeight(),android.view.Gravity.CENTER));
+        int header = pictureInPicture || gameMode || !relative || nativeTouch || fixedMousePointer || pictureBounds == null
+                ? 0 : Math.round(PortraitSessionPanel.HEADER_DP * getResources().getDisplayMetrics().density);
+        boolean resized = active.fit(getWidth(), getHeight(), frameWidth, frameHeight, header);
+        LayoutParams placement = new LayoutParams(active.baseWidth(), active.baseHeight(),
+                android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+        placement.topMargin = active.baseTop();
+        video.setLayoutParams(placement);
         applyViewport(resized);
     }
     private void applyViewport() { applyViewport(false); }
@@ -431,7 +444,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         video.setScaleX(active.scale()); video.setScaleY(active.scale());
         video.setTranslationX(active.offsetX()); video.setTranslationY(active.offsetY());
         mouseInput.viewportWidth = active.width(); mouseInput.viewportHeight = active.height();
-        if (videoBottomChanged != null) videoBottomChanged.accept(Math.round(active.top() + active.height()));
+        if (pictureBounds != null) pictureBounds.changed(
+                Math.round(active.top()), Math.round(active.top() + active.height()),
+                active.scale() == 1 && !pictureInPicture && !gameMode && !nativeTouch && !fixedMousePointer);
         cursor.invalidate();
     }
     private float mouseBarMaxY(RemoteViewport active) {

@@ -1,0 +1,407 @@
+import { ScrollView } from "std-widgets.slint";
+import { FontAwesomeIcons, ImGuiCheckBox } from "common.slint";
+import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
+import { FlatSurface, SurfaceSeparator } from "ui_surface.slint";
+import { RoundedLineEdit } from "rounded_line_edit.slint";
+
+export global WorkspaceStrings {
+    in-out property <string> picture-sound: "画面与声音";
+    in-out property <string> local-access: "本机访问";
+    in-out property <string> about-data: "关于与数据";
+    in-out property <string> more-settings: "高级设置";
+    in-out property <string> local-speakers: "被控时将这台电脑的扬声器静音";
+    in-out property <string> remote-pointer: "显示远程电脑上的鼠标指针";
+    in-out property <string> lock-hint: "最后一个远程控制端断开后，自动锁定本机。";
+    in-out property <string> failed-to-save: "保存失败，请重试";
+    in-out property <string> assist: "远程控制";
+    in-out property <string> my-pcs: "我的设备";
+    in-out property <string> recent: "连接记录";
+    in-out property <string> local: "本机信息";
+    in-out property <string> partner: "连接远程设备";
+    in-out property <string> files: "文件传输";
+    in-out property <string> profile: "个人空间";
+    in-out property <string> new-transfer: "新建传输";
+    in-out property <string> transfer-hint: "连接设备并通过验证后，即可传输文件。";
+    in-out property <string> file-manager: "打开文件管理器";
+    in-out property <string> start-link: "发起连接";
+    in-out property <string> all-devices: "全部设备";
+    in-out property <string> device-code: "本机设备码";
+    in-out property <string> enter-code: "请输入对方的设备码";
+    in-out property <string> account-devices: "我的电脑";
+    in-out property <string> add-device: "添加设备";
+    in-out property <string> search-devices: "搜索设备";
+    in-out property <string> layout: "切换布局";
+    in-out property <string> no-records: "暂无近期连接";
+    in-out property <string> only-view: "仅观看";
+    in-out property <string> account: "登录账号";
+    in-out property <string> qq-login: "QQ 邮箱登录";
+    in-out property <string> qq-intro: "首次登录自动注册。登录后可同步电脑，远程控制仍需单独验证。";
+    in-out property <string> qq-label: "QQ 邮箱";
+    in-out property <string> mail-placeholder: "QQ 号或 QQ 邮箱";
+    in-out property <string> mail-code: "邮箱验证码";
+    in-out property <string> six-digits: "6 位验证码";
+    in-out property <string> send: "获取验证码";
+    in-out property <string> resent: "重新发送";
+    in-out property <string> sent: "验证码已发出，请在 5 分钟内输入。";
+    in-out property <string> invalid-mail: "请填写正确的 QQ 号或 QQ 邮箱。";
+    in-out property <string> invalid-code: "请核对邮箱和验证码，过期后请重新获取。";
+    in-out property <string> agreement: "我已阅读并同意";
+    in-out property <string> accept: "请先阅读并同意用户协议和隐私政策。";
+    in-out property <string> terms: "用户协议";
+    in-out property <string> privacy: "隐私政策";
+    in-out property <string> start: "登录 / 注册";
+    in-out property <string> advanced: "设备码登录与服务设置";
+    in-out property <string> back-mail: "返回邮箱登录";
+    in-out property <string> join: "加入我的电脑";
+    in-out property <string> resume: "恢复同步";
+    in-out property <string> leave: "移除本机";
+    in-out property <string> join-hint: "同账号可查看这台电脑的名称和状态。远控密码不会上传到账号服务。";
+    in-out property <string> leave-hint: "移除后，同账号的其他设备将看不到本机。账号仍保持登录。";
+    in-out property <string> control-only: "仅作控制端";
+    in-out property <string> empty: "还没有加入电脑";
+    in-out property <string> empty-guide: "在目标电脑上用同一账号登录，选择「加入我的电脑」。";
+    in-out property <string> sign-in-hint: "登录后可从列表选择自己的电脑，免去手动输入识别码。";
+    in-out property <string> sync: "正在同步电脑…";
+    in-out property <string> unsupported: "当前账号服务暂不支持设备同步";
+    in-out property <string> failed: "同步失败，请刷新重试。";
+    in-out property <string> changed: "电脑状态已变化，请刷新。";
+    in-out property <string> missing-key: "本机身份不可用，请检查设备配置。";
+    in-out property <string> filter: "搜索电脑名称";
+    in-out property <string> all: "全部";
+    in-out property <string> only-online: "仅在线";
+    in-out property <string> no-match: "没有匹配的电脑";
+    in-out property <string> clear: "清除筛选";
+    in-out property <string> this-pc: "本机";
+    in-out property <string> online: "在线";
+    in-out property <string> offline: "离线";
+    in-out property <string> paused: "已暂停协助";
+    in-out property <string> lan-only: "仅局域网";
+    in-out property <string> connecting: "正在连接";
+    in-out property <string> checking: "在线状态待核验";
+    in-out property <string> computer: "电脑名称";
+    in-out property <string> updated: "上次更新";
+    in-out property <string> favorites: "收藏";
+    in-out property <string> add-favorite: "加入收藏";
+    in-out property <string> remove-favorite: "取消收藏";
+    in-out property <string> only-favorites: "只看收藏";
+    in-out property <string> no-favorites: "还没有收藏";
+    in-out property <string> favorite-hint: "点击设备旁的星标，常用连接就会出现在这里。";
+    in-out property <string> system: "系统";
+    in-out property <string> status: "状态";
+    in-out property <string> action: "操作";
+    in-out property <string> refresh: "刷新";
+    in-out property <string> connect: "连接";
+    in-out property <string> cancel: "取消";
+    in-out property <string> confirm: "确认移除";
+    in-out property <string> pc-name: "例如，家里电脑";
+    in-out property <string> id-needed: "使用账号连接需要在两端启用千里目 ID 服务。局域网可直接输入 IP。";
+    in-out property <string> sync-info: "选择在线电脑后仍需验证远控密码。";
+    in-out property <string> settings: "设置";
+    in-out property <string> all-label: "全部";
+    in-out property <string> ongoing: "传输中";
+    in-out property <string> completed: "已完成";
+    in-out property <string> empty-transfers: "还没有传输记录";
+    in-out property <string> empty-active: "目前没有传输任务";
+    in-out property <string> empty-finished: "还没有已完成的文件";
+    in-out property <string> send-files: "选择设备传文件";
+    in-out property <string> transfer-summary: "在本机与远程电脑之间收发文件";
+    in-out property <string> computer-side: "电脑端";
+    in-out property <string> mobile-side: "手机端";
+    in-out property <string> reconnect-label: "重新连接";
+    in-out property <string> search-code: "设备名或设备码";
+    in-out property <string> help: "使用帮助";
+    in-out property <string> default-quality: "默认画质";
+    in-out property <string> quality-hint: "连接远程桌面时使用";
+    in-out property <string> remote-audio: "远程声音";
+    in-out property <string> remote-audio-hint: "播放远程电脑上的声音";
+    in-out property <string> quality-auto: "自动";
+    in-out property <string> quality-smooth: "流畅";
+    in-out property <string> quality-hd: "高清";
+    in-out property <string> quality-ultra: "超清";
+    in-out property <string> phone-link: "用手机连接本机";
+    in-out property <string> phone-guide: "打开手机上的千里目，在「快速连接」中输入下方设备码，再按提示完成验证。";
+    in-out property <string> allow-connections: "允许连接";
+    in-out property <string> temporary-code: "临时验证码";
+    in-out property <string> sign-in-required: "登录后查看我的电脑";
+    in-out property <string> host-info: "同账号设备可见，本机远控权限不变。";
+}
+
+export struct ComputerRow {
+    id: string,
+    label: string,
+    platform: string,
+    state: string,
+    updated: string,
+    local: bool,
+    publishing: bool,
+}
+
+export component NavEntry inherits WorkbenchButton {
+    in property <bool> chosen;
+    in property <string> nav-title;
+    private property <bool> collapsed: self.width < 75px;
+    align-start: !self.collapsed;
+    text: self.collapsed ? "" : self.nav-title;
+    tooltip: self.collapsed ? self.nav-title : "";
+    icon-size: self.collapsed || self.width > 110px ? 20px : 16px;
+    height: 49px;
+    border-radius: 12px;
+    soft: true;
+    label-padding: self.width > 110px ? 17px : 9px;
+    icon-gap: self.width > 110px ? 13px : 7px;
+    text-size: self.width > 110px ? 15px : 13px;
+    label-weight: self.chosen ? 700 : 500;
+    normal-background: self.chosen ? #e1ebff : transparent;
+    normal-outline-color: self.normal-background;
+    hover-background: self.chosen ? #d7e5ff : #e8f0fc;
+    pressed-background: #deebff;
+    text-color: self.chosen ? #174edf : #43546f;
+    icon-color: self.text-color;
+    tooltip-align-left: true;
+}
+
+component Caption inherits Text {
+    vertical-alignment: center;
+    overflow: elide;
+    color: WorkbenchStyle.muted-text;
+    font-size: 13px;
+}
+
+export component EmailFields inherits Rectangle {
+    in-out property <string> email;
+    in-out property <string> code;
+    in-out property <bool> agreed;
+    in property <bool> busy;
+    in property <bool> sent;
+    in property <int> wait-seconds;
+    in property <string> origin;
+    callback action(string);
+    Caption { x: 0px; y: 0px; height: 18px; text: WorkspaceStrings.qq-label; }
+    RoundedLineEdit {
+        x: 0px; y: 24px; width: parent.width; height: 38px;
+        text <=> root.email;
+        placeholder-text: WorkspaceStrings.mail-placeholder;
+        enabled: !root.busy;
+        font-size: 15px; tint-opacity: 0;
+        edited => { root.code = ""; }
+        accepted => { if root.sent { verification.focus(); } else { root.action("send-email"); } }
+    }
+    Caption { x: 0px; y: 73px; height: 18px; text: WorkspaceStrings.mail-code; }
+    verification := RoundedLineEdit {
+        x: 0px; y: 97px; width: parent.width - send.width - 12px; height: 38px;
+        text <=> root.code;
+        placeholder-text: WorkspaceStrings.six-digits;
+        input-type: InputType.password;
+        enabled: !root.busy;
+        font-size: 15px; tint-opacity: 0;
+        accepted => { root.action("email-login"); }
+    }
+    send := WorkbenchButton {
+        x: parent.width - self.width; y: verification.y; width: 124px; height: verification.height;
+        text: root.wait-seconds > 0 ? root.wait-seconds + " s" : root.sent ? WorkspaceStrings.resent : WorkspaceStrings.send;
+        text-color: WorkbenchStyle.accent; normal-background: #f0f5ff; normal-outline-color: #c5dafb;
+        enabled: !root.busy && root.wait-seconds == 0;
+        clicked => { root.action("send-email"); }
+    }
+    agree := ImGuiCheckBox { x: 0px; y: 153px; checked <=> root.agreed; enabled: !root.busy; }
+    consent := WorkbenchButton {
+        x: 24px; y: 148px; height: 31px; width: min(142px, self.content-width);
+        label-padding: 4px; text: WorkspaceStrings.agreement; text-size: 12px;
+        text-color: WorkbenchStyle.muted-text; quiet: true; enabled: !root.busy;
+        clicked => { root.agreed = !root.agreed; }
+    }
+    terms := WorkbenchButton {
+        x: consent.x + consent.width; y: 148px; height: 31px; width: min(116px, self.content-width);
+        label-padding: 6px; quiet: true; text: WorkspaceStrings.terms; text-color: WorkbenchStyle.accent;
+        text-size: 12px; clicked => { root.action("terms"); }
+    }
+    WorkbenchButton {
+        x: terms.x + terms.width; y: 148px; height: 31px; width: min(parent.width - self.x, self.content-width);
+        label-padding: 6px; quiet: true; text: WorkspaceStrings.privacy; text-color: WorkbenchStyle.accent;
+        text-size: 12px; clicked => { root.action("privacy"); }
+    }
+    Caption {
+        x: 0px; y: 187px; width: parent.width; height: 19px;
+        text: root.origin; font-size: 14px;
+        color: root.origin == "https://qlm.zoumh.com" ? #526782 : #995013;
+    }
+}
+
+export component ComputerDirectory inherits Rectangle {
+    in property <[ComputerRow]> computers;
+    in property <int> total;
+    in property <int> status;
+    in property <bool> signed;
+    in property <bool> busy;
+    in property <bool> has-local;
+    in property <bool> publishing;
+    in property <bool> id-ready;
+    in property <string> feedback;
+    in property <string> suggested-label;
+    in-out property <string> query;
+    in-out property <bool> online-only;
+    in-out property <string> label;
+    in-out property <int> editing;
+    callback action(string, string);
+    private property <bool> ready: root.status == 2 || root.status == 6 || root.status == 7;
+    private property <string> notice: root.feedback != "" ? root.feedback
+        : root.status == 3 ? WorkspaceStrings.unsupported
+        : root.status == 4 ? WorkspaceStrings.changed
+        : root.status == 5 ? WorkspaceStrings.failed
+        : root.status == 7 ? WorkspaceStrings.missing-key
+        : root.id-ready ? WorkspaceStrings.sync-info : WorkspaceStrings.id-needed;
+    private property <string> join-text: root.publishing ? WorkspaceStrings.leave :
+        root.has-local ? WorkspaceStrings.resume : WorkspaceStrings.join;
+    function edit-membership() {
+        root.label = root.suggested-label;
+        root.editing = root.publishing ? 2 : 1;
+    }
+    if !root.signed: FlatSurface {
+        width: parent.width; height: parent.height;
+        background: white; outline-color: #dbe4f1; border-radius: 12px;
+        Image {
+            x: (parent.width - self.width) / 2; y: parent.height/2 - 104px;
+            width: 52px; height: 52px; source: @image-url("icons/home-device.svg"); colorize: #2265dd;
+        }
+        Caption {
+            y: parent.height/2 - 32px; height: 28px; width: parent.width; horizontal-alignment: center;
+            font-size: 19px; font-weight: 700; text: WorkspaceStrings.sign-in-required; color: WorkbenchStyle.text;
+        }
+        Caption {
+            x: 30px; y: parent.height/2 + 6px; height: 42px; width: parent.width - 60px; horizontal-alignment: center;
+            wrap: word-wrap; text: WorkspaceStrings.sign-in-hint;
+        }
+        WorkbenchButton {
+            x: (parent.width - self.width)/2; y: parent.height/2 + 69px; width: 180px; height: 40px;
+            primary: true; text: WorkspaceStrings.qq-login; clicked => { root.action("login", ""); }
+        }
+    }
+    if root.signed: Rectangle {
+        width: parent.width; height: parent.height;
+        toolbar := Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: 40px;
+            RoundedLineEdit {
+                x: 0px; y: 2px; width: min(270px, parent.width - join.width - 228px); height: 36px;
+                text <=> root.query; placeholder-text: WorkspaceStrings.filter;
+                surrounding-background: #f5f8fc; font-size: 14px; tint-opacity: 0;
+            }
+            WorkbenchButton {
+                x: min(270px, parent.width - join.width - 228px) + 12px; y: 2px; height: 36px; width: 100px;
+                text: root.online-only ? WorkspaceStrings.only-online : WorkspaceStrings.all + "  " + root.total;
+                icon: root.online-only ? FontAwesomeIcons.check : FontAwesomeIcons.signal;
+                text-color: root.online-only ? WorkbenchStyle.accent : WorkbenchStyle.text;
+                tooltip: root.online-only ? WorkspaceStrings.all : WorkspaceStrings.only-online;
+                clicked => { root.online-only = !root.online-only; }
+            }
+            WorkbenchButton {
+                x: join.x - 48px; y: 2px; width: 36px; height: 36px;
+                icon: FontAwesomeIcons.rotate; enabled: !root.busy;
+                tooltip: WorkspaceStrings.refresh; clicked => { root.action("refresh",""); }
+            }
+            join := WorkbenchButton {
+                x: parent.width - self.width; y: 2px; height: 36px;
+                width: min(155px, max(115px, self.content-width + 14px));
+                primary: !root.publishing; text: root.join-text;
+                enabled: !root.busy && root.ready;
+                clicked => { root.edit-membership(); }
+            }
+        }
+        Caption {
+            x: 2px; y: 45px; height: 38px; width: parent.width;
+            text: root.notice; wrap: word-wrap;
+            color: root.feedback != "" || root.status > 2 ? #924718 : WorkbenchStyle.muted-text;
+        }
+        table := FlatSurface {
+            x: 0px; y: 88px; width: parent.width; height: parent.height - self.y;
+            background: white; outline-color: #dce6f4; border-radius: 10px;
+            private property <length> os: self.width * 0.4;
+            private property <length> state: self.width * 0.58;
+            private property <length> action-x: self.width - 108px;
+            if root.computers.length > 0: Rectangle {
+                x: 1px; y: 1px; width: parent.width - 2px; height: 40px;
+                Caption {
+                    x: 18px; width: table.os - 26px; height: parent.height;
+                    text: WorkspaceStrings.computer + " / " + WorkspaceStrings.updated;
+                }
+                Caption { x: table.os; height: parent.height; text: WorkspaceStrings.system; }
+                Caption { x: table.state; height: parent.height; text: WorkspaceStrings.status; }
+                Caption { x: table.action-x; width: 90px; height: parent.height; horizontal-alignment: center; text: WorkspaceStrings.action; }
+                SurfaceSeparator { y: parent.height - 1px; width: parent.width; height: 1px; outline-color: #e7edf5; }
+            }
+            if root.computers.length > 0: ScrollView {
+                x: 1px; y: 41px; height: parent.height - 48px; width: parent.width - 2px;
+                content-width: self.visible-width;
+                content-height: root.computers.length * 58px;
+                for pc[i] in root.computers: Rectangle {
+                    y: i * 58px; height: 58px; width: parent.width;
+                    background: pc.local ? #f5f9ff : white;
+                    Image {
+                        x: 18px; y: 18px; width: 22px; height: 22px;
+                        source: @image-url("icons/recent-laptop.svg");
+                        colorize: pc.state == "online" || pc.local ? WorkbenchStyle.accent : #6c7f9a;
+                    }
+                    Caption {
+                        x: 51px; width: table.os - 61px; y: pc.updated == "" ? 0px : 6px;
+                        height: pc.updated == "" ? parent.height : 24px;
+                        text: pc.label; font-size: 14px; font-weight: 600; color: WorkbenchStyle.text;
+                    }
+                    if pc.updated != "": Caption {
+                        x: 51px; y: 30px; width: table.os - 61px; height: 20px;
+                        text: pc.updated; font-size: 14px;
+                        accessible-label: WorkspaceStrings.updated + " " + pc.updated;
+                    }
+                    Caption {
+                        x: table.os; width: table.state - self.x - 6px; height: parent.height;
+                        text: pc.platform; color: #334b6d;
+                    }
+                    Caption {
+                        x: table.state; width: table.action-x - self.x - 4px; height: parent.height;
+                        text: pc.state == "online" ? WorkspaceStrings.online : pc.state == "lan" ? WorkspaceStrings.lan-only
+                            : pc.state == "paused" ? WorkspaceStrings.paused : pc.state == "connecting" ? WorkspaceStrings.connecting
+                            : pc.state == "unverified" ? WorkspaceStrings.checking : WorkspaceStrings.offline;
+                        color: pc.state == "online" ? #087651 : WorkbenchStyle.muted-text;
+                    }
+                    if pc.local: Caption {
+                        x: table.action-x; width: 90px; height: parent.height; horizontal-alignment: center;
+                        text: WorkspaceStrings.this-pc; color: WorkbenchStyle.accent; font-weight: 600;
+                    }
+                    if !pc.local && pc.state == "online": WorkbenchButton {
+                        x: table.action-x; y: 13px; width: 90px; height: 32px;
+                        primary: true; text: root.id-ready ? WorkspaceStrings.connect : WorkspaceStrings.settings;
+                        enabled: !root.busy;
+                        clicked => { root.action(root.id-ready ? "resolve" : "settings", pc.id); }
+                    }
+                    SurfaceSeparator { x: 12px; y: 57px; width: parent.width - 24px; height: 1px; outline-color: #edf1f7; }
+                }
+            }
+            if root.computers.length == 0: Rectangle {
+                width: parent.width; height: parent.height;
+                Image {
+                    x: (parent.width - self.width) / 2; y: parent.height/2 - 85px; width: 42px; height: 42px;
+                    source: @image-url("icons/home-device.svg"); colorize: #2362ca;
+                }
+                Caption {
+                    x: 10px; y: parent.height/2 - 27px; width: parent.width - 20px; height: 24px;
+                    text: root.status < 2 ? WorkspaceStrings.sync : root.total > 0 ? WorkspaceStrings.no-match
+                        : !root.ready ? WorkspaceStrings.failed : WorkspaceStrings.empty;
+                    color: WorkbenchStyle.text; font-size: 17px; font-weight: 600; horizontal-alignment: center;
+                }
+                if root.ready && root.total == 0: Caption {
+                    x: 30px; y: parent.height/2 + 4px; height: 44px; width: parent.width - 60px;
+                    text: WorkspaceStrings.empty-guide; wrap: word-wrap; horizontal-alignment: center;
+                }
+                if root.status >= 2: WorkbenchButton {
+                    x: (parent.width - self.width) / 2; y: parent.height/2 + 56px;
+                    width: 165px; height: 35px;
+                    text: root.total > 0 ? WorkspaceStrings.clear : root.ready ? root.join-text : WorkspaceStrings.refresh;
+                    text-color: WorkbenchStyle.accent; enabled: !root.busy;
+                    clicked => {
+                        if root.total > 0 { root.query = ""; root.online-only = false; }
+                        else if root.ready { root.edit-membership(); }
+                        else { root.action("refresh", ""); }
+                    }
+                }
+            }
+        }
+    }
+}

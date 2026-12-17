@@ -42,6 +42,19 @@ class TestMailboxReader(unittest.TestCase):
 
 
 class EncryptedBackupTests(unittest.TestCase):
+    def test_restore_uses_production_foreign_key_collation(self):
+        ident = "4" * 64
+        with patch.object(backup, "command", side_effect=[ident.encode(), b"1\n", b""]) as command, \
+                patch.object(backup, "temporary_exists", return_value=True):
+            with backup.isolated_mysql() as (container, _):
+                self.assertEqual(container, ident)
+        launch = command.call_args_list[0].args[0]
+        self.assertIn("--network=none", launch)
+        template = (Path(backup.__file__).parent / "compose.yaml").read_text(encoding="utf8")
+        for option in ("--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin"):
+            self.assertIn(option, launch)
+            self.assertIn(option, template)
+
     def test_separate_nonces_secret_and_integrity(self):
         key = secrets.token_bytes(32)
         content = ("模拟备份" * 100).encode("utf-8")
@@ -69,10 +82,14 @@ class EncryptedBackupTests(unittest.TestCase):
                 backup.unseal(backup.MAGIC + nonce + encrypted, key)
 
     def test_no_unreviewed_tables_or_ephemeral_data(self):
-        tables = backup.DURABLE | backup.EPHEMERAL | backup.OPTIONAL
+        legacy = backup.DURABLE | backup.EPHEMERAL | backup.OPTIONAL
+        tables = legacy | backup.COMPUTERS
         result = b"\n".join(t.encode("ascii") for t in tables)
         with patch.object(backup, "command", return_value=result):
             self.assertEqual(backup.tables_in_project(), tables)
+        self.assertTrue(backup.known_tables(legacy))
+        for name in backup.COMPUTERS:
+            self.assertFalse(backup.known_tables(legacy | {name}))
         for bad in (result + b"\nother", b"qlm_user"):
             with patch.object(backup, "command", return_value=bad):
                 with self.assertRaises(ValueError):
@@ -84,10 +101,10 @@ class EncryptedBackupTests(unittest.TestCase):
                     backup.create(Path(tmp), secrets.token_bytes(32))
                 schema = dump.call_args_list[0].args[0]
                 items = dump.call_args_list[1].args[0]
-                for name in backup.EPHEMERAL:
+                for name in backup.TRANSIENT:
                     self.assertIn(name, schema)
                     self.assertNotIn(name, items)
-                for name in backup.DURABLE | backup.OPTIONAL:
+                for name in backup.DURABLE | backup.OPTIONAL | {"qlm_computer"}:
                     self.assertIn(name, items)
 
     def test_dump_has_deadline_before_eof_and_caps_streams(self):
@@ -104,15 +121,20 @@ class EncryptedBackupTests(unittest.TestCase):
             run("print('partial'); raise SystemExit(5)")
 
     def test_restore_requires_empty_sessions_valid_migrations_and_account_links(self):
-        names = backup.DURABLE | backup.EPHEMERAL | backup.OPTIONAL
+        names = backup.DURABLE | backup.EPHEMERAL | backup.OPTIONAL | backup.COMPUTERS
         tables = "\n".join(sorted(names)).encode("ascii")
-        expected = len(backup.EPHEMERAL) + 8
+        expected = len(backup.TRANSIENT) + 9
         clean = [b"0"] * expected
         with patch.object(backup, "command", side_effect=[tables, b"\n".join(clean)]) as command:
             self.assertEqual(backup.check_restored(["mock"]), len(names))
             queries = command.call_args_list[-1].kwargs["input"]
             self.assertIn(b"LEFT JOIN qlm_identity", queries)
             self.assertIn(b"LEFT JOIN qlm_user_agreement", queries)
+            self.assertIn(b"SELECT COUNT(*) FROM qlm_computer_status", queries)
+            self.assertIn(b"LEFT JOIN qlm_device", queries)
+        legacy = "\n".join(sorted(names - backup.COMPUTERS)).encode("ascii")
+        with patch.object(backup, "command", side_effect=[legacy, b"\n".join(clean[:-2])]):
+            self.assertEqual(backup.check_restored(["mock"]), len(names) - 2)
         for index in range(expected):
             values = list(clean)
             values[index] = b"1"
@@ -177,11 +199,12 @@ class RehearsalTests(unittest.TestCase):
         actual = {file.name: upgrade.digest(file) for file in migrations.glob("*.sql")}
         for name, digest in upgrade.ADDITIVE.items():
             self.assertEqual(actual[name], digest)
-        old = {k: v for k, v in actual.items() if not k.startswith("V4__")}
+        old = {k: v for k, v in actual.items() if not k.startswith("V5__")}
         rehearsal.compatible(old, actual)
+        rehearsal.compatible({k: v for k, v in old.items() if not k.startswith("V4__")}, actual)
         rehearsal.compatible(actual, actual)
         for before, after in ((old, old), ({}, actual), (old, {**actual, "V1__account.sql": "modified"}),
-                              (old, {**actual, "V5__unexpected.sql": "new"})):
+                              (old, {**actual, "V6__unexpected.sql": "new"})):
             with self.assertRaises(RuntimeError):
                 rehearsal.compatible(before, after)
 

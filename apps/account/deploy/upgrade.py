@@ -31,6 +31,7 @@ SCHEMA = "BOOT-INF/classes/db/migration/"
 ADDITIVE = {
     "V3__session_verification.sql": "700b532be4f219f30a270cd6cd81f268f61bd7b1da7f7eb5632292ad3d6a5e08",
     "V4__device_receipt.sql": "79e639f373d4f9d01ab5eb8c8def026b73dd23efd833634f532fb780bac72a9b",
+    "V5__personal_computers.sql": "ac6bcd9cbaa33fe3c99f4cd004c6d5365d8897e6e0436d497b62d359b15f84f1",
 }
 
 
@@ -71,6 +72,35 @@ def inspect_jar(path, expected):
         require(changes and all(re.fullmatch(r"V\d+__[A-Za-z0-9_]+\.sql", name) for name in changes),
                 "服务包迁移清单不完整")
         return changes
+
+
+INDEX_MOUNT = "/run/qlm-rtc"
+INDEX_SOURCE = "rtc-presence"
+
+
+def check_index_directory(*, create=False):
+    # 只会建立本服务下单独的摘要目录。已存在的目录权限不符时拒绝接管。
+    require(LIVE and os.geteuid() == 0 and ROOT.name == "account-live", "仅正式服务允许读取信令摘要")
+    path = ROOT / INDEX_SOURCE
+    if create and not path.exists() and not path.is_symlink():
+        path.mkdir(mode=0o700)
+        os.chown(path, 0, 10001, follow_symlinks=False)
+        path.chmod(0o750)
+    info = owned(path, directory=True)
+    require(path.resolve(strict=True) == path and info.st_gid == 10001 and stat.S_IMODE(info.st_mode) == 0o750,
+            "信令摘要目录必须由 root:10001 持有且权限为 0750")
+
+
+def verify_app_mounts(mounts, index):
+    # 兼容没有摘要的旧配置，但不得将其他挂载或自定义文件路径带入服务。
+    expected = {"/app/qianlimu.jar": str(ACTIVE)}
+    if index is not None:
+        require(LIVE and index == INDEX_MOUNT + "/online", "信令摘要只能使用正式环境的固定路径")
+        expected[INDEX_MOUNT] = str(ROOT / INDEX_SOURCE)
+    require(len(mounts) == len(expected) and
+            all(m.get("type") == "bind" and m.get("read_only") is True for m in mounts) and
+            {m.get("target"): m.get("source") for m in mounts} == expected,
+            "账号服务挂载范围不符合要求")
 
 
 def compatible(old, new):
@@ -141,10 +171,12 @@ def settings_check(*, candidate=None):
     require(len(ports) == 1 and ports[0].get("host_ip") == "127.0.0.1"
             and str(ports[0].get("published")) == PUBLISHED and str(ports[0].get("target")) == "18581"
             and ports[0].get("protocol", "tcp") == "tcp", "应用必须只映射到本项目指定的回环端口")
-    mounts = app.get("volumes", [])
-    require(len(mounts) == 1 and mounts[0].get("source") == str(ACTIVE)
-            and mounts[0].get("target") == "/app/qianlimu.jar" and mounts[0].get("read_only"),
-            "服务包挂载范围不符合要求")
+    index = app.get("environment", {}).get("QLM_RTC_INDEX")
+    verify_app_mounts(app.get("volumes", []), index)
+    if index is not None:
+        path = ROOT / INDEX_SOURCE
+        if path.exists() or path.is_symlink():
+            check_index_directory()
     require(app.get("read_only") and app.get("user") == "10001:10001" and not app.get("privileged")
             and app.get("image") == "eclipse-temurin:21-jre-jammy", "应用运行用户、镜像或权限不符")
     if LIVE:
@@ -278,7 +310,8 @@ def main():
     os.umask(0o077)
     local_project()
     with exclusive():
-        settings_check()
+        if settings_check()["services"]["account"]["environment"].get("QLM_RTC_INDEX"):
+            check_index_directory()
         before = digest(ACTIVE)
         _, database = check_running(before)
         print("仅回环端口，账号与数据库均健康，当前应用", before, flush=True)

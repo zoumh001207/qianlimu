@@ -9,13 +9,15 @@ import org.springframework.web.bind.annotation.*;
 class DeviceController {
     private final WebAccess access;
     private final DeviceAuthorization devices;
+    private final EmailCodes mail;
     private final Limits limits;
     private final Accounts accounts;
     private final AccountSettings settings;
     private final ClientAddress clientAddress;
 
     DeviceController(WebAccess access, DeviceAuthorization devices, Limits limits, Accounts accounts,
-                     AccountSettings settings, ClientAddress clientAddress) {
+                     AccountSettings settings, ClientAddress clientAddress, EmailCodes mail) {
+        this.mail = mail;
         this.clientAddress = clientAddress;
         this.access = access;
         this.devices = devices;
@@ -32,6 +34,42 @@ class DeviceController {
     }
     record Remove(String id) {
         @Override public String toString() { return "Remove[已隐藏设备编号]"; }
+    }
+
+    record EmailRequest(String email, String platform, String installation) {
+        @Override public String toString() { return "EmailRequest[已隐藏邮箱和安装标识]"; }
+    }
+
+    record EmailLogin(String email, String platform, String installation, String label, String code, String agreement) {
+        @Override public String toString() { return "EmailLogin[已隐藏登录信息]"; }
+    }
+
+    private String address(HttpServletRequest req, String email) {
+        if (req.getHeader("Authorization") != null) throw Problem.forbidden();
+        if (settings.delivery().equals("disabled")) throw Problem.disabled();
+        var address = mail.address(email);
+        if (!settings.delivery().equals("outbox") && !address.endsWith("@qq.com"))
+            throw new Problem(400, "qq_only", "请输入以 @qq.com 结尾的 QQ 邮箱");
+        return address;
+    }
+
+    @PostMapping("/client/email/request")
+    Map<String, Object> requestEmail(@RequestBody EmailRequest body, HttpServletRequest req) {
+        var email = address(req, body.email());
+        var device = new DeviceAuthorization.Request(body.platform(), null, body.installation());
+        mail.send(email, "login", devices.emailBinding(device), clientAddress.resolve(req));
+        return Map.of("expiresIn", 300, "retryAfter", mail.retryAfter(email), "agreement", settings.agreement());
+    }
+
+    @PostMapping("/client/email/login")
+    Map<String, Object> loginEmail(@RequestBody EmailLogin body, HttpServletRequest req) {
+        var email = address(req, body.email());
+        if (!settings.agreement().equals(body.agreement()))
+            throw new Problem(400, "agreement", "请阅读并同意当前版本的用户协议和隐私政策");
+        var device = new DeviceAuthorization.Request(body.platform(), Accounts.name(body.label()), body.installation());
+        // 验证码的失败计数和单次消费独立提交，后续创建设备失败也不能让验证码复活。
+        mail.verify(email, "login", devices.emailBinding(device), body.code(), clientAddress.resolve(req));
+        return devices.loginEmail(email, device);
     }
 
     @PostMapping("/client/start")

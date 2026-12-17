@@ -37,7 +37,15 @@ def render_compose(template):
         ("${QLM_ORIGIN:-http://127.0.0.1:18581}", "${QLM_ORIGIN:?请先配置正式站点}"),
         ("${QLM_AUTHORITY:-127.0.0.1:18581}", "${QLM_AUTHORITY:?请先配置站点主机}"),
         ("${QLM_DELIVERY:-disabled}", "${QLM_DELIVERY:?请先配置登录方式}"),
-        ("      QLM_OUTBOX: /run/qlm/outbox\n", "")
+        ("      QLM_OUTBOX: /run/qlm/outbox\n", "      QLM_RTC_INDEX: /run/qlm-rtc/online\n"),
+        ("      - ./qianlimu-account.jar:/app/qianlimu.jar:ro\n",
+         "      - ./qianlimu-account.jar:/app/qianlimu.jar:ro\n"
+         "      - type: bind\n"
+         "        source: ./rtc-presence\n"
+         "        target: /run/qlm-rtc\n"
+         "        read_only: true\n"
+         "        bind:\n"
+         "          create_host_path: false\n")
     )
     for old, new in edits:
         require(template.count(old) == 1, "请重新核对部署模板")
@@ -145,7 +153,7 @@ def mode(values):
     return "both" if mail and wx else ("qq" if mail else "wechat")
 
 
-def verify(values, candidate, *, rehearsal=False):
+def verify(values, candidate, *, rehearsal=False, prepare_index=False):
     serialize(values)
     expected = mode(values)
     require(values["QLM_ORIGIN"] == origin(values["QLM_AUTHORITY"], rehearsal)
@@ -164,6 +172,8 @@ def verify(values, candidate, *, rehearsal=False):
             "Compose 展开与原始输入不一致")
     issues = check_config.check_values(env, database, app["healthcheck"]["test"], expected)
     require(not issues, "请核对运营信息、私有凭据及数据库隔离设置")
+    if prepare_index and env.get("QLM_RTC_INDEX"):
+        upgrade.check_index_directory(create=True)
     return expected
 
 
@@ -271,10 +281,13 @@ def containers():
                     mounts[0].get("Destination") == "/var/lib/mysql", "现有数据库挂载或端口与正式环境不符")
         else:
             expect = {"18581/tcp": [{"HostIp": "127.0.0.1", "HostPort": upgrade.PUBLISHED}]}
-            files = [m for m in mounts if m.get("Type") != "tmpfs"]
-            require(bindings == expect and len(files) == 1 and files[0].get("Type") == "bind" and
-                    files[0].get("Destination") == "/app/qianlimu.jar" and not files[0].get("RW") and
-                    files[0].get("Source") == str(upgrade.ACTIVE), "正式服务挂载或端口与预期不符")
+            files = [{"type": m.get("Type"), "source": m.get("Source"), "target": m.get("Destination"),
+                      "read_only": m.get("RW") is False} for m in mounts if m.get("Type") != "tmpfs"]
+            require(bindings == expect, "正式服务端口与预期不符")
+            index = upgrade.INDEX_MOUNT + "/online" if len(files) == 2 else None
+            upgrade.verify_app_mounts(files, index)
+            if index:
+                upgrade.check_index_directory()
         result[name] = ident
     return result
 
@@ -282,10 +295,10 @@ def containers():
 def start():
     upgrade.local_project()
     values = read_env()
-    selected = verify(values, None)
     current = upgrade.digest(upgrade.ACTIVE)
     upgrade.inspect_jar(upgrade.ACTIVE, current)
     existing = containers()
+    selected = verify(values, None, prepare_index=True)
     if not existing:
         fresh_project()
         upgrade.run(upgrade.COMPOSE + ["up", "-d", "--pull", "never", "--no-build", "--wait",

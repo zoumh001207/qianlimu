@@ -41,7 +41,7 @@ component FingerprintBlock inherits Rectangle {
     content := VerticalLayout {
         width: parent.width; height: self.preferred-height;
         padding: 10px;
-        Text { text: root.fingerprint; color: #465a76; font-size: 11px; wrap: word-wrap; }
+        Text { text: root.fingerprint; color: #465a76; font-size: 13px; wrap: word-wrap; }
     }
 }
 
@@ -70,7 +70,7 @@ component DeviceRow inherits FlatSurface {
                 }
                 Text {
                     text: "ID: " + (root.device.device-id == "" ? "—" : root.device.device-id);
-                    font-size: 11px; color: WorkbenchStyle.muted; overflow: elide;
+                    font-size: 13px; color: WorkbenchStyle.muted; overflow: elide;
                 }
             }
             if !root.confirming: SettingsButton {
@@ -93,7 +93,7 @@ component DeviceRow inherits FlatSurface {
         if root.confirming: HorizontalLayout {
             spacing: 12px;
             Text {
-                text: TrustStrings.confirm; font-size: 11px;
+                text: TrustStrings.confirm; font-size: 13px;
                 color: WorkbenchStyle.muted; wrap: word-wrap;
                 horizontal-stretch: 1; min-width: 0px; vertical-alignment: center;
             }
@@ -174,10 +174,10 @@ export component TrustedDevicesDialog inherits Rectangle {
                             }
                         }
                         if root.error != "": Text {
-                            text: root.error; color: #b33c39; font-size: 11px; wrap: word-wrap;
+                            text: root.error; color: #b33c39; font-size: 13px; wrap: word-wrap;
                         }
                         if root.notice != "": Text {
-                            text: root.notice; color: #28734a; font-size: 11px; wrap: word-wrap;
+                            text: root.notice; color: #28734a; font-size: 13px; wrap: word-wrap;
                         }
                     }
                 }
@@ -196,7 +196,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                             x: saved-title.preferred-width + 6px;
                             width: self.preferred-width; height: self.preferred-height;
                             y: parent.baseline - self.font-metrics.ascent;
-                            text: "" + root.devices.length; font-size: 12px; color: WorkbenchStyle.muted;
+                            text: "" + root.devices.length; font-size: 14px; color: WorkbenchStyle.muted;
                         }
                     }
                     if root.devices.length == 0: FlatSurface {
@@ -204,7 +204,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                         outline-color: UiSurface.edge; border-radius: UiRadius.control;
                         Text {
                             x: 14px; width: parent.width - 28px; height: parent.height;
-                            text: TrustStrings.empty; font-size: 12px; color: WorkbenchStyle.muted;
+                            text: TrustStrings.empty; font-size: 14px; color: WorkbenchStyle.muted;
                             horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
                         }
                     }
@@ -248,7 +248,7 @@ export component TrustedDevicesDialog inherits Rectangle {
                             }
                             Text {
                                 text: root.copy-error != "" ? root.copy-error : root.copy-notice;
-                                color: root.copy-error != "" ? #b33c39 : #28734a; font-size: 11px;
+                                color: root.copy-error != "" ? #b33c39 : #28734a; font-size: 13px;
                                 horizontal-stretch: 1; min-width: 0px; wrap: word-wrap;
                                 horizontal-alignment: right; vertical-alignment: center;
                             }

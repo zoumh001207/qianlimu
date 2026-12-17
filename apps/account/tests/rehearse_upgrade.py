@@ -28,9 +28,11 @@ def candidate(root, name):
 
 def compatible(before, after):
     require(all(after.get(key) == value for key, value in before.items()), "旧迁移已变化")
-    require(set(after) == {"V1__account.sql", "V2__identity_environment.sql",
-                           "V3__session_verification.sql", "V4__device_receipt.sql"}, "演练只覆盖到 V4")
-    require(set(after) - set(before) <= {"V4__device_receipt.sql"}, "基线服务包须已包含 V3")
+    base = {"V1__account.sql", "V2__identity_environment.sql", "V3__session_verification.sql"}
+    receipt = base | {"V4__device_receipt.sql"}
+    target = receipt | {"V5__personal_computers.sql"}
+    require(set(after) == target, "演练只覆盖到 V5")
+    require(set(before) in (base, receipt, target), "基线服务包须已包含连续的 V1 至 V3 迁移")
 
 
 def baseline(upgrade, root, current, previous):
@@ -228,8 +230,8 @@ def exercise(backup, upgrade, previous, newer, check_expiry=False):
             require(len(final["devices"]) == (4 if check_expiry else 3) and len(final["sessions"]) == 4
                     and not any(s["pendingReceipt"] for s in final["sessions"]), "再升级后会话不完整")
             require(backup.command(mysql, input=b"SELECT COUNT(*) FROM flyway_schema_history WHERE success=1;\n")
-                    .strip() == b"4", "数据库迁移次数异常")
-            print("通过  再升级后原浏览器与三台设备仍可用，四次迁移无重复", flush=True)
+                    .strip() == b"5", "数据库迁移次数异常")
+            print("通过  再升级后原浏览器与三台设备仍可用，五次迁移无重复", flush=True)
     require(not backup.temporary_exists(database), "未释放演练数据库")
     print("通过  演练容器已释放，无外部网络或端口映射", flush=True)
 

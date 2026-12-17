@@ -1,0 +1,389 @@
+import type { OS } from './art'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
+import {
+  type Client,
+  type Device,
+  type Mode,
+  type Platform,
+  type Store,
+  type Preferences,
+  type RemoteFile,
+  type Transfer,
+  cleanID,
+  extraID,
+  mainID,
+  selfID,
+  guestDevice,
+  initialStore,
+  makeId,
+  transferTime,
+} from './data'
+export type DialogState =
+  | { type: 'download'; os?: OS }
+  | { type: 'guide' | 'reset' | 'clear' | 'mine' | 'quick' | 'about' | 'add' | 'chooseTransfer' }
+  | {
+      type: 'connect' | 'permission' | 'sleep' | 'device' | 'rename' | 'link' | 'transfer' | 'end'
+      device: Device
+      mode?: Mode
+      from?: Client
+      validated?: boolean
+      select?: string
+    }
+  | { type: 'feature'; index: number }
+  | { type: 'preview'; host: string; file: RemoteFile }
+  | { type: 'removeTransfer'; id: string }
+export type Route = { platform: Platform; tab: string; host?: string; mode?: Mode; dual?: boolean }
+const knownPC = ['control', 'devices', 'transfers', 'history', 'settings', 'remote']
+const knownApp = ['devices', 'transfers', 'history', 'profile', 'remote']
+function routeFromHash(): Route {
+  if (typeof location === 'undefined') return { platform: 'home', tab: 'home' }
+  if (location.hash === '#demo')
+    return { platform: 'app', tab: 'remote', host: mainID, mode: 'control', dual: true }
+  const [platform, tab, host, rawMode] = location.hash.slice(1).split('/')
+  const key = platform || document.documentElement.dataset.entry
+  if (key === 'duo') return { platform: 'app', tab: 'remote', host: mainID, mode: 'control', dual: true }
+  if (key === 'pc' || key === 'app') {
+    const pages = key === 'pc' ? knownPC : knownApp
+    const target = pages.includes(tab) ? tab : pages[0]
+    return { platform: key, tab: target, host, mode: rawMode === 'view' ? 'view' : 'control' }
+  }
+  return { platform: 'home', tab: platform || 'home' }
+}
+const KEY = 'qianlimu-experience-v1'
+function restore() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(KEY) || 'null') as Store | null
+    if (cached?.devices?.some((d) => d.id === mainID) && cached.prefs && cached.transfers && cached.events)
+      return cached
+  } catch {}
+  return initialStore()
+}
+type Change = Partial<Store> | ((s: Store) => Store)
+function useOrbitState() {
+  const [state, update] = useState<Store>(restore)
+  const [route, setRoute] = useState<Route>(routeFromHash)
+  const [modal, setModal] = useState<DialogState | null>(null)
+  const [message, setMessage] = useState('')
+  const [wide, setWide] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [returnPath, setReturnPath] = useState('')
+  const [prefill, setPrefill] = useState('')
+  const [active, setActive] = useState<{ host: string; mode: Mode; start: number; from: Client } | null>(null)
+  const toastRef = useRef<number>(0)
+  // 浏览器本地只共享演示数据，路由、弹窗与光标留在各自窗口。
+  const live = useRef(state)
+  const lastSaved = useRef('')
+  const patch = (change: Change) => {
+    let before = live.current
+    try {
+      const latest = localStorage.getItem(KEY)
+      if (latest && latest !== lastSaved.current) {
+        before = restore()
+        lastSaved.current = latest
+      }
+    } catch {}
+    const next = typeof change === 'function' ? change(before) : { ...before, ...change }
+    if (next === before && before === live.current) return
+    live.current = next
+    const encoded = JSON.stringify(next)
+    try {
+      if (encoded !== lastSaved.current) localStorage.setItem(KEY, encoded)
+      lastSaved.current = encoded
+    } catch {}
+    update(next)
+  }
+  const setPrefs = (values: Partial<Preferences>) => patch((s) => ({ ...s, prefs: { ...s.prefs, ...values } }))
+  const setDevice = (id: string, values: Partial<Device>) =>
+    patch((s) => ({ ...s, devices: s.devices.map((d) => (d.id === id ? { ...d, ...values } : d)) }))
+  const setTransfer = (id: string, values: Partial<Transfer>) =>
+    patch((s) => ({
+      ...s,
+      transfers: s.transfers.map((t) => {
+        if (t.id !== id) return t
+        const next = { ...t, ...values }
+        if (values.state === 'running') next.since = Date.now() - (next.progress * transferTime(t)) / 100
+        return next
+      }),
+    }))
+  const toast = (msg: string) => {
+    window.clearTimeout(toastRef.current)
+    setMessage(msg)
+    toastRef.current = window.setTimeout(() => setMessage(''), 3000)
+  }
+  const close = () => setModal(null)
+  function go(path: string) {
+    close()
+    setMessage('')
+    if (location.hash === '#' + path) {
+      setRoute(routeFromHash())
+      return
+    }
+    location.hash = path
+  }
+  useEffect(() => {
+    function onHash() {
+      setRoute(routeFromHash())
+      setModal(null)
+      setMessage('')
+      setWide(false)
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  useEffect(() => {
+    function sync() {
+      try {
+        const encoded = localStorage.getItem(KEY)
+        if (!encoded || encoded === lastSaved.current) return
+        lastSaved.current = encoded
+        live.current = restore()
+        update(live.current)
+      } catch {}
+    }
+    function storageChange(e: StorageEvent) {
+      if (e.key === KEY) sync()
+    }
+    window.addEventListener('storage', storageChange)
+    window.addEventListener('pageshow', sync)
+    sync()
+    return () => {
+      window.removeEventListener('storage', storageChange)
+      window.removeEventListener('pageshow', sync)
+    }
+  }, [])
+  const running = state.transfers.some((t) => t.state === 'running')
+  useEffect(() => {
+    if (!running) return
+    const tick = window.setInterval(
+      () =>
+        patch((s) => ({
+          ...s,
+          transfers: s.transfers.map((t) => {
+            if (t.state !== 'running') return t
+            const p = Math.max(
+              t.progress,
+              Math.min(100, Math.floor(((Date.now() - (t.since ?? t.added)) * 100) / transferTime(t))),
+            )
+            return { ...t, progress: p, state: p === 100 ? 'done' : 'running' }
+          }),
+        })),
+      165,
+    )
+    return () => window.clearInterval(tick)
+  }, [running])
+  const client: Client =
+    route.platform === 'app' ||
+    (route.platform === 'home' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(max-width:700px)').matches)
+      ? 'app'
+      : 'pc'
+  const self = state.devices.find((d) => d.id === selfID)!
+  const primary = state.devices.find((d) => d.id === mainID)!
+  const devices = state.devices.filter((d) => client === 'app' || !d.local)
+  const current = state.devices.find((d) => d.id === route.host)
+  const remote = route.tab === 'remote' && !!current
+  useEffect(() => {
+    if (route.tab === 'remote' && !current) {
+      history.replaceState(null, '', '#' + client)
+      setRoute(routeFromHash())
+      close()
+    }
+  }, [route, current?.id])
+  useEffect(() => {
+    if (
+      active &&
+      (!remote || current?.id !== active.host || route.platform !== active.from || route.mode !== active.mode)
+    ) {
+      const event = {
+        ...active,
+        seconds: Math.max(1, Math.round((Date.now() - active.start) / 1000)),
+        id: makeId(),
+      }
+      patch((s) => ({ ...s, events: [event, ...s.events].slice(0, 50) }))
+      setActive(null)
+    }
+    if (
+      remote &&
+      current &&
+      (!active || active.host !== current.id || active.from !== client || route.mode !== active.mode)
+    ) {
+      setActive({ host: current.id, from: client, start: Date.now(), mode: route.mode || 'control' })
+    }
+    if (!remote) setWide(false)
+  }, [route, remote])
+  useEffect(() => {
+    document.title =
+      route.platform === 'home'
+        ? '千里目 · 近在手边'
+        : (remote ? current?.name + ' · ' : '') +
+          (route.dual ? '双屏联动' : client === 'pc' ? 'PC 客户端' : '手机 App') +
+          ' · 千里目'
+    if (route.platform !== 'home') document.getElementById('workspace')?.focus({ preventScroll: true })
+  }, [route])
+  const byID = (id: string) =>
+    state.devices.find((d) => d.id === id) || (id === extraID ? guestDevice : undefined)
+  function validateID(input: string, from: Client = client) {
+    const id = cleanID(input)
+    if (!/^\d{9}$/.test(id)) return '请输入 9 位数字设备码'
+    if (id === selfID && from === 'pc') return '这是本机设备码，请切换到手机 App 连接本机'
+    if (!byID(id)) return '找不到这台设备，试试演示设备码 526 918 370'
+    if (id === selfID && !state.prefs.allow) return '这台电脑已关闭“允许连接本机”，请先在 PC 设置中开启'
+    return ''
+  }
+  function request(device: Device, mode: Mode = 'control', verify = false, from: Client = client) {
+    if (!device.online) {
+      setModal({ type: 'sleep', device, mode, from, validated: !verify })
+      return
+    }
+    if (device.local && !state.prefs.allow) {
+      setModal({ type: 'device', device })
+      return
+    }
+    if (verify) {
+      setModal({ type: 'connect', device, mode, from })
+      return
+    }
+    if (device.local && state.prefs.confirm) {
+      setModal({ type: 'permission', device, mode, from })
+      return
+    }
+    authorize(device, mode, from)
+  }
+  function authorize(device: Device, mode: Mode, from: Client) {
+    if (device.local && !live.current.prefs.allow) {
+      setModal({ type: 'device', device })
+      return
+    }
+    if (!live.current.devices.some((d) => d.id === device.id))
+      patch((s) => ({ ...s, devices: [...s.devices, device] }))
+    setModal({ type: mode === 'send' ? 'transfer' : 'link', device, mode, from })
+  }
+  function start(device: Device, mode: Mode, from: Client) {
+    if (device.local && !live.current.prefs.allow) {
+      setModal({ type: 'device', device })
+      return
+    }
+    const path = route.platform === 'home' ? 'home' : location.hash.slice(1) || client
+    setReturnPath(path.includes('remote') ? from : path)
+    setDevice(device.id, { last: '刚刚' })
+    go(from + '/remote/' + device.id + '/' + mode)
+  }
+  function disconnect(destination?: string) {
+    const path = destination || returnPath || client
+    setReturnPath('')
+    setExpanded(false)
+    setWide(false)
+    close()
+    history.replaceState(null, '', '#' + path)
+    setRoute(routeFromHash())
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    window.setTimeout(() => toast('已断开远程连接'), 160)
+  }
+  function pairFromMobile() {
+    setPrefill(selfID)
+    go('app')
+  }
+  function enterDual() {
+    if (route.dual) {
+      setWide(false)
+      return
+    }
+    setReturnPath(route.platform === 'home' ? 'home' : remote ? client : location.hash.slice(1) || client)
+    setExpanded(false)
+    go('duo')
+  }
+  function send(files: RemoteFile[], direction: Transfer['direction'], host: string) {
+    const tasks = files.map((file): Transfer => ({
+      id: makeId(),
+      host,
+      direction,
+      file,
+      added: Date.now(),
+      progress: 0,
+      state: 'running',
+    }))
+    patch((s) => ({ ...s, transfers: [...tasks, ...s.transfers] }))
+    if (!remote) go(((modal && 'from' in modal && modal.from) || client) + '/transfers')
+    else close()
+    window.setTimeout(() => toast(tasks.length + ' 个文件已加入传输队列'), 140)
+  }
+  function reset() {
+    setWide(false)
+    setExpanded(false)
+    setActive(null)
+    setReturnPath('')
+    patch(initialStore())
+    close()
+    if (remote) go(client)
+    window.setTimeout(() => toast('已恢复初始演示数据'), 150)
+  }
+  async function copy(value: string, name = '设备码') {
+    try {
+      await navigator.clipboard.writeText(value)
+      toast(name + '已复制')
+    } catch {
+      const box = document.createElement('textarea')
+      box.value = value
+      box.style.position = 'fixed'
+      box.style.opacity = '0'
+      document.body.append(box)
+      box.select()
+      let success = false
+      try {
+        success = document.execCommand('copy')
+      } catch {}
+      box.remove()
+      toast(success ? name + '已复制' : '请选中并手动复制 ' + value)
+    }
+  }
+  return {
+    prefill,
+    setPrefill,
+    pairFromMobile,
+    enterDual,
+    state,
+    patch,
+    setDevice,
+    setTransfer,
+    setPrefs,
+    client,
+    route,
+    modal,
+    setModal,
+    close,
+    go,
+    request,
+    authorize,
+    byID,
+    validateID,
+    copy,
+    message,
+    toast,
+    devices,
+    self,
+    primary,
+    current,
+    remote,
+    start,
+    disconnect,
+    send,
+    reset,
+    active,
+    wide,
+    setWide,
+    expanded,
+    setExpanded,
+  }
+}
+const OrbitContext = createContext<ReturnType<typeof useOrbitState> | null>(null)
+export function Provider({ children }: { children: React.ReactNode }) {
+  const value = useOrbitState()
+  return <OrbitContext.Provider value={value}>{children}</OrbitContext.Provider>
+}
+export function useOrbit() {
+  const ctx = useContext(OrbitContext)
+  if (!ctx) throw new Error('未初始化演示状态')
+  return ctx
+}

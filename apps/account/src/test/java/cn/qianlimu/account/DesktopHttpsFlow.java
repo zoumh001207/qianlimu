@@ -39,6 +39,14 @@ final class DesktopHttpsFlow {
         return client;
     }
 
+    static Process directory(TestTls tls, String origin) throws Exception {
+        return start(tls, origin, "--https-directory");
+    }
+
+    static Process controller(TestTls tls, String origin) throws Exception {
+        return start(tls, origin, "--https-controller");
+    }
+
     static Process trusted(TestTls tls, String origin) throws Exception {
         return start(tls, origin, "--https-trusted");
     }

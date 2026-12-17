@@ -7,6 +7,8 @@ export function clamp(value: number, low: number, high: number): number {
 interface KeyboardBounds { x: number; y: number; width: number; height: number; bottomAligned?: boolean; }
 export class RemoteViewport {
   private static readonly POINTER_INSET: number = 18;
+  // 只在竖屏适配状态下采用顶部工具栏高度，渲染、光标与触点共享这个原点。
+  portraitHeader: number = 0;
   private containerWidth: number = 0;
   private containerHeight: number = 0;
   fixedPicture: boolean = false;
@@ -38,7 +40,13 @@ export class RemoteViewport {
   height(): number { return this.baseHeight * this.scale; }
   canPanForPointer(): boolean { return this.scale > 1.001 && !this.fixedPicture; }
   left(): number { return this.baseLeft + this.baseWidth * (1 - this.scale) / 2 + this.offsetX + this.keyboardMouseOffsetX; }
+  hasPortraitHeader(): boolean {
+    return this.portraitHeader > 0 && !this.keyboard && this.scale === 1 &&
+      this.offsetX === 0 && this.offsetY === 0 && this.containerHeight > this.containerWidth &&
+      this.portraitHeader <= this.baseTop;
+  }
   private basePictureTop(): number {
+    if (this.hasPortraitHeader()) return this.portraitHeader;
     return this.baseTop + this.baseHeight * (1 - this.scale) / 2 + this.offsetY;
   }
   top(): number { return this.basePictureTop() + this.keyboardMouseOffsetY - this.keyboardLift(); }
@@ -95,9 +103,11 @@ export class RemoteViewport {
     if (next === 1) { this.resetTransform(); return; }
     const fx = x - this.baseLeft - this.baseWidth / 2;
     const fy = y - this.baseTop - this.baseHeight / 2 - this.keyboardMouseOffsetY + this.keyboardLift();
+    // 修改横向偏移前读取原来的画面位置，偏离中心的双指缩放也要保留纵向焦点。
+    const oldOffsetY = this.hasPortraitHeader() ? this.portraitHeader - this.baseTop : this.offsetY;
     this.offsetX = fx - (fx - this.offsetX - this.keyboardMouseOffsetX) * ratio + dx;
     this.keyboardMouseOffsetX = 0;
-    this.offsetY = fy - (fy - this.offsetY) * ratio + dy;
+    this.offsetY = fy - (fy - oldOffsetY) * ratio + dy;
     this.scale = next; this.constrain();
   }
   private takeOverKeyboardPan(): void {

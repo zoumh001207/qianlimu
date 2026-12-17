@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 record AccountSettings(URI origin, String secret, String delivery, Path outbox, boolean qqOnly,
                        String smtpHost, int smtpPort, String smtpUser, String smtpPassword, String smtpFrom,
                        String wechatId, String wechatSecret, String publicContact, String operator) {
-    static final String AGREEMENT = "2026-12-13.1";
+    static final String AGREEMENT = "2026-12-15.1";
 
     AccountSettings {
         if (secret == null || !secret.matches("[A-Za-z0-9_+/=-]{43,256}")) {
@@ -61,7 +61,7 @@ record AccountSettings(URI origin, String secret, String delivery, Path outbox, 
 
     boolean localQq() { return delivery.equals("local-qq"); }
     // 本机版的存储位置、可访问范围和登录方式独立，协议记录也与正式站点区分。
-    String agreement() { return localQq() ? "2026-12-14.qq-local.1" : AGREEMENT; }
+    String agreement() { return localQq() ? "2026-12-15.qq-local.1" : AGREEMENT; }
     boolean sendsMail() { return localQq() || delivery.equals("smtp"); }
     boolean wechat() { return !wechatId.isBlank(); }
     boolean secure() { return "https".equals(origin.getScheme()); }

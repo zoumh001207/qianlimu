@@ -44,6 +44,202 @@ private extension EnvironmentValues {
     }
 }
 
+private struct PortraitSessionTools: View {
+    @ObservedObject var session: RemoteSessionModel
+    let layout: PortraitSessionLayout
+    let started: TimeInterval
+    @Binding var marking: Bool
+    let showMenu: (Bool) -> Void
+    let keyboard: () -> Void
+    let file: () -> Void
+    let disconnect: () -> Void
+    let releaseInput: () -> Void
+    @State private var strokes: [Path] = []
+    @State private var points = 0
+
+    private static let night = Color(red: 0.067, green: 0.094, blue: 0.15)
+    private static let secondary = Color(red: 0.7, green: 0.79, blue: 0.9)
+    private static let online = Color(red: 0.35, green: 0.93, blue: 0.73)
+
+    private var title: String {
+        let name = session.recentConnections.first { $0.remoteID == session.remoteID }?.displayName ?? ""
+        return name.isEmpty ? session.remoteID : name
+    }
+
+    private var status: some View {
+        HStack(spacing: 10) {
+            Button { showMenu(false) } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Circle().fill(Self.online).frame(width: 7, height: 7)
+                        Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(Self.secondary)
+                    }
+                    HStack(spacing: 7) {
+                        Image(systemName: "chart.bar.fill").font(.caption)
+                        Text(RemoteNetworkSnapshot.latency(session.networkSnapshot.rttMilliseconds))
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("│").foregroundStyle(Self.secondary.opacity(0.5))
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            let sec = max(0, Int(ProcessInfo.processInfo.systemUptime - started))
+                            Text(String(format: "%02d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60))
+                                .font(.system(size: 12)).monospacedDigit().foregroundStyle(Self.secondary)
+                        }
+                    }.lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Self.online)
+                }.frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(Rectangle())
+            }.accessibilityHint(NSLocalizedString("更多操作", comment: "")).disabled(marking)
+            Button(action: disconnect) {
+                HStack(spacing: 5) {
+                    Image(systemName: "phone.down.fill")
+                    Text(NSLocalizedString("断开", comment: "")).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 12).frame(minHeight: 41)
+                .background(Color(red: 0.84, green: 0.2, blue: 0.29), in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .padding(.horizontal, 18)
+        .frame(height: PortraitSessionLayout.header)
+        .background(Self.night)
+    }
+
+    private var pad: some View {
+        let watch = session.viewOnly
+        return VStack(spacing: 0) {
+            HStack {
+                Text(marking ? NSLocalizedString("标注", comment: "") :
+                    watch ? NSLocalizedString("仅观看", comment: "") : NSLocalizedString("触控板", comment: ""))
+                    .font(.system(size: 14, weight: .medium))
+                Spacer(minLength: 8)
+                if !watch && !marking {
+                    Text(NSLocalizedString("轻点单击，滑动移动", comment: ""))
+                        .font(.system(size: 11)).foregroundStyle(Self.secondary)
+                }
+            }.lineLimit(1).minimumScaleFactor(0.65).frame(height: 45)
+            ZStack {
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(Color(red: 0.12, green: 0.17, blue: 0.25))
+                Canvas { context, size in
+                    for y in stride(from: CGFloat(14), to: size.height - 8, by: 13) {
+                        for x in stride(from: CGFloat(14), to: size.width - 8, by: 13) {
+                            let dot = Path(ellipseIn: CGRect(x: x, y: y, width: 1, height: 1))
+                            context.fill(dot, with: .color(Self.secondary.opacity(0.24)))
+                        }
+                    }
+                }
+                VStack(spacing: 9) {
+                    Image(systemName: marking ? "pencil.tip" : "rectangle.split.1x2")
+                        .font(.system(size: 24, weight: .light))
+                    Text(marking ? NSLocalizedString("仅在本机显示标注", comment: "") :
+                        watch ? NSLocalizedString("仅观看", comment: "") :
+                        NSLocalizedString("双指滚动，捏合缩放", comment: ""))
+                        .font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.65)
+                }.foregroundStyle(Self.secondary)
+            }
+            .overlay { RoundedRectangle(cornerRadius: 18).stroke(Self.secondary.opacity(0.2)) }
+        }
+        .padding(.horizontal, 18)
+        .background(Self.night)
+        .allowsHitTesting(false)
+    }
+
+    private func tool(_ title: String, _ symbol: String, enabled: Bool = true,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 19))
+                Text(title).font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .contentShape(Rectangle())
+        }.disabled(!enabled).opacity(enabled ? 1 : 0.45)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 0) {
+            if marking {
+                tool(NSLocalizedString("撤销", comment: ""), "arrow.uturn.backward", enabled: !strokes.isEmpty) {
+                    if !strokes.isEmpty { strokes.removeLast() }
+                    points = 0
+                }
+                tool(NSLocalizedString("清除", comment: ""), "trash", enabled: !strokes.isEmpty) {
+                    strokes.removeAll()
+                    points = 0
+                }
+                tool(NSLocalizedString("完成", comment: ""), "checkmark") {
+                    strokes.removeAll()
+                    points = 0
+                    marking = false
+                }
+            } else {
+                tool(NSLocalizedString("键盘", comment: ""), "keyboard", enabled: !session.viewOnly, action: keyboard)
+                tool(NSLocalizedString("文件", comment: ""), "folder", enabled: !session.viewOnly, action: file)
+                tool(NSLocalizedString("画质", comment: ""), "display") { showMenu(true) }
+                tool(session.audioEnabled ? NSLocalizedString("声音", comment: "") : NSLocalizedString("静音", comment: ""),
+                     session.audioEnabled ? "speaker.wave.2" : "speaker.slash", action: session.toggleAudio)
+                tool(NSLocalizedString("标注", comment: ""), "pencil", enabled: !session.viewOnly) {
+                    releaseInput()
+                    marking = true
+                }
+                tool(NSLocalizedString("横屏", comment: ""), "rectangle.landscape.rotate") {
+                    releaseInput()
+                    AppOrientation.requestLandscapeOnce()
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: PortraitSessionLayout.tools)
+        .background(Self.night.ignoresSafeArea(edges: .bottom))
+    }
+
+    // 标注只绘制在本端的透明层上。标注期间底层手势识别器和硬件输入均停用。
+    private var canvas: some View {
+        GeometryReader { proxy in
+            Canvas { context, _ in
+                for stroke in strokes {
+                    context.stroke(stroke, with: .color(Color(red: 1, green: 0.26, blue: 0.36)),
+                                   style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                let point = CGPoint(x: min(proxy.size.width, max(0, value.location.x)),
+                                    y: min(proxy.size.height, max(0, value.location.y)))
+                if points == 0 {
+                    if strokes.count == 128 { strokes.removeFirst() }
+                    var path = Path()
+                    path.move(to: point)
+                    path.addLine(to: CGPoint(x: point.x + 0.1, y: point.y))
+                    strokes.append(path)
+                } else if points < 2048, !strokes.isEmpty {
+                    strokes[strokes.count - 1].addLine(to: point)
+                }
+                points += 1
+            }.onEnded { _ in points = 0 })
+        }.clipped()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            status
+            if marking {
+                canvas.frame(height: layout.videoHeight)
+            } else {
+                Color.clear.frame(height: layout.videoHeight).allowsHitTesting(false)
+            }
+            pad
+            actions
+        }
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+        .onValueChange(of: layout.videoHeight) { _ in
+            strokes.removeAll()
+            points = 0
+        }
+    }
+}
+
 struct RemoteSessionView: View {
     @ObservedObject var session: RemoteSessionModel
     @Environment(\.scenePhase) private var scenePhase
@@ -74,6 +270,9 @@ struct RemoteSessionView: View {
     @State private var disconnectConfirmationVisible = false
     @State private var cursorPosition: CGPoint?
     @State private var statusMenuVisible = false
+    @State private var showVideoFirst = false
+    @State private var marking = false
+    @State private var sessionStart = ProcessInfo.processInfo.systemUptime
     private static let orbDiameter: CGFloat = 54
     @State private var statusOrbIdle = false
     @State private var statusOrbHovered = false
@@ -87,8 +286,10 @@ struct RemoteSessionView: View {
     var body: some View {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
         let videoEdges: Edge.Set = hasVerticalSystemBar ? .all : (isPhone ? .bottom : [])
-        let lift = keyboardLift
-        let mouseLayout = virtualMouseLayout(keyboardLift: lift)
+        let portrait = portraitLayout
+        // 视频和触摸坐标沿用同一份平移量，避免画面上移后指针仍指向原来的位置。
+        let lift = keyboardLift + (portrait?.lift ?? 0)
+        let mouseLayout = marking ? nil : virtualMouseLayout(portrait: portrait)
         ZStack {
             Color.black.ignoresSafeArea()
             GeometryReader { proxy in
@@ -134,7 +335,7 @@ struct RemoteSessionView: View {
                         keyboardLift: lift,
                         fittedKeyboardPanLimit: fittedKeyboardPanLimit,
                         keyboardViewportChanged: keyboardInputVisible ? { keyboardViewport = $0 } : nil,
-                        hardwareInputEnabled: !session.viewOnly && session.isConnected && session.hasVideoFrame && scenePhase == .active
+                        hardwareInputEnabled: !marking && !session.viewOnly && session.isConnected && session.hasVideoFrame && scenePhase == .active
                             && !gameActive && !statusMenuVisible && !disconnectConfirmationVisible
                             && !showingFileImporter && !shortcutManagerVisible && !session.privacyScreen.unlockNotice
                             && session.remoteUpdateMessage == nil,
@@ -142,7 +343,7 @@ struct RemoteSessionView: View {
                         sendKey: session.sendKeyState,
                         keyboardInputContext: systemKeyboardContext,
                         videoSize: session.displayGeometrySize,
-                        viewOnly: session.viewOnly,
+                        viewOnly: session.viewOnly || marking,
                         nativeTouch: session.nativeTouchEnabled && scenePhase == .active,
                         nativePen: session.supportsNativePen,
                         sendTouch: { session.bridge.sendTouch(contacts: $0, display: session.selectedDisplay) },
@@ -179,7 +380,7 @@ struct RemoteSessionView: View {
                         }
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
-                    .allowsHitTesting(!gameActive && session.hasVideoFrame)
+                    .allowsHitTesting(!gameActive && !marking && session.hasVideoFrame)
 
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
@@ -238,7 +439,10 @@ struct RemoteSessionView: View {
                 .zIndex(20)
             }
 
-            floatingStatusControls(mouseLayout: mouseLayout)
+            if let portrait {
+                portraitTools(portrait).zIndex(24)
+            }
+            floatingStatusControls(mouseLayout: mouseLayout, portrait: portrait != nil)
                 .zIndex(30)
 
             if session.isConnected && session.privacyScreen.unlockNotice {
@@ -260,6 +464,12 @@ struct RemoteSessionView: View {
                     .padding(.horizontal, 16).padding(.top, 64)
                     .allowsHitTesting(false)
             }
+        }
+        .onValueChange(of: portrait != nil && !session.viewOnly) { allowed in
+            if !allowed { marking = false }
+        }
+        .onValueChange(of: statusMenuVisible) { visible in
+            if !visible { showVideoFirst = false }
         }
         .task(id: session.isConnected) {
             showViewOnlyNotice = session.isConnected && session.viewOnly
@@ -309,6 +519,7 @@ struct RemoteSessionView: View {
             }
         }
         .onDisappear {
+            marking = false
             editingGameControls = false
             mouseInput.releaseAll()
             mouseInput.send = nil
@@ -322,6 +533,7 @@ struct RemoteSessionView: View {
             statusOrbIdle = false
         }
         .onValueChange(of: session.selectedDisplay) { _ in
+            marking = false
             gameActive = false
             mouseInput.lastPrimaryInput = nil
             keyboardViewport = .keepViewport
@@ -361,6 +573,7 @@ struct RemoteSessionView: View {
             }
         }
         .onValueChange(of: session.isConnected) { connected in
+            if connected { sessionStart = ProcessInfo.processInfo.systemUptime }
             if !connected {
                 gameActive = false
                 mouseInput.releaseAll()
@@ -491,7 +704,51 @@ struct RemoteSessionView: View {
         }
     }
 
-    private func floatingStatusControls(mouseLayout: VirtualMouseLayout?) -> some View {
+    private var portraitLayout: PortraitSessionLayout? {
+        guard UIDevice.current.userInterfaceIdiom == .phone,
+              session.isConnected, session.hasVideoFrame, scenePhase == .active,
+              !gameActive, !keyboardInputVisible, !session.nativeTouchEnabled,
+              !session.preferences.fixedMousePointer, session.preferences.mouseControlMode == .relative,
+              viewport.scale == 1, viewport.offset == .zero, let video = viewportVideoRect else { return nil }
+        return PortraitSessionLayout(surface: surfaceFrame, controls: controlsFrame, video: video)
+    }
+
+    private func portraitTools(_ layout: PortraitSessionLayout) -> some View {
+        PortraitSessionTools(session: session, layout: layout, started: sessionStart, marking: $marking,
+            showMenu: { video in
+                showVideoFirst = video
+                toggleStatusMenu()
+            },
+            keyboard: toggleSessionKeyboard, file: chooseSessionFile,
+            disconnect: confirmSessionDisconnect, releaseInput: mouseInput.releaseAll)
+            .allowsHitTesting(!statusMenuVisible && !disconnectConfirmationVisible && !session.privacyScreen.unlockNotice)
+    }
+
+    private func toggleSessionKeyboard() {
+        mouseInput.releaseAll()
+        statusMenuVisible = false
+        if !keyboardInputVisible { keyboardMode = .system }
+        keyboardInputVisible.toggle()
+    }
+
+    private func chooseSessionFile() {
+        mouseInput.releaseAll()
+        statusMenuVisible = false
+        keyboardInputVisible = false
+        showingFileImporter = true
+    }
+
+    private func confirmSessionDisconnect() {
+        mouseInput.releaseAll()
+        statusMenuVisible = false
+        keyboardInputVisible = false
+        withAnimation(.easeOut(duration: 0.18)) {
+            session.disconnectLockFailed = false
+            disconnectConfirmationVisible = true
+        }
+    }
+
+    private func floatingStatusControls(mouseLayout: VirtualMouseLayout?, portrait: Bool) -> some View {
         // Keep the orb and expanded menu inside the safe area so their initial
         // positions and drag bounds clear the Dynamic Island in either orientation.
         GeometryReader { proxy in
@@ -550,6 +807,7 @@ struct RemoteSessionView: View {
                         FloatingSessionMenu(
                             session: session,
                             columnCount: menuColumns,
+                            initiallyVideo: showVideoFirst,
                             gameActive: gameActive,
                             toggleViewOnly: {
                                 mouseInput.releaseAll()
@@ -575,30 +833,14 @@ struct RemoteSessionView: View {
                                 statusMenuVisible = false
                             },
                             releaseMouse: mouseInput.releaseAll,
-                            showKeyboard: {
-                                statusMenuVisible = false
-                                if !keyboardInputVisible { keyboardMode = .system }
-                                keyboardInputVisible.toggle()
-                            },
-                            chooseFile: {
-                                statusMenuVisible = false
-                                keyboardInputVisible = false
-                                showingFileImporter = true
-                            },
+                            showKeyboard: toggleSessionKeyboard,
+                            chooseFile: chooseSessionFile,
                             close: {
                                 withAnimation(.easeOut(duration: 0.14)) {
                                     statusMenuVisible = false
                                 }
                             },
-                            disconnect: {
-                                mouseInput.releaseAll()
-                                statusMenuVisible = false
-                                keyboardInputVisible = false
-                                withAnimation(.easeOut(duration: 0.18)) {
-                                    session.disconnectLockFailed = false
-                                    disconnectConfirmationVisible = true
-                                }
-                            }
+                            disconnect: confirmSessionDisconnect
                         )
                         .transition(.scale(scale: 0.94, anchor: .topTrailing)
                             .combined(with: .opacity))
@@ -609,7 +851,8 @@ struct RemoteSessionView: View {
 
                 CrossDeskStatusOrb(isExpanded: statusMenuVisible)
                     .frame(width: Self.orbDiameter, height: Self.orbDiameter)
-                    .opacity(statusOrbIdle ? 0.5 : 1)
+                    .opacity(portrait && !statusMenuVisible ? 0 : statusOrbIdle ? 0.5 : 1)
+                    .accessibilityHidden(portrait && !statusMenuVisible)
                     .offset(x: statusOrbIdle ? (dockedLeading ? -radius : radius) : 0)
                     .animation(.easeOut(duration: 0.16), value: statusOrbIdle)
                     // Only the artwork retracts. Keep the touch target still as it wakes.
@@ -622,6 +865,7 @@ struct RemoteSessionView: View {
                     }
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { toggleStatusMenu() }
+                    .allowsHitTesting(!portrait || statusMenuVisible)
                     .position(orbCenter)
                     .frame(width: containerSize.width, height: containerSize.height)
                     .clipped()
@@ -708,7 +952,7 @@ struct RemoteSessionView: View {
     }
 
     private func dragMouseGrip(by delta: CGSize) {
-        guard !session.preferences.fixedMousePointer, let center = virtualMouseLayout(keyboardLift: keyboardLift)?.center else { return }
+        guard !session.preferences.fixedMousePointer, let center = virtualMouseLayout(portrait: portraitLayout)?.center else { return }
         draggedMouseBarCenter = CGPoint(x: center.x + delta.width, y: center.y + delta.height)
     }
 
@@ -716,17 +960,18 @@ struct RemoteSessionView: View {
         guard draggedMouseBarCenter != nil else { return }
         defer { draggedMouseBarCenter = nil }
         guard completed, !session.preferences.fixedMousePointer,
-              let center = virtualMouseLayout(keyboardLift: keyboardLift)?.center else { return }
+              let center = virtualMouseLayout(portrait: portraitLayout)?.center else { return }
         session.editSessionPreferences { $0.manualMouseBarCenter = center }
     }
 
-    private func virtualMouseLayout(keyboardLift: CGFloat) -> VirtualMouseLayout? {
+    // 渲染、拖动和保存均使用同一可用区域，避免松手后鼠标栏跳到底部工具栏上。
+    private func virtualMouseLayout(portrait: PortraitSessionLayout?) -> VirtualMouseLayout? {
         guard !session.viewOnly, !gameActive, session.preferences.virtualMouseVisible, session.hasVideoFrame,
               !controlsFrame.isEmpty, let rect = viewportVideoRect
         else { return nil }
         // Controls respect the safe area. The video can extend under the system bars.
         let surface = surfaceFrame.offsetBy(dx: -controlsFrame.minX, dy: -controlsFrame.minY)
-        let displayedVideo = rect.offsetBy(dx: 0, dy: -keyboardLift)
+        let displayedVideo = rect.offsetBy(dx: 0, dy: -(keyboardLift + (portrait?.lift ?? 0)))
         let video = displayedVideo.offsetBy(dx: surface.minX, dy: surface.minY)
         var keyboard: CGRect?
         if keyboardInputVisible && keyboardMode != .system {
@@ -742,7 +987,8 @@ struct RemoteSessionView: View {
             ? RemoteVideoGeometry.visiblePointerBounds(video: displayedVideo,
                                                        surfaceSize: surfaceFrame.size)
             : RemoteMouseInput.desktopBounds
-        return VirtualMouseLayout(video: video, surface: surface, controls: controlsFrame.size, keyboard: keyboard,
+        let controls = portrait?.pointerArea ?? controlsFrame.size
+        return VirtualMouseLayout(video: video, surface: surface, controls: controls, keyboard: keyboard,
                                   target: session.preferences.fixedMousePointer ? nil : mouseInput.virtualPointer,
                                   fixedPicture: session.nativeTouchEnabled || !RemoteVideoGeometry.canPanForPointer(
                                       scale: viewport.scale, fixedPicture: session.preferences.fixedPicture),
@@ -1556,6 +1802,7 @@ private struct FloatingSessionMenu: View {
 
     init(session: RemoteSessionModel,
          columnCount: Int,
+         initiallyVideo: Bool,
          gameActive: Bool,
          toggleViewOnly: @escaping () -> Void,
          toggleGame: @escaping () -> Void,
@@ -1568,6 +1815,7 @@ private struct FloatingSessionMenu: View {
          disconnect: @escaping () -> Void) {
         self.session = session
         self.columnCount = columnCount
+        _page = State(initialValue: initiallyVideo ? Page.videoSettings : Page.controls)
         self.gameActive = gameActive
         self.toggleViewOnly = toggleViewOnly
         self.toggleGame = toggleGame

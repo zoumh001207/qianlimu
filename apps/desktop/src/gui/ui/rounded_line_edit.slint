@@ -10,9 +10,10 @@ export component RoundedLineEdit inherits Rectangle {
     in property <string> placeholder-text;
     in property <InputType> input-type: InputType.text;
     in property <bool> enabled: true;
-    in property <length> font-size: 12px;
+    in property <length> font-size: 14px;
     in property <color> normal-outline-color: UiSurface.edge;
     in property <float> tint-opacity: 1;
+    in property <bool> search-icon;
     in property <brush> surrounding-background: white;
     callback accepted();
     callback edited();
@@ -23,8 +24,8 @@ export component RoundedLineEdit inherits Rectangle {
     forward-focus: editor;
 
     editor := LineEdit {
-        x: -2px; y: -2px;
-        width: parent.width + 4px; height: parent.height + 4px;
+        x: root.search-icon ? 23px : -2px; y: -2px;
+        width: parent.width + 2px - self.x; height: parent.height + 4px;
         text <=> root.text;
         placeholder-text: root.placeholder-text;
         input-type: root.input-type;
@@ -40,6 +41,16 @@ export component RoundedLineEdit inherits Rectangle {
         opacity: root.tint-opacity;
         background: !root.enabled ? transparent
             : editor.has-focus ? ControlStyle.input-focus-tint : ControlStyle.input-tint;
+    }
+    if root.search-icon: Rectangle {
+        x: 0px; y: 0px; width: 27px; height: parent.height; background: #f5f7fc;
+        Path {
+            x: 9px; y: (parent.height - self.height) / 2; width: 17px; height: 17px;
+            viewbox-width: 24; viewbox-height: 24;
+            commands: "M18 10.5a7.5 7.5 0 1 1 -15 0 7.5 7.5 0 1 1 15 0 M16 16l5 5";
+            stroke: #697997; stroke-width: 1.35px; stroke-line-cap: round;
+        }
+        TouchArea { mouse-cursor: MouseCursor.text; clicked => { editor.focus(); } }
     }
     // The software renderer clips children to rectangular bounds. Mask the
     // standard editor's corners before drawing the focus outline on top.

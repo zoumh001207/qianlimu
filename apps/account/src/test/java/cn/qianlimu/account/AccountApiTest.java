@@ -41,6 +41,7 @@ class AccountApiTest {
     @Autowired Accounts accounts;
     @Autowired Secrets secrets;
     @MockitoBean MailDelivery delivery;
+    @MockitoBean SignalDirectory signal;
     @MockitoBean Clock clock;
     private final AtomicLong time = new AtomicLong(1800000000000L);
     private final Map<String, String> inbox = new ConcurrentHashMap<>();
@@ -51,6 +52,7 @@ class AccountApiTest {
 
     @BeforeEach void setup() {
         when(clock.millis()).thenAnswer(call -> time.get());
+        when(signal.read()).thenReturn(SignalDirectory.Snapshot.unavailable());
         for (String table : List.of("qlm_user", "qlm_limit", "qlm_email_code", "qlm_pairing", "qlm_wechat_flow"))
             db.update("DELETE FROM " + table);
         doAnswer(call -> {
@@ -121,6 +123,206 @@ class AccountApiTest {
     }
 
     int count(String table) { return db.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class); }
+
+    private Map<String,String> nativeLoginForm(String email, String platform, String install) throws Exception {
+        var data = new HashMap<>(Map.of("email", email, "platform", platform, "installation", install));
+        var reply = parse(ok("client/email/request", data, null));
+        assertThat(reply.path("retryAfter").asInt()).isEqualTo(60);
+        data.put("code", inbox.get(email));
+        data.put("agreement", reply.path("agreement").asText());
+        data.put("label", "测试终端");
+        return data;
+    }
+
+    private String nativeToken(String email, String platform, String install) throws Exception {
+        var response = ok("client/email/login", nativeLoginForm(email, platform, install), null);
+        assertThat(response.getHeader("Set-Cookie")).isNull();
+        var token = parse(response).get("token").asText();
+        assertThat(clientMe(token).getStatus()).isEqualTo(200);
+        return token;
+    }
+
+    private MockHttpServletResponse nativeCall(String token, String action, Object body) throws Exception {
+        return run((body == null ? get(BASE + "client/computers") : postJson("client/computers/" + action, body))
+                .header("Authorization", "Bearer " + token));
+    }
+
+    private JsonNode directory(String token) throws Exception {
+        var r = nativeCall(token, "", null);
+        assertThat(r.getStatus()).isEqualTo(200);
+        return parse(r);
+    }
+
+    private record HostKey(java.security.KeyPair pair) {
+        HostKey() throws Exception { this(java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair()); }
+        String key() {
+            var raw = pair.getPublic().getEncoded();
+            return HexFormat.of().formatHex(raw, raw.length - 32, raw.length);
+        }
+        Map<String,String> sign(JsonNode listing, boolean join, String id, String state, String peer) throws Exception {
+            String message = String.join("\n", "qianlimu.computer.v1", listing.get("context").asText(),
+                    join ? "join" : "beat", id, state, peer, key());
+            var signer = java.security.Signature.getInstance("Ed25519");
+            signer.initSign(pair.getPrivate());
+            signer.update(message.getBytes(StandardCharsets.US_ASCII));
+            var data = new HashMap<>(Map.of("id", id, "state", state, "peer", peer, "key", key(),
+                    "signature", HexFormat.of().formatHex(signer.sign())));
+            if (join) data.put("label", "书房电脑");
+            return data;
+        }
+    }
+
+    @Test void standaloneDocumentsUseLocalPortalAndDiscardQueryParameters() throws Exception {
+        for (var document : List.of("terms", "privacy")) {
+            var response = run(get("/" + document + "/").param("next", "https://example.invalid/"));
+            assertThat(response.getStatus()).isEqualTo(302);
+            assertThat(response.getHeader("Location")).isEqualTo("/#" + document);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getCookies()).isEmpty();
+        }
+    }
+
+    @Test void nativeMailIsOneUseBoundToInstallationAndNeverBecomesWebLogin() throws Exception {
+        var form = nativeLoginForm(EMAIL, "windows", "desktop-installation-user-1");
+        assertThat(call("email/login", credentials(EMAIL, form.get("code")), null).getStatus()).isEqualTo(400);
+        var other = new HashMap<>(form);
+        other.put("installation", "desktop-installation-other-user");
+        assertThat(call("client/email/login", other, null).getStatus()).isEqualTo(400);
+        other = new HashMap<>(form);
+        other.remove("agreement");
+        assertThat(parse(call("client/email/login", other, null)).path("error").asText()).isEqualTo("agreement");
+        var raw = parse(ok("client/email/login", form, null)).get("token").asText();
+        assertThat(nativeCall(raw,"", null).getStatus()).isEqualTo(403);
+        assertThat(call("client/email/login", form, null).getStatus()).isEqualTo(400);
+        assertThat(count("qlm_session")).isOne();
+        var user = parse(clientMe(raw)).get("userId");
+        assertThat(directory(raw).get("computers")).isEmpty();
+        time.addAndGet(61000);
+        var web = login(EMAIL);
+        assertThat(me(web).get("userId")).isEqualTo(user);
+        assertThat(me(web).get("devices")).hasSize(1);
+        assertThat(me(web).get("computers")).isEmpty();
+        assertThat(count("qlm_user")).isOne();
+        time.addAndGet(61000);
+        var replacement = nativeToken(EMAIL, "windows", "desktop-installation-user-1");
+        assertThat(clientMe(raw).getStatus()).isEqualTo(401);
+        assertThat(directory(replacement).get("computers")).isEmpty();
+        assertThat(me(web).get("devices")).hasSize(1);
+        assertThat(call("client/email/request", Map.of("email", ALT, "installation", "short",
+                "platform","windows"), null).getStatus()).isEqualTo(400);
+        assertThat(inbox).doesNotContainKey(ALT);
+        assertThat(run(postJson("client/email/request", Map.of("email", ALT, "platform", "android",
+                "installation","second-android-installation")).header("Authorization","Bearer " + raw)).getStatus())
+                .isEqualTo(403);
+    }
+
+    @Test void updatedTermsRequireExplicitConsentAndKeepTheOldRecord() throws Exception {
+        var web = login(EMAIL);
+        db.update("UPDATE qlm_user_agreement SET revision='old'");
+        me(web);
+        assertThat(count("qlm_user_agreement")).isOne();
+        time.addAndGet(61000);
+        var form = nativeLoginForm(EMAIL, "windows", "desktop-updated-terms");
+        form.put("agreement", "old");
+        assertThat(call("client/email/login", form, null).getStatus()).isEqualTo(400);
+        assertThat(count("qlm_user_agreement")).isOne();
+        form.put("agreement", AccountSettings.AGREEMENT);
+        ok("client/email/login", form, null);
+        time.addAndGet(61000);
+        login(EMAIL);
+        assertThat(db.queryForList("SELECT revision FROM qlm_user_agreement", String.class))
+                .containsExactlyInAnyOrder("old", AccountSettings.AGREEMENT);
+    }
+
+    @Test void signedComputerNeedsLiveMatchingSignalAndConfirmedSameAccountController() throws Exception {
+        var key = new HostKey();
+        var desktop = nativeToken(EMAIL, "windows", "windows-computer-000001");
+        var peer = "123456789";
+        time.addAndGet(61000);
+        var android = nativeToken(EMAIL, "android", "android-controller-0001");
+        var unrelated = nativeToken(ALT, "android", "android-controller-0002");
+        assertThat(nativeCall(android, "join", key.sign(directory(android), true, "", "lan","")).getStatus())
+                .isEqualTo(403);
+        var join = key.sign(directory(desktop), true, "", "online", peer);
+        var bad = new HashMap<>(join);
+        bad.put("peer", "987654321");
+        assertThat(nativeCall(desktop, "join", bad).getStatus()).isEqualTo(403);
+        assertThat(directory(android).get("computers")).isEmpty();
+        when(signal.read()).thenReturn(new SignalDirectory.Snapshot(true, Set.of(
+                SignalDirectory.digest(peer, new HostKey().key()))));
+        var joined = parse(nativeCall(desktop, "join", join));
+        var item = joined.get("computers").get(0);
+        var id = item.get("id").asText();
+        assertThat(item.get("self").asBoolean()).isTrue();
+        assertThat(item.get("publishing").asBoolean()).isTrue();
+        assertThat(item.get("state").asText()).isEqualTo("unverified");
+        assertThat(directory(unrelated).get("computers")).isEmpty();
+        var select = Map.of("id", id);
+        assertThat(nativeCall(unrelated, "resolve", select).getStatus()).isEqualTo(404);
+        assertThat(nativeCall(android, "resolve", select).getStatus()).isEqualTo(409);
+        assertThat(nativeCall(desktop, "resolve", select).getStatus()).isEqualTo(403);
+        when(signal.read()).thenReturn(new SignalDirectory.Snapshot(true, Set.of(SignalDirectory.digest(peer, key.key()))));
+        var beat = key.sign(joined, false, id, "online", peer);
+        clearInvocations(signal);
+        assertThat(nativeCall(desktop, "heartbeat", beat).getStatus()).isEqualTo(200);
+        verify(signal, times(1)).read();
+        var phone = directory(android);
+        assertThat(phone.get("computers").get(0).get("state").asText()).isEqualTo("online");
+        assertThat(phone.toString()).doesNotContain(peer, key.key(), desktop, beat.get("signature"));
+        assertThat(parse(nativeCall(android, "resolve", select)).get("peer").asText()).isEqualTo(peer);
+        when(signal.read()).thenReturn(SignalDirectory.Snapshot.unavailable());
+        assertThat(nativeCall(android, "resolve", select).getStatus()).isEqualTo(409);
+        when(signal.read()).thenReturn(new SignalDirectory.Snapshot(true, Set.of(SignalDirectory.digest(peer, key.key()))));
+        time.addAndGet(ComputerDirectory.LIVE_MS);
+        assertThat(nativeCall(android, "resolve", select).getStatus()).isEqualTo(409);
+        assertThat(nativeCall(desktop, "heartbeat", beat).getStatus()).isEqualTo(200);
+        var web = login(EMAIL);
+        assertThat(me(web).get("computers").toString()).doesNotContain(peer, key.key(), beat.get("signature"));
+        var exported = parse(ok("account/export", Map.of("confirmed",true), web)).get("computers");
+        assertThat(exported).hasSize(1);
+        assertThat(exported.get(0).path("label").asText()).isEqualTo("书房电脑");
+        assertThat(exported.toString()).doesNotContain(peer, key.key(), id, desktop, beat.get("signature"));
+        var remove = Map.of("id", id, "expectedLabel", "书房电脑");
+        assertThat(nativeCall(android, "leave", remove).getStatus()).isEqualTo(403);
+        ok("computers/rename", Map.of("id", id, "label", "家里的电脑", "expectedLabel", "书房电脑"), web);
+        assertThat(call("computers/remove", remove, web).getStatus()).isEqualTo(409);
+        assertThat(directory(android).get("computers").get(0).path("label").asText()).isEqualTo("家里的电脑");
+        ok("computers/remove", Map.of("id", id, "expectedLabel", "家里的电脑"), web);
+        assertThat(count("qlm_computer_status")).isZero();
+        assertThat(nativeCall(android, "resolve", select).getStatus()).isEqualTo(404);
+        assertThat(nativeCall(desktop, "heartbeat", beat).getStatus()).isEqualTo(404);
+        assertThat(nativeCall(desktop, "join", join).getStatus()).isEqualTo(403);
+        assertThat(directory(android).get("computers")).isEmpty();
+        assertThat(me(web).get("devices")).hasSize(2);
+    }
+
+    @Test void lanOnlyAndLogoutNeverOfferAConnectionAndRejoinNeedsOriginalKey() throws Exception {
+        var key = new HostKey();
+        var desktop = nativeToken(EMAIL, "windows", "windows-computer-000001");
+        var data = key.sign(directory(desktop), true, "", "lan", "");
+        var joined = parse(nativeCall(desktop, "join", data));
+        var id = joined.get("computers").get(0).path("id").asText();
+        assertThat(joined.get("computers").get(0).path("state").asText()).isEqualTo("lan");
+        assertThat(nativeCall(desktop, "heartbeat", key.sign(joined,false,id,"paused","")).getStatus()).isEqualTo(200);
+        time.addAndGet(61000);
+        var phone = nativeToken(EMAIL, "android", "second-control-device");
+        assertThat(nativeCall(phone, "resolve", Map.of("id",id)).getStatus()).isEqualTo(409);
+        assertThat(count("qlm_computer_status")).isEqualTo(1);
+        verify(signal, never()).read();
+        assertThat(run(postJson("client/logout", Map.of()).header("Authorization","Bearer " + desktop)).getStatus()).isEqualTo(200);
+        assertThat(directory(phone).get("computers").get(0).path("state").asText()).isEqualTo("offline");
+        assertThat(count("qlm_computer_status")).isZero();
+        assertThat(count("qlm_computer")).isEqualTo(1);
+        time.addAndGet(61000);
+        var again = nativeToken(EMAIL, "windows", "windows-computer-000001");
+        var fresh = directory(again);
+        assertThat(fresh.get("computers").get(0).get("publishing").asBoolean()).isFalse();
+        assertThat(nativeCall(again,"heartbeat",key.sign(fresh,false,id,"lan","")).getStatus()).isEqualTo(403);
+        assertThat(nativeCall(again,"join",new HostKey().sign(fresh,true,id,"lan","")).getStatus()).isEqualTo(403);
+        assertThat(nativeCall(again,"join",key.sign(fresh,true,id,"lan","")).getStatus()).isEqualTo(200);
+        assertThat(nativeCall(again, "leave", Map.of("id",id,"expectedLabel","书房电脑")).getStatus()).isEqualTo(200);
+        assertThat(directory(phone).get("computers")).isEmpty();
+    }
 
     @Test void signupUsesSingleUseCodeAndPrivateCookie() throws Exception {
         var send = ok("email/request", Map.of("email", " Demo123@QQ.COM ", "purpose", "login"), null);

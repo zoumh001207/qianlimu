@@ -101,6 +101,7 @@ export class MobileState {
   fixedPicture: boolean = false;
   recommendedQuality: number = 1;
   defaultQuality: number = -1;
+  playRemoteAudio: boolean = true;
   defaultRate: number = 30;
   showVideoSelection: boolean = false;
   videoFailed: boolean = false;
@@ -120,6 +121,7 @@ export class MobileState {
   platform: string = '';
   hostName: string = '';
   transfer: string = '';
+  transferProgress: number = -1;
   receivedPath: string = '';
   receivedName: string = '';
   remoteClipboard: string = '';
@@ -207,6 +209,9 @@ export class MobileController {
   private surfaceEpoch: number = 0;
   private previewEligible: boolean = false;
   private historySaved: boolean = false;
+  private visit?: RecentDevice;
+  private visitScope: string = '';
+  private visitStarted: number = 0;
   private previewPending: boolean = false;
   private previewSaved: boolean = false;
   private previewAttempts: number = 0;
@@ -223,6 +228,7 @@ export class MobileController {
     this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
     this.selectProfile('');
     this.state.forceRelay = this.store.flag('forceRelay', false);
+    this.state.playRemoteAudio = this.store.flag('playRemoteAudio', true);
     this.state.previews = this.store.flag('previews');
     this.state.autoPictureInPicture = this.store.flag('autoPictureInPicture', true);
     try { this.state.version = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName; } catch {}
@@ -366,6 +372,14 @@ export class MobileController {
       }
     } catch { this.toast(tr("安全存储不可用，请解锁设备后重试")); }
   }
+  clearHistory(scope: string): void {
+    if (scope !== this.scope()) return;
+    try {
+      this.store.clearHistory(scope);
+      this.state.recentFilter = undefined;
+      this.history();
+    } catch { this.toast(tr("保存失败，请重试")); }
+  }
   history(): void {
     const values = this.store.recent(this.scope()), now = this.now();
     const ids = values.filter((d: RecentDevice) => !d.id.includes(':')).map((d: RecentDevice) => d.id);
@@ -440,6 +454,7 @@ export class MobileController {
     this.state.deliveryStatus = '';
     this.state.connecting = true; this.state.ready = false; this.state.modal = 'connecting'; this.state.notice = '';
     this.state.muted = false; this.state.platform = ''; this.state.hostName = ''; this.state.receivedPath = this.state.receivedName = this.state.transfer = '';
+    this.state.transferProgress = -1;
     this.state.remoteClipboard = ''; this.state.displays = []; this.state.width = 16; this.state.height = 9; this.state.hasFrame = false;
     this.state.selectedDisplay = 0; this.state.viewportReset++; this.remoteVersion = ''; this.receivedHostInfo = false;
     this.serviceAvailable = this.checkedRemote = this.sendingFile = false;
@@ -478,7 +493,16 @@ export class MobileController {
     if (accepted && this.now() < this.lockDeadline) this.end('');
     else this.state.disconnectLockFailed = true;
   }
+  private saveVisit(scope: string, device: RecentDevice): void {
+    try { this.store.finishVisit(scope, device); }
+    catch { this.toast(tr("保存失败，请重试")); }
+  }
   end(reason: string): void {
+    if (this.visit) {
+      this.visit.connectedSeconds = Math.max(0, Math.floor((this.now() - this.visitStarted) / 1000));
+      if (this.historySaved) this.saveVisit(this.visitScope, this.visit);
+      this.visit = undefined;
+    }
     if (this.lockTimeout >= 0) clearTimeout(this.lockTimeout);
     this.lockTimeout = -1;
     this.state.disconnectLockRequest = 0;
@@ -632,6 +656,10 @@ export class MobileController {
   }
   setGameMode(value: boolean): void { this.state.gameMode = value; this.saveSetting('gameMode', value); }
   setNativeTouch(value: boolean): void { this.state.nativeTouch = value; this.saveSetting('nativeTouch', value); }
+  setRemoteAudioDefault(value: boolean): void {
+    this.store.put('playRemoteAudio', value);
+    this.state.playRemoteAudio = value;
+  }
   setDefaultQuality(value: number): void { this.state.defaultQuality = value; this.saveSetting('defaultVideoQuality', value); }
   setDefaultRate(value: number): void { this.state.defaultRate = value; this.saveSetting('defaultVideoRate', value); }
   setFixedPicture(value: boolean): void { this.state.fixedPicture = value; this.saveSetting('fixedPicture', value); }
@@ -739,6 +767,7 @@ export class MobileController {
     if (this.sendingFile) { this.toast(tr("请等待当前文件发送完成")); return; }
     const connection = this.connection; const file = await this.platform.choose(this.store.directory);
     if (connection !== this.connection || this.state.viewOnly || !this.state.ready || !file) { if (file) this.store.discardOutgoing(file.path); return; }
+    this.state.transferProgress = 0;
     this.sendingFile = true; this.state.transfer = tr("发送 {0} · 0%", [String(file.name)]);
     this.send({ op: 'sendFile', path: file.path, name: file.name });
   }
@@ -917,7 +946,8 @@ export class MobileController {
     else if (e.type === 'feedback') this.toast(e.text ?? '');
     else if (e.type === 'file') {
       if (e.sending && ((e.progress ?? 0) < 0 || (e.progress ?? 0) >= 1)) this.sendingFile = false;
-      this.state.transfer = (e.progress ?? 0) < 0 ? tr("{0} 传输失败", [String(e.name)]) : `${e.sending ? '发送' : '接收'} ${e.name} · ${(e.progress ?? 0) >= 1 ? '已完成' : Math.floor((e.progress ?? 0) * 100) + '%'}`;
+      this.state.transferProgress = e.progress ?? 0;
+      this.state.transfer = this.state.transferProgress < 0 ? tr("{0} 传输失败", [String(e.name)]) : `${e.sending ? '发送' : '接收'} ${e.name} · ${(e.progress ?? 0) >= 1 ? '已完成' : Math.floor((e.progress ?? 0) * 100) + '%'}`;
       if (e.path) { this.state.receivedPath = e.path; this.state.receivedName = e.name ?? 'received-file'; }
     } else if (e.type === 'privacyFailed') { this.privacyScreen.failed(Number(e.request)); this.syncPrivacy(); }
     else if (e.type === 'disconnectLockFailed') this.finishDisconnectLock(Number(e.request), false);
@@ -958,7 +988,12 @@ export class MobileController {
       platform: this.state.platform, remember: this.state.remember, preview: '', alias: '', groups: [] };
     const password = this.pendingPassword; this.pendingPassword = '';
     const scope = this.scope(), connection = this.connection;
+    device.connectedAt = Date.now();
+    this.visit = device;
+    this.visitScope = scope;
+    this.visitStarted = this.now();
     this.store.saveRecent(scope, device, password, fingerprint).then(() => {
+      if (device.connectedSeconds !== undefined) this.saveVisit(scope, device);
       if (connection === this.connection && scope === this.scope()) {
         this.historySaved = true;
         if (this.state.hostName) this.store.metadata(scope, device.id, this.state.hostName, this.state.platform);
@@ -966,6 +1001,7 @@ export class MobileController {
       }
     }).catch(() => this.toast(tr("密码保存失败，本次连接仍可使用")));
     this.platform.connected(this.state.autoRotate, this.state.autoPictureInPicture);
+    if (!this.state.playRemoteAudio && !this.state.muted) this.mute();
     this.syncResolutions();
     if (this.video.supported && this.video.requestId === 0) this.sendVideo(this.video.selection, 0);
     if (this.receivedHostInfo) this.checkRemote(this.remoteVersion);

@@ -7,17 +7,22 @@
 </section>
 <section>
   <h2 id="source">获取对应版本源码</h2>
-  <p>千里目 <strong>v$release</strong> 的完整对应源码可在本站直接下载，适用于 Windows、Android、macOS 与 Linux 客户端。源码包包含对应版本的程序源码、相关修改、构建与安装脚本以及许可文件。</p>
-  <div class="dl-list">
-    <div class="dl-row"><a class="dl-file" href="/dl/qianlimu-source-v$release.tar.gz" download>$download qianlimu-source-v$release.tar.gz</a><span class="dl-meta">对应源码 · 21.9 MB</span><span class="dl-hash">SHA-256 <code>6456d1b4916fd7e95b38e95912a6f7627212d0582aeb07ca57f02082f7ad4269</code></span></div>
-    <div class="dl-row"><a class="dl-file" href="/dl/SHA256SUMS.txt" download>$download SHA256SUMS.txt</a><span class="dl-meta">全部文件的 SHA-256 清单</span></div>
+  <p>按文件名中的构建日期选择对应源码。无需注册或登录。源码包包含客户端改动、构建脚本和许可文件。</p>
+  <div class="release-sources">
+    <a class="next" href="$source_url" download>$download Windows 和 Android · $batch · ZIP · $source_size</a>
+    <code>SHA-256 $source_sha</code>
+    <a class="next" href="$legacy_source_url" download>$download macOS 及上期 Windows 和 Android · 20261215 · TAR.GZ · $legacy_source_size</a>
+    <code>SHA-256 $legacy_source_sha</code>
+    <a class="next" href="$sums" download>全部文件校验清单 $right</a>
   </div>
+  <h3>需要补领或核对其他版本</h3>
   <ol>
-    <li>从客户端「关于」或下载文件名中确认版本。本页源码包与 v$release 客户端对应。</li>
-    <li>下载后按<a href="/guide/#install">教程的校验方法</a>核对 SHA-256，再按包内构建说明编译。</li>
-    <li>上游原作见 <a href="https://github.com/kunkundi/crossdesk" rel="noopener noreferrer">CrossDesk 仓库</a>。上游源码不包含千里目的修改，不能替代千里目的对应源码。</li>
+    <li>从客户端「关于」或收到的文件名中确认版本和平台。若同版本有多次构建，可附上文件名、构建号或 SHA-256 以帮助匹配。</li>
+    <li>向 <a href="mailto:$contact">$contact</a> 发送源码请求，写明需要的版本。无需注册千里目账号或说明用途。</li>
+    <li>项目组将按版本核对并回复对应程序源码、相关修改、构建与安装脚本以及许可文件的获取方式。若版本不明，可先提供现有的版本线索。</li>
   </ol>
-  <p class="callout">$info<span>若发现源码与客户端不匹配，或需要其他已发布版本的对应源码，请通过<a href="/support/#feedback">问题反馈</a>联系项目组。无需注册千里目账号或说明用途。</span></p>
+  $draft_source
+  <p class="callout">$info<span>此渠道也可用于补领或报告源码不匹配。收到客户端时请核对相应源码与交付说明，不要将上游原版源码当作千里目修改版的对应源码。</span></p>
 </section>
 <section>
   <h2 id="credits">第三方组件和致谢</h2>
@@ -26,7 +31,7 @@
     <li>部分 Windows 构建含 Amyuni Technologies Inc. 的 USB Mobile Monitor 虚拟显示驱动。<span lang="en">Copyright 2014-2021 Amyuni Technologies Inc.</span> 使用时请阅读随附许可，可能出现该厂商的广告页面。</li>
     <li>VB-CABLE 虚拟音频驱动由 VB-Audio 提供，适用其单独的许可与使用条件。开源程序许可不替代驱动授权。</li>
     <li>网页采用 Lucide 图标，保留 Lucide Contributors 与 Feather 原作者 Cole Bemis 的版权及许可声明。<a href="https://lucide.dev/license" rel="noopener noreferrer">查看图标许可</a>。</li>
-    <li>官网标题使用 <a href="/brush-license.txt">Ma Shan Zheng</a> 和 <a href="/serif-license.txt">Noto Serif SC</a> 的字体子集，均遵循 SIL 开源字体许可证 1.1。点击字体名可查看版权及许可原文。</li>
+    <li>首页字体使用 Noto Sans SC 与 Manrope，<a href="/orbit-license.txt">查看字体、React、Lucide 与 Font Awesome 的许可</a>。资料页提供的原有字体包括 <a href="/brush-license.txt">Ma Shan Zheng</a> 和 <a href="/serif-license.txt">Noto Serif SC</a> 的字体子集，均遵循 SIL 开源字体许可证 1.1。点击字体名可查看版权及许可原文。</li>
   </ul>
   <p>若发现归属、许可或版本信息有误，请通过<a href="/support/#feedback">问题反馈</a>告知项目组。</p>
 </section>

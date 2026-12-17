@@ -53,6 +53,21 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
             let data = try JSONEncoder().encode(connections)
             let reloaded = try decoder.decode([RecentConnection].self, from: data)
             expect(reloaded == connections, "Platforms persist per device without requiring an image")
+        } else if test == "clear_visit" {
+            var connection = try decoder.decode(RecentConnection.self, from: Data(legacy.utf8))
+            expect(!connection.historyCleared && connection.connectedSeconds == nil, "旧记录可见且不虚构时长")
+            connection.connectedSeconds = 1783
+            connection.groups = ["工作"]
+            connection.credentialRef = "test-reference"
+            let saved = try JSONEncoder().encode(connection)
+            var restored = try decoder.decode(RecentConnection.self, from: saved)
+            expect(restored.connectedSeconds == 1783, "最近连接时长可恢复")
+            restored.clearVisit()
+            let cleared = try decoder.decode(RecentConnection.self, from: JSONEncoder().encode(restored))
+            expect(cleared.historyCleared && cleared.lastConnectedAt == .distantPast && cleared.connectedSeconds == nil,
+                   "清空后不保留连接时间或时长")
+            expect(cleared.groups == ["工作"] && cleared.remembersPassword && cleared.credentialRef == "test-reference" &&
+                   cleared.thumbnailFileName == "123456.jpg", "清空历史保留设备、分组和凭据引用")
         } else if test == "host_info" {
             var connection = try decoder.decode(RecentConnection.self, from: Data(legacy.utf8))
             connection.updateHostInfo(name: "  ", platform: .windows)
@@ -80,6 +95,9 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
     def run_case(self, case):
         result = subprocess.run([str(self.binary), case], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+    def test_clear_visit_preserves_devices(self):
+        self.run_case("clear_visit")
 
     def test_existing_history_survives_platform_migration(self):
         self.run_case("legacy")

@@ -1,12 +1,12 @@
 # 千里目远程桌面隐私政策 · QianLiMu Privacy Policy
 
-Last updated: December 14, 2026
+Last updated: December 15, 2026
 
 [中文](#中文) | [English](#english)
 
 ## 中文
 
-更新日期：2026 年 12 月 14 日
+更新日期：2026 年 12 月 15 日
 
 千里目远程桌面提供局域网直连。使用直连无需注册或登录账号。本文介绍客户端和可选账号服务怎样处理信息，以及您可以怎样管理授权和数据。
 
@@ -40,6 +40,8 @@ Last updated: December 14, 2026
 
 **可选账号服务。** 仅当您选择使用账号功能时，客户端才会联系您指定的账号服务。账号登录和设备授权用于管理登录设备，不会授予远程控制权限。账号服务不接收直连密码、远程画面、剪贴板和会话文件。
 
+**我的电脑。** 您选择在电脑上加入或恢复同步后，账号服务会验证设备公钥和签名，保存电脑名称、关联设备、公钥摘要、报告时间和状态。启用千里目 ID 后，服务会用识别码和公钥的组合摘要核对信令在线记录。核对成功后保存当前识别码，仅在同账号客户端选择在线电脑并通过复核时返回。连接仍须另行验证。仅作控制端无需加入。
+
 远程会话内容优先在参与会话的设备间直接传输，必要时通过配置的中继服务器转发。中继服务用于实时转发，不提供会话录像或文件归档。客户端本地保存的画面预览和接收文件，按本政策相关说明处理。
 
 **登录和验证。** 邮箱登录需要提供邮箱地址。启用真实邮件服务后，发信服务商和收件方邮箱会处理地址和验证码邮件。演示信箱只接受以 @qianlimu.test 结尾的虚构地址，测试邮件保存在演示环境内。请勿使用真实个人信息。启用微信登录后，浏览器会打开微信授权页，服务器用临时授权码换取身份标识，保存其带密钥的摘要用于识别账号。服务器不索取邮箱或微信密码。
@@ -57,6 +59,8 @@ Android 中的设备身份及您选择保存的访问密码使用 Android Keysto
 **账号数据。** 账号中心保存账号编号、昵称、已绑定的邮箱地址或微信标识摘要、协议版本与时间。授权设备时会处理平台、设备名称、随机安装标识的摘要、授权时间和最近使用时间。客户端在本机保存账号服务地址或相应安装标识，登录令牌只保留在进程内存中。网页使用必要的会话 Cookie。您可以在账号中心退出会话、移除设备或注销账号。
 
 **保存期限。** 邮箱验证码和设备码在 5 分钟后失效。验证码仅可使用一次。网页会话最长 12 小时，客户端会话最长 7 天。服务定期清理已过期的临时记录、限流摘要及超过 30 天的安全事件。删除账号会删除该账号的登录方式、设备记录、会话和安全事件。已投递的邮件、独立备份及运营者维护的网络日志按对应服务规则处理。
+
+**电脑状态。** 65 秒内未更新视为离线。退出发布会话时删除关联的实时状态与识别码，保留名称和最近报告时间供下次恢复。移除电脑、移除对应登录设备或注销账号会清理该电脑记录。账号备份不包含登录会话、实时状态或识别码。
 
 iOS 使用系统钥匙串和文件保护机制保护相应本地数据。请核实服务地址，妥善保管设备和连接凭据，不向他人提供访问密码、邮箱验证码或设备码。
 
@@ -84,7 +88,7 @@ Android 远程会话优先使用系统画中画在切换应用后继续显示画
 
 ### 六、查询与删除请求
 
-您可以管理本地最近连接记录、保存的画面预览及接收文件。删除某条最近连接记录时，其预览及已保存的远程连接密码也会删除。
+您可以管理本地最近连接记录、保存的画面预览及接收文件。删除某条最近连接记录时，其预览及已保存的远程连接密码也会删除。桌面端的收藏星标随本机主控记录保存和删除，不同步到账号。
 
 进入账号中心的安全设置，您可以管理已绑定的登录方式、退出其他会话或申请注销。注销将使相关登录凭据失效。需要进一步查询或删除服务端数据时，请向所选服务的运营者提供必要的请求范围。请勿发送密码、验证码、设备码、私钥或登录令牌。
 
@@ -102,7 +106,7 @@ Android 远程会话优先使用系统画中画在切换应用后继续显示画
 
 ## English
 
-Updated: December 14, 2026
+Updated: December 15, 2026
 
 QianLiMu supports direct connections on a local network without an account. This notice describes the clients, the optional account service and your choices about consent and stored data.
 
@@ -136,6 +140,8 @@ QianLiMu does not integrate advertising, advertising tracking or behavioral anal
 
 **Optional account service.** The account client contacts the selected service when you choose to use account features. Authorizing a device lets you manage its account session. Remote control still requires separate permission. The account service does not receive direct connection passwords, remote screens, clipboard content or transferred files.
 
+**My computers.** When you choose to add a computer or resume syncing, the service verifies its public key and signature and stores the computer name, linked device, key digest, report time and status. With QianLiMu ID enabled, it checks a digest of the ID and public key against the signaling service's online list. It stores a matching ID and releases it only after another client on the same account selects that online computer and the service checks its status again. Remote access still requires separate verification. A controller does not need to join this list.
+
 Remote-session content is transmitted directly between participating devices where possible, or through the configured relay server when needed. The relay service forwards content in real time and does not provide session recording or file archiving. Locally saved previews and received files are handled as described in this policy.
 
 **Sign-in and verification.** Email sign-in uses your email address. When real delivery is enabled, mail providers handle the address and verification message. The demo accepts fictional addresses ending in @qianlimu.test and keeps test messages inside the demo environment. Use fictional information only. If WeChat is enabled, your browser opens its authorization page. The server exchanges a temporary code for identity information and stores keyed digests of the identifiers. The service never requests your mailbox or WeChat password.
@@ -151,6 +157,8 @@ On Android, device identities and access passwords you choose to save are encryp
 **Received files.** Received files on iOS are stored in the app's file directory and can be managed or deleted through Files. Clearing previews does not delete received files or recent-connection records.
 
 **Account records.** The service stores an account number, nickname, linked email address or WeChat identifier digests, and the date and revision of the accepted agreement. Device authorization uses the platform, device name, a digest of a random installation identifier, authorization time and last use. Clients store the service address or installation identifier locally. Client tokens remain in process memory. The portal uses required session cookies. You can sign out sessions, remove devices and close your account.
+
+**Computer status.** A computer appears offline after 65 seconds without an update. Signing out of the publishing session clears its connection state and ID but keeps the name and last report time. Removing the computer or its linked device, or closing the account, removes the computer record. Account backups exclude sessions, live connection state and remote IDs.
 
 **Retention.** Email and device codes expire after five minutes. Email codes are single use. Browser sessions last up to 12 hours and client sessions up to seven days. The service periodically clears expired temporary records and rate-limit digests, and security events older than 30 days. Closing an account removes linked identities, device records, sessions and security events. Delivered messages, independent backups and network logs follow the relevant operator’s rules.
 
@@ -180,7 +188,7 @@ The app and its communication components use local file metadata, preferences an
 
 ### 6. Access and deletion requests
 
-You can manage local recent connections, saved previews and received files. Removing a recent connection also removes its preview and remembered remote connection password.
+You can manage local recent connections, saved previews and received files. Removing a recent connection also removes its preview and remembered remote connection password. Desktop favorites are stored and removed with their local outgoing history entries. They are never synced to the account.
 
 Use the security settings in the account center to manage linked sign-in methods, sign out other sessions or close the account. Closing invalidates related sessions. Contact your service operator for additional access or deletion requests. Do not send passwords, codes, private keys or session tokens.
 

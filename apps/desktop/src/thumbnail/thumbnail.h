@@ -50,6 +50,7 @@ class Thumbnail {
     std::string controller_id;
     bool incoming_lan = false;
     int64_t connected_at = 0;
+    bool favorite = false;
   };
 
  public:
@@ -102,6 +103,7 @@ class Thumbnail {
 
   enum class PasswordEditResult { Saved, MissingFingerprint, Failed };
   PasswordEditResult EditConnectionPassword(const std::string& id, const std::string& password);
+  bool SetFavorite(const std::string& id, bool favorite);
   std::string UnlockHistoryKey(const std::string& id) const;
 
   int DeleteThumbnail(const std::string& filename_keyword);

@@ -15,6 +15,15 @@ foreach ($path in @((Join-Path $root 'build'), $qa, $snapshots)) {
 }
 $scenes = @(
     'main-lan-recent,0,portal-home,1.5'
+    'main-lan-workspace,0,assist-wide,1.25'
+    'main-lan-devices,0,devices-compact,1.5'
+    'main-lan-workspace-devices,0,devices-wide,1.25'
+    'main-lan-workspace-history,0,history-wide,1.25'
+    'main-lan-workspace-join,0,join-wide,1.25'
+    'main-lan-computer-empty,0,devices-empty,1.5'
+    'main-lan-signed-out,0,devices-sign-in,1.5'
+    'main-lan-account-email,0,login-qq,1.5'
+    'main-lan-account-email-sent,0,login-code,1.5'
     'main-lan-account,0,portal-intro,1.5'
     'main-lan-account-named,0,portal-named,1.5'
     'main-lan-account-name-error,0,portal-name-error,1.5'
@@ -34,6 +43,8 @@ if ($AllLanguages) {
     $langs = Get-Content -LiteralPath (Join-Path $root 'localization\catalog.json') -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
     for ($i = 1; $i -lt $langs.languages.Count; $i++) {
         $scenes += "main-lan-account-wait,$i,portal-lang-$i,1"
+        $scenes += "main-lan-account-email,$i,login-qq-$i,1"
+        $scenes += "main-lan-devices,$i,devices-compact-$i,1"
         $scenes += "main-lan-account,$i,portal-edit-$i,1.25"
         $scenes += "main-lan-account-checked,$i,portal-checked-$i,1"
         $scenes += "main-lan-account-name-error,$i,portal-name-error-$i,1"

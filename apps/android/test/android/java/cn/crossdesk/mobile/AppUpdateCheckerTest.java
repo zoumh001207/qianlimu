@@ -103,9 +103,13 @@ public class AppUpdateCheckerTest {
                     var field = MainActivity.class.getDeclaredField("appUpdates");
                     field.setAccessible(true); field.set(activity, checker);
                 } catch (Exception error) { throw new AssertionError(error); }
-                assertEquals(View.GONE, ((View)field(activity, "settingsUpdateDot")).getVisibility());
+                assertEquals(View.GONE, ((View)field(activity, "workspaceBadge")).getVisibility());
                 checker.setEnabled(true);
                 replies.get(0).accept("1.7.0".getBytes(StandardCharsets.UTF_8));
+                assertEquals(View.VISIBLE, ((View)field(activity, "workspaceBadge")).getVisibility());
+                View profile = findText((View) field(activity, "root"), L10n.tr("我的"));
+                assertNotNull(profile);
+                assertTrue(((View) profile.getParent()).performClick());
                 assertEquals(View.VISIBLE, ((View)field(activity, "settingsUpdateDot")).getVisibility());
                 assertEquals(L10n.tr("设置，有新版本"), ((View)field(activity, "settingsUpdateButton")).getContentDescription());
                 ((View)field(activity, "settingsUpdateButton")).performClick();

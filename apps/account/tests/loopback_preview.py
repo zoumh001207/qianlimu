@@ -71,7 +71,9 @@ def run(browser):
         page.locator("#code").fill(read_code(address, "注册或登录千里目"))
         page.locator("#agreed").check()
         page.locator("#login-go").click()
-        expect(page.locator("#empty")).to_be_visible()
+        expect(page.locator("#overview")).to_be_visible()
+        expect(page.locator("#summary-computers")).to_have_text("0")
+        expect(page.locator("#summary-devices")).to_have_text("0")
         me = api.get(SITE + "/api/v1/me", max_redirects=0).json()
         assert me["email"] == "pr***@qianlimu.test" and not me["wechat"]
         assert not me["devices"] and not me["approvals"] and len(me["sessions"]) == 1
@@ -83,6 +85,8 @@ def run(browser):
             page.locator("#new-name").fill("一川")
             page.locator("#dialog-inner button[type=submit]").click()
             expect(page.locator("#nickname")).to_have_text("一川")
+            page.locator("[data-section=devices]").click()
+            expect(page.locator("#empty")).to_be_visible()
             native_flow(page, SITE, OUTPUT)
             assert not errors, errors
         finally:

@@ -4,6 +4,7 @@
 #endif
 #include "crossdesk_ui.h"
 #include "application/window_presentation.h"
+#include "application/window_geometry.h"
 #include "fa_solid_900.h"
 #include "features/gallery/gallery_window_state.h"
 #include "ui/release_notes_text.h"
@@ -29,13 +30,14 @@ namespace {
 // 使用逻辑像素定位无边框内容区域，系统标题栏和 DPI 由窗口自行换算。
 constexpr float kHomeWidth = 704.0f;
 constexpr float kHomeHeight = 512.0f;
-constexpr float kHomeCardsY = 66.0f;
-constexpr float kHomeHistoryY = 326.0f;
+constexpr float kHomeCardsY = 64.0f;
+constexpr float kHomeHistoryY = 332.0f;
 
 // Set the CROSSDESK_*_UI_SNAPSHOT variables while using Slint's software
 // renderer to export deterministic active and inactive visual-check images.
 bool WriteWindowSnapshot(const slint::Window &window, const char *path,
-                         float home_height = 0, int account_stage = -1) {
+                         float home_height = 0, int account_stage = -1, bool spacious = false,
+                         bool email = false, int workspace = 0, bool joining = false) {
   const auto snapshot = window.take_snapshot();
   if (!snapshot) {
     return false;
@@ -44,12 +46,13 @@ bool WriteWindowSnapshot(const slint::Window &window, const char *path,
   if (home_height > 0) {
     // 用实际渲染结果检查顶部标志和连接按钮，防止品牌栏自动居中遮住操作区。
     const float scale = snapshot->height() / home_height;
-    const float title_height = home_height - kHomeHeight;
+    const float body_height = spacious ? 612.0f : kHomeHeight;
+    const float title_height = home_height - body_height;
     // 地址及名称表单比设备码和账号资料多一行。按当前面板的逻辑边界核对实际像素。
     const bool account_panel = account_stage >= 0;
     const bool editing = account_panel && account_stage != 2 && account_stage != 3 && account_stage != 9;
     const float panel_height = editing ? 436.0f : 368.0f;
-    const float top = (kHomeHeight - panel_height) * 0.5f;
+    const float top = (body_height - panel_height) * 0.5f;
     const float bottom = top + panel_height;
     int logo = 0, connect = 0, name_label = 0, device = 0, origin = 0, expiry = 0;
     size_t index = 0;
@@ -57,7 +60,7 @@ bool WriteWindowSnapshot(const slint::Window &window, const char *path,
       const float x = (index % snapshot->width()) / scale;
       const float y = (index / snapshot->width()) / scale - title_height;
       ++index;
-      if (editing && x >= 165 && x < 536 && y >= top + 225 && y < top + 252 &&
+      if (editing && x >= 165 && x < 536 && y >= top + (email ? 220 : 225) && y < top + (email ? 239 : 252) &&
           pixel.r < 150 && pixel.g < 164 && pixel.b < 195) ++name_label;
       if ((account_stage == 2 || account_stage == 3) && x >= 165 && x < 536 &&
           pixel.r < 158 && pixel.g < 170 && pixel.b < 199) {
@@ -72,8 +75,12 @@ bool WriteWindowSnapshot(const slint::Window &window, const char *path,
         if (x >= 138 && x < 174 && y >= top + 29 && y < top + 65) ++logo;
         if (x >= 360 && x < 564 && y >= bottom - 59 && y < bottom - 28) ++connect;
       } else {
-        if (x >= 20 && x < 50 && y >= 11 && y < 41) ++logo;
-        if (x >= 388 && x < 660 && y >= 232 && y < 256) ++connect;
+        if (x >= 10 && x < 54 && y >= 10 && y < 42) ++logo;
+        if (workspace == 0) {
+          if (x >= (spacious ? 590 : 437) && x < (spacious ? 888 : 669) &&
+              y >= (spacious ? 237 : 223) && y < (spacious ? 277 : 263)) ++connect;
+        } else if (workspace == 1 && x >= 135 && y >= 70) ++connect;
+        else if (workspace == 2 && x >= 135 && y >= 94) ++connect;
       }
     }
     if ((account_stage == 2 || account_stage == 3) &&
@@ -86,10 +93,12 @@ bool WriteWindowSnapshot(const slint::Window &window, const char *path,
       return false;
     }
     if (editing && name_label < 32 * scale * scale) {
-      std::cerr << "设备名称标签未渲染 " << name_label << "\n";
+      std::cerr << (email ? "邮箱验证码标签未渲染 " : "设备名称标签未渲染 ") << name_label << "\n";
       return false;
     }
-    if (logo < 260 * scale * scale || connect < 2400 * scale * scale) {
+    // 加入弹窗会遮住底层标志，历史页的控件为低饱和度配色。
+    if ((!joining && logo < 260 * scale * scale) ||
+        connect < (workspace == 0 || joining ? 2400 : workspace == 1 ? 35 : 14) * scale * scale) {
       std::cerr << (account_panel ? "账号面板" : "直连首页") << "图标或主按钮被遮挡 "
                 << logo << " / " << connect << "\n";
       return false;
@@ -531,8 +540,10 @@ int RunCaptureMode(
     window->set_ip_direct_enabled(true);
     window->set_id_connections_blocked(true);
     window->set_lan_mode(true);
-    window->set_lan_interfaces(std::make_shared<slint::VectorModel<slint::SharedString>>(
-        std::vector<slint::SharedString>{"192.168.1.36", "10.0.0.12"}));
+    const auto sample_addresses = std::make_shared<slint::VectorModel<slint::SharedString>>(
+        std::vector<slint::SharedString>{"192.168.1.36", "10.0.0.12"});
+    window->set_lan_interfaces(sample_addresses);
+    window->set_lan_interface_labels(sample_addresses);
     window->set_lan_listener_ip("192.168.1.36");
     window->set_lan_listener_port("52888");
     window->set_lan_local_port("52888");
@@ -545,9 +556,62 @@ int RunCaptureMode(
     window->set_remote_id_input("");
     window->set_connection_input_error("");
     std::vector<crossdesk::ui::RecentConnection> devices;
+    if (options.page.starts_with("main-lan-workspace")) {
+      window->set_display_width(1440);
+      window->set_display_height(900);
+      window->set_usable_width(1440);
+      window->set_usable_height(852);
+      window->window().set_size(slint::LogicalSize(slint::Size<float>{
+          window->get_minimum_window_width(), window->get_minimum_window_height()}));
+    }
+    if (options.page.ends_with("-history")) window->set_work_page(2);
+    if (options.page.ends_with("-devices") || options.page.ends_with("-join") ||
+        options.page.ends_with("-computer-empty") || options.page.ends_with("-signed-out")) {
+      window->set_directory_account(true);
+      window->set_work_page(1);
+      if (!options.page.ends_with("-signed-out")) {
+        window->set_account_stage(3);
+        window->set_account_nickname("一川");
+        window->set_account_user_id("QM72XWV49F");
+        window->set_account_device_label("书房电脑");
+        window->set_computer_status(2);
+        if (options.page.ends_with("-devices")) {
+          std::vector<crossdesk::ui::ComputerRow> rows;
+          for (const auto& [label, state] : std::vector<std::pair<const char*, const char*>>{
+              {"书房电脑", "online"}, {"办公室", "online"}, {"客厅电脑", "lan"},
+              {"出差笔记本", "offline"}, {"工作站", "unverified"}}) {
+            crossdesk::ui::ComputerRow row{};
+            row.id = std::to_string(rows.size() + 1).c_str();
+            row.local = row.publishing = rows.empty();
+            row.platform = "Windows";
+            row.label = label;
+            row.state = state;
+            row.updated = rows.size() == 3 ? "2026-12-12 19:28" : "2026-12-15 13:17";
+            rows.push_back(std::move(row));
+          }
+          window->set_computer_total(static_cast<int>(rows.size()));
+          window->set_account_computers(
+              std::make_shared<slint::VectorModel<crossdesk::ui::ComputerRow>>(rows));
+          window->set_computer_local(true);
+          window->set_computer_publishing(true);
+          window->set_computer_network(true);
+          window->set_id_connections_blocked(false);
+          window->set_lan_mode(false);
+          window->set_signal_connected(true);
+        }
+      }
+    }
     if (options.page.starts_with("main-lan-account")) {
+      window->set_account_advanced(!options.page.starts_with("main-lan-account-email"));
       window->set_account_open(true);
-      window->set_account_origin("http://127.0.0.1:18581");
+      window->set_account_origin(options.page.starts_with("main-lan-account-email") ?
+          "https://qlm.zoumh.com" : "http://127.0.0.1:18581");
+      if (options.page == "main-lan-account-email-sent") {
+        window->set_account_stage(15);
+        window->set_account_email_ready(true);
+        window->set_account_email_input("12345678@qq.com");
+        window->set_account_resend_after(47);
+      }
       if (options.page == "main-lan-account-checked" || options.page == "main-lan-account-qq" ||
           options.page == "main-lan-account-disabled" || options.page == "main-lan-account-edited") {
         window->set_account_checked_origin("http://127.0.0.1:18581");
@@ -580,7 +644,8 @@ int RunCaptureMode(
       } else if (options.page == "main-lan-account-error") {
         window->set_account_stage(4);
       }
-    } else if (options.page == "main-lan-recent") {
+    } else if (options.page == "main-lan-recent" || options.page == "main-lan-workspace" ||
+               options.page.ends_with("-history")) {
       const char *names[] = {"Office PC", "Studio Mac", "Home Linux"};
       const char *platforms[] = {"windows", "macos", "linux"};
       for (int index = 0; index < 3; ++index) {
@@ -590,6 +655,8 @@ int RunCaptureMode(
         device.endpoint = endpoint.c_str();
         device.remote_id = device.endpoint;
         device.host_name = device.display_name = names[index];
+        device.favorite = index == 0;
+        device.last_connected = index == 0 ? "2026-12-15 12:50" : index == 1 ? "2026-12-14 16:27" : "2026-12-12 19:28";
         device.platform = platforms[index];
         devices.push_back(std::move(device));
       }
@@ -678,13 +745,18 @@ int RunCaptureMode(
     slint::Timer pointer_move_timer;
     snapshot_timer.start(slint::TimerMode::SingleShot,
                          std::chrono::milliseconds(250), [&] {
+      // 先完成页面切换。真实用户在进入「我的电脑」后才会打开确认弹窗。
+      if (options.page.ends_with("-join")) {
+        window->set_computer_label("书房电脑");
+        window->set_computer_editing(1);
+      }
       if (options.page == "main-device-tooltip" ||
           options.page == "main-device-tooltip-moved" ||
           options.page == "main-device-tooltip-edge" ||
           options.page == "main-device-tooltip-exit") {
         const float titlebar = window->get_minimum_window_height() - kHomeHeight;
         window->window().dispatch_pointer_move_event(
-            slint::LogicalPosition(slint::Point<float>{90.0f, titlebar + kHomeHistoryY + 42.0f}));
+            slint::LogicalPosition(slint::Point<float>{205.0f, titlebar + kHomeHistoryY + 42.0f}));
         if (options.page != "main-device-tooltip") {
           // A second event in the same card verifies hover movement without
           // pressing the mouse or relying on another enter/leave event.
@@ -747,15 +819,14 @@ int RunCaptureMode(
                  options.page == "main-password-tooltip") {
         const bool copy = options.page == "main-copy-tooltip";
         window->window().dispatch_pointer_move_event(slint::LogicalPosition(
-            slint::Point<float>{window->get_minimum_window_width() / 2 - (copy ? 48.0f : 38.0f),
+            slint::Point<float>{copy ? 349.0f : 330.0f,
                 window->get_minimum_window_height() - kHomeHeight +
-                    kHomeCardsY + (copy ? 110.0f : 144.0f)}));
+                    kHomeCardsY + (copy ? 103.0f : 177.0f)}));
       } else if (options.page == "main-copy-released" ||
                  options.page == "main-copy-released-outside" ||
                  options.page == "main-keyboard-tab") {
         const auto copy_position = slint::LogicalPosition(slint::Point<float>{
-            window->get_minimum_window_width() / 2 - 48.0f,
-            window->get_minimum_window_height() - kHomeHeight + kHomeCardsY + 110.0f});
+            349.0f, window->get_minimum_window_height() - kHomeHeight + kHomeCardsY + 103.0f});
         window->window().dispatch_pointer_move_event(copy_position);
         window->window().dispatch_pointer_press_event(
             copy_position, slint::PointerEventButton::Left);
@@ -777,12 +848,15 @@ int RunCaptureMode(
       capture_settle_timer.start(slint::TimerMode::SingleShot,
                                 std::chrono::milliseconds(
                                     options.page.rfind("settings", 0) == 0 ? 350 : 150), [&] {
-        snapshot_written =
+        snapshot_written = (!options.page.ends_with("-join") || window->get_computer_editing() == 1) &&
             WriteWindowSnapshot(*capture_window, options.snapshot_path.c_str(),
                                 options.page.starts_with("main-lan")
                                     ? window->get_minimum_window_height() : 0,
                                 options.page.starts_with("main-lan-account")
-                                    ? window->get_account_stage() : -1);
+                                    ? window->get_account_stage() : -1,
+                                window->get_spacious_workspace(),
+                                options.page.starts_with("main-lan-account-email"),
+                                window->get_work_page(), window->get_computer_editing() != 0);
         slint::quit_event_loop();
       });
     });
@@ -801,13 +875,25 @@ int RunCaptureMode(
 // Sample the native window while the same restoration used by the application
 // runs. A component-only screenshot used to miss the conflicting restore width.
 bool VerifyMainWindowGeometry() {
-  for (bool restore : {false, true}) {
+  // 分别验证紧凑兜底、恢复位置和具有真实工作区尺寸的首屏。
+  for (int startup : {0, 1, 2}) {
+    const bool restore = startup != 0;
     auto component = crossdesk::ui::MainWindow::create();
     auto &window = component->window();
     crossdesk::gallery::WindowState placement;
+    if (startup == 2) {
+      const float scale = crossdesk::window_geometry::InitialDisplayScale(
+          1.0f, std::getenv("SLINT_SCALE_FACTOR"));
+      const auto display = crossdesk::window_geometry::LogicalDisplay(
+          {1920, 1080}, {1920, 1080 - int(48 * scale)}, scale);
+      component->set_display_width(display.width);
+      component->set_display_height(display.height);
+      component->set_usable_width(display.usable_width);
+      component->set_usable_height(display.usable_height);
+    }
     const float width = component->get_minimum_window_width();
     const float height = component->get_minimum_window_height();
-    if (width != kHomeWidth || height != kHomeHeight) return false;
+    if (startup != 2 && (width != kHomeWidth || height != kHomeHeight)) return false;
     if (restore) {
       placement.BeginRestore();
       placement.PrepareForShow(
@@ -872,6 +958,13 @@ bool VerifyWorkbenchActions() {
   };
   int copies = 0, visibility_changes = 0, refreshes = 0, connections = 0;
   bool gallery_opened = false;
+  auto failed = [&](const char* control) {
+    std::cerr << "工作区点击检查失败 " << control << " 复制=" << copies
+              << " 切换密码=" << visibility_changes << " 刷新=" << refreshes
+              << " 修改密码=" << window->get_reset_password_open()
+              << " 连接次数=" << connections << "\n";
+    return false;
+  };
   window->on_copy_local_id([&] { ++copies; return true; });
   window->on_toggle_password_visibility([&] { ++visibility_changes; });
   window->on_refresh_password([&] { ++refreshes; });
@@ -880,43 +973,51 @@ bool VerifyWorkbenchActions() {
   window->on_connect_requested([&](slint::SharedString id) {
     if (id == "987 654 321") ++connections;
   });
-  click(width / 2 - 48, kHomeCardsY + 110);
-  click(width / 2 - 98, kHomeCardsY + 144);
-  click(width / 2 - 68, kHomeCardsY + 144);
-  click(width / 2 - 38, kHomeCardsY + 144);
+  click(185, kHomeCardsY + 103);
+  click(246, kHomeCardsY + 177);
+  click(302, kHomeCardsY + 177);
+  click(330, kHomeCardsY + 177);
   if (copies != 1 || visibility_changes != 1 || refreshes != 1 ||
-      !window->get_reset_password_open()) return false;
+      !window->get_reset_password_open()) return failed("本机信息");
   window->set_reset_password_open(false);
   window->set_password_change_pending(true);
-  click(width / 2 - 68, kHomeCardsY + 144);
-  click(width / 2 - 38, kHomeCardsY + 144);
-  if (refreshes != 1 || window->get_reset_password_open()) return false;
-  click(width * 0.75f - 6, kHomeCardsY + 178);
+  click(302, kHomeCardsY + 177);
+  click(330, kHomeCardsY + 177);
+  if (refreshes != 1 || window->get_reset_password_open()) return failed("改密等待");
+  click(554, kHomeCardsY + 127);
+  if (!window->get_connect_view_only()) return failed("仅观看");
+  click(464, kHomeCardsY + 127);
+  if (window->get_connect_view_only()) return failed("远程控制");
+  click(640, kHomeCardsY + 127);
+  if (window->get_work_page() != 3 || connections) return failed("文件传输");
+  click(50, 82);
+  if (window->get_work_page() != 0) return failed("返回工作台");
+  click(width - 104, kHomeCardsY + 178);
   // Space activates the focused primary button; pending state blocks repeats.
   window->window().dispatch_key_press_event(" ");
   window->window().dispatch_key_release_event(" ");
-  if (connections != 2) return false;
+  if (connections != 2) return failed("回车和鼠标连接");
   window->set_connection_pending(true);
-  click(width * 0.75f - 6, kHomeCardsY + 178);
-  if (connections != 2) return false;
+  click(width - 104, kHomeCardsY + 178);
+  if (connections != 2) return failed("连接去重");
   window->set_connection_pending(false);
   click(width - 38, 26);
   click(width - 78, 64);
-  if (!window->get_settings_open()) return false;
+  if (!window->get_settings_open()) return failed("设置入口");
   // Both tabs must remain at the same position, including with a save error.
   click(width / 2 + 87, kHomeHeight / 2 - 147);
-  if (window->get_settings_tab() != 1) return false;
+  if (window->get_settings_tab() != 1) return failed("设置分页");
   click(width / 2 - 87, kHomeHeight / 2 - 147);
-  if (window->get_settings_tab() != 0) return false;
+  if (window->get_settings_tab() != 0) return failed("常规分页");
   click(width / 2 + 87, kHomeHeight / 2 - 147);
   window->set_gallery_settings_error("Unable to save settings. Please try again.");
   click(width / 2 - 87, kHomeHeight / 2 - 147);
-  if (window->get_settings_tab() != 0) return false;
+  if (window->get_settings_tab() != 0) return failed("保存失败");
   window->set_gallery_settings_error("");
   window->set_settings_open(false);
   // DeskHub follows the ID/IP mode switch when direct IP connections are enabled.
   click(width - 104, 26);
-  if (!gallery_opened) return false;
+  if (!gallery_opened) return failed("桌面墙");
   crossdesk::ui::RecentConnection device{};
   device.remote_id = "987654321";
   device.display_name = "Workstation";
@@ -928,8 +1029,8 @@ bool VerifyWorkbenchActions() {
   window->on_recent_connect([&](slint::SharedString id) {
     recent_connected = id == "987654321";
   });
-  click(100, kHomeHistoryY + 56);
-  if (!recent_connected) return false;
+  click(210, kHomeHistoryY + 56);
+  if (!recent_connected) return failed("最近连接");
   bool password_submitted = false, cancelled = false;
   window->on_connection_submit_password([&](slint::SharedString value, bool) {
     password_submitted = value == "654321";
@@ -941,7 +1042,7 @@ bool VerifyWorkbenchActions() {
   SettleInputEvents();
   click(width / 2 + 62, kHomeHeight / 2 + 76);
   click(width / 2 - 62, kHomeHeight / 2 + 76);
-  if (!password_submitted || !cancelled) return false;
+  if (!password_submitted || !cancelled) return failed("验证弹窗");
   window->set_connection_dialog_open(false);
 
   // Rounded frames must preserve editor focus, text bindings and Enter actions.
@@ -979,7 +1080,7 @@ bool VerifyWorkbenchActions() {
   window->set_lan_mode(true);
   window->set_remote_id_input("192.168.0.30");
   window->set_connection_input_error("Invalid LAN endpoint");
-  click(width - 54, kHomeCardsY + 110);
+  click(649, kHomeCardsY + 76);
   if (!window->get_remote_id_input().empty() || !window->get_connection_input_error().empty()) {
     std::cerr << "LAN address reset failed\n";
     return false;
@@ -1057,9 +1158,10 @@ int main() {
     std::cerr << "Main window dimensions must stay stable through startup\n";
     return 11;
   }
-  if (!VerifyWorkbenchActions()) {
+  const bool controls_ok = VerifyWorkbenchActions();
+  if (!controls_ok) {
     std::cerr << "Workbench controls must retain their pointer and keyboard actions\n";
-    return 10;
+    if (!capture_options.enabled || capture_options.snapshot_path.empty()) return 10;
   }
   auto window = crossdesk::ui::MainWindow::create();
   auto stream = crossdesk::ui::StreamWindow::create();
@@ -1439,7 +1541,9 @@ int main() {
   assert(controller_selected);
 
   if (capture_options.enabled) {
-    return RunCaptureMode(capture_options, window, stream, server);
+    // 操作检查失败时仍保留对应的样例画面，供检查遮挡或错误的点击位置。
+    const int result = RunCaptureMode(capture_options, window, stream, server);
+    return controls_ok ? result : 10;
   }
 
   return 0;

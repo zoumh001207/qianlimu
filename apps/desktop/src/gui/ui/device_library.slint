@@ -1,0 +1,289 @@
+import { ScrollView } from "std-widgets.slint";
+import { FlatSurface, SurfaceSeparator, UiSurface } from "ui_surface.slint";
+import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
+import { WorkspaceStrings } from "computer_directory.slint";
+import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { GalleryStrings } from "device_strings.slint";
+import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
+import { FontAwesomeIcons } from "common.slint";
+
+export component FavoriteButton inherits WorkbenchButton {
+    in property <bool> marked;
+    in property <string> device;
+    width: 28px; height: 28px;
+    icon-size: 16px;
+    icon-image: root.marked ? @image-url("icons/recent-star-filled.svg") : @image-url("icons/recent-star-outline.svg");
+    icon-color: root.marked ? #f59e0b : #43546f;
+    tooltip: (root.marked ? WorkspaceStrings.remove-favorite : WorkspaceStrings.add-favorite) + "  " + root.device;
+}
+
+export struct RecentConnection {
+    remote-id: string,
+    formatted-id: string,
+    display-name: string,
+    name-suffix: string,
+    host-name: string,
+    group-names: string,
+    online: bool,
+    lan: bool,
+    endpoint: string,
+    connected: bool,
+    incoming: bool,
+    favorite: bool,
+    source: string,
+    last-connected: string,
+    thumbnail: image,
+    has-thumbnail: bool,
+    platform: string,
+}
+
+export component DevicePicker inherits WorkbenchButton {
+    in property <[RecentConnection]> devices;
+    in property <length> panel-width;
+    callback picked(string);
+    quiet: true; icon: FontAwesomeIcons.angle-down;
+    tooltip: WorkspaceStrings.all-devices; tooltip-suppressed: picker.is-open;
+    accessible-expandable: true; accessible-expanded: picker.is-open;
+    clicked => { if picker.is-open { picker.close(); } else { picker.show(); } }
+    picker := PopupWindow {
+        x: parent.width - self.width + 6px; y: parent.height + 11px;
+        width: root.panel-width; height: min(5, max(1, root.devices.length)) * 40px + 10px;
+        close-policy: close-on-click-outside;
+        FlatSurface {
+            background: white; border-radius: 10px; clip: true;
+            if root.devices.length == 0: Text {
+                x: 12px; width: parent.width - 24px; height: parent.height;
+                color: WorkbenchStyle.muted-text; text: WorkspaceStrings.no-records;
+                font-size: 13px; vertical-alignment: center; overflow: elide;
+            }
+            if root.devices.length > 0: ScrollView {
+                x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px;
+                content-width: self.visible-width; content-height: root.devices.length * 40px;
+                for device[i] in root.devices: WorkbenchButton {
+                    x: 0px; y: 40px * i; width: parent.width; height: 40px;
+                    quiet: true; align-start: true;
+                    private property <string> address: device.lan ? device.endpoint : device.remote-id;
+                    text: device.display-name == self.address ? self.address : device.display-name + "    " + self.address;
+                    enabled: !device.incoming;
+                    clicked => {
+                        // 弹层关闭时行模型会释放，先把选中值交给输入框。
+                        root.picked(self.address);
+                        picker.close();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component FilterLink inherits WorkbenchButton {
+    in property <bool> chosen;
+    quiet: true;
+    height: 40px; label-padding: 6px; label-weight: root.chosen ? 700 : 500;
+    text-color: root.chosen ? WorkbenchStyle.accent : WorkbenchStyle.muted-text;
+    accessible-checkable: true; accessible-checked: root.chosen;
+    if root.chosen: Rectangle {
+        x: (parent.width - self.width) / 2; y: parent.height - self.height;
+        width: 23px; height: 3px; border-radius: 2px; background: WorkbenchStyle.accent;
+    }
+}
+
+export component LibraryPreview inherits Rectangle {
+    in property <RecentConnection> device;
+    in property <int> index;
+    in property <bool> tile;
+    background: #e9f1ff; border-radius: root.tile ? 10px : 4px; clip: true;
+    Image {
+        source: root.device.has-thumbnail ? root.device.thumbnail :
+            !root.device.lan && !root.device.online && !root.device.connected ? @image-url("../../../resources/brand/desk-wave-color.png")
+            : root.index == 0 || root.device.platform == "macos" ? @image-url("../../../resources/brand/desk-island.png")
+            : @image-url("../../../resources/brand/desk-peak.png");
+        width: parent.width; height: parent.height; image-fit: cover; accessible-role: none;
+    }
+    if !root.tile: Rectangle {
+        width: parent.width; height: parent.height; border-radius: 4px;
+        border-width: 1px; border-color: #182945;
+    }
+}
+
+// 本地设备按原连接方式分开显示。账号同步的电脑在单独的页签里，仍走服务端身份核验。
+export component DeviceLibrary inherits Rectangle {
+    in property <[RecentConnection]> devices;
+    in property <int> total;
+    in property <int> online;
+    in property <int> favorites;
+    in-out property <int> filter;
+    in-out property <string> query;
+    in-out property <bool> synced;
+    in property <bool> app-menu;
+    in-out property <bool> tile;
+    callback add;
+    callback connect(RecentConnection);
+    callback favorite(string, bool);
+    callback more(RecentConnection, int);
+    private property <bool> small: self.width < 620px;
+    private property <length> gap: root.small ? 10px : 18px;
+    out property <length> body-y: root.small && !root.synced ? 98px : 63px;
+    links := HorizontalLayout {
+        x: -6px; y: 0px; height: 43px;
+        width: root.small || root.synced ? min(parent.width, 399px) : search.x - 8px;
+        spacing: root.small ? 0px : root.app-menu && !root.synced ? 9px : 3px; alignment: start;
+        for link[i] in [WorkspaceStrings.all-devices + " " + root.total, WorkspaceStrings.online + " " + root.online,
+                WorkspaceStrings.favorites + " " + root.favorites, WorkspaceStrings.account-devices]: FilterLink {
+            text: link; text-size: root.width > 760px ? 14px : 12px;
+            visible: i != 3 || root.synced || !root.app-menu;
+            chosen: root.synced ? i == 3 : root.filter == i;
+            width: !self.visible ? 0px : root.app-menu && !root.synced
+                ? min((parent.width - 28px) / 3, self.content-width) : min(parent.width / 4, self.content-width + 4px);
+            clicked => {
+                if i != 3 { root.filter = i; }
+                root.synced = i == 3;
+            }
+        }
+    }
+    search := RoundedLineEdit {
+        visible: !root.synced;
+        x: root.small ? 0px : layout-button.x - self.width - 8px;
+        width: root.small ? layout-button.x - 10px : min(184px, parent.width * 0.23);
+        y: add-button.y; height: 36px;
+        text <=> root.query; placeholder-text: WorkspaceStrings.search-code; font-size: 13px;
+        search-icon: true; tint-opacity: 0.65;
+        border-radius: 9px;
+    }
+    layout-button := WorkbenchButton {
+        visible: !root.synced; x: add-button.x - self.width - 8px; y: add-button.y;
+        width: 36px; height: 36px; quiet: true;
+        icon-image: root.tile ? @image-url("icons/desk-list.svg") : @image-url("icons/home-grid.svg");
+        icon-size: 18px; tooltip: WorkspaceStrings.layout; clicked => { root.tile = !root.tile; }
+    }
+    add-button := WorkbenchButton {
+        visible: !root.synced; x: parent.width - self.width; y: root.small ? 49px : 2px;
+        width: min(136px, max(105px, self.content-width + 6px)); height: 36px;
+        primary: true; text: WorkspaceStrings.add-device; icon-image: @image-url("icons/desk-plus.svg");
+        border-radius: 9px;
+        clicked => { root.add(); }
+    }
+    if !root.synced && root.devices.length == 0: FlatSurface {
+        x: 0px; y: root.body-y; width: parent.width; height: min(200px, parent.height - self.y);
+        border-radius: 14px; clip: true;
+        Image {
+            width: parent.width; height: parent.height; image-fit: cover;
+            source: @image-url("../../../resources/brand/desk-island.png"); accessible-role: none;
+        }
+        Rectangle {
+            background: @linear-gradient(95deg, #f3f8ff 0%, #f3f8ffed 34%, #f3f8ff00 75%);
+        }
+        Text {
+            x: 28px; width: parent.width * 0.55; height: parent.height;
+            text: root.query != "" ? WorkspaceStrings.no-match : root.filter == 2 ? WorkspaceStrings.no-favorites
+                : root.filter == 1 ? WorkspaceStrings.no-match : WorkspaceStrings.no-records;
+            font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; wrap: word-wrap; vertical-alignment: center;
+        }
+    }
+    if !root.synced && root.devices.length > 0: FlatSurface {
+        x: 0px; y: root.body-y; width: parent.width;
+        height: min(parent.height - self.y, self.rows * self.step + 2px);
+        border-radius: 16px; outline-enabled: !root.tile; clip: true;
+        private property <int> columns: !root.tile ? 1 : root.small ? 2 : 3;
+        private property <int> rows: ceil(root.devices.length / self.columns);
+        private property <length> step: root.tile ? 208px : root.small ? 68px : 85px;
+        shelf := ScrollView {
+            x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
+            content-width: self.visible-width; content-height: parent.rows * parent.step;
+            private property <int> cols: parent.columns;
+            private property <length> step: parent.step;
+            for pc[i] in root.devices: device-card := FlatSurface {
+                x: mod(i, shelf.cols) * (self.width + root.gap);
+                y: floor(i / shelf.cols) * shelf.step;
+                width: (shelf.visible-width - (shelf.cols - 1) * root.gap) / shelf.cols;
+                height: shelf.step - (root.tile ? root.gap : 0px);
+                private property <length> margin: root.small ? 10px : 22px;
+                private property <bool> ready: pc.online || pc.connected;
+                private property <string> address: pc.lan ? pc.endpoint : pc.formatted-id == "" ? pc.remote-id : pc.formatted-id;
+                outline-enabled: root.tile; border-radius: root.tile ? 13px : 0px;
+                background: white;
+                WorkbenchButton {
+                    x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
+                    quiet: true; border-radius: parent.border-radius;
+                    accessible-label: WorkspaceStrings.assist + " " + pc.display-name;
+                    clicked => { root.connect(pc); }
+                }
+                preview := LibraryPreview {
+                    x: root.tile ? 1px : device-card.margin;
+                    y: root.tile ? 1px : (parent.height - self.height) / 2 - 3px;
+                    width: root.tile ? parent.width - 2px : root.small ? 41px : 56px;
+                    height: root.tile ? 112px : root.small ? 26px : 35px;
+                    device: pc; index: i; tile: root.tile; accessible-role: none;
+                }
+                if !root.tile: Rectangle {
+                    x: preview.x + preview.width / 2 - 8px; y: preview.y + preview.height + 2px;
+                    width: 16px; height: 2px; border-radius: 1px; background: #c9d2e0;
+                }
+                device-name := Text {
+                    x: root.tile ? 14px : preview.x + preview.width + (root.small ? 9px : 18px);
+                    y: root.tile ? 123px : parent.height / 2 - 22px;
+                    width: (root.tile ? favorite.x : root.small ? presence.x : address.x) - self.x - 5px;
+                    height: 22px; text: pc.display-name; vertical-alignment: center; overflow: elide;
+                    font-size: 14px; font-weight: 600; color: WorkbenchStyle.text;
+                }
+                Text {
+                    x: device-name.x; y: device-name.y + 24px; width: device-name.width; height: 21px;
+                    text: root.tile || root.small ? device-card.address : pc.platform == "macos" ? "macOS" :
+                        pc.platform == "windows" ? "Windows" : pc.platform == "linux" ? "Linux" :
+                        pc.platform == "android" ? "Android" : pc.platform == "ios" ? "iOS" : pc.group-names;
+                    font-size: 14px; color: WorkbenchStyle.muted-text; vertical-alignment: center; overflow: elide;
+                }
+                address := Text {
+                    visible: !root.tile && !root.small;
+                    x: parent.width * 0.465; width: presence.x - self.x - 6px; height: parent.height;
+                    text: device-card.address; color: #415a80; font-size: 13px;
+                    vertical-alignment: center; overflow: elide;
+                }
+                presence := Rectangle {
+                    x: root.tile ? 12px : favorite.x - self.width - (root.small ? 12px : 15px);
+                    y: root.tile ? 11px : (parent.height - self.height) / 2;
+                    width: root.small ? 62px : 78px; height: 25px;
+                    background: root.tile ? #10284cad : transparent; border-radius: 12px;
+                    Rectangle {
+                        x: root.tile ? 9px : 0px; y: (parent.height - self.height) / 2;
+                        width: 6px; height: 6px; border-radius: 3px;
+                        background: device-card.ready ? (root.tile ? #54ffcf : #16c78f) : #b2c3d8;
+                    }
+                    Text {
+                        x: root.tile ? 21px : 13px; width: parent.width - self.x - 2px; height: parent.height;
+                        text: pc.lan ? "LAN" : device-card.ready ? WorkspaceStrings.online : WorkspaceStrings.offline;
+                        font-size: 14px; font-weight: 500;
+                        color: root.tile ? white : device-card.ready ? #008463 : #657994;
+                        vertical-alignment: center; overflow: elide;
+                    }
+                }
+                favorite := FavoriteButton {
+                    x: action.x - self.width - (root.small || root.tile ? 12px : 22px); y: menu.y; device: pc.display-name; marked: pc.favorite;
+                    quiet: true; clicked => { root.favorite(pc.remote-id, !pc.favorite); }
+                }
+                action := WorkbenchButton {
+                    visible: !root.tile;
+                    x: menu.x - self.width - (root.tile ? 0px : root.small ? 10px : 21px); y: (parent.height - self.height) / 2;
+                    width: root.tile ? 0px : root.small ? 76px : 83px; height: 36px;
+                    border-radius: 9px; soft: true; normal-background: #ecf3ff; text-color: WorkbenchStyle.accent;
+                    text: WorkspaceStrings.assist; clicked => { root.connect(pc); }
+                }
+                menu := GalleryMenuButton {
+                    x: parent.width - self.width - (root.tile ? 7px : root.small ? device-card.margin : 26px);
+                    y: root.tile ? 130px : (parent.height - self.height) / 2;
+                    width: 28px; height: 28px;
+                    compact-trigger: true; plain-trigger: true; compact-menu: true;
+                    text: GalleryStrings.texts[94]; menu-width: 190px;
+                    items: [{label: WorkspaceStrings.only-view, enabled: true}, {label: GalleryStrings.texts[35], enabled: true},
+                        {label: GalleryStrings.texts[30], enabled: true}, {label: GalleryStrings.texts[95], enabled: true}];
+                    item-icons: [FontAwesomeIcons.eye, FontAwesomeIcons.pen, FontAwesomeIcons.tags, FontAwesomeIcons.trash-can];
+                    destructive-index: 3; selected(index) => { root.more(pc, index); }
+                }
+                if !root.tile && i < root.devices.length - 1: SurfaceSeparator {
+                    x: device-card.margin; y: parent.height - 1px; width: parent.width - 2 * self.x;
+                    outline-color: #e6edfb;
+                }
+            }
+        }
+    }
+}

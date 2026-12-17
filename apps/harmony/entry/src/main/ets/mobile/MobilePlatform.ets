@@ -138,6 +138,15 @@ export class MobilePlatform {
     });
     this.updateWindow();
   }
+  // 分屏与平板遵循系统方向设置，手动横屏仅改变当前会话。
+  canLockOrientation(): boolean {
+    try {
+      const win = this.context.windowStage.getMainWindowSync();
+      const rect = win.getWindowProperties().windowRect;
+      return deviceInfo.deviceType === 'phone' && win.getWindowStatus() === window.WindowStatusType.FULL_SCREEN &&
+        Math.min(rect.width, rect.height) / display.getDefaultDisplaySync().densityPixels < 600;
+    } catch { return false; }
+  }
   private updateWindow(): void {
     const revision = ++this.windowRevision;
     this.windowQueue = this.windowQueue.then(async () => {
@@ -156,12 +165,9 @@ export class MobilePlatform {
         if (revision !== this.windowRevision) return;
         await win.setWindowKeepScreenOn(session);
         if (revision !== this.windowRevision) return;
-        // Tablets and resizable windows follow the user orientation in both views.
-        const rect = win.getWindowProperties().windowRect;
-        const narrow = Math.min(rect.width, rect.height) / display.getDefaultDisplaySync().densityPixels < 600;
-        const fullScreen = win.getWindowStatus() === window.WindowStatusType.FULL_SCREEN;
-        const orientation = !session && phone && narrow && fullScreen ? window.Orientation.PORTRAIT :
-          session && !this.autoRotate && phone && narrow && fullScreen ?
+        const lockable = this.canLockOrientation();
+        const orientation = !session && lockable ? window.Orientation.PORTRAIT :
+          session && !this.autoRotate && lockable ?
             window.Orientation.AUTO_ROTATION_LANDSCAPE : window.Orientation.AUTO_ROTATION;
         await win.setPreferredOrientation(orientation);
       } catch { /* Window may already be going away. */ }

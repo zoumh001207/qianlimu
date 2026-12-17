@@ -3,6 +3,7 @@
 #endif
 
 #include <account_client.h>
+#include "runtime/trusted_devices.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 #include <atomic>
@@ -286,7 +287,95 @@ int TestHttps(const std::string& origin, std::string_view mode) {
   return 0;
 }
 
+// 在隔离临时目录使用桌面应用相同的 Ed25519 身份存储。公钥只供本机测试信令核对。
+int TestDirectory(const std::string& origin, bool controller) {
+  if (!origin.starts_with("https://127.0.0.1:") || !ValidOrigin(origin)) return 2;
+  const auto root = std::filesystem::current_path();
+  Client client(root / "native-mail-client", origin);
+  ClientTestPeer::TrustLoopback(client);
+  crossdesk::TrustedDevices identity(root / "identity", root / "cache");
+  client.SetHost([&] {
+    return HostStatus{"online", "123456789", identity.PublicKey(),
+                      [&](std::string_view text) { return identity.Sign(text); }};
+  });
+  client.SendEmail("not-a-qq-address");
+  assert(client.view().stage == Stage::InvalidEmail);
+  const std::string address = "hostfixture@qq.com";
+  client.SendEmail(address);
+  Wait(client, Stage::EmailSent);
+  assert(client.view().email_ready);
+  std::cout << (controller ? "requested" : identity.PublicKey()) << std::endl;
+  std::string code;
+  if (!std::getline(std::cin, code) || code.size() != 6) return 3;
+  client.SignIn(address, code, false);
+  assert(client.view().stage == Stage::AgreementRequired);
+  client.SignIn(address, code, true, "桌面控制端");
+  Wait(client, Stage::SignedIn);
+  assert(client.view().device_label == "桌面控制端");
+  client.SetDirectoryVisible(true);
+  auto until = [&](auto condition) {
+    auto end = Client::Clock::now() + 7s;
+    do {
+      client.Tick();
+      if (!ClientTestPeer::Busy(client) && condition()) return;
+      std::this_thread::sleep_for(10ms);
+    } while (Client::Clock::now() < end);
+    throw std::runtime_error("本机电脑同步未达到预期状态");
+  };
+  until([&] { return client.view().directory == DirectoryStatus::Ready; });
+  if (controller) {
+    assert(client.view().computers.size() == 1);
+    const auto target = client.view().computers.front();
+    assert(!target.self && !target.publishing && target.state == "online" && target.label == "家里电脑");
+    // 在响应回来前切走，迟到的识别码不得触发连接。返回列表后须由用户再次点击。
+    client.Resolve(target.id);
+    assert(ClientTestPeer::Busy(client));
+    client.SetDirectoryVisible(false);
+    until([&] { return !client.view().syncing; });
+    assert(client.TakePeer().empty());
+    client.SetDirectoryVisible(true);
+    client.RefreshComputers();
+    until([&] { return client.view().directory == DirectoryStatus::Ready; });
+    client.Resolve(target.id);
+    until([&] { return !client.view().syncing; });
+    const auto peer = client.TakePeer();
+    assert(peer == "123456789" && client.TakePeer().empty());
+    std::cout << "resolved" << std::endl;
+    std::string instruction;
+    if (!std::getline(std::cin, instruction) || instruction != "removed") return 4;
+    // 使用解绑之前缓存的行，服务端也必须拒绝连接，不能使用上一步返回的识别码。
+    client.Resolve(target.id);
+    until([&] { return client.view().directory == DirectoryStatus::Changed; });
+    assert(client.TakePeer().empty());
+    client.RefreshComputers();
+    until([&] { return client.view().directory == DirectoryStatus::Ready && client.view().computers.empty(); });
+    client.Logout();
+    Wait(client, Stage::Idle);
+    std::cout << "logged-out" << std::endl;
+    return 0;
+  }
+  assert(client.view().computers.empty());
+  client.JoinComputer("家里电脑");
+  until([&] { return client.view().computers.size() == 1; });
+  auto host = client.view().computers.front();
+  assert(host.publishing && host.self && host.state == "online" && host.label == "家里电脑");
+  assert(host.reported_at_ms > 0);
+  client.Resolve(host.id);
+  assert(client.TakePeer().empty() && !ClientTestPeer::Busy(client));
+  std::cout << "joined" << std::endl;
+  std::string instruction;
+  if (!std::getline(std::cin, instruction) || instruction != "leave") return 4;
+  client.LeaveComputer();
+  until([&] { return client.view().directory == DirectoryStatus::Ready && client.view().computers.empty(); });
+  std::cout << "removed" << std::endl;
+  client.Logout();
+  Wait(client, Stage::Idle);
+  return 0;
+}
+
 int main(int argc, char** argv) {
+  if (argc == 3 && std::string_view(argv[1]) == "--https-directory") return TestDirectory(argv[2], false);
+  if (argc == 3 && std::string_view(argv[1]) == "--https-controller") return TestDirectory(argv[2], true);
   if (argc == 3 && (std::string_view(argv[1]) == "--https-system" ||
                     std::string_view(argv[1]) == "--https-trusted" ||
                     std::string_view(argv[1]) == "--https-mismatch")) return TestHttps(argv[2], argv[1]);

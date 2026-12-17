@@ -62,7 +62,7 @@ export component FeedbackPanel inherits SettingsDialog {
             Text {
                 text: FeedbackStrings.attachment-hint;
                 color: WorkbenchStyle.muted;
-                font-size: 12px; wrap: word-wrap;
+                font-size: 14px; wrap: word-wrap;
             }
             if root.status != "": Rectangle {
                 height: result.preferred-height + 24px;
@@ -74,12 +74,12 @@ export component FeedbackPanel inherits SettingsDialog {
                     Text {
                         text: root.status;
                         color: root.succeeded ? WorkbenchStyle.success : #b3261e;
-                        font-size: 12px; wrap: word-wrap;
+                        font-size: 14px; wrap: word-wrap;
                         accessible-role: text;
                     }
                     if root.saved-path != "": Text {
                         text: root.saved-path; color: WorkbenchStyle.muted;
-                        font-size: 11px; wrap: char-wrap;
+                        font-size: 13px; wrap: char-wrap;
                     }
                 }
             }

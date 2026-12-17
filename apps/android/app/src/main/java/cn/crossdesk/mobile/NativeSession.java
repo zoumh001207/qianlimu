@@ -214,6 +214,24 @@ final class NativeSession implements AutoCloseable {
     }};
     private final Runnable timeout;
 
+    static String serverTimeoutMessage(boolean vpn) {
+        return vpn ? L10n.tr("服务器连接超时。当前网络使用 VPN，请检查千里目的 VPN 分流设置，或换个网络重试。")
+                : L10n.tr("服务器连接超时，请检查服务器地址和网络");
+    }
+
+    private boolean usingVpn() {
+        // 只在信令超时时查询当前应用所用网络，不切换路由或修改 VPN。
+        try {
+            var manager = context.getSystemService(android.net.ConnectivityManager.class);
+            if (manager == null) return false;
+            var network = manager.getActiveNetwork();
+            var capabilities = network == null ? null : manager.getNetworkCapabilities(network);
+            return capabilities != null && capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+        } catch (SecurityException ignored) {
+            return false;
+        }
+    }
+
     NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
         this.context = context.getApplicationContext(); this.listener = listener;
         this.host = host; this.port = port; this.remote = remote; this.password = password;
@@ -224,7 +242,7 @@ final class NativeSession implements AutoCloseable {
         proxyRemoteSession = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
                 .getBoolean(SESSION_PROXY_PREFERENCE, false);
         signalingProxy = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(PROXY_PREFERENCE, "");
-        timeout = () -> fail(remote.isEmpty() ? L10n.tr("服务器连接超时，请检查服务器地址和网络")
+        timeout = () -> fail(remote.isEmpty() ? serverTimeoutMessage(usingVpn())
                 : L10n.tr("连接超时，请检查设备 ID、服务器及远端在线状态"));
         direct = remote.contains(":");
         scope = host.toLowerCase(java.util.Locale.ROOT) + ":" + port;

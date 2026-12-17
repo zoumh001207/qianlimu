@@ -13,6 +13,8 @@ class Store {
   async trustKey(){return 'fixture-device-key';}
   recent(s){return records.get(s)??[];} clearPreviews(){this.cleared=true;}
   async saveRecent(s,d,p){saves.push({scope:s,device:{...d},password:p});records.set(s,[d]);if(d.remember)secrets.set(`password:${s}:${d.id}`,p);}
+  finishVisit(s,visit){const d=this.recent(s).find(e=>e.id===visit.id);if(d && d.connectedAt===visit.connectedAt)d.connectedSeconds=visit.connectedSeconds;}
+  clearHistory(s){for(const d of this.recent(s)){delete d.connectedAt;delete d.connectedSeconds;d.historyCleared=true;}}
   metadata(s,id,n,p){for(const d of this.recent(s))if(d.id===id){d.name=n;d.platform=p;}}
   async delete(s,id){records.set(s,this.recent(s).filter(d=>d.id!==id));secrets.delete(`password:${s}:${id}`);}
   async savePreview(){this.previewSaved=true;} discardRaw(){} discardOutgoing(){}
@@ -65,12 +67,15 @@ function feed(c,event){events.push({session:c.session,...event});c.poll();}
   assert.equal(secrets.get('identity:signal.example:9099'),'123456789@secret'); // Public reconnect report cannot erase the password.
   feed(c,{type:'signal',status:1,controller:false,generation:1,id:'123456789'});
   assert.equal(c.state.signal,1);assert(commands.some(c=>c.op==='signal'&&c.message.type==='announcements_list'));
+  assert.equal(c.state.playRemoteAudio,true);c.setRemoteAudioDefault(false);
   await c.requestConnection('987654321');assert.equal(c.state.modal,'password');c.state.remember=true;c.begin('correct');
   const connect=commands.filter(c=>c.op==='connect').at(-1);assert.equal(connect.password,'correct');assert.equal(c.state.password,'');
   feed(c,{type:'data',connection:connect.connection,message:{type:3,host_info:{host_name:'Early desktop',platform:'windows',app_version:'1.6.1',supports_video_settings:true,displays:[{name:'Early display'}]}}});
   assert.equal(c.state.displays.length,1);assert(!commands.some(c=>c.op==='videoSettings'));
   feed(c,{type:'connection',connection:connect.connection,status:1});await flush();assert(c.state.ready);assert.equal(saves.length,1);assert.equal(saves[0].password,'correct');
   assert(commands.some(c=>c.op==='videoSettings'));assert.equal(saves[0].device.name,'Early desktop');
+  assert(c.state.muted && commands.some(cmd=>cmd.op==='mute' && cmd.muted));
+  assert(saves[0].device.connectedAt > 0);
   feed(c,{type:'connection',connection:connect.connection,status:1});await flush();assert.equal(saves.length,1);
   feed(c,{type:'data',connection:connect.connection,message:{type:3,host_info:{host_name:'Desktop',platform:'windows',app_version:'1.6.1',supports_video_settings:true,displays:[{name:'Display1'}]}}});
   assert(c.video.supported);assert(commands.some(c=>c.op==='videoSettings'));assert.equal(c.state.displays.length,1);
@@ -78,7 +83,11 @@ function feed(c,event){events.push({session:c.session,...event});c.poll();}
   feed(c,{type:'data',connection:connect.connection,message:{type:12,video_settings:{quality:settings.quality,frame_rate:60,preference:settings.preference,request_id:settings.request,accepted:false}}});
   assert.equal(c.state.videoRate,30);assert(c.video.failed);
   c.background();await flush();assert(c.state.ready);assert(!commands.slice(-2).some(c=>c.op==='disconnect'));assert(commands.some(c=>c.op==='release'));
-  c.resume();await flush();c.end('');await c.requestConnection('987654321');
+  c.resume();await flush();c.end('');
+  assert(c.state.recent[0].connectedSeconds >= 0);
+  c.clearHistory('other');assert(!c.state.recent[0].historyCleared);
+  c.clearHistory(c.scope());assert(c.state.recent[0].historyCleared);
+  c.setRemoteAudioDefault(true);await c.requestConnection('987654321');
   assert.equal(c.state.modal,'connecting'); // Encrypted remembered password, no prompt.
   const second=commands.filter(c=>c.op==='connect').at(-1);
   feed(c,{type:'connection',connection:connect.connection,status:1});assert(!c.state.ready); // Superseded session.
