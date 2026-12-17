@@ -25,6 +25,17 @@ enum AppOrientation {
         }
     }
 
+    // 只请求本次会话转为横屏，保留用户的自动旋转偏好。
+    static func requestLandscapeOnce() {
+        guard UIDevice.current.userInterfaceIdiom == .phone, sessionOrientations != nil else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes
+            where scene.activationState == .foregroundActive {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
+                NSLog("千里目无法切换横屏：%@", error.localizedDescription)
+            }
+        }
+    }
+
     nonisolated static func endSession() {
         DispatchQueue.main.async {
             sessionOrientations = nil

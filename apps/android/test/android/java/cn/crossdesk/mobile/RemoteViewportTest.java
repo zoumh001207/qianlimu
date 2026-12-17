@@ -10,6 +10,25 @@ import static org.junit.Assert.*;
 public class RemoteViewportTest {
     private static final float EPSILON = .0001f;
 
+    @Test public void portraitToolsMoveVideoAndInputTogetherWhenThereIsRoom() {
+        RemoteViewport viewport = new RemoteViewport();
+        viewport.fit(1170, 2343, 1600, 1000, 219);
+        assertEquals(219, viewport.baseTop());
+        assertEquals(731, viewport.baseHeight());
+        assertEquals(950, viewport.fittedBottom());
+        assertEquals(0f, viewport.normalizedY(219), EPSILON);
+        assertEquals(.5f, viewport.normalizedY(584.5f), EPSILON);
+        assertFalse(viewport.contains(585, 951));
+        assertTrue(viewport.contains(585, 949));
+        // 竖向画面和横屏没有预留操作区时，保留原先的居中布局。
+        viewport.fit(1170, 2343, 1080, 1920, 219);
+        assertEquals((2343 - viewport.baseHeight()) / 2, viewport.baseTop());
+        viewport.fit(2343, 1170, 1600, 1000, 219);
+        assertEquals(0, viewport.baseTop());
+        viewport.fit(1170, 2343, 1600, 1000);
+        assertEquals((2343 - viewport.baseHeight()) / 2, viewport.baseTop());
+    }
+
     @Test public void fittedVideoRejectsLetterboxingAndMapsItsEdges() {
         RemoteViewport viewport = new RemoteViewport();
         viewport.fit(1080,1920,1920,1080);

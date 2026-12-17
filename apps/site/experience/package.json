@@ -1,0 +1,31 @@
+{
+  "name": "qianlimu-experience",
+  "version": "1.0.0",
+  "description": "千里目官网及本地交互体验",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "node checks/flows.mjs && node checks/linked.mjs && node checks/details.mjs",
+    "verify": "npm run build && npm test && node checks/layout.mjs && node checks/audit.mjs && npm run test:website",
+    "test:website": "node checks/website.mjs",
+    "format": "prettier --write src build.mjs checks/*.mjs"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "lucide-react": "^1.92.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource-variable/noto-sans-sc": "^5.3.2",
+    "@fortawesome/free-brands-svg-icons": "^7.3.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "axe-core": "4.14.1"
+  },
+  "private": true
+}

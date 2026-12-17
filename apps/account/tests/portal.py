@@ -109,7 +109,19 @@ def run(browser):
         expect(page.locator("#login")).to_be_visible()
         page.locator("#agreed").check()
         page.locator("#login-go").click()
-        expect(page.locator("#empty")).to_be_visible()
+        expect(page.locator("#overview")).to_be_visible()
+        expect(page.locator("#summary-computers")).to_have_text("0")
+        expect(page.locator("#summary-devices")).to_have_text("0")
+        expect(page.locator("[data-section=overview]")).to_have_attribute("aria-current","page")
+        page.locator("#summary-online").click()
+        expect(page.locator("#computers")).to_be_visible()
+        expect(page.locator("#computer-state")).to_have_value("online")
+        page.locator("#clear-computers").click()
+        expect(page.locator("#computer-empty-title")).to_have_text("还没有添加电脑")
+        page.locator("#empty-enroll").click()
+        expect(page.locator("#dialog-inner")).to_contain_text("加入我的电脑")
+        page.keyboard.press("Escape")
+        page.locator("[data-section=overview]").click()
         assert page.evaluate("document.cookie") == ""
         assert page.evaluate("Object.keys(localStorage).length") == 0
         page.locator("#rename").click()
@@ -129,16 +141,19 @@ def run(browser):
         page.goto(ORIGIN + "/#devices")
         page.reload()
         expect(page.locator("#nickname")).to_have_text("一川")
+        expect(page.locator("#empty")).to_be_visible()
         snap(page, "empty")
         if os.getenv("QLM_TEST_NATIVE") == "1":
             native_flow(page, ORIGIN, OUTPUT)
         else:
             # 没有可用的本机测试程序时，也要创建足够多的事件覆盖第二页。
+            page.locator("[data-section=overview]").click()
             for name in ("小川", "一川"):
                 page.locator("#rename").click()
                 page.locator("#new-name").fill(name)
                 page.locator("#dialog-inner button[type=submit]").click()
                 expect(page.locator("#nickname")).to_have_text(name)
+            page.locator("[data-section=devices]").click()
         # 浏览器确认后先不让客户端领取，验证用户可以在本页单独撤销这一项。
         draft = api("client/start", {"platform":"android","label":"演示平板","installation":secrets.token_hex(24)})
         page.locator("#empty-add").click()
@@ -414,6 +429,7 @@ def run(browser):
             profile = json.loads(raw)
             assert profile["昵称"] == "一川" and profile["邮箱"] == "de***@qianlimu.test"
             assert len(profile["登录设备"]) == 2 and len(profile["活动记录"]) > 12
+            assert profile["我的电脑"] == []
             assert not profile["已绑定微信"] and len(profile["协议记录"]) == 1
             assert not any(credential in raw for credential in tokens + ["demo@qianlimu.test","ticket","session"])
         finally:

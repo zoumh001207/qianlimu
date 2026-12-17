@@ -48,6 +48,7 @@ class MobileHttpsTest {
         origin = "https://127.0.0.1:" + port;
         registry.add("server.port", () -> port);
         registry.add("qlm.origin", () -> origin);
+        registry.add("qlm.rtc-index", () -> directory.resolve("online").toString());
         registry.add("server.ssl.key-store", () -> tls.server().toUri().toString());
         registry.add("server.ssl.key-store-password", tls::password);
     }
@@ -150,10 +151,104 @@ class MobileHttpsTest {
         Mockito.verifyNoInteractions(delivery);
     }
 
+    @Test @Timeout(value = 105, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @EnabledIfEnvironmentVariable(named = "QLM_TEST_NATIVE", matches = "1")
+    void signedDesktopPublishesToPhoneAndDesktopAndUnbindingInvalidatesBoth() throws Exception {
+        var codes = new java.util.concurrent.LinkedBlockingQueue<String>();
+        Mockito.doAnswer(call -> codes.offer(call.getArgument(1)))
+                .when(delivery).deliver(Mockito.eq("hostfixture@qq.com"), Mockito.anyString(), Mockito.eq("login"));
+        String classpath = compileClient();
+        Process desktop = DesktopHttpsFlow.directory(tls, origin);
+        Process phone = null, controller = null;
+        try (var desktopOut = desktop.inputReader(StandardCharsets.US_ASCII);
+             var desktopIn = desktop.outputWriter(StandardCharsets.US_ASCII)) {
+            String publicKey = desktopOut.readLine();
+            assertThat(publicKey).matches("[0-9a-f]{64}");
+            String proof = SignalDirectory.digest("123456789", publicKey);
+            var file = directory.resolve("online");
+            java.nio.file.Files.writeString(file, System.currentTimeMillis() + "\n" + proof + "\n");
+            String code = codes.poll(5, TimeUnit.SECONDS);
+            assertThat(code != null).isTrue();
+            desktopIn.write(code + "\n");
+            desktopIn.flush();
+            assertThat(desktopOut.readLine()).isEqualTo("joined");
+            var web = accounts.authorize(accounts.login("email", "hostfixture@qq.com", null), true);
+            assertThat(activePlatforms(web)).containsExactly(
+                    System.getProperty("os.name").startsWith("Windows") ? "windows" : "linux");
+            // 三个客户端各有独立的安装标识、凭据和临时目录。仅在本测试库中跳过再次发信前的冷却。
+            db.update("DELETE FROM qlm_limit");
+            controller = DesktopHttpsFlow.controller(tls, origin);
+            try (var controlOut = controller.inputReader(StandardCharsets.US_ASCII);
+                 var controlIn = controller.outputWriter(StandardCharsets.US_ASCII)) {
+                assertThat(controlOut.readLine()).isEqualTo("requested");
+                code = codes.poll(5, TimeUnit.SECONDS);
+                assertThat(code != null).isTrue();
+                java.nio.file.Files.writeString(file, System.currentTimeMillis() + "\n" + proof + "\n");
+                controlIn.write(code + "\n");
+                controlIn.flush();
+                assertThat(controlOut.readLine()).isEqualTo("resolved");
+                assertThat(activePlatforms(web)).hasSize(2);
+                db.update("DELETE FROM qlm_limit");
+                phone = start(classpath, "directory");
+                try (var phoneOut = phone.inputReader(StandardCharsets.US_ASCII);
+                     var phoneIn = phone.outputWriter(StandardCharsets.US_ASCII)) {
+                    assertThat(phoneOut.readLine()).isEqualTo("requested");
+                    code = codes.poll(5, TimeUnit.SECONDS);
+                    assertThat(code != null).isTrue();
+                    java.nio.file.Files.writeString(file, System.currentTimeMillis() + "\n" + proof + "\n");
+                    phoneIn.write(code + "\n");
+                    phoneIn.flush();
+                    assertThat(phoneOut.readLine()).isEqualTo("resolved");
+                    assertThat(activePlatforms(web)).hasSize(3).contains("android");
+                    desktopIn.write("leave\n");
+                    desktopIn.flush();
+                    assertThat(desktopOut.readLine()).isEqualTo("removed");
+                    controlIn.write("removed\n");
+                    controlIn.flush();
+                    assertThat(controlOut.readLine()).isEqualTo("logged-out");
+                    phoneIn.write("refresh\n");
+                    phoneIn.flush();
+                    assertThat(phoneOut.readLine()).isEqualTo("logged-out");
+                    for (Process process : List.of(desktop, controller, phone)) {
+                        assertThat(process.waitFor(6, TimeUnit.SECONDS)).isTrue();
+                        assertThat(process.exitValue()).isZero();
+                    }
+                    assertThat(activePlatforms(web)).isEmpty();
+                }
+            }
+        } finally {
+            if (desktop.isAlive()) desktop.destroyForcibly();
+            if (phone != null && phone.isAlive()) phone.destroyForcibly();
+            if (controller != null && controller.isAlive()) controller.destroyForcibly();
+            java.nio.file.Files.deleteIfExists(directory.resolve("online"));
+        }
+    }
+
     private List<String> activePlatforms(Accounts.Session web) {
         return db.queryForList("SELECT d.platform FROM qlm_device d JOIN qlm_session s "
                         + "ON s.user_id=d.user_id AND s.device_id=d.id WHERE s.user_id=? AND s.receipt_pending=FALSE",
                 String.class, web.user());
+    }
+
+    @Test @Timeout(value = 80, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void mobileSignsInWithItsOwnCodeWithoutBrowserCookies() throws Exception {
+        var codes = new java.util.concurrent.LinkedBlockingQueue<String>();
+        Mockito.doAnswer(call -> codes.offer(call.getArgument(1)))
+                .when(delivery).deliver(Mockito.eq("phonefixture@qq.com"), Mockito.anyString(), Mockito.eq("login"));
+        var phone = start(compileClient(), "mail");
+        try (var output = phone.inputReader(StandardCharsets.US_ASCII);
+             var input = phone.outputWriter(StandardCharsets.US_ASCII)) {
+            assertThat(output.readLine()).isEqualTo("requested");
+            String code = codes.poll(4, TimeUnit.SECONDS);
+            assertThat(code != null).isTrue();
+            input.write(code + "\n");
+            input.flush();
+            assertThat(output.readLine()).isEqualTo("logged-out");
+            assertThat(phone.waitFor(6, TimeUnit.SECONDS)).isTrue();
+            assertThat(phone.exitValue()).isZero();
+        } finally {
+            if (phone.isAlive()) phone.destroyForcibly();
+        }
     }
 
     @Test @Timeout(value = 170, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)

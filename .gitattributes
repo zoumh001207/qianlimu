@@ -10,9 +10,11 @@ apps/account/** text eol=lf
 apps/site/** text eol=lf
 apps/desktop/resources/brand/qianlimu.svg text eol=lf
 LICENSE text eol=crlf
-apps/site/assets/*.woff2 binary -eol
+# 官网和交互演示的字体都要逐字节保留，不能套用上面的文本换行规则。
+apps/site/**/*.woff2 binary -eol
 # 山水插图是二进制文件，换行转换会损坏压缩数据。
 *.webp binary -eol
 apps/account/deploy/*.cmd text eol=crlf
+apps/account/windows/start-preview.cmd text eol=crlf
 apps/android/test/account/*.java text eol=lf
 apps/android/app/src/main/java/cn/crossdesk/mobile/MobileAccountClient.java text eol=lf

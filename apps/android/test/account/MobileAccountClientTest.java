@@ -201,6 +201,37 @@ public final class MobileAccountClientTest {
         }
 
         var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.US_ASCII));
+        if ("mail".equals(args[1]) || "directory".equals(args[1])) {
+            check(MobileAccountClient.mailbox("1234567").equals("1234567@qq.com"));
+            fails(0, () -> MobileAccountClient.mailbox("abc@other.example"));
+            String address = "directory".equals(args[1]) ? "hostfixture@qq.com" : "phonefixture@qq.com";
+            var request = client.requestCode(address, INSTALLATION);
+            check(!request.toString().contains(address));
+            check(request.retryAfter() > 0 && request.expiresIn() == 300);
+            System.out.println("requested");
+            String code = input.readLine();
+            fails(0, () -> client.login(request, INSTALLATION, "", code, false));
+            var grant = client.login(request, INSTALLATION, "手机控制端", code, true);
+            fails(403, () -> client.computers(grant.token()));
+            check(client.me(grant.token()).deviceLabel().equals("手机控制端"));
+            var rows = client.computers(grant.token());
+            if ("mail".equals(args[1])) {
+                check(rows.isEmpty());
+                fails(400, () -> client.login(request, INSTALLATION, "", code, true));
+            } else {
+                check(rows.size() == 1 && rows.get(0).available() && rows.get(0).label().equals("家里电脑"));
+                check(rows.get(0).reportedAt() > 0);
+                check(client.resolve(grant.token(), rows.get(0)).equals("123456789"));
+                System.out.println("resolved");
+                check("refresh".equals(input.readLine()));
+                fails(404, () -> client.resolve(grant.token(), rows.get(0)));
+                check(client.computers(grant.token()).isEmpty());
+            }
+            client.logout(grant.token());
+            fails(401, () -> client.computers(grant.token()));
+            System.out.println("logged-out");
+            return;
+        }
         if ("companion".equals(args[1])) {
             companion(client, input);
             return;

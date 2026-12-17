@@ -10,6 +10,7 @@ export component GroupFilter inherits FlatSurface {
     in property <bool> enabled: true;
     // An embedded picker shares its enclosing field's outline and focus state.
     in property <bool> embedded: false;
+    in property <bool> inverted;
     in property <bool> show-indicator: true;
     in property <length> popup-min-width: 0px;
     in property <length> text-size: 12px;
@@ -47,7 +48,7 @@ export component GroupFilter inherits FlatSurface {
     }
 
     width: 155px; height: 28px;
-    background: root.embedded ? (root.enabled && trigger-touch.has-hover ? ControlStyle.hover : transparent)
+    background: root.embedded ? (root.enabled && trigger-touch.has-hover ? (root.inverted ? #ffffff24 : ControlStyle.hover) : transparent)
         : !root.enabled ? ControlStyle.disabled
         : trigger-touch.pressed || popup.is-open ? ControlStyle.pressed
         : trigger-touch.has-hover ? ControlStyle.hover : root.normal-background;
@@ -143,7 +144,7 @@ export component GroupFilter inherits FlatSurface {
             ? (root.embedded ? 26px : 36px) : (root.embedded ? 16px : 20px));
         height: parent.height;
         text: root.model[root.current-index];
-        color: root.enabled ? root.text-color : #92979f;
+        color: root.inverted ? white : root.enabled ? root.text-color : #92979f;
         font-size: root.text-size; font-weight: root.text-weight;
         overflow: elide; vertical-alignment: center;
         accessible-role: none;
@@ -152,7 +153,7 @@ export component GroupFilter inherits FlatSurface {
         x: parent.width - (root.embedded ? 16px : 25px);
         width: root.embedded ? 10px : 16px; height: parent.height;
         text: popup.is-open ? FontAwesomeIcons.angle-up : FontAwesomeIcons.angle-down; font-family: "Font Awesome 6 Free";
-        font-weight: 900; font-size: 11px; color: popup.is-open ? root.focus-outline-color : ControlStyle.icon;
+        font-weight: 900; font-size: 11px; color: root.inverted ? white : popup.is-open ? root.focus-outline-color : ControlStyle.icon;
         horizontal-alignment: center; vertical-alignment: center;
         accessible-role: none;
     }

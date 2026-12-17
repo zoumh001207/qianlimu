@@ -1,0 +1,212 @@
+/* 双屏演示用同一份状态渲染显示器和手机。 */
+.duplex .app-stage:not(.app-wide) {
+  gap: clamp(48px, 5.3vw, 104px);
+  padding-inline: 4vw;
+}
+.dual-computer {
+  position: relative;
+  width: clamp(420px, min(57vw, 90vh), 925px);
+  min-width: 0;
+}
+.dual-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 17px;
+}
+.dual-title > span {
+  font-size: 22px;
+  font-weight: 760;
+  letter-spacing: -0.03em;
+}
+.dual-title small {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffffb5;
+  color: #067656;
+  padding: 5px 11px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 650;
+  flex: none;
+}
+.dual-hardware {
+  position: relative;
+  isolation: isolate;
+  padding-bottom: 10.3%;
+  container-type: inline-size;
+}
+.dual-display {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.585;
+  border-radius: 2.4cqw;
+  border: 1.5cqw solid #0b0c0f;
+  background: #0b0c0f;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 0.12cqw #2c323c,
+    0 0 0 0.29cqw #b8c2ce,
+    0 0 0 0.41cqw #89909b,
+    0 1.2cqw 3cqw #07182d33;
+}
+.dual-display:after {
+  content: '';
+  position: absolute;
+  width: 100%;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px #0f1a3170;
+  pointer-events: none;
+  border-radius: 0.85cqw;
+}
+.dual-hardware:before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 0.58cqw;
+  width: 0.42cqw;
+  height: 0.42cqw;
+  left: 49.8%;
+  border-radius: 50%;
+  background: #222d41;
+  z-index: 3;
+  box-shadow: 0 0 0 0.1cqw #111316;
+}
+.monitor-neck,
+.monitor-foot {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: -2;
+}
+.monitor-neck {
+  bottom: 1.1cqw;
+  width: 15cqw;
+  height: 9.5cqw;
+  background: linear-gradient(#767f8d 0%, #aeb7c2 25%, #d3dae1 71%, #bfc6cd 90%, #f6f7f8 97%);
+  clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%);
+  box-shadow: inset 2px 0 2px #f5f7fc;
+}
+.monitor-foot {
+  width: 23cqw;
+  height: 1.6cqw;
+  bottom: 0.25cqw;
+  border-radius: 60% 60% 0.4cqw 0.4cqw;
+  background: linear-gradient(90deg, #7f8893, #e0e5eb 5%, #f1f2f5 30%, #e5e7e9 78%, #989fa7);
+  box-shadow:
+    inset 0 -0.28cqw 0.15cqw #59606d87,
+    0 0.32cqw 0.43cqw -0.25cqw #223755;
+}
+.monitor-foot:before {
+  content: '';
+  display: block;
+  position: absolute;
+  left: -62%;
+  right: -62%;
+  bottom: -0.85cqw;
+  height: 1.6cqw;
+  border-radius: 50%;
+  background: #132a4666;
+  z-index: -2;
+  filter: blur(1.15cqw);
+}
+.dual-instruction {
+  margin-top: 32px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  align-items: center;
+  color: #3b5575;
+  font-size: 14px;
+  font-weight: 550;
+  text-align: center;
+}
+.dual-instruction svg {
+  color: var(--blue);
+}
+.secondary-desktop {
+  border-radius: 0;
+  height: 100%;
+  width: 100%;
+}
+.secondary-desktop .desk-window {
+  height: 70%;
+  margin-top: 0;
+  width: 71%;
+}
+.secondary-desktop .desk-window.win-max {
+  height: 95%;
+  width: 99%;
+  margin-top: 2%;
+}
+.secondary-desktop .desk-window.win-music {
+  height: 60%;
+  width: 60%;
+}
+.secondary-desktop .desk-icons {
+  top: 9%;
+  gap: 1cqw;
+}
+.secondary-desktop .remote-cursor {
+  display: block;
+}
+.secondary-desktop.drawing-now .remote-cursor,
+.secondary-desktop.has-window .remote-cursor span {
+  display: none;
+}
+.secondary-desktop .system-bar {
+  font-size: clamp(9px, 1.4cqw, 13px);
+}
+.secondary-desktop .desk-dock {
+  bottom: 1.8%;
+}
+.secondary-desktop .desk-dock button {
+  width: 4.9cqw;
+}
+.secondary-desktop .wallpaper-choices .wallpaper {
+  height: 13cqw;
+}
+.duplex .dual-computer[inert] .dual-display {
+  filter: brightness(0.9);
+}
+@media (pointer: fine) {
+  .secondary-desktop:not(.drawing-now),
+  .secondary-desktop:not(.drawing-now) button {
+    cursor: none;
+  }
+  .secondary-desktop:has(textarea:hover, input:hover) .remote-cursor {
+    display: none;
+  }
+}
+@media (max-width: 1160px) {
+  .duplex .app-stage:not(.app-wide) {
+    gap: 4vw;
+    padding-inline: 3vw;
+  }
+  .dual-computer {
+    width: min(55vw, 90vh);
+  }
+  .dual-instruction {
+    font-size: 13px;
+  }
+}
+@media (max-width: 959px) {
+  .preview .preview-tabs .dual-tab,
+  .dual-computer {
+    display: none;
+  }
+  .duplex .preview-tabs button:nth-child(3) {
+    background: white;
+    color: #174acf;
+    box-shadow: 0 2px 6px #17386012;
+  }
+  .duplex .app-stage:not(.app-wide) {
+    padding-inline: 0;
+  }
+}
+@media (max-height: 600px) and (min-width: 960px) {
+  .dual-computer {
+    width: min(53vw, 768px);
+  }
+}

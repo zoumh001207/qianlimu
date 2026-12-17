@@ -223,12 +223,13 @@ def check_sessions(browser, origin, mailbox, client_api):
             expect(first).to_have_url(origin + "/#devices")
 
         # 保留一个已在服务端处理完的旧请求。关闭表单并打开新窗口后才让它抵达浏览器。
+        first.locator("[data-section=overview]").click()
         first.locator("#rename").click()
         first.locator("#new-name").fill("分屏联测")
         delayed, response = held_request(first, "me/rename",
                                         first.locator("#dialog-inner button[type=submit]").click)
         first.keyboard.press("Escape")
-        first.locator("#empty-add").click()
+        first.locator("#shortcut-pair").click()
         expect(first.locator("#pair-code")).to_be_visible()
         delayed.fulfill(response=response)
         expect(first.locator("#nickname")).to_have_text("分屏联测")
@@ -255,6 +256,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         first.locator("[data-events=all]").click()
         expect(first.locator("[data-events=all]")).to_have_attribute("aria-pressed","true")
         delayed, response = held_request(first, "me", first.locator("#refresh").click)
+        first.locator("[data-section=overview]").click()
         first.locator("#rename").click()
         first.locator("#new-name").fill("过期的输入")
         second.locator("#signout").click()
@@ -297,6 +299,7 @@ def check_sessions(browser, origin, mailbox, client_api):
                 route.fulfill(response=response, json=body)
 
             first.route(base + "devices/review", almost_expired, times=1)
+            first.locator("[data-section=devices]").click()
             first.locator("#empty-add").click()
             first.locator("#pair-code").fill(pending["code"])
             first.locator("#dialog-inner button[type=submit]").click()
@@ -510,6 +513,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         client = register(label)
         stale.reload()
         expect(stale.locator("#dashboard")).to_be_visible()
+        stale.locator("[data-section=devices]").click()
         card = stale.locator(".device").filter(has_text=label)
         submit = stale.locator("#dialog-inner button[type=submit]")
         show_exit()
@@ -566,7 +570,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         expect(card).to_contain_text("已退出")
         expect(stale.locator("#pending")).to_be_hidden()
         expect(stale.locator("#quota-info")).to_have_text("已用 1 / 2 个设备名额")
-        expect(stale.locator("#device-help")).to_contain_text("远程控制仍需单独验证")
+        expect(stale.locator("#device-help")).to_contain_text("只有主动加入的电脑")
         expect(stale.locator("#sessions .until")).to_have_count(1)
         expect(stale.locator("#verify-window")).to_contain_text("敏感操作需要重新验证")
         assert len(sent) == 2 and client_api("client/me",token=third)["deviceLabel"] == label
@@ -636,6 +640,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         stale.remove_listener("request",remember)
         assert len(sent) == 3
         # 用户仍在编辑昵称时，不因网络变化打断输入或提交表单。
+        stale.locator("[data-section=overview]").click()
         stale.locator("#rename").click()
         stale.locator("#new-name").fill("编辑内容应保留")
         stale.evaluate("""() => {
@@ -647,6 +652,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         refresh_button.click()
         expect(warning).to_be_hidden()
         assert call("me")["nickname"] == other["nickname"]
+        stale.locator("[data-section=devices]").click()
         print("通过  确认过期后重新核对，资料刷新只读、合并重试、断网及截断响应保留原核对时间")
 
         # 拒绝只有部分字段可用的资料，避免先替换标题后渲染失败，或把悬空的会话看作退出。
@@ -674,12 +680,14 @@ def check_sessions(browser, origin, mailbox, client_api):
                 writes.append(req.url[len(base):])
         stale.on("request", record_write)
         toast = stale.locator("#toast")
+        stale.locator("[data-section=overview]").click()
         stale.locator("#rename").click()
         stale.locator("#new-name").fill("新昵称 · 等待复核")
         lost, _ = held_request(stale, "me/rename", submit.click)
         lost.abort("connectionreset")
         expect(toast).to_contain_text("当前昵称与提交的内容一致")
         expect(stale.locator("#nickname")).to_have_text("新昵称 · 等待复核")
+        stale.locator("[data-section=devices]").click()
         assert writes == ["me/rename"]
 
         card.get_by_text("重命名", exact=True).click()
@@ -740,6 +748,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         expect(card).to_be_visible()
         print("通过  修改资料、同名设备重新登记、撤销授权及退出其他会话丢包后只读核对，保留新登录")
         # 确认期间其他页面改名、设备重登时，旧表单不能覆盖资料或移除新会话。
+        stale.locator("[data-section=overview]").click()
         stale.locator("#rename").click()
         stale.locator("#new-name").fill("旧页面提交")
         call("me/rename", {"nickname":"另一个页面的新昵称"})
@@ -748,6 +757,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         assert conflict.value.status == 409 and conflict.value.json()["error"] == "profile_changed"
         expect(toast).to_contain_text("本次未修改")
         expect(stale.locator("#nickname")).to_have_text("另一个页面的新昵称")
+        stale.locator("[data-section=devices]").click()
         card.get_by_text("重命名", exact=True).click()
         stale.locator("#new-name").fill("不应覆盖新名称")
         current_device = call("me")["devices"][0]["id"]
@@ -794,9 +804,10 @@ def check_sessions(browser, origin, mailbox, client_api):
             assert other["userId"] not in page.content()
             assert other["nickname"] not in page.content()
 
+        anonymous.locator("[data-section=overview]").click()
         anonymous.route(base + "me", almost_closed, times=1)
         with anonymous.expect_response(base + "me"):
-            anonymous.locator("[data-section=devices]").click()
+            anonymous.locator("#profile-refresh").click()
         anonymous.locator("#rename").click()
         anonymous.locator("#new-name").fill("即将到期的资料")
         expect_locked(anonymous)
@@ -805,7 +816,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         expect(anonymous.locator("#user-no")).to_have_text("ID  " + other["userId"])
 
         # 保留刷新响应，模拟浏览器休眠跨过到期时间。旧响应不能让已被隐藏的资料重新出现。
-        pending, old = held_request(stale, "me", stale.locator("[data-section=devices]").click)
+        pending, old = held_request(stale, "me", stale.locator("#profile-refresh").click)
         stale.evaluate("""() => {
             const before = Date.now();
             Date.now = () => before + 13 * 3600000;

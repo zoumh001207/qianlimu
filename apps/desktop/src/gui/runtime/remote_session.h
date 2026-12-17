@@ -112,13 +112,16 @@ struct RemoteSession {
     bool view_only = false;
   };
 
-  explicit RemoteSession(StartMode mode)
+  explicit RemoteSession(StartMode mode, int quality = -1, bool play_remote_audio = true)
       : wall_managed_(mode.background),
         enable_mouse_control_(!mode.background && !mode.view_only),
-        audio_capture_button_pressed_(!mode.background),
+        audio_capture_button_pressed_(!mode.background && play_remote_audio),
         view_only_(mode.view_only),
         control_mouse_(!mode.background && !mode.view_only),
-        stream_window_open_(!mode.background) {}
+        stream_window_open_(!mode.background) {
+    // 设备已经记住的设置优先使用，自动档保持原有的协商初值。
+    if (quality >= 0 && quality <= 2) initial_video_settings_.quality = quality;
+  }
 
   std::shared_ptr<Thumbnail> history_store_;
   uint64_t history_generation_ = 0;
@@ -273,6 +276,7 @@ struct RemoteSession {
   ConfirmedVideoFrameRate confirmed_frame_rate_;
   // Requested and confirmed settings for this remote session only.
   static constexpr VideoSettings kDefaultVideoSettings{2, 60, 1};
+  VideoSettings initial_video_settings_ = kDefaultVideoSettings;
   VideoSettings video_settings_ = kDefaultVideoSettings;
   // The initial capability negotiation is automatic. Only later requests
   // come from the user's video settings menu.

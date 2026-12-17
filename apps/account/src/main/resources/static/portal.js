@@ -8,11 +8,12 @@ const events = {
   registered: '注册千里目账号', login_email: '邮箱验证码登录', login_wechat: '微信授权登录',
   login_device: '客户端登录', logout: '退出登录', revoke: '撤销登录会话', nickname: '修改昵称',
   cancel_approval:'撤销待领取的授权', approved: '确认设备登录', rename_device: '修改设备名称', remove_device: '移除设备',
+  join_computer:'加入我的电脑', rename_computer:'修改电脑名称', leave_computer:'从我的电脑移除',
   bind_wechat: '绑定微信', bind_email: '绑定邮箱', unlink_wechat: '解除微信绑定', unlink_email: '解除邮箱绑定'
 };
-const routes = ['devices', 'security', 'activity'];
+const routes = ['overview', 'computers', 'devices', 'activity', 'security'];
 const format = new Intl.DateTimeFormat('zh-CN', { year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false });
-const state = { config:null, me:null, route:'devices', loginForDevice:location.hash === '#activate' };
+const state = { config:null, me:null, route:'overview', loginForDevice:location.hash === '#activate' };
 let toastTimer, approvalTimer, reviewTimer, sessionTimer;
 let modalNumber = 0;
 let profileRequest = 0;
@@ -96,6 +97,16 @@ function watchSession(redraw = true) {
   me.reservedUntil = reserved;
   me.sessions = sessions;
   me.approvals = approvals;
+  // 租约按服务端时间和本页实际经过的时间计算，断网时也不会一直显示在线。
+  let expired = false;
+  for (const pc of me.computers || []) {
+    if (pc.state === 'offline') continue;
+    if (pc.validUntil <= now) {
+      pc.state = 'offline';
+      expired = true;
+    } else next = Math.min(next,pc.validUntil-now);
+  }
+  if (redraw && expired) renderComputers(me);
   if (redraw && changed) {
     renderDevices(me);
     renderSecurity(me);
@@ -110,7 +121,7 @@ function readyError(text) {
 }
 async function syncSession() {
   state.loginForDevice = false;
-  state.route = 'devices';
+  state.route = 'overview';
   history.replaceState(null, '', location.pathname);
   showLogin();
   $('login').hidden = true;
@@ -163,6 +174,7 @@ function dialogNote(text, success=false) {
 }
 function openModal(title) {
   clearTimeout(reviewTimer);
+  clearTimeout(computerTimer);
   modalNumber++;
   root.replaceChildren();
   dialog.removeAttribute('aria-describedby');
@@ -313,7 +325,7 @@ function confirmAction(title, prompt, label, callback, danger=false) {
 const identityChecks = new Map([
   ['email/login','没有收到完整的登录结果。请恢复网络后重新加载，核对是否已经登录。'],
   ['email/verify-session','没有收到完整的验证结果。请恢复网络后重新加载，核对当前身份和验证时间。'],
-  ['email/change','没有收到完整的换绑结果。请恢复网络后重新加载，在“登录与安全”核对邮箱。'],
+  ['email/change','没有收到完整的换绑结果。请恢复网络后重新加载，在“账号安全”核对邮箱。'],
   ['email/bind','没有收到完整的绑定结果。请恢复网络后重新加载，核对绑定邮箱。'],
   ['identities/unlink','没有收到完整的解绑结果。请恢复网络后重新加载，核对可用的登录方式。'],
   ['account/close','没有收到完整的注销结果。请恢复网络后重新加载，核对当前状态。登录已注销的身份可能会重新注册。'],
@@ -560,6 +572,13 @@ function showLogin() {
   $('login-form').reset();
   $('dashboard').hidden = true;
   $('signout').hidden = true;
+  $('profile-link').hidden = $('page-caption').hidden = true;
+  $('brand-context').textContent = '账号中心';
+  $('page-caption').textContent = $('top-name').textContent = '';
+  clearTimeout(computerTimer);
+  clearComputerSearch();
+  for (const id of ['overview-events','overview-computers','computer-list','summary-online',
+                    'summary-computers','summary-devices','computer-matches','computer-count']) $(id).replaceChildren();
   $('login').hidden = false;
   $('loading').hidden = true;
   clearTimeout(approvalTimer);
@@ -596,7 +615,7 @@ function showLogin() {
   for (const id of ['email','code','login-go']) $(id).disabled = !c.email;
   if (!$('send-code').dataset.cooldown) $('send-code').disabled = !c.email;
   $('intro').textContent = c.email && c.wechat ?
-    '首次登录会自动注册。已有账号请用原方式登录，再到「登录与安全」绑定另一种方式。' :
+    '首次登录会自动注册。已有账号请用原方式登录，再到「账号安全」绑定另一种方式。' :
     c.email ? '新邮箱验证通过后将自动注册' :
     (c.wechat ? '首次使用微信授权后，将自动创建千里目账号。' : '账号服务暂未开放注册和登录。');
   if (c.email && window.innerWidth > 740) $('email').focus({preventScroll:true});
@@ -607,15 +626,18 @@ function showSection(route) {
     clearEvents();
     if (state.me) displayEvents('all',state.me.events,state.me.eventCursor);
   }
-  state.route = routes.includes(route) ? route : 'devices';
+  state.route = routes.includes(route) ? route : 'overview';
   scheduleApprovals();
+  scheduleComputerRefresh();
   for (const id of routes) $(id).hidden = id !== state.route;
   for (const link of document.querySelectorAll('[data-section]')) {
     if (link.dataset.section === state.route) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
   history.replaceState(null, '', '#' + (pairing ? 'activate' : state.route));
-  document.title = document.querySelector('[aria-current=page]').textContent + ' · 千里目';
+  const selected = document.querySelector('nav [aria-current=page]');
+  $('page-caption').textContent = selected.textContent;
+  document.title = selected.textContent + ' · 千里目管理平台';
 }
 // 修改操作最多发一次。回包丢失时只读取当前资料，不能用同名设备推断旧设备仍在。
 async function updateProfile(path,data,describe) {
@@ -667,12 +689,13 @@ function removeDevice(device,expectedSessionId) {
     return outcome === 'ok' ? '设备已移除' : '已核对，原设备已不在列表中';
   });
 }
-function rename(device) {
-  openModal(device ? '修改设备名称' : '修改昵称');
+function rename(device,computer = false) {
+  openModal(computer ? '修改电脑名称' : device ? '修改设备名称' : '修改昵称');
   const before = device ? device.label : state.me.nickname;
-  const {form,actions} = actionForm('保存',() => saveName(device,input.value.trim(),before));
+  const {form,actions} = actionForm('保存',() => computer
+    ? saveComputerName(device,input.value.trim()) : saveName(device,input.value.trim(),before));
   // 浏览器的 maxlength 按 UTF-16 码元截断。昵称和设备名统一按服务端的 Unicode 码点规则计数。
-  const input = field(form,device ? '设备名称' : '昵称','new-name','请输入 1 至 24 个字符','text',96);
+  const input = field(form,computer ? '电脑名称' : device ? '设备名称' : '昵称','new-name','请输入 1 至 24 个字符','text',96);
   input.value = before;
   input.dir = 'auto';
   input.spellcheck = false;
@@ -693,6 +716,180 @@ function rename(device) {
   inspect();
   form.append(hint,actions);
   input.select();
+}
+const computerStates = {online:'在线',lan:'仅局域网',connecting:'正在连接',paused:'已暂停协助',unverified:'待核验',offline:'离线'};
+const computerHints = {
+  online:'在千里目客户端选择这台电脑即可发起连接。',
+  lan:'电脑仅允许局域网直连，请在同一网络内使用 IP。',
+  connecting:'电脑正在连接信令服务。',
+  paused:'电脑已暂停 ID 协助。',
+  unverified:'暂时无法核对在线状态，请稍后刷新。',
+  offline:'请确认目标电脑已打开千里目并开启同步。'
+};
+let computerTimer;
+function computerState(pc) {
+  if (pc.validUntil <= state.me.serverTime + state.profileAge()) return 'offline';
+  if (!$('profile-warning').hidden && pc.state === 'online') return 'unverified';
+  return pc.state;
+}
+function statusBadge(pc) {
+  const value = computerState(pc);
+  const badge = tag('span',computerStates[value],'computer-status ' + value);
+  badge.prepend(tag('i',undefined,'status-dot ' + value));
+  badge.title = computerHints[value];
+  return badge;
+}
+function clearComputerSearch(filter = 'all') {
+  $('computer-search').value = '';
+  $('computer-state').value = filter;
+}
+function showEnrollment() {
+  if (!state.me) return;
+  openModal('添加电脑');
+  const steps = tag('ol',undefined,'join-steps');
+  for (const [title,text] of [
+    ['在目标电脑打开千里目','请选择你有权使用的电脑。打开客户端，点击左侧「登录账号」。'],
+    ['登录同一账号','使用与当前网页相同的 QQ 邮箱完成验证，核对账号 ID ' + state.me.userId + '。'],
+    ['选择「加入我的电脑」','确认电脑名称后点击加入。电脑会同步到这里和同账号的客户端。仅用来发起连接时，选择「仅作控制端」。']
+  ]) {
+    const item = tag('li');
+    item.append(tag('strong',title),tag('p',text));
+    steps.append(item);
+  }
+  root.append(steps,tag('p','远控密码仅在连接时验证。请勿在网页输入远控密码或系统密码。','enroll-note'));
+  const actions = tag('div',undefined,'actions');
+  const check = button('刷新电脑列表','primary',() => {
+    dialog.close();
+    clearComputerSearch();
+    navigate('computers',true);
+  });
+  actions.append(button('关闭','secondary',() => dialog.close()),check);
+  root.append(actions);
+  check.focus();
+}
+function saveComputerName(pc,name) {
+  return updateProfile('computers/rename',{id:pc.id,label:name,expectedLabel:pc.label},(me,outcome) => {
+    const current = me.computers?.find(item => item.id === pc.id);
+    if (!current) return '原电脑已不在列表中，请核对当前电脑';
+    if (current.label !== name) return '当前名称与提交内容不同，请核对后再修改';
+    return outcome === 'ok' ? '电脑名称已更新' : '已核对，当前电脑名与提交内容一致';
+  });
+}
+function removeComputer(pc) {
+  confirmAction('从我的电脑移除？','移除「' + pc.label + '」后，这台电脑将停止同步。账号仍保持登录，局域网直连与已有远控会话不受影响。',
+    '确认移除',() => updateProfile('computers/remove',{id:pc.id,expectedLabel:pc.label},(me,outcome) => {
+      if (me.computers?.some(item => item.id === pc.id)) return '原电脑仍在列表中，请核对后再试';
+      if (me.computers?.some(item => item.label === pc.label)) return '另有同名电脑，请核对当前列表';
+      return outcome === 'ok' ? '已从我的电脑移除' : '已核对，原电脑不在列表中';
+    }),true);
+}
+function displayClock(stamp) {
+  if (!stamp) return tag('span','暂无记录','muted');
+  const time = tag('time',format.format(stamp));
+  time.dateTime = new Date(stamp).toISOString();
+  return time;
+}
+function computerName(pc) {
+  const el = tag('span',undefined,'computer-name');
+  const name = tag('bdi',pc.label);
+  name.title = pc.label;
+  el.append(icon('device'),name);
+  return el;
+}
+function filterComputers() {
+  if (!state.me) return;
+  const query = $('computer-search').value.trim().toLowerCase();
+  const filter = $('computer-state').value;
+  const rows = state.me.computers || [];
+  const matches = rows.filter(pc => (filter === 'all' || filter === computerState(pc)) &&
+    (!query || pc.label.toLowerCase().includes(query) || devices[pc.platform].toLowerCase().includes(query)));
+  const filtering = !!query || filter !== 'all';
+  $('computer-result').hidden = !filtering;
+  $('computer-matches').textContent = '找到 ' + matches.length + ' 台电脑';
+  $('computer-table').hidden = !matches.length;
+  $('computer-empty').hidden = !!matches.length;
+  $('computer-empty-title').textContent = filtering ? '没有匹配的电脑' : '还没有添加电脑';
+  $('computer-empty-note').textContent = filtering ? '试试其他关键词或状态。' : '在电脑端登录同一账号，选择「加入我的电脑」。';
+  $('empty-enroll').hidden = filtering;
+  const body = $('computer-list');
+  const focus = body.contains(document.activeElement) ? document.activeElement.dataset.pcAction : null;
+  const fragment = document.createDocumentFragment();
+  let restore;
+  for (const pc of matches) {
+    const row = tag('tr');
+    const name = tag('th');
+    name.scope = 'row';
+    name.append(computerName(pc));
+    const platform = tag('td',devices[pc.platform],'pc-platform');
+    const status = tag('td',undefined,'pc-state');
+    status.append(statusBadge(pc));
+    const seen = tag('td',undefined,'pc-seen');
+    seen.append(displayClock(pc.reportedAt));
+    const actions = tag('td',undefined,'pc-actions');
+    for (const [kind,label,fn] of [['rename','改名',() => rename(pc,true)],['remove','移除',() => removeComputer(pc)]]) {
+      const action = button(label,kind === 'rename' ? 'link' : 'link danger',fn);
+      action.dataset.pcAction = kind + '-' + pc.id;
+      action.setAttribute('aria-label',label + '电脑「' + pc.label + '」');
+      if (focus === action.dataset.pcAction) restore = action;
+      actions.append(action);
+    }
+    row.append(name,platform,status,seen,actions);
+    fragment.append(row);
+  }
+  body.replaceChildren(fragment);
+  if (focus && !dialog.open) (restore || $('computer-search')).focus({preventScroll:true});
+}
+function renderComputers(me) {
+  const rows = me.computers || [];
+  $('computer-count').textContent = rows.length;
+  $('summary-computers').textContent = rows.length;
+  $('summary-online').textContent = rows.filter(pc => computerState(pc) === 'online').length;
+  $('summary-devices').textContent = me.devices.length;
+  $('first-computer').hidden = !!rows.length;
+  const summary = $('overview-computers');
+  summary.replaceChildren();
+  for (const pc of rows.slice().sort((a,b) => Number(computerState(b)==='online') -
+      Number(computerState(a)==='online') || b.reportedAt-a.reportedAt).slice(0,4)) {
+    const item = tag('div',undefined,'pc-preview');
+    item.append(computerName(pc),statusBadge(pc));
+    summary.append(item);
+  }
+  filterComputers();
+}
+function renderRecentEvents(me) {
+  const list = $('overview-events');
+  list.replaceChildren();
+  for (const event of me.events.slice(0,4)) {
+    const item = tag('li');
+    item.append(tag('span',Object.hasOwn(events,event.type) ? events[event.type] : '账号活动'),displayClock(event.at));
+    list.append(item);
+  }
+  if (!list.childElementCount) list.append(tag('li','近 30 天没有活动','muted'));
+}
+// 后台、弹窗和其他栏目不轮询。表单和授权操作不会被定时器再次提交。
+function scheduleComputerRefresh(delay = 15000) {
+  clearTimeout(computerTimer);
+  if (!state.me || !['overview','computers'].includes(state.route) || document.hidden || dialog.open) return;
+  computerTimer = setTimeout(async () => {
+    if (document.hidden || dialog.open || !state.me || hideExpiredSession()) return;
+    const revision = profileRequest;
+    try { await refresh(); }
+    catch (error) {
+      if (error === superseded || revision + 1 !== profileRequest) return;
+      if (state.me) {
+        renderComputers(state.me);
+        scheduleComputerRefresh(30000);
+      }
+    }
+  },delay);
+}
+function navigate(route, force = false) {
+  if (!state.me || hideExpiredSession() || !routes.includes(route)) return;
+  const previous = state.route;
+  showSection(route);
+  if (previous !== route) window.scrollTo(0,0);
+  // 切换栏目立即使用已核对的数据，刷新在后台完成，不锁住菜单。
+  if (force || !$('profile-warning').hidden || state.profileAge() > 4000) refresh().catch(errorText);
 }
 function awaitingClient() {
   const me = state.me;
@@ -742,7 +939,7 @@ function renderApprovals(me) {
     (pending ? '，其中 ' + pending + ' 个待领取' : '');
   $('device-help').textContent = full
     ? '名额已满，已登记设备仍可重新登录。添加新设备前，请' + (pending ? '撤销待领取的授权或' : '') + '移除不用的设备。'
-    : '仅在这里管理账号登录。远程控制仍需单独验证。';
+    : '这里列出登录过账号的客户端。只有主动加入的电脑才会出现在「我的电脑」中。';
 }
 function deviceGlyph(platform) {
   return ['android','ios','harmony'].includes(platform) ? 'phone' : 'device';
@@ -784,7 +981,7 @@ function clearDeviceFilter() {
 function confirmRemoval(device,session) {
   const when = session ? (session.pendingReceipt ? '领取于 ' : '登录于 ') + format.format(session.startedAt)
     : '添加于 ' + format.format(device.pairedAt);
-  confirmAction('移除这台设备？','将删除这台设备的登记和名称，结束对应的账号登录并取消待领取授权。下次登录需重新确认设备码。',
+  confirmAction('移除这台设备？','将结束该设备的账号登录，删除登记和名称，取消待领取的授权。如果这台设备还在「我的电脑」中，也会一并移除。',
     '确认移除',() => removeDevice(device,session?.id || ''),true);
   const details = record(deviceGlyph(device.platform),devices[device.platform] + ' · ' + device.label,
     deviceStates[deviceStatus(device,session)] + ' · ' + when);
@@ -934,7 +1131,7 @@ function revokeSession(id,deviceId) {
 }
 function revoke(id,title,startedAt,deviceId) {
   const prompt = id === 'others' ? '其他浏览器和客户端将退出，待领取的设备授权也会取消。' :
-    deviceId ? '只退出这次账号登录。保留设备名称和登记记录，再次登录需要核对设备码。局域网直连不受影响。' :
+    deviceId ? '只退出这次账号登录，保留设备登记和电脑名称。该会话将停止同步。局域网直连不受影响。' :
     '请核对登录设备和时间。退出后，该会话需要重新登录。';
   confirmAction(id === 'others' ? '退出其他会话？' : '退出此会话？',prompt,'确认退出',
     () => revokeSession(id,deviceId));
@@ -1032,7 +1229,7 @@ async function readEvents(category, append=false) {
 function exportProfile() {
   if (needsVerification()) return;
   const id = state.me.userId;
-  const note = '将下载 JSON 文件，包含昵称、公开 ID、脱敏邮箱、登录方式、设备名称、协议记录和近 30 天内最近的 1000 条活动。请在自己的设备上下载并妥善保管。';
+  const note = '将下载 JSON 文件，包含昵称、公开 ID、脱敏邮箱、登录方式、登录设备、电脑名称和时间、协议记录，以及近 30 天内最近的 1000 条活动。请在自己的设备上下载并妥善保管。';
   confirmAction('下载账号资料？',note,'下载资料',async () => {
     const current = modalNumber;
     const data = await request('account/export',{confirmed:true});
@@ -1044,6 +1241,7 @@ function exportProfile() {
       ...(state.config.localQq ? {登录方式:'QQ 邮箱'} : {已绑定微信:data.wechatLinked}),
       协议记录:data.agreements.map(a => ({版本:a.revision, 同意时间:utc(a.acceptedAt)})),
       登录设备:data.devices.map(d => ({设备名称:d.label, 平台:devices[d.platform], 添加时间:utc(d.pairedAt), 最近访问:utc(d.seenAt)})),
+      我的电脑:(data.computers || []).map(c => ({电脑名称:c.label, 平台:devices[c.platform], 加入时间:utc(c.joinedAt), 最近报告:utc(c.reportedAt)})),
       活动记录:data.events.map(e => ({操作:events[e.type] || '账号操作', 时间:utc(e.at)})),
       还有更早的活动:data.eventsTruncated,
     };
@@ -1074,6 +1272,9 @@ function validProfile(me) {
       !(me.email === null || name(me.email)) ||
       ![me.wechat,me.canVerifyEmail,me.canVerifyWechat].every(value => typeof value === 'boolean') ||
       !entries(me.devices,d => platform(d) && time(d.seenAt) && time(d.pairedAt)) ||
+      !(me.computers === undefined || (entries(me.computers,pc => platform(pc) &&
+        ['windows','macos','linux'].includes(pc.platform) && Object.hasOwn(computerStates,pc.state) &&
+        time(pc.reportedAt) && time(pc.validUntil)) && me.computers.length <= me.maxDevices)) ||
       !entries(me.approvals,a => platform(a) && time(a.approvedAt) && time(a.expiresAt)) ||
       !(me.reservedUntil === undefined || (Array.isArray(me.reservedUntil) && me.reservedUntil.every(time))) ||
       !Array.isArray(me.events) || !me.events.every(e => e && name(e.type) && time(e.at))) return false;
@@ -1095,14 +1296,18 @@ async function refresh(reauthenticated = false) {
     if (!validProfile(me)) throw new Error('profile_missing');
   } catch (e) {
     // 刷新失败仍保留上次核对时间。其他账号或更晚的读取不受旧请求影响。
-    if (state.me && sequence === profileRequest && e !== superseded) $('profile-warning').hidden = false;
+    if (state.me && sequence === profileRequest && e !== superseded) {
+      $('profile-warning').hidden = false;
+      renderComputers(state.me);
+      scheduleComputerRefresh(30000);
+    }
     throw e;
   }
   const changed = state.me && (state.me.userId !== me.userId ||
     (!reauthenticated && currentSession(state.me) !== currentSession(me)));
   if (changed) {
     state.loginForDevice = false;
-    state.route = 'devices';
+    state.route = 'overview';
     showLogin();
     message('登录状态已变化，请核对当前账号后重新操作');
   }
@@ -1117,6 +1322,9 @@ async function refresh(reauthenticated = false) {
   watchSession(false);
   if (!state.me) throw superseded;
   $('nickname').textContent = me.nickname;
+  $('top-name').textContent = me.nickname;
+  $('brand-context').textContent = '管理平台';
+  $('profile-link').hidden = $('page-caption').hidden = false;
   // 两字中文名整体显示，避免“一”等单字看起来像操作符号。
   const shortName = /^\p{Script=Han}{2}$/u.test(me.nickname);
   $('avatar').classList.toggle('short-name', shortName);
@@ -1127,6 +1335,8 @@ async function refresh(reauthenticated = false) {
   stamp.textContent = activityTime.format(me.serverTime);
   stamp.dateTime = new Date(me.serverTime).toISOString();
   stamp.title = format.format(me.serverTime);
+  renderComputers(me);
+  renderRecentEvents(me);
   renderDevices(me);
   renderSecurity(me);
   renderEvents(me);
@@ -1338,7 +1548,7 @@ function checkDeviceResult(detail) {
   row.querySelector('.record-title').dir = 'auto';
   root.append(row,tag('p','如非本人操作，请撤销等待领取的授权，或移除已登录的设备。','dialog-tip'));
   const actions = tag('div',undefined,'actions');
-  const check = button('查看我的设备','primary',() => busy(check,async () => {
+  const check = button('查看登录设备','primary',() => busy(check,async () => {
     // 请求可能已在服务端成功。恢复时只重读资料，避免再次提交同一设备码。
     clearDeviceFilter();
     await refresh();
@@ -1424,7 +1634,7 @@ function confirmDevice(input, detail, start) {
       if (e.status === 404) { expire(); return; }
       if (!e.status || e.status >= 500) {
         if (visible()) checkDeviceResult(detail);
-        else if (state.me && !dialog.open) message('未收到完整回复，请刷新并核对我的设备。');
+        else if (state.me && !dialog.open) message('未收到完整回复，请刷新并核对登录设备。');
         return;
       }
       tick();
@@ -1457,7 +1667,7 @@ function addDevice() {
   showSection('devices');
   if (needsVerification()) return;
   openModal('输入设备码');
-  root.append(tag('p','请在你自己的千里目客户端打开「账号中心」，输入屏幕上显示的 8 位设备码。'));
+  root.append(tag('p','在自己的千里目客户端打开「设备码登录与服务设置」，把客户端显示的 8 位设备码填在下方。'));
   const {form,actions} = actionForm('核对设备', async () => {
     const input = {code:code.value.trim().toUpperCase()};
     const challenge = modalNumber;
@@ -1505,7 +1715,7 @@ async function beginWechat(purpose) {
       purpose, activate:state.loginForDevice || pairing, started:Date.now()
     }));
   } catch {
-    // 禁止会话存储时仍可登录，返回后可在“我的设备”手动发起确认。
+    // 禁止会话存储时仍可登录，返回后可在“登录设备”手动发起确认。
   }
   location.assign(url.href);
 }
@@ -1539,7 +1749,7 @@ function wechatFeedback(route, intent) {
   }
   if (me) {
     state.loginForDevice = false;
-    if (route === 'wechat-bind-cancelled') message('本次微信绑定未完成，可在登录与安全中重新绑定');
+    if (route === 'wechat-bind-cancelled') message('本次微信绑定未完成，可在账号安全中重新绑定');
     else if (route === 'wechat-verify-cancelled') message('本次身份验证未完成，需要时请重新验证');
     else if (route === 'wechat-unavailable') message('微信授权暂时不可用。当前登录已保留，请稍后重试。');
     else if (route === 'wechat-error') message('微信授权未完成，请重新尝试或核对身份绑定');
@@ -1563,26 +1773,28 @@ function documentPage(key) {
   if (key === 'help') {
     openModal('账号中心使用帮助');
     root.append(tag('h3','局域网需要登录吗？'),tag('p','无需注册。打开千里目客户端，通过局域网地址和直连密码即可连接获准使用的设备。'),
-      tag('h3','如何使用同一个账号？'),tag('p',wx ? '先用原来的方式登录，再到「登录与安全」绑定其他方式。用尚未绑定的微信或邮箱直接登录，可能会创建独立账号。千里目不会自动合并账号。' :
+      tag('h3','如何使用同一个账号？'),tag('p',wx ? '先用原来的方式登录，再到「账号安全」绑定其他方式。用尚未绑定的微信或邮箱直接登录，可能会创建独立账号。千里目不会自动合并账号。' :
         (c.localQq ? '请在本机同一 Windows 用户下使用原来的 QQ 邮箱登录。账号不会自动同步到其他电脑。' : '请始终使用同一个邮箱登录。首次验证自动注册，之后验证即可回到原账号。')),
-      tag('h3','如何添加设备？'),tag('p','在客户端发起账号登录，在本页输入客户端显示的设备码，核对名称后确认。登录账号不会自动授予远程控制权限。'),
+      tag('h3','如何添加电脑？'),tag('p','在目标电脑用同一邮箱登录千里目，选择「加入我的电脑」。在手机或另一台电脑打开「我的电脑」，选择在线电脑并验证远控密码。'),
+      tag('h3','设备码有什么用？'),tag('p','如果使用设备码登录，请到「登录设备」输入客户端显示的设备码并核对名称。确认登录后仍需在电脑上选择是否加入。'),
       tag('h3','怎样找到一台设备？'),tag('p','登记多台设备后，可以输入名称或平台，再按登录状态筛选。搜索只在本页进行，待领取授权会单独列出。改名或移除前请核对设备和时间。如果资料已变化，请查看最新结果后再操作。'),
       tag('h3','确认后还要做什么？'),tag('p','请保持客户端打开，等待它自动读取资料。领取后两分钟内没有确认，凭据会过期。恢复网络后，可以在上次核对时间旁点「刷新」，查看最新设备状态。'),
       tag('h3','退出登录和移除设备有什么区别？'),tag('p','退出登录保留设备名称和登记记录。移除设备还会释放名额并撤销该设备待领取的授权。这两项操作都不会中断局域网直连。'),
       tag('h3','没有收到验证码？'),tag('p',c.testMailbox ? '演示环境使用 @qianlimu.test 测试地址。请查看预览启动窗口中的测试信箱，未向外部地址投递。' : '请核对邮箱拼写和垃圾邮件目录。验证码 5 分钟有效，仅能使用一次。发送后请等待 60 秒再试。'),
-      tag('h3','登录方式变更'),tag('p','在「登录与安全」中选择「更换邮箱」，分别验证原邮箱和新邮箱，确认后其他会话将退出。'+(wx ? '若无法使用原邮箱，已绑定微信的用户可先用微信复核，解除旧邮箱后再绑定新邮箱。' : '请保持原邮箱可收信。')));
+      tag('h3','登录方式变更'),tag('p','在「账号安全」中选择「更换邮箱」，分别验证原邮箱和新邮箱，确认后其他会话将退出。'+(wx ? '若无法使用原邮箱，已绑定微信的用户可先用微信复核，解除旧邮箱后再绑定新邮箱。' : '请保持原邮箱可收信。')));
   } else if (key === 'terms') {
     openModal('千里目用户协议');
     root.append(tag('p','版本 '+c.agreement+' · '+contact),
       tag('h3','服务范围'),tag('p','账号中心提供登录、身份绑定、设备登记和会话管理。使用本地直连不要求创建账号。'),
       tag('h3','账号与权限'),tag('p',(wx ? '请使用本人管理的邮箱和微信账号。' : '请使用本人管理的邮箱。')+'请勿透露验证码、设备码、直连密码或登录凭据。不得使用千里目连接未经许可的设备。'),
-      tag('h3','设备管理'),tag('p','设备确认只允许客户端访问本人账号的基础资料。移除设备会撤销账号会话，不会替代独立的直连访问管理。'),
-      tag('h3','退出与注销'),tag('p','你可随时退出其他登录会话。在「登录与安全」完成验证后可注销账号，注销后无法恢复。'));
+      tag('h3','设备管理'),tag('p','登录后可查看同账号电脑。主动加入后会同步名称和状态，远程控制仍需独立验证。移除电脑会停止同步，移除登录设备还会撤销对应账号会话。'),
+      tag('h3','退出与注销'),tag('p','你可随时退出其他登录会话。在「账号安全」完成验证后可注销账号，注销后无法恢复。'));
   } else {
     openModal('千里目账号隐私政策');
     root.append(tag('p','版本 '+c.agreement+' · '+contact),
       tag('h3','登录信息'),tag('p','使用邮箱登录会保存已验证的邮箱地址。'+binding+(wx ? '如选择微信授权登录，将向微信开放平台请求授权并保留微信身份标识的摘要，用于识别账号。' : '')),
       tag('h3','设备与访问记录'),tag('p','仅在主动确认登录时，登记设备名称、平台、随机安装标识摘要和访问时间。账号服务不接收屏幕内容、剪贴板、远程控制密码或系统密码。'),
+      tag('h3','我的电脑'),tag('p','主动加入后保存电脑名称、关联设备、公钥摘要和最近报告时间，定期核对状态和签名。启用千里目 ID 时，服务核对识别码与设备公钥，匹配后保存当前识别码。只有同账号客户端选择在线电脑时才会获得识别码。退出发布会话即清理连接信息，移除电脑还会清理该关联。'),
       tag('h3','使用期限'),tag('p',(wx ? '邮箱验证码、设备码和微信授权状态' : '邮箱验证码和设备码')+'最多可用 5 分钟。浏览器会话最长 12 小时。设备领取凭据后需在两分钟内确认，确认后的有效期从领取时起算，最长 7 天。登录活动保留 30 天。为限制滥用，来源地址、邮箱等限流键以摘要形式短期保存。过期数据定期清理。'),
       tag('h3','你的选择'),tag('p','你可以下载账号资料、修改昵称、管理设备和登录方式、撤销登录或注销账号。下载文件由你自行保管。注销会删除当前服务中的资料、设备关联和活动记录。若要咨询数据处理情况，请联系运营方。'));
   }
@@ -1635,6 +1847,7 @@ dialog.addEventListener('close', () => {
     if (state.me) showSection('devices');
   }
   scheduleApprovals();
+  scheduleComputerRefresh();
 });
 $('dismiss').onclick = () => dialog.close();
 $('help').onclick = () => documentPage('help');
@@ -1645,11 +1858,25 @@ $('signout').onclick = () => busy($('signout'),async () => {
   announceSession();
   history.replaceState(null, '', location.pathname);
   state.loginForDevice = false;
-  state.route = 'devices';
+  state.route = 'overview';
   showLogin();
   message('已退出登录');
 });
-$('add').onclick = $('empty-add').onclick = addDevice;
+$('add').onclick = $('empty-add').onclick = $('shortcut-pair').onclick = addDevice;
+for (const el of document.querySelectorAll('[data-enroll]')) el.onclick = showEnrollment;
+for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => {
+  if (el.dataset.go === 'computers') {
+    clearComputerSearch(el.dataset.filter);
+    filterComputers();
+  }
+  navigate(el.dataset.go);
+};
+$('computer-state').onchange = $('computer-search').oninput = filterComputers;
+$('clear-computers').onclick = () => {
+  clearComputerSearch();
+  filterComputers();
+  $('computer-search').focus();
+};
 $('rename').onclick = () => rename(null);
 $('device-search').oninput = $('device-state').onchange = filterDevices;
 $('clear-devices').onclick = () => {
@@ -1664,7 +1891,10 @@ function checkProfile() {
 $('profile-refresh').onclick = checkProfile;
 // 网络事件只触发资料读取，不能重放验证码、授权或退出等写操作。回环服务仍允许手动核对。
 window.addEventListener('offline',() => {
-  if (state.me && !hideExpiredSession()) $('profile-warning').hidden = false;
+  if (state.me && !hideExpiredSession()) {
+    $('profile-warning').hidden = false;
+    renderComputers(state.me);
+  }
 });
 window.addEventListener('online',() => {
   if (!$('profile-warning').hidden) checkProfile();
@@ -1685,17 +1915,14 @@ for (const el of eventFilters) el.onclick = () => {
 $('account-export').onclick = exportProfile;
 $('verify-session').onclick = () => verifyIdentity();
 $('close-account').onclick = () => { if (!needsVerification()) emailPrompt('close'); };
-for (const el of document.querySelectorAll('[data-section]')) el.onclick = () => {
-  showSection(el.dataset.section);
-  busy(el,refresh);
-};
+for (const el of document.querySelectorAll('[data-section]')) el.onclick = () => navigate(el.dataset.section);
 for (const el of document.querySelectorAll('[data-doc]')) el.onclick = () => documentPage(el.dataset.doc);
 wireCode($('send-code'),$('email'),$('code'),'login');
 
 async function boot() {
   try {
     const route = location.hash.slice(1);
-    state.route = routes.includes(route) ? route : 'devices';
+    state.route = routes.includes(route) ? route : 'overview';
     state.config = await request('config');
     $('demo').hidden = !state.config.testMailbox;
     const returning = route.startsWith('wechat-') && location.hash === '#' + route;
@@ -1720,6 +1947,10 @@ async function boot() {
     if (state.me && state.loginForDevice) {
       state.loginForDevice = false;
       addDevice();
+    } else if ((route === 'terms' || route === 'privacy') && !dialog.open) {
+      // 从客户端打开独立服务的说明时，沿用网页显示的版本和本机发信配置。
+      if (location.hash === '#' + route) history.replaceState(null, '', location.pathname);
+      documentPage(route);
     }
   } catch (e) {
     if (e !== superseded) readyError('无法连接账号服务。请确认服务已启动，并通过配置的地址访问。');
@@ -1730,17 +1961,23 @@ window.addEventListener('hashchange',() => {
   if (!state.me) {
     // 在首次加载配置或资料期间也接收跳转。用户返回时同步撤销意图。
     state.loginForDevice = activate;
+    if (routes.includes(location.hash.slice(1))) state.route = location.hash.slice(1);
     if (state.config) $('login-title').textContent = activate ? '登录并确认设备' : '登录千里目';
   } else if (activate) {
     if (!pairing) addDevice();
   } else if (pairing && dialog.open) {
     dialog.close();
+  } else if (!dialog.open && routes.includes(location.hash.slice(1))) {
+    navigate(location.hash.slice(1));
   }
 });
 window.addEventListener('pageshow',e => { if (e.persisted) location.reload(); });
 document.addEventListener('visibilitychange',() => {
   if (!document.hidden) syncMailButtons();
-  if (document.hidden) clearTimeout(approvalTimer);
+  if (document.hidden) {
+    clearTimeout(approvalTimer);
+    clearTimeout(computerTimer);
+  }
   else if (state.me) {
     watchSession();
     if (state.me) refresh().catch(errorText);

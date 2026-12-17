@@ -1,0 +1,62 @@
+{
+  "build": "20261217",
+  "manifest": "SHA256SUMS-1.7.10-20261217.txt",
+  "manifestSha256": "0517de8800d386d9bb2cbbda213a64d8dba2248f963de8824dcfccdd158c8c95",
+  "files": {
+    "legacy_android": {
+      "name": "qianlimu-android-arm64-v1.7.10-20261215-debug-ba9d542e.apk",
+      "bytes": 30527511,
+      "sha256": "ba9d542e79771d5eaf0a024c5175eca4b8d3aa916141eeb184a85d726b774b8a"
+    },
+    "legacy_android_alias": {
+      "name": "qianlimu-android-arm64-v1.7.10-20261215.apk",
+      "bytes": 30527511,
+      "sha256": "ba9d542e79771d5eaf0a024c5175eca4b8d3aa916141eeb184a85d726b774b8a"
+    },
+    "mac_arm": {
+      "name": "qianlimu-macos-arm64-v1.7.10-20261215.pkg",
+      "bytes": 26960019,
+      "sha256": "fe5464fded159fdb6da4d5141aef7d9bba3aee7d4c3f4c5d758141b1a37d2d14"
+    },
+    "mac_intel": {
+      "name": "qianlimu-macos-x64-v1.7.10-20261215.pkg",
+      "bytes": 29800808,
+      "sha256": "e5973015dd0214d4af59dd8d8d6032d506c0bab1ad0d42c24cb7fbc2c21d7d1b"
+    },
+    "legacy_source": {
+      "name": "qianlimu-source-v1.7.10-20261215.tar.gz",
+      "bytes": 22988228,
+      "sha256": "6456d1b4916fd7e95b38e95912a6f7627212d0582aeb07ca57f02082f7ad4269"
+    },
+    "legacy_portable": {
+      "name": "qianlimu-win-x64-portable-v1.7.10-20261215.zip",
+      "bytes": 31692225,
+      "sha256": "b408739a653833925e6e01f51b0f97ab28bb43d12907a76c1b650d5dcf52e16f"
+    },
+    "legacy_installer": {
+      "name": "qianlimu-win-x64-v1.7.10-20261215.exe",
+      "bytes": 22966368,
+      "sha256": "4081a723e7ea0f690df2a95ddb4f4d9e36aa58ebe118f49305de851af8b9112f"
+    },
+    "installer": {
+      "name": "qianlimu-win-x64-v1.7.10-20261217.exe",
+      "bytes": 26050759,
+      "sha256": "1a46e89497e6cbce36ef0e1d6996164d5ffc5be86274f9686d406571f4d3ed9f"
+    },
+    "portable": {
+      "name": "qianlimu-win-x64-portable-v1.7.10-20261217.zip",
+      "bytes": 34118935,
+      "sha256": "2f78cb060f1c4c3989ac7d57ca555aa0bd52c1695bfa5ed2db8a89b84a5b9537"
+    },
+    "android": {
+      "name": "qianlimu-android-arm64-v1.7.10-20261217-preview.apk",
+      "bytes": 32224682,
+      "sha256": "d2f203d6f498bbb137309422763d8ef8daa243cf7f94e322d248dce65df22f81"
+    },
+    "source": {
+      "name": "qianlimu-source-v1.7.10-20261217.zip",
+      "bytes": 10929636,
+      "sha256": "935d72756dc430790a0b80cb7876344baedcef3adcc34c7df28faae086a2ce62"
+    }
+  }
+}

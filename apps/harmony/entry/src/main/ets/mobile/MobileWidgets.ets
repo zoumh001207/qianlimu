@@ -2,13 +2,13 @@ import { tr } from './Localization';
 import { LengthMetricsUnit } from '@kit.ArkUI';
 
 export class MobileTheme {
-  static readonly background: string = '#F2F2F7';
-  static readonly ink: string = '#1C1C1E';
-  static readonly secondary: string = '#737378';
-  static readonly line: string = '#E2E2E7';
-  static readonly blue: string = '#2E7ADB';
+  static readonly background: string = '#F5F8FE';
+  static readonly ink: string = '#10203B';
+  static readonly secondary: string = '#52698F';
+  static readonly line: string = '#E5EBF7';
+  static readonly blue: string = '#1E58FF';
   static readonly red: string = '#FF3B30';
-  static readonly green: string = '#248A3D';
+  static readonly green: string = '#007F65';
 }
 // Vector geometry follows Android MobileUi.Icon; no font-dependent emoji glyphs.
 @Component
@@ -19,6 +19,10 @@ export struct MobileIcon {
   private context: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true), LengthMetricsUnit.PX);
   private paths(): string[] {
     switch (this.name) {
+      case 'search': return ['M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M15 15l6 6'];
+      case 'plus': return ['M4 12h16M12 4v16'];
+      case 'person': return ['M7 7a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M4 21a8 8 0 0 1 16 0'];
+      case 'transfer': return ['M4 7h16l-4-4M20 17H4l4 4'];
       case 'folder': return ["M2 19V5h7l3 3h10v11z"];
       case 'gamepad': return ["M2 16L4 7L7 5H17L20 7L22 16L20 19L17 18L14 15H10L7 18L4 19Z", "M6 10h4M8 8v4M15 11h.01M18 9h.01"];
       case 'keyboard': return ["M5.0 5.0H19.0Q22.0 5.0 22.0 8.0V16.0Q22.0 19.0 19.0 19.0H5.0Q2.0 19.0 2.0 16.0V8.0Q2.0 5.0 5.0 5.0Z", "M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10"];
@@ -29,8 +33,17 @@ export struct MobileIcon {
       case 'chart': return ["M3 3v18h19M7 17v-4M12 17V8M18 17V4"];
       case 'arrow': return ["M4 12h16M14 6l6 6-6 6"];
       case 'muted': return ["M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"];
-      case 'history': return ["M5.5 5.5a8.5 8.5 0 1 1-1 12M3 4v6h6M12 7v6l4 2"];
+      case 'clock': return ['M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18M12 7v5l4 2'];
+    case 'help': return ['M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18M9.5 9a2.5 2.5 0 1 1 4 2L12 12.5V14M12 17v.1'];
+    case 'qualityMenu': return ['M6 9l6 6 6-6'];
+    case 'history': return ["M5.5 5.5a8.5 8.5 0 1 1-1 12M3 4v6h6M12 7v6l4 2"];
       case 'unlock': return ["M7.0 10.0H17.0Q19.0 10.0 19.0 12.0V20.0Q19.0 22.0 17.0 22.0H7.0Q5.0 22.0 5.0 20.0V12.0Q5.0 10.0 7.0 10.0Z", "M8 10V6a4 4 0 0 1 7.5-2M12 15v2"];
+      case 'pen': return ['M4 16L16 4a2 2 0 0 1 4 4L8 20l-5 1zM14 6l4 4'];
+      case 'undo': return ['M4 10h10a6 6 0 0 1 0 12M4 10l6-6M4 10l6 6'];
+      case 'trash': return ['M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'];
+      case 'signal': return ['M4 19v-3M9 19v-7M14 19V8M19 19V4'];
+      case 'pad': return ['M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 14h18M12 14v6'];
+      case 'disconnect': return ['M10 13a5 5 0 0 1 0-7l2-2a5 5 0 0 1 7 0M14 11a5 5 0 0 1 0 7l-2 2a5 5 0 0 1-7 0M3 3l18 18'];
       case 'check': return ["M5 12l4 4L19 6"];
       case 'cursor_lock':
         return ['M1 2l12 8-6 1 3 6-3 1.5L4 12l-3 4Z',
@@ -103,7 +116,7 @@ export struct MobilePrimaryButton {
         if (this.arrow) { MobileIcon({ name: 'arrow', iconExtent: 18, color: '#FFFFFF' }) }
       }.justifyContent(FlexAlign.Center).width('100%')
     }.height(this.buttonHeight).width('100%').padding({ left: 12, right: 12 }).borderRadius(12)
-      .linearGradient({ angle: 135, colors: [[MobileTheme.blue, 0], ['#1F61C7', 1]] })
+      .linearGradient({ angle: 135, colors: [[MobileTheme.blue, 0], ['#2E67FF', 1]] })
       .enabled(this.available).opacity(this.available ? 1 : 0.45).accessibilityText(this.label).onClick(this.action)
   }
 }

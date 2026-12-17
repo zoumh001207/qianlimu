@@ -25,6 +25,9 @@ LIMIT = 64 * 1024 * 1024
 DURABLE = {"flyway_schema_history", "qlm_user", "qlm_user_agreement", "qlm_identity", "qlm_device", "qlm_event"}
 EPHEMERAL = {"qlm_email_code", "qlm_limit", "qlm_pairing", "qlm_session", "qlm_wechat_flow"}
 OPTIONAL = {"qlm_environment"}
+# 旧版没有电脑目录，V5 的两张表必须同时存在。连接状态只导出表结构。
+COMPUTERS = {"qlm_computer", "qlm_computer_status"}
+TRANSIENT = EPHEMERAL | {"qlm_computer_status"}
 COMPOSE = upgrade.COMPOSE + ["exec", "-T", "db", "sh", "-ec"]
 
 
@@ -116,10 +119,16 @@ def db_script(command_text, *args):
         "qlm-backup", *args]
 
 
+def known_tables(tables):
+    return ((DURABLE | EPHEMERAL) <= tables
+            and not tables - DURABLE - EPHEMERAL - OPTIONAL - COMPUTERS
+            and (not tables & COMPUTERS or COMPUTERS <= tables))
+
+
 def tables_in_project():
     listed = command(db_script('mysql --protocol=socket -u"$MYSQL_USER" -N "$MYSQL_DATABASE" -e "SHOW TABLES"'))
     tables = set(listed.decode("ascii").splitlines())
-    if not (DURABLE | EPHEMERAL) <= tables or tables - DURABLE - EPHEMERAL - OPTIONAL:
+    if not known_tables(tables):
         raise ValueError("账号库表结构不在已审查范围，请先更新备份清单")
     return tables
 
@@ -160,7 +169,7 @@ def create(directory, key):
     schema = dump(db_script(common + '--no-data "$MYSQL_DATABASE" "$@"', *sorted(tables)))
     # 只保存长期业务数据。恢复之后每个终端都必须重新认证，旧验证码和票据也无效。
     data = dump(db_script(common + '--single-transaction --no-create-info "$MYSQL_DATABASE" "$@"',
-                          *sorted(tables - EPHEMERAL)))
+                          *sorted(tables - TRANSIENT)))
     sql = schema + b"\n" + data
     blob = seal(sql, key)
     name = datetime.now(timezone.utc).strftime("qianlimu-%Y%m%dT%H%M%SZ-") + secrets.token_hex(4) + ".qlmbak"
@@ -188,7 +197,9 @@ def isolated_mysql():
                      "--cpus=0.75", "--pids-limit=160", "--tmpfs", "/var/lib/mysql:rw,nosuid,size=512m",
                      "-e", "MYSQL_ROOT_PASSWORD", "-e", "MYSQL_DATABASE=qianlimu",
                      "-e", "MYSQL_USER=qianlimu", "-e", "MYSQL_PASSWORD",
-                     "mysql:8.4", "--innodb-buffer-pool-size=64M", "--max-connections=12",
+                     # 和正式库保持一致，避免还原的外键列与后续新表使用不同排序规则。
+                     "mysql:8.4", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin",
+                     "--innodb-buffer-pool-size=64M", "--max-connections=12",
                      "--innodb-redo-log-capacity=32M", "--performance-schema=OFF", "--skip-log-bin"],
                     timeout=45, env=env).decode("ascii").strip()
     if not re.fullmatch("[a-f0-9]{64}", ident):
@@ -215,9 +226,9 @@ def isolated_mysql():
 
 def check_restored(args):
     restored = set(command(args, input=b"SHOW TABLES;\n").decode("ascii").splitlines())
-    if not (DURABLE | EPHEMERAL) <= restored or restored - DURABLE - EPHEMERAL - OPTIONAL:
+    if not known_tables(restored):
         raise RuntimeError("恢复后的表结构不在已审查范围")
-    queries = ["SELECT COUNT(*) FROM " + table for table in sorted(EPHEMERAL)]
+    queries = ["SELECT COUNT(*) FROM " + table for table in sorted(TRANSIENT & restored)]
     queries.extend([
         "SELECT COUNT(*) FROM flyway_schema_history WHERE success=0",
         "SELECT IF(COUNT(*)=0,1,0) FROM flyway_schema_history",
@@ -227,6 +238,9 @@ def check_restored(args):
     ])
     for table in ("qlm_user_agreement", "qlm_identity", "qlm_device", "qlm_event"):
         queries.append("SELECT COUNT(*) FROM " + table + " r LEFT JOIN qlm_user u ON u.id=r.user_id WHERE u.id IS NULL")
+    if "qlm_computer" in restored:
+        queries.append("SELECT COUNT(*) FROM qlm_computer c LEFT JOIN qlm_device d ON d.id=c.device_id "
+                       "WHERE d.id IS NULL")
     text = ";\n".join(queries) + ";\n"
     if command(args, input=text.encode("ascii")).split() != [b"0"] * len(queries):
         raise RuntimeError("恢复后存在临时记录、迁移状态或账号归属异常")

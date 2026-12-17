@@ -10,6 +10,9 @@ import { RemoteViewport, MouseInput, TouchInput, NativeTouchInput, TouchPoint, c
 import { MobileTheme, MobileSegment, MobileIcon, MobileIconButton } from './MobileWidgets';
 import { MobileKeyboardInput } from './MobileKeyboardInput';
 import { MobileGamePad } from './MobileGamePad';
+import { RecentDevice } from './MobileStore';
+import { WorkspaceInk, WorkspacePoint, workspaceElapsed, workspacePortraitFits, workspaceSessionHeader,
+  workspaceSessionTools } from './WorkspaceModel';
 
 interface KeyRow { keys: string[]; }
 interface WarningObstacle { x: number; y: number; width: number; height: number; }
@@ -35,6 +38,15 @@ export struct MobileRemoteView {
   @State private videoLeft: number = 0;
   @State private videoTop: number = 0;
   @State private zoom: number = 1;
+  @State private portrait: boolean = false;
+  @State private marking: boolean = false;
+  @State private hasInk: boolean = false;
+  @State private temporaryLandscape: boolean = false;
+  @State private canRotate: boolean = false;
+  private sessionStart: number = 0;
+  private ink: WorkspaceInk = new WorkspaceInk();
+  private inkContext: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
+  private padContext: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
   @State private cursorPixels: image.PixelMap | undefined = undefined;
   private cursorBytes?: ArrayBuffer;
   @State private cursorPixelSize: number = 1;
@@ -118,11 +130,12 @@ export struct MobileRemoteView {
     () => { if (this.systemKeyboard && !this.shortcutPanel) this.keyboard = false; });
 
   private updateKeyboardFocus(): void {
-    this.layoutKeyboard.focus(this.surfaceFocused && this.state.ready && this.state.hasFrame && this.state.supportsTextInput &&
+    this.layoutKeyboard.focus(!this.marking && this.surfaceFocused && this.state.ready && this.state.hasFrame && this.state.supportsTextInput &&
       !this.state.viewOnly && !this.state.gameMode && !this.state.modal && !this.menu && !this.shortcutManager);
   }
 
   private keyboardVisibilityChanged(): void {
+    this.applyViewport();
     this.stopDeleteRepeat();
     if (!this.keyboard) { this.layoutKeyboard.hide(); this.systemKeyboard = false; this.modifiers = []; this.shift = false; }
   }
@@ -147,6 +160,7 @@ export struct MobileRemoteView {
     } else this.layoutKeyboard.hide();
   }
   aboutToAppear(): void {
+    this.sessionStart = this.controller?.now() ?? this.state.networkTime;
     if (this.state.ready && this.state.viewOnly) {
       this.showViewOnlyNotice = true;
       this.viewOnlyNoticeTimer = setTimeout(() => { this.showViewOnlyNotice = false; }, 3000);
@@ -166,6 +180,7 @@ export struct MobileRemoteView {
   }
   private manageShortcuts(): void { this.controller?.release(); this.menu = ''; this.editingShortcut = false; this.shortcutManager = true; }
   private dismissPanelOnBack(): void {
+    if (this.marking) { this.portraitCommand('done'); return; }
     if (this.shortcutManager) {
       if (this.editingShortcut) this.editingShortcut = false;
       else { this.shortcutManager = false; this.refreshShortcuts(); }
@@ -173,6 +188,7 @@ export struct MobileRemoteView {
     else if (this.keyboard) { this.keyboard = false; this.modifiers = []; }
   }
   aboutToDisappear(): void {
+    this.ink.clear();
     clearTimeout(this.viewOnlyNoticeTimer);
     this.surfaceFocused = false; this.updateKeyboardFocus();
     this.hideSystemPointer(false);
@@ -245,11 +261,23 @@ export struct MobileRemoteView {
     this.touches.cancel(); this.mouse.release(); this.barTouches.clear(); this.leftHeld = this.rightHeld = this.wheelHeld = false; this.modifiers = [];
     if (this.longTimer >= 0) clearTimeout(this.longTimer); this.longTimer = -1;
   }
-  private fit(): void { this.touches.forgetTap(); this.viewport.fit(this.viewWidth, this.viewHeight, this.state.width, this.state.height); this.applyViewport(); }
+  private fit(): void {
+    this.touches.forgetTap();
+    if (this.marking) this.resetMarkup();
+    this.canRotate = this.controller?.platform.canLockOrientation() ?? false;
+    this.viewport.fit(this.viewWidth, this.viewHeight, this.state.width, this.state.height);
+    this.applyViewport();
+  }
   private applyViewport(): void {
     const fittedLandscape = this.viewWidth > this.viewHeight && this.viewport.scale === 1;
     if (fittedLandscape && !this.landscapeAtFit && this.state.fixedMousePointer) this.viewport.resetTransform();
     this.landscapeAtFit = fittedLandscape;
+    const allowed = this.state.ready && this.state.hasFrame && this.state.relative && !this.gameActive &&
+      !this.nativeTouch && !this.state.fixedMousePointer && !this.keyboard && !this.shortcutManager;
+    this.viewport.portraitHeader = allowed && workspacePortraitFits(this.viewWidth, this.viewHeight, this.viewport.baseHeight)
+      ? workspaceSessionHeader : 0;
+    this.portrait = this.viewport.hasPortraitHeader();
+    if (this.marking && (!this.portrait || this.state.viewOnly || this.state.modal)) this.resetMarkup();
     this.viewport.clearMouseBarAdjustment();
     if (this.showMouseBar() && this.viewWidth > 1 && this.viewport.baseWidth > 1) {
       this.positionMouseBar();
@@ -268,7 +296,7 @@ export struct MobileRemoteView {
   private positionMouseBar(): void {
     const maxX = Math.max(0, this.viewWidth - mouseBarWidth - 8);
     const mouseBarHeight = this.mouseBarHeight();
-    const maxY = Math.max(0, this.viewHeight - mouseBarHeight - 8);
+    const maxY = Math.max(0, this.viewHeight - mouseBarHeight - 8 - (this.portrait ? workspaceSessionTools : 0));
     const pinned = this.state.fixedMousePointer;
     let x = clamp(this.manualMouseBarPosition?.x ?? maxX, 0, maxX);
     let barY = clamp(this.manualMouseBarPosition?.y ?? maxY, 0, maxY);
@@ -489,7 +517,12 @@ export struct MobileRemoteView {
     this.wheelHeld = this.barTouches.has(1);
   }
   private action(index: number): void {
-    if (index === 13) this.controller?.setAutoRotate(!this.state.autoRotate);
+    if (index === 13) {
+      if (this.temporaryLandscape) {
+        this.temporaryLandscape = false;
+        this.controller?.platform.setAutoRotate(this.state.autoRotate);
+      } else this.controller?.setAutoRotate(!this.state.autoRotate);
+    }
     if (index === 12) {
       this.keyboard = false;
       this.controller?.toggleViewOnly();
@@ -535,14 +568,14 @@ export struct MobileRemoteView {
   private icons(): string[] { return ['keyboard', 'mouse', 'mouse', 'display', 'sliders', this.state.muted ? 'muted' : 'audio', 'folder', 'chart', 'clipboard', this.state.privacyEnabled ? 'eye_off' : 'eye', 'gamepad', 'mouse', 'monitor_eye', 'rotate', 'settings', 'microphone', 'cursor_lock']; }
   private controlSelected(index: number): boolean {
     return index === 11 && this.nativeTouch || index === 12 && this.state.viewOnly ||
-      index === 13 && this.state.autoRotate || index === 15 && this.state.microphoneSharing ||
+      index === 13 && this.state.autoRotate && !this.temporaryLandscape || index === 15 && this.state.microphoneSharing ||
       index === pinPointerId && this.state.fixedMousePointer;
   }
   private columns(): number { return this.viewHeight < 400 && this.viewWidth >= 400 ? 4 : 3; }
   private menuWidth(): number { return Math.max(1, Math.min(this.viewWidth - 16, this.columns() === 4 ? 380 : Math.max(280, Math.min(340, this.viewWidth - 160)))); }
   private menuX(): number { return clamp(this.orbDockedLeft ? this.orbX() + orbSize + 12 : this.orbX() - this.menuWidth() - 12, 8, this.viewWidth - this.menuWidth() - 8); }
   private showMouseBar(): boolean {
-    return !this.state.viewOnly && !this.gameActive && this.state.virtualMouseVisible && this.state.hasFrame;
+    return !this.marking && !this.state.viewOnly && !this.gameActive && this.state.virtualMouseVisible && this.state.hasFrame;
   }
   private moveMouseBar(dx: number, dy: number): void {
     this.physicalCursor = false; this.hideSystemPointer(false);
@@ -987,6 +1020,166 @@ export struct MobileRemoteView {
       .onAreaChange((_old: Area, area: Area) => { this.warningHeight = Number(area.height); })
       .position(this.warningPosition()).onClick(() => {})
   }
+  private sessionTitle(): string {
+    const item = this.state.recent.find((d: RecentDevice) => d.id === this.state.remote);
+    return item?.alias || this.state.hostName || item?.name || this.state.remote;
+  }
+  private sessionDelay(): string {
+    const report = this.controller?.network;
+    return NetworkStatistics.delay(report && this.state.networkTime - report.rttTime < 3000 ? report.rtt : -1);
+  }
+  private resetMarkup(): void {
+    this.marking = false;
+    this.ink.clear();
+    this.hasInk = false;
+    this.updateKeyboardFocus();
+  }
+  private portraitCommand(action: string): void {
+    if (!this.portrait || this.menu || this.state.modal || !this.state.ready || !this.state.hasFrame) return;
+    if (this.marking) {
+      if (action === 'undo') this.ink.undo();
+      if (action === 'clear') this.ink.clear();
+      if (action === 'done') { this.resetMarkup(); this.applyViewport(); }
+      else this.redrawInk();
+      return;
+    }
+    this.release();
+    if (action === 'more') this.menu = 'controls';
+    if (action === 'disconnect') this.state.modal = 'disconnect';
+    if (action === 'audio') this.action(5);
+    if (action === 'quality') this.action(4);
+    if (action === 'rotate' && this.controller?.platform.canLockOrientation()) {
+      this.temporaryLandscape = this.state.autoRotate;
+      this.controller?.platform.setAutoRotate(false);
+    }
+    if (this.state.viewOnly) return;
+    if (action === 'keyboard') this.action(0);
+    if (action === 'file') this.action(6);
+    if (action === 'pen') {
+      this.controller?.release();
+      this.marking = true;
+      this.hideSystemPointer(false);
+      this.updateKeyboardFocus();
+      this.applyViewport();
+    }
+  }
+  // 画笔只在本地透明画布上绘制，落笔到抬笔期间不转发鼠标和按键。
+  private drawStroke(stroke: WorkspacePoint[], start: number): void {
+    const ctx = this.inkContext;
+    ctx.strokeStyle = '#FF435C'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(stroke[start].x, stroke[start].y);
+    if (stroke.length === 1) ctx.lineTo(stroke[start].x + 0.1, stroke[start].y);
+    for (let i = start + 1; i < stroke.length; ++i) ctx.lineTo(stroke[i].x, stroke[i].y);
+    ctx.stroke();
+  }
+  private redrawInk(): void {
+    this.inkContext.clearRect(0, 0, this.videoWidth, this.videoHeight);
+    this.ink.strokes.forEach((stroke: WorkspacePoint[]) => this.drawStroke(stroke, 0));
+    this.hasInk = this.ink.strokes.length > 0;
+  }
+  private inkTouch(event: TouchEvent): void {
+    if (!this.marking || this.state.viewOnly || this.state.modal) return;
+    if (event.type === TouchType.Cancel) { this.ink.end(); return; }
+    const point = this.ink.pointer < 0 ? event.changedTouches[0] :
+      event.changedTouches.find((p: TouchObject) => p.id === this.ink.pointer);
+    if (!point) return;
+    const x = clamp(point.x, 0, this.videoWidth), y = clamp(point.y, 0, this.videoHeight);
+    const changed = event.type === TouchType.Down ? this.ink.begin(point.id, x, y) : this.ink.append(point.id, x, y);
+    if (changed) {
+      const stroke = this.ink.strokes[this.ink.strokes.length - 1];
+      this.drawStroke(stroke, Math.max(0, stroke.length - 2));
+      if (!this.hasInk) this.hasInk = true;
+    }
+    if (event.type === TouchType.Up && point.id === this.ink.pointer) this.ink.end();
+  }
+  private drawPad(): void {
+    const ctx = this.padContext;
+    ctx.clearRect(0, 0, ctx.width, ctx.height);
+    ctx.fillStyle = '#445875';
+    for (let y = 14; y < ctx.height - 8; y += 13) {
+      for (let x = 14; x < ctx.width - 8; x += 13) ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  @Builder
+  PortraitButton(action: string, icon: string, label: string, available: boolean) {
+    Column({ space: 7 }) {
+      MobileIcon({ name: icon, iconExtent: 20, color: '#F8FBFF' })
+      Text(label).maxLines(1).fontSize(11).minFontSize(8).maxFontSize(11).fontWeight(FontWeight.Medium).fontColor('#F8FBFF')
+    }.layoutWeight(1).height(64).justifyContent(FlexAlign.Center)
+    .accessibilityText(label).accessibilityGroup(true).enabled(available).opacity(available ? 1 : 0.45)
+    .onClick(() => this.portraitCommand(action))
+  }
+  @Builder
+  PortraitHeader() {
+    Row({ space: 12 }) {
+      Column({ space: 5 }) {
+        Row({ space: 6 }) {
+          Row() {}.width(7).height(7).borderRadius(4).backgroundColor('#57E1B0')
+          Text(this.sessionTitle()).fontSize(16).fontWeight(FontWeight.Bold).fontColor('#F8FBFF')
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).maxLines(1).layoutWeight(1)
+          MobileIcon({ name: 'chevron', iconExtent: 13, color: '#B1CAEB' })
+        }.width('100%')
+        Row({ space: 6 }) {
+          MobileIcon({ name: 'signal', iconExtent: 14, color: '#57E1B0' })
+          Text(this.sessionDelay()).fontSize(12).fontWeight(FontWeight.Medium).fontColor('#57E1B0').maxLines(1)
+          Row() {}.width(1).height(12).backgroundColor('#4A5871')
+          Text(workspaceElapsed(this.sessionStart, this.state.networkTime)).fontSize(12).fontColor('#B1CAEB').maxLines(1)
+        }
+      }.layoutWeight(1).height(56).alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Center)
+      .accessibilityGroup(true).accessibilityDescription(tr("更多操作")).enabled(!this.marking)
+      .onClick(() => this.portraitCommand('more'))
+      Row({ space: 5 }) {
+        MobileIcon({ name: 'disconnect', iconExtent: 16, color: '#FFFFFF' })
+        Text(tr("断开")).fontWeight(FontWeight.Medium).fontColor(Color.White).maxLines(1).maxFontSize(13).minFontSize(10)
+      }.height(41).constraintSize({ maxWidth: '45%' }).borderRadius(12).padding({ left: 12, right: 12 })
+      .accessibilityGroup(true).backgroundColor('#D8334B').enabled(!this.marking).opacity(this.marking ? 0.5 : 1)
+      .onClick(() => this.portraitCommand('disconnect'))
+    }.width('100%').height(workspaceSessionHeader).padding({ left: 18, right: 18 })
+    .backgroundColor('#111826').position({ x: 0, y: 0 }).onClick(() => {})
+  }
+  @Builder
+  PortraitPad() {
+    Column() {
+      Row({ space: 8 }) {
+        Text(this.marking ? tr("标注") : this.state.viewOnly ? tr("仅观看") : tr("触控板"))
+          .fontSize(14).fontWeight(FontWeight.Medium).fontColor('#F8FBFF').maxLines(1)
+        if (!this.marking && !this.state.viewOnly) {
+          Text(tr("轻点单击，滑动移动")).layoutWeight(1).textAlign(TextAlign.End)
+            .maxLines(1).maxFontSize(11).minFontSize(8).fontColor('#C3D3ED')
+        }
+      }.width('100%').height(45)
+      Stack() {
+        Canvas(this.padContext).width('100%').height('100%').onReady(() => this.drawPad())
+        Column({ space: 8 }) {
+          MobileIcon({ name: this.marking ? 'pen' : 'pad', iconExtent: 25, color: '#B1CAEB' })
+          Text(this.marking ? tr("仅在本机显示标注") : this.state.viewOnly ? tr("仅观看") : tr("双指滚动，捏合缩放"))
+            .maxLines(1).maxFontSize(12).minFontSize(8).fontColor('#C3D3ED')
+        }.padding({ left: 10, right: 10 })
+      }.width('100%').layoutWeight(1).borderRadius(18).clip(true).backgroundColor('#1F2B40')
+      .border({ width: 1, color: '#34425A' })
+    }.width('100%').padding({ left: 18, right: 18 }).backgroundColor('#111826')
+    .height(Math.max(1, this.viewHeight - workspaceSessionTools - this.videoTop - this.videoHeight))
+    .position({ x: 0, y: this.videoTop + this.videoHeight }).hitTestBehavior(HitTestMode.None)
+  }
+  @Builder
+  PortraitFooter() {
+    Row() {
+      if (this.marking) {
+        this.PortraitButton('undo', 'undo', tr("撤销"), this.hasInk)
+        this.PortraitButton('clear', 'trash', tr("清除"), this.hasInk)
+        this.PortraitButton('done', 'check', tr("完成"), true)
+      } else {
+        this.PortraitButton('keyboard', 'keyboard', tr("键盘"), !this.state.viewOnly)
+        this.PortraitButton('file', 'folder', tr("文件"), !this.state.viewOnly)
+        this.PortraitButton('quality', 'display', tr("画质"), true)
+        this.PortraitButton('audio', this.state.muted ? 'muted' : 'audio', this.state.muted ? tr("静音") : tr("声音"), true)
+        this.PortraitButton('pen', 'pen', tr("标注"), !this.state.viewOnly)
+        this.PortraitButton('rotate', 'rotate', tr("横屏"), this.canRotate)
+      }
+    }.padding({ left: 8, right: 8 }).width('100%').height(workspaceSessionTools).backgroundColor('#111826')
+    .position({ x: 0, y: this.viewHeight - workspaceSessionTools }).onClick(() => {})
+  }
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       XComponent({ id: 'mobileVideo', type: XComponentType.SURFACE, controller: this.surface })
@@ -1001,11 +1194,11 @@ export struct MobileRemoteView {
           .position({ x: (this.viewWidth - 200) / 2, y: (this.viewHeight - 104) / 2 }).hitTestBehavior(HitTestMode.None)
       }
       Text('').width('100%').height('100%').id('remoteKeyboardSurface').focusOnTouch(true)
-        .focusable(!this.shortcutManager).enabled(!this.shortcutManager).defaultFocus(true)
-        .onTouch((e: TouchEvent) => { if (!this.gameActive) this.touch(e); }).onMouse((e: MouseEvent) => { if (!this.gameActive) this.physicalMouse(e); })
+        .focusable(!this.shortcutManager && !this.marking).enabled(!this.shortcutManager && !this.marking).defaultFocus(true)
+        .onTouch((e: TouchEvent) => { if (!this.gameActive && !this.marking) this.touch(e); }).onMouse((e: MouseEvent) => { if (!this.gameActive && !this.marking) this.physicalMouse(e); })
         .onHover((inside: boolean) => { if (!inside) this.hideSystemPointer(false); })
         .onHoverMove((event: HoverEvent) => {
-          if (this.gameActive || this.state.viewOnly || !this.state.ready || !this.state.hasFrame || this.state.modal ||
+          if (this.marking || this.gameActive || this.state.viewOnly || !this.state.ready || !this.state.hasFrame || this.state.modal ||
               this.penId >= 0 || event.x === undefined || event.y === undefined || !this.viewport.contains(event.x, event.y)) {
             this.hideSystemPointer(false); return;
           }
@@ -1013,15 +1206,15 @@ export struct MobileRemoteView {
         })
         .onAxisEvent((event: AxisEvent) => {
           this.touches.forgetTap();
-          if (this.gameActive || !this.viewport.contains(event.x, event.y)) return;
+          if (this.marking || this.state.viewOnly || this.gameActive || !this.viewport.contains(event.x, event.y)) return;
           this.mouse.move(this.viewport.x(event.x), this.viewport.y(event.y));
           this.mouse.scroll(-event.getVerticalAxisValue());
           this.mouse.scroll(event.getHorizontalAxisValue(), true);
         })
         .onFocus(() => { this.surfaceFocused = true; this.updateKeyboardFocus(); if (this.keyboard && this.systemKeyboard && !this.shortcutPanel) this.layoutKeyboard.show(); })
-        .onKeyPreIme((e: KeyEvent) => this.layoutKeyboard.preIme(e, this.state.platform === 'windows'))
+        .onKeyPreIme((e: KeyEvent) => !this.marking && this.layoutKeyboard.preIme(e, this.state.platform === 'windows'))
         .onKeyEvent((e: KeyEvent) => {
-          if (e.keyCode === KeyCode.KEYCODE_BACK || this.shortcutManager || this.menu || this.state.modal || this.state.viewOnly) return false;
+          if (this.marking || e.keyCode === KeyCode.KEYCODE_BACK || this.shortcutManager || this.menu || this.state.modal || this.state.viewOnly) return false;
           if (e.type !== KeyType.Down && e.type !== KeyType.Up) return false;
           if (this.layoutKeyboard.unconsumed(e)) return true;
           this.controller?.physicalKey(e.keyCode, e.type === KeyType.Down); return true;
@@ -1041,6 +1234,16 @@ export struct MobileRemoteView {
         (this.physicalCursor || this.gameActive || (!this.nativeTouch && !this.showMouseBar()))) {
         this.Cursor(false)
       }
+      if (this.portrait) {
+        this.PortraitHeader()
+        this.PortraitPad()
+        this.PortraitFooter()
+        if (this.marking) {
+          Canvas(this.inkContext).width(this.videoWidth).height(this.videoHeight)
+            .position({ x: this.videoLeft, y: this.videoTop }).onReady(() => this.redrawInk())
+            .hitTestBehavior(HitTestMode.Block).onTouch((event: TouchEvent) => this.inkTouch(event))
+        }
+      }
       if (this.state.ready && this.state.privacyWarning) { this.PrivacyWarning() }
       if (this.showViewOnlyNotice) {
         Row() {
@@ -1053,18 +1256,20 @@ export struct MobileRemoteView {
       if (this.keyboard) { this.Keyboard() }
       if (!this.menu && this.showMouseBar()) { this.MouseBar() }
       if (this.menu) { this.Menu() }
-      Stack() {
+      if (!this.portrait || this.menu) {
         Stack() {
-          Image($r('app.media.mobile_brand')).width(46).height(46).objectFit(ImageFit.Cover).borderRadius(23).draggable(false)
-        }.width(orbSize).height(orbSize).backgroundColor('#F5F5F7').borderRadius(orbSize / 2)
-          .shadow({ radius: 14, color: '#33000000', offsetY: 4 })
-          .translate({ x: this.orbIdle ? (this.orbDockedLeft ? -orbSize / 2 : orbSize / 2) : 0 })
-          .opacity(this.orbIdle ? 0.5 : 1)
-      }.width(orbSize).height(orbSize).hitTestBehavior(HitTestMode.Block)
-        .position({ x: this.orbX(), y: this.orbY })
-        .accessibilityText(tr("远程控制菜单，拖动可移动")).accessibilityLevel('yes')
-        .onHover((hovered: boolean) => { this.orbHovered = hovered; this.updateOrbIdleTimer(); })
-        .onTouch((e: TouchEvent) => this.orbTouch(e))
+          Stack() {
+            Image($r('app.media.mobile_brand')).width(46).height(46).objectFit(ImageFit.Cover).borderRadius(23).draggable(false)
+          }.width(orbSize).height(orbSize).backgroundColor('#F5F5F7').borderRadius(orbSize / 2)
+            .shadow({ radius: 14, color: '#33000000', offsetY: 4 })
+            .translate({ x: this.orbIdle ? (this.orbDockedLeft ? -orbSize / 2 : orbSize / 2) : 0 })
+            .opacity(this.orbIdle ? 0.5 : 1)
+        }.width(orbSize).height(orbSize).hitTestBehavior(HitTestMode.Block)
+          .position({ x: this.orbX(), y: this.orbY })
+          .accessibilityText(tr("远程控制菜单，拖动可移动")).accessibilityLevel('yes')
+          .onHover((hovered: boolean) => { this.orbHovered = hovered; this.updateOrbIdleTimer(); })
+          .onTouch((e: TouchEvent) => this.orbTouch(e))
+      }
       if (this.shortcutManager) {
         RemoteShortcutManager({ store: this.shortcutStore, platform: RemoteShortcuts.platform(this.state.platform), editing: $editingShortcut,
           changed: () => this.refreshShortcuts(), close: () => { this.shortcutManager = false; this.refreshShortcuts(); } })

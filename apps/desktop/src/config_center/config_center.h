@@ -20,6 +20,7 @@
 #include <optional>
 #include <utility>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "proxy_settings.h"
@@ -114,6 +115,11 @@ class ConfigCenter {
   int SetMacosImmersiveFullscreen(bool enabled);
   bool IsMacosImmersiveFullscreenEnabled() const { return macos_immersive_fullscreen_.load(); }
 #endif
+  // 控制端默认值只影响新会话，被控端本机扬声器的设置保持独立。
+  int SetDefaultVideoQuality(int quality);
+  int DefaultVideoQuality() const { return default_video_quality_.load(); }
+  int SetPlayRemoteAudio(bool enabled);
+  bool PlayRemoteAudio() const { return play_remote_audio_.load(); }
   int SetMuteLocalAudio(bool enabled);
   bool IsMuteLocalAudio() const { return mute_local_audio_.load(); }
   int SetLockOnDisconnect(bool enabled);
@@ -161,6 +167,8 @@ class ConfigCenter {
   bool HasValidSignalingProxy() const { return ValidProxySettings(GetProxySettings()); }
   std::string GetSignalServerHost() const;
   int GetSignalServerPort() const;
+  bool MatchesSignalPreset(std::string_view preset_host, int preset_port,
+                           std::string_view active_host, int active_port) const;
   std::string GetDefaultServerHost() const;
   int GetDefaultSignalServerPort() const;
   static int PublicProxySignalPort();
@@ -244,6 +252,8 @@ class ConfigCenter {
   std::atomic<bool> auto_virtual_display_{true};
   std::atomic<bool> macos_immersive_fullscreen_{true};
 #endif
+  std::atomic<int> default_video_quality_{-1};
+  std::atomic<bool> play_remote_audio_{true};
   std::atomic<bool> mute_local_audio_{false};
   std::atomic<bool> lock_on_disconnect_{false};
   std::atomic<bool> trusted_devices_only_{false};

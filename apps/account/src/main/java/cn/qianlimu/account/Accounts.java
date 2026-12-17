@@ -65,8 +65,8 @@ class Accounts {
                 user, provider, subject, now());
     }
 
-    @Transactional
-    public String login(String provider, String subject, String previousToken) {
+    // 网页和客户端共用同一身份。调用方必须在本次登录事务内创建对应类型的会话。
+    String findOrCreateUser(String provider, String subject) {
         List<String> existing = db.query("SELECT user_id FROM qlm_identity WHERE provider=? AND subject_key=?",
                 (rs, i) -> rs.getString(1), provider, subject);
         String user;
@@ -80,7 +80,20 @@ class Accounts {
             var linked = db.query("SELECT subject_key FROM qlm_identity WHERE user_id=? AND provider=? FOR UPDATE",
                     (r,i) -> r.getString(1), user, provider);
             if (linked.isEmpty() || !subject.equals(linked.getFirst())) throw Problem.unauthorized();
+            // 只有提交有效邮箱验证码和当前版本的明确同意才记入新版。刷新会话或设备码登录不代为同意。
+            if ("email".equals(provider) && db.queryForObject(
+                    "SELECT COUNT(*) FROM qlm_user_agreement WHERE user_id=? AND revision=?",
+                    Integer.class, user, settings.agreement()) == 0) {
+                db.update("INSERT INTO qlm_user_agreement(user_id,revision,accepted_at) VALUES (?,?,?)",
+                        user, settings.agreement(), now());
+            }
         }
+        return user;
+    }
+
+    @Transactional
+    public String login(String provider, String subject, String previousToken) {
+        String user = findOrCreateUser(provider, subject);
         // 切换账号或重新验证时同时失效旧的浏览器会话。
         if (previousToken != null) {
             db.update("DELETE FROM qlm_session WHERE token_hash=? AND device_id IS NULL",

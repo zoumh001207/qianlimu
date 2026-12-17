@@ -19,6 +19,8 @@ final class SessionControls extends FrameLayout {
         void virtualMouse();
         boolean autoRotate();
         void setAutoRotate(boolean enabled);
+        default boolean canRotate() { return false; }
+        default void landscape() { }
         default boolean layoutTextEnabled() { return false; }
         default boolean textEdit(int deletions,String value){return false;}
         void videoSettings(int field,int value);
@@ -56,7 +58,9 @@ final class SessionControls extends FrameLayout {
     private final LinearLayout privacyNotice;
     private final TextView privacyNoticeText;
     private TextView viewOnlyNotice;
-    private int videoBottom;
+    private int videoBottom, videoTop;
+    private boolean atFit, identified;
+    private final PortraitSessionPanel portrait;
     private View privacyButton;
     private MobileUi.Icon privacyIcon;
     private View pointerShackle;
@@ -81,6 +85,8 @@ final class SessionControls extends FrameLayout {
     SessionControls(Context context,MobileUi ui,IntConsumer keyboardInsetChanged,Actions actions){
         super(context);this.ui=ui;this.actions=actions;
         this.keyboardInsetChanged = keyboardInsetChanged;
+        portrait = new PortraitSessionPanel(ui, this::portraitAction);
+        addView(portrait, new LayoutParams(-1, -1));
         keyboard=new RemoteKeyboard(context,ui,actions,()->{requestLayout();positionMouse();});
         addView(keyboard,new LayoutParams(-1,ui.dp(44),Gravity.BOTTOM));
         // This container must remain transparent to remote touch outside its controls.
@@ -138,7 +144,7 @@ final class SessionControls extends FrameLayout {
             return false;
         });
     }
-    void setRelative(boolean value){relative=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
+    void setRelative(boolean value){relative=value;syncPortrait();if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
     void setHostPlatform(String platform){
         keyboard.setPlatform(platform);
     }
@@ -230,14 +236,14 @@ final class SessionControls extends FrameLayout {
     void setPictureInPicture(boolean value){
         pictureInPicture=value;
         if(value){cancelMouseInput();closeMenu();closeKeyboard();}
-        setVisibility(value?GONE:VISIBLE);positionMouse();updateOrbIdleTimer();
+        setVisibility(value?GONE:VISIBLE);syncPortrait();positionMouse();updateOrbIdleTimer();
     }
     private void toggleMouse(){cancelMouseInput();closeMenu();actions.virtualMouse();}
     /** The preference is owned by the activity so the settings page shares it. */
     void setVirtualMouseVisible(boolean value){if(mouseVisible==value)return;mouseVisible=value;positionMouse();}
     private void positionMouse(){
         if(mouseBar==null)return;
-        boolean visible = gameSession != null && !gameSession.isViewOnly() &&
+        boolean visible = gameSession != null && !gameSession.isViewOnly() && !portrait.marking() &&
                 VirtualMousePreference.shown(mouseVisible, gameActive, pictureInPicture, waiting.getVisibility() != GONE);
         if (!visible) {
             if (mouseBar.getVisibility() == VISIBLE) cancelMouseInput();
@@ -252,19 +258,20 @@ final class SessionControls extends FrameLayout {
         mouseBar.setVisibility(menu == null ? VISIBLE : INVISIBLE);
     }
     void refreshMicrophone() { if (menu != null && menuPage.equals("controls")) openMenu("controls"); }
-    void setMuted(boolean value){muted=value;if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
-    boolean acceptsTouchpadScroll() { return menu == null && waiting.getVisibility() == GONE; }
+    void setMuted(boolean value){muted=value;portrait.sound(value);if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
+    boolean acceptsTouchpadScroll() { return !menuOpen() && waiting.getVisibility() == GONE; }
     boolean acceptsRemappedMouseButton() {
         return acceptsTouchpadScroll() && !keyboard.isOpen() && !gameActive;
     }
-    boolean menuOpen() { return menu != null; }
+    boolean menuOpen() { return menu != null || portrait.marking(); }
     void dismissPanelOnBack() {
-        if (menuOpen()) closeMenu();
+        if (portrait.marking()) portraitAction("done");
+        else if (menuOpen()) closeMenu();
         else closeKeyboard();
     }
-    void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();}
+    void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();syncPortrait();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder,network.host,network.captureMethod));}
-    void statistics(RemoteNetworkStatistics.Snapshot value){network=value;renderNetwork();}
+    void statistics(RemoteNetworkStatistics.Snapshot value){network=value;portrait.stats(value.rtt);renderNetwork();}
     void videoSettings(RemoteVideoSettings value){
         settings=value;
         if(gameVideo!=null)gameVideo.setStreamFrameRate(value.applied.frameRate);
@@ -272,10 +279,60 @@ final class SessionControls extends FrameLayout {
     }
     void displayResolutions(RemoteDisplayResolutions value,int display){resolutions=value;resolutionDisplay=display;renderResolutions();}
     void privacyScreen(RemotePrivacyScreen value){privacy=value;renderPrivacy();}
-    void videoBottomChanged(int bottom) {
-        if (bottom == videoBottom) return;
+    void identify(String title) {
+        portrait.identify(title, 0);
+        identified = true;
+        syncPortrait();
+    }
+
+    void pictureBounds(int top, int bottom, boolean fitted) {
+        if (top == videoTop && bottom == videoBottom && fitted == atFit) return;
+        videoTop = top;
         videoBottom = bottom;
+        atFit = fitted;
         positionPrivacyNotice();
+        syncPortrait();
+    }
+
+    private boolean viewing() { return gameSession != null && gameSession.isViewOnly(); }
+
+    private void syncPortrait() {
+        // 横屏、缩放、原生触控和画中画使用原有悬浮球；只有完整画面上下均有空间才显示工作台。
+        boolean enabled = identified && relative && !gameActive && !pictureInPicture && atFit && !keyboard.isOpen()
+                && waiting.getVisibility() == GONE && getHeight() > getWidth()
+                && videoTop == ui.dp(PortraitSessionPanel.HEADER_DP)
+                && getHeight() - videoBottom >= ui.dp(200);
+        if (portrait.marking() && (!enabled || viewing())) portrait.mark(false);
+        if (enabled) portrait.show(videoBottom, viewing(), actions.canRotate());
+        else portrait.setVisibility(GONE);
+        // 保留悬浮球的布局位置，高级菜单依赖它定位，并在合适的模式下恢复拖动。
+        orb.setVisibility(enabled && menu == null ? INVISIBLE : VISIBLE);
+    }
+
+    private void portraitAction(String command) {
+        if (portrait.getVisibility() != VISIBLE || menu != null) return;
+        if (portrait.marking() && !"done".equals(command)) return;
+        cancelMouseInput();
+        switch (command) {
+            case "disconnect": actions.disconnect(); break;
+            case "more": openMenu("controls"); break;
+            case "quality": openMenu("video"); break;
+            case "audio": actions.mute(); break;
+            case "rotate": if (actions.canRotate()) actions.landscape(); break;
+            case "file": if (!viewing()) actions.sendFile(); break;
+            case "keyboard": if (!viewing()) toggleKeyboard(); break;
+            case "pen":
+                if (viewing()) return;
+                actions.releasePhysicalKeys();
+                portrait.mark(true);
+                positionMouse();
+                break;
+            case "done":
+                portrait.mark(false);
+                positionMouse();
+                break;
+        }
+        syncPortrait();
     }
 
     private void positionPrivacyNotice() {
@@ -688,6 +745,7 @@ final class SessionControls extends FrameLayout {
         positionMenu();
         positionMouse();
         positionPrivacyNotice();
+        syncPortrait();
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);

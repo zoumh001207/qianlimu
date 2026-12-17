@@ -310,7 +310,7 @@ def run(browser):
         page.locator("#agreed").check()
         page.locator("#wx-go").click()
         confirm_identity("b")
-        expect(page.locator("#devices")).to_be_visible()
+        expect(page.locator("#overview")).to_be_visible()
         second_number = page.locator("#user-no").inner_text()
         assert second_number != number
         # 此时回调已返回支持两种方式的真实测试配置。按微信注册、绑定邮箱、邮箱登录的顺序再走一次。

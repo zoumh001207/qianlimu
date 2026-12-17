@@ -42,18 +42,23 @@ class DeviceAuthorization {
         @Override public String toString() { return "Poll[已隐藏设备票据]"; }
     }
 
-    Map<String, Object> start(Request request) {
+    private String installation(Request request) {
         if (request == null || request.platform() == null
                 || !Set.of("windows", "macos", "linux", "android", "ios", "harmony").contains(request.platform())
                 || request.installation() == null || !request.installation().matches("[a-zA-Z0-9_-]{20,80}")) {
             throw Problem.invalid();
         }
+        return secrets.hash("install/" + request.platform(), request.installation());
+    }
+
+    Map<String, Object> start(Request request) {
+        String install = installation(request);
         String code = secrets.readable(8);
         String ticket = secrets.token();
         db.update("INSERT INTO qlm_pairing(poll_hash,code_hash,install_hash,platform,label,expires_at)"
                         + " VALUES (?,?,?,?,?,?)",
                 secrets.hash("ticket", ticket), secrets.hash("pair", code),
-                secrets.hash("install/" + request.platform(), request.installation()), request.platform(),
+                install, request.platform(),
                 Accounts.name(request.label()), clock.millis() + 300000);
         // 屏幕上的短码只能用于确认设备。取回令牌还须持有发起端独有的随机票据。
         return Map.of("ticket", ticket, "code", code.substring(0, 4) + "-" + code.substring(4),
@@ -202,21 +207,38 @@ class DeviceAuthorization {
                 hash, approval.session(), clock.millis());
         if (rows.isEmpty()) throw Problem.denied();
         Pending pending = rows.getFirst();
+        db.update("DELETE FROM qlm_pairing WHERE poll_hash=?", hash);
+        return grant(user, pending.install(), pending.platform(), pending.label());
+    }
+
+    String emailBinding(Request request) {
+        // 客户端验证码只能由申请邮件的安装实例使用，不能转作网页登录凭据。
+        return secrets.hash("device/email", installation(request));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> loginEmail(String email, Request request) {
+        String install = installation(request);
+        String user = accounts.findOrCreateUser("email", email);
+        ensureCapacity(user, install);
+        return grant(user, install, request.platform(), Accounts.name(request.label()));
+    }
+
+    private Map<String, Object> grant(String user, String install, String platform, String label) {
         var existing = db.query("SELECT id FROM qlm_device WHERE user_id=? AND install_hash=? FOR UPDATE",
-                (r,i) -> r.getString(1), user, pending.install());
+                (r,i) -> r.getString(1), user, install);
         String device;
         if (existing.isEmpty()) {
             if (db.queryForObject("SELECT COUNT(*) FROM qlm_device WHERE user_id=?", Integer.class, user) >= MAX_DEVICES)
                 throw limit();
             device = UUID.randomUUID().toString();
             db.update("INSERT INTO qlm_device(id,user_id,install_hash,label,platform,paired_at,seen_at) VALUES (?,?,?,?,?,?,?)",
-                    device, user, pending.install(), pending.label(), pending.platform(), clock.millis(), clock.millis());
+                    device, user, install, label, platform, clock.millis(), clock.millis());
         } else {
             device = existing.getFirst();
             db.update("DELETE FROM qlm_session WHERE user_id=? AND device_id=?", user, device);
             db.update("UPDATE qlm_device SET seen_at=? WHERE id=?", clock.millis(), device);
         }
-        db.update("DELETE FROM qlm_pairing WHERE poll_hash=?", hash);
         String token = accounts.issue(user, "device", device);
         return Map.of("status", "accepted", "token", token, "expiresIn", Accounts.DEVICE_SECONDS,
                 "confirmWithin", Accounts.RECEIPT_SECONDS);

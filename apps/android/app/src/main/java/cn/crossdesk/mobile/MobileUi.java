@@ -9,8 +9,8 @@ import android.widget.*;
 
 /** 千里目移动端的颜色、字号和控件样式。布局使用 dp，文字使用 sp。 */
 final class MobileUi {
-    static final int BACKGROUND=0xFFF5F8FC, INK=0xFF102746, SECONDARY=0xFF526782,
-            LINE=0xFFDBE5F0, BLUE=0xFF1257D7, RED=0xFFBC2A37, GREEN=0xFF057153;
+    static final int BACKGROUND=0xFFF5F8FF, INK=0xFF101E39, SECONDARY=0xFF50617B,
+            LINE=0xFFE2EAFA, BLUE=0xFF215BFA, RED=0xFFBC2A37, GREEN=0xFF007E61;
     // Match the iOS 26 Form sections and segmented Picker dimensions.
     static final int SETTINGS_CARD_RADIUS=26, SEGMENT_HEIGHT=32, SEGMENT_INSET=2;
     final Context context;
@@ -205,7 +205,7 @@ final class MobileUi {
     void divider(LinearLayout parent){View line=new View(context);line.setBackgroundColor(LINE);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(.5f)));}
     LinearLayout.LayoutParams size(int width,int height){return new LinearLayout.LayoutParams(width<0?width:dp(width),height<0?height:dp(height));}
     /** The iOS connection panel uses black at 5.5%, blur 14, y 5, rather than elevation. */
-    private static final class CardShadow extends Drawable {
+    static final class CardShadow extends Drawable {
         private final Paint bitmapPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private final float cornerRadius,blurRadius,offsetY;
         private final int inset;
@@ -237,17 +237,57 @@ final class MobileUi {
     @android.annotation.SuppressLint("ViewConstructor") // Programmatic icon primitive, not inflated from XML.
     static final class Icon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); private String name;
+        private static final float[] TOOTH_ANGLES = {-17, -10, 10, 17};
+        private final Path outline = new Path();
+        // 同一图标中的各条线依次绘制，绘制完的路径可直接复用。
+        private Path newOutline() {
+            outline.rewind();
+            outline.setFillType(Path.FillType.WINDING);
+            return outline;
+        }
         Icon(Context context,String name,int color){super(context);this.name=name;paint.setColor(color);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
         void setName(String value){if(name.equals(value))return;name=value;invalidate();}
         @Override protected void onDraw(Canvas c){
             c.save();c.scale(getWidth()/24f,getHeight()/24f);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
             switch(name){
+                case "signal":
+                    paint.setStrokeWidth(3);path(c,3,20,3,17);path(c,9,20,9,13);
+                    path(c,15,20,15,9);path(c,21,20,21,4);break;
+                case "hangup":
+                    path(c,3,3,21,21);path(c,3,7,4,12,8,17,12,20,17,21);
+                    path(c,7,13,10,11);path(c,13,17,15,14);path(c,19,15,21,16,21,18);break;
+                case "pen":
+                    path(c,3,21,4,16,17,3,20,3,21,5,21,7,8,20,3,21);path(c,15,5,19,9);break;
+                case "undo":path(c,9,5,4,10,9,15);path(c,4,10,16,10,20,13,20,17,17,20,11,20);break;
+                case "erase":
+                    path(c,3,6,21,6);path(c,9,6,9,3,15,3,15,6);path(c,5,6,6,21,18,21,19,6);
+                    path(c,10,10,10,17);path(c,14,10,14,17);break;
+                case "mute":path(c,3,9,7,9,12,4,12,20,7,15,3,15,3,9);path(c,16,9,22,15);path(c,22,9,16,15);break;
+                case "search":
+                    c.drawCircle(10.5f,10.5f,7.5f,paint);path(c,16,16,21,21);break;
+                case "plus":path(c,3,12,21,12);path(c,12,3,12,21);break;
+                case "next":path(c,9,5,16,12,9,19);break;
+                case "transfer":
+                    path(c,21,7,3,7);path(c,7,3,3,7,7,11);
+                    path(c,3,17,21,17);path(c,17,13,21,17,17,21);break;
+                case "user":
+                    c.drawCircle(12,7,4.5f,paint);c.drawArc(4,13,20,30,180,180,false,paint);break;
+                case "help":
+                    c.drawCircle(12,12,9.5f,paint);c.drawArc(9,6,15,12,180,164,false,paint);
+                    path(c,15,9,14,11,12,12.5f,12,13.5f);c.drawPoint(12,17.2f,paint);break;
+                case "more":
+                    paint.setStyle(Paint.Style.FILL);
+                    for (int x=4; x<=20; x+=8) c.drawCircle(x,12,1.9f,paint);break;
+                case "all-windows":
+                    paint.setStyle(Paint.Style.FILL);
+                    for(int x=1;x<=13;x+=12)for(int y=1;y<=13;y+=12)c.drawRect(x,y,x+10,y+10,paint);
+                    break;
+                case "tick":path(c,4,12,9,17,20,6);break;
                 case "settings":
-                    Path gear=new Path();
-                    float[] toothAngles={-17,-10,10,17};
+                    Path gear=newOutline();
                     for(int tooth=0;tooth<8;tooth++){
                         for(int corner=0;corner<4;corner++){
-                            double angle=Math.toRadians(tooth*45-90+toothAngles[corner]);
+                            double angle=Math.toRadians(tooth*45-90+TOOTH_ANGLES[corner]);
                             float radius=corner==0||corner==3?7.5f:10f;
                             float x=12+radius*(float)Math.cos(angle),y=12+radius*(float)Math.sin(angle);
                             if(tooth==0&&corner==0)gear.moveTo(x,y);else gear.lineTo(x,y);
@@ -256,6 +296,12 @@ final class MobileUi {
                     gear.close();c.drawPath(gear,paint);c.drawCircle(12,12,3.2f,paint);break;
                 case "envelope":
                     c.drawRoundRect(2,5,22,19,2,2,paint);path(c,3,6,12,13,21,6);break;
+                case "clock":
+                    c.drawCircle(12,12,9,paint);path(c,12,7,12,12,15.5f,14);break;
+                case "wastebasket":
+                    path(c,3,6,21,6);path(c,9,6,9,3,15,3,15,6);
+                    path(c,5,6,6,21,18,21,19,6);path(c,10,10,10,17);path(c,14,10,14,17);break;
+                case "qualityMenu":path(c,6,9,12,15,18,9);break;
                 case "history":
                     c.drawArc(4,4,21,21,215,315,false,paint);path(c,3,4,3,10,9,10);path(c,12,7,12,13,16,15);break;
                 case "back":path(c,15,4,7,12,15,20);break;
@@ -289,7 +335,7 @@ final class MobileUi {
                     path(c,12,17,12,21);
                     path(c,7,21,17,21);
                     if (name.equals("display")) break;
-                    Path eye = new Path();
+                    Path eye = newOutline();
                     eye.setFillType(Path.FillType.EVEN_ODD);
                     eye.moveTo(5,10);
                     eye.quadTo(12,2,19,10);
@@ -324,7 +370,7 @@ final class MobileUi {
                 case "clipboard":c.drawRoundRect(4,4,20,22,2,2,paint);c.drawRoundRect(8,2,16,7,2,2,paint);break;
                 case "eye":path(c,2,12,6,7,12,5,18,7,22,12,18,17,12,19,6,17,2,12);c.drawCircle(12,12,3,paint);break;
                 case "eye_off":
-                    Path hiddenEye=new Path();
+                    Path hiddenEye=newOutline();
                     hiddenEye.moveTo(10,5);hiddenEye.cubicTo(15,4,19,8,22,12);
                     hiddenEye.quadTo(20.4f,14.7f,18,17);
                     hiddenEye.moveTo(6,6);hiddenEye.quadTo(3.5f,8.5f,2,12);
@@ -334,6 +380,6 @@ final class MobileUi {
                 default:c.drawCircle(12,12,9,paint);path(c,12,10,12,17);c.drawPoint(12,6,paint);
             }c.restore();
         }
-        private void path(Canvas c,float... values){Path p=new Path();p.moveTo(values[0],values[1]);for(int i=2;i<values.length;i+=2)p.lineTo(values[i],values[i+1]);c.drawPath(p,paint);}
+        private void path(Canvas c,float... values){Path p=newOutline();p.moveTo(values[0],values[1]);for(int i=2;i<values.length;i+=2)p.lineTo(values[i],values[i+1]);c.drawPath(p,paint);}
     }
 }

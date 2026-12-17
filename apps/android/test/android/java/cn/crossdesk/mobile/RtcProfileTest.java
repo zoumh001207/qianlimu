@@ -225,6 +225,19 @@ public class RtcProfileTest {
         assertEquals(0, NativeSession.relayTransport(settings));
     }
 
+    @Test public void signalTimeoutDistinguishesVpnWithoutChangingRouting() {
+        String vpn = NativeSession.serverTimeoutMessage(true);
+        String ordinary = NativeSession.serverTimeoutMessage(false);
+        assertTrue(vpn.contains("VPN"));
+        assertFalse(ordinary.contains("VPN"));
+        assertEquals(L10n.tr("VPN 下超时 · 重试"), MainActivity.signalFailureLabel(vpn));
+        assertEquals(L10n.tr("连接失败 · 点击重试"), MainActivity.signalFailureLabel(ordinary));
+        assertEquals(L10n.tr("证书校验失败 · 点击重试"),
+                MainActivity.signalFailureLabel(L10n.tr("服务器 TLS 证书校验失败")));
+        assertFalse(settings.getBoolean("networkConsent", false));
+        assertFalse(settings.contains(NativeSession.PROXY_PREFERENCE));
+    }
+
     @Test public void explicitDisposableEmulatorGetsDeviceId() {
         assumeTrue(enabled("qlmLiveRtc"));
         assertTrue(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"));

@@ -1,0 +1,140 @@
+import { launch, ready } from './browser.mjs'
+import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { once } from 'node:events'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { strict as assert } from 'node:assert'
+import { mkdir } from 'node:fs/promises'
+
+const server = spawn(process.env.PYTHON || 'python', ['-I', '-B', '-u', '-X', 'utf8', '../preview.py'], {
+  windowsHide: true,
+  stdio: ['ignore', 'pipe', 'inherit'],
+})
+let browser
+const failures = []
+try {
+  const lines = createInterface({ input: server.stdout })
+  const timeout = setTimeout(() => server.kill(), 15000)
+  const [first] = await once(lines, 'line').finally(() => clearTimeout(timeout))
+  const url = first.match(/http:\/\/127\.0\.0\.1:\d+\//)[0]
+  browser = await launch()
+  const net = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+    acceptDownloads: true,
+  })
+  const p = await net.newPage()
+  p.on('response', (r) => {
+    if (r.status() >= 400) failures.push(r.url() + ' ' + r.status())
+  })
+  p.on('console', (msg) => {
+    if (msg.type() === 'error') failures.push(msg.text().slice(0, 450))
+  })
+  p.on('pageerror', (e) => failures.push(e.message.slice(0, 400)))
+  p.on('request', (r) => {
+    if (/^https?:/.test(r.url()) && !r.url().startsWith(url)) failures.push('外站请求 ' + r.url().slice(0, 128))
+  })
+  p.setDefaultTimeout(8000)
+  const button = (name) => p.getByRole('button', { name, exact: true })
+  const capture = async (name) => {
+    await ready(p)
+    await p.screenshot({ path: 'screens/website-' + name + '.png', animations: 'disabled' })
+  }
+  await p.goto(url)
+  await capture('home')
+  await button('体验 PC 客户端').click()
+  await p.waitForSelector('.pc-window')
+  await capture('pc')
+  await button('手机 App').click()
+  await p.waitForSelector('.mobile-app')
+  await capture('app')
+  await button('双屏联动').click()
+  await p.waitForSelector('.dual-display')
+  await capture('duo')
+  await p.locator('.handheld').getByRole('button', { name: '出发清单', exact: true }).click()
+  await p.locator('#orbit-notes').fill('只留在当前浏览器')
+  assert.equal(await p.locator('#orbit-monitor-notes').inputValue(), '只留在当前浏览器')
+  await p.goto(url + '#home')
+  await button('下载中心').click()
+  assert.equal(await p.locator('.package-channel').getAttribute('href'), '/download/#windows')
+  await button('Android').click()
+  const saved = p.waitForEvent('download', { timeout: 25000 })
+  await button('保存体验版').click()
+  const file = await saved
+  const path = resolve('checks/artifacts/website-export.html')
+  await mkdir('checks/artifacts', { recursive: true })
+  await file.saveAs(path)
+  const other = await net.newPage()
+  other.on('request', (r) => {
+    if (/^https?:/.test(r.url())) failures.push('离线体验版含远程请求 ' + r.url().slice(0, 80))
+  })
+  await other.goto(pathToFileURL(path).href)
+  await ready(other)
+  await other.waitForSelector('.mobile-app')
+  await other.getByRole('button', { name: '双屏联动', exact: true }).click()
+  await other.getByRole('button', { name: '键盘输入', exact: true }).click()
+  assert.notEqual(await other.locator('#orbit-notes').inputValue(), '只留在当前浏览器')
+  await other.close()
+  await p.locator('.package-channel').click()
+  await p.waitForURL(url + 'download/#android')
+  assert.match(await p.locator('#android a[download]').first().getAttribute('href'), /^https:\/\/qlm\.zoumh\.com\/dl\/qianlimu-android-arm64-[\w.-]+\.apk$/)
+  await p.getByRole('navigation', { name: '主导航' }).getByText('使用教程').click()
+  await p.locator('.guide-tour summary').click()
+  // 指示框应覆盖新版客户端的实际控件，桌面和手机教程共用同一张原图。
+  for (const width of [1440, 390]) {
+    await p.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    const preview = p.locator('.screen-view img')
+    await preview.scrollIntoViewIfNeeded()
+    await preview.evaluate((img) => img.decode())
+    for (const [step, cx, cy] of [
+      [1, 370, 220],
+      [2, 900, 192],
+      [3, 900, 304],
+    ]) {
+      assert.equal(await p.locator('[data-tour]').getAttribute('data-step'), String(step))
+      const frame = await preview.evaluate((img) => {
+        const style = getComputedStyle(img.parentElement, '::after')
+        return {
+          size: [img.naturalWidth, img.naturalHeight],
+          left: (parseFloat(style.left) * img.naturalWidth) / img.width,
+          top: (parseFloat(style.top) * img.naturalHeight) / img.height,
+          width: (parseFloat(style.width) * img.naturalWidth) / img.width,
+          height: (parseFloat(style.height) * img.naturalHeight) / img.height,
+        }
+      })
+      assert.deepEqual(frame.size, [1156, 746])
+      assert(
+        frame.left < cx && frame.left + frame.width > cx && frame.top < cy && frame.top + frame.height > cy,
+        `第 ${step} 步未覆盖对应操作区 · ${width}px`,
+      )
+      await p.locator('[data-advance]').click()
+    }
+    assert.equal(await p.locator('[data-tour]').getAttribute('data-step'), '1')
+  }
+  await p.setViewportSize({ width: 1440, height: 900 })
+  await p.getByRole('navigation', { name: '主导航' }).getByText('产品介绍').click()
+  await p.waitForSelector('.hero-copy')
+  await p.goto(url + '#activate')
+  await p.waitForURL(url + 'account/#activate')
+  await p.goto(url + '#home')
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [768, 1024],
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    await p.setViewportSize({ width, height })
+    await capture('home-' + width)
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+  assert.deepEqual(failures, [])
+  console.log('官网本机预览、双屏同步、离线导出隔离、旧链接及资料页切换通过')
+} catch (e) {
+  console.log(failures)
+  throw e
+} finally {
+  server.kill()
+  await browser?.close()
+}

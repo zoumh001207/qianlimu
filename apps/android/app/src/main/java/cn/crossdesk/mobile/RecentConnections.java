@@ -70,6 +70,10 @@ final class RecentConnections {
         if(!ref.isEmpty())secrets.remove(boundCredential(server,item.optString("id"),ref));
     }
     boolean contains(String server,String id){return find(list(server), id) != null;}
+    String displayName(String server, String id) {
+        JSONObject entry = find(list(server), id);
+        return entry == null ? id : displayName(entry);
+    }
     static String displayName(JSONObject item) {
         String alias = item.optString("alias");
         return alias.isEmpty() ? item.optString("name", item.optString("id")) : alias;
@@ -133,7 +137,49 @@ final class RecentConnections {
     void save(String server,String id,String name,String platform,boolean remember,String password)throws Exception{
         save(server,id,name,platform,remember,password,"");
     }
-    void save(String server,String id,String name,String platform,boolean remember,String password,String pin)throws Exception{
+    // 只给原有的最近设备补充最后一次成功连接的时间，不另建连接日志。
+    final class Visit {
+        private final String server, id;
+        private final long connectedAt = System.currentTimeMillis();
+        private final long started = android.os.SystemClock.elapsedRealtime();
+        private boolean finished;
+
+        private Visit(String server, String id) {
+            this.server = server;
+            this.id = id;
+        }
+
+        void finish() {
+            if (finished) return;
+            finished = true;
+            JSONArray records = list(server);
+            JSONObject row = find(records, id);
+            // 延迟到达的断开事件不能覆盖新连接，也不能把清空或删除过的记录写回来。
+            if (row == null || row.optLong("connectedAt") != connectedAt) return;
+            long elapsed = android.os.SystemClock.elapsedRealtime() - started;
+            try {
+                row.put("connectedSeconds", Math.max(0L, elapsed / 1000L));
+            } catch (JSONException ignored) { return; }
+            preferences.edit().putString(key(server), records.toString()).apply();
+        }
+    }
+
+    boolean clearHistory(String server) {
+        JSONArray records = list(server);
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject row = records.optJSONObject(i);
+            if (row == null) continue;
+            row.remove("connectedAt");
+            row.remove("connectedSeconds");
+            try {
+                row.put("historyCleared", true);
+            } catch (JSONException ignored) { return false; }
+        }
+        // 设备信息、预览、分组和凭据仍由设备页维护。
+        return preferences.edit().putString(key(server), records.toString()).commit();
+    }
+
+    Visit save(String server,String id,String name,String platform,boolean remember,String password,String pin)throws Exception{
         if(remember&&password.isEmpty())throw new IllegalArgumentException("Cannot remember an empty password");
         boolean domain=id.contains(":") && NativeSession.isDomainEndpoint(id);
         if(domain && remember && !pin.matches("[0-9a-f]{64}"))throw new IllegalStateException("Missing peer key");
@@ -152,7 +198,10 @@ final class RecentConnections {
             item.remove("spki");
         }
         if (!name.isEmpty() && !name.equals(id)) item.put("name", name);
-        item.put("platform", platform).put("remember", remember);
+        Visit visit = new Visit(server, id);
+        item.put("platform", platform).put("remember", remember).put("connectedAt", visit.connectedAt);
+        item.remove("connectedSeconds");
+        item.remove("historyCleared");
         JSONArray result = new JSONArray().put(item);
         for (int i = 0; i < old.length() && result.length() < 20; i++) {
             JSONObject entry = old.optJSONObject(i);
@@ -170,6 +219,7 @@ final class RecentConnections {
                 RemotePreviewStore.get(context).remove(server, dropped.optString("id"));
             }
         }
+        return visit;
     }
     void metadata(String server,String id,String name,String platform){
         JSONArray all=list(server);

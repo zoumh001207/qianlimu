@@ -23,6 +23,7 @@ final class BackgroundSession implements NativeSession.Listener {
     int signalState, selectedDisplay, width, height;
     boolean muted, remoteServiceAvailable, background, ended;
     File receivedFile;
+    RecentConnections.Visit visit;
 
     BackgroundSession(Context context, NativeSession session, String host, int port, String remote) {
         this.context = context.getApplicationContext();
@@ -42,6 +43,7 @@ final class BackgroundSession implements NativeSession.Listener {
     void finish(String reason) {
         if (ended) return;
         ended = true; endReason = reason; clipboard = "";
+        if (visit != null) visit.finish();
         session.close();
         if (signaling != null) { signaling.close(); signaling = null; }
         RemoteSessionService.release(context, this);

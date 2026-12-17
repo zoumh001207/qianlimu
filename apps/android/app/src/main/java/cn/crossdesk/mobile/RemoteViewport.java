@@ -14,6 +14,10 @@ final class RemoteViewport {
     private boolean freelyPanned;
 
     boolean fit(int width, int height, int videoWidth, int videoHeight) {
+        return fit(width, height, videoWidth, videoHeight, 0);
+    }
+
+    boolean fit(int width, int height, int videoWidth, int videoHeight, int portraitHeader) {
         if (width <= 0 || height <= 0 || videoWidth <= 0 || videoHeight <= 0) return false;
         boolean resized = containerWidth > 0 && !isFittedTo(width, height);
         if (resized) clearMouseBarAdjustment();
@@ -22,9 +26,10 @@ final class RemoteViewport {
         double fitScale = Math.min((double) width / videoWidth, (double) height / videoHeight);
         baseWidth = Math.max(1, (int) (videoWidth * fitScale));
         baseHeight = Math.max(1, (int) (videoHeight * fitScale));
-        // Match the integer positioning of Gravity.CENTER, including odd margins.
+        // 只使用竖屏原本的留白，绝不拉伸或缩小画面。视频、鼠标与触控共享同一个起点。
         baseLeft = (width - baseWidth) / 2;
-        baseTop = (height - baseHeight) / 2;
+        baseTop = portraitHeader > 0 && height > width && height - baseHeight >= 4 * portraitHeader
+                ? portraitHeader : (height - baseHeight) / 2;
         constrainOffset();
         return resized;
     }
@@ -35,6 +40,7 @@ final class RemoteViewport {
 
     int baseWidth() { return baseWidth; }
     int baseHeight() { return baseHeight; }
+    int baseTop() { return baseTop; }
     int fittedRight() { return baseLeft + baseWidth; }
     int fittedBottom() { return baseTop + baseHeight; }
     float scale() { return scale; }
