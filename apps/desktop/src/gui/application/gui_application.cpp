@@ -1,5 +1,8 @@
 #include "application/gui_application.h"
 #include <account_client.h>
+#ifdef QIANLIMU_RTC_PRESET
+#include "qianlimu_rtc_profile.h"
+#endif
 #include "application/login_launch_policy.h"
 
 #include <SDL3/SDL.h>
@@ -43,8 +46,6 @@
 
 #include "crossdesk_ui.h"
 #include "fa_solid_900.h"
-#include "noto_sc_bold.h"
-#include "noto_sc_regular.h"
 #include "features/about/about_catalog.h"
 #include "features/feedback/diagnostic_export.h"
 #include "features/file_transfer/transfer_notification_layout.h"
@@ -122,6 +123,7 @@
 #include "ui/model_update.h"
 #include "ui/release_notes_text.h"
 #include "ui/ui_localization.h"
+#include "ui/session_ink.h"
 #include "update_checker.h"
 #if CROSSDESK_HAS_UPDATER
 #include "updater/update_controller.h"
@@ -505,20 +507,6 @@ void RegisterFontAwesome(slint::Window& window) {
           fa_solid_900_ttf, fa_solid_900_ttf_len)) {
     LOG_ERROR("Failed to register Font Awesome for Slint window: {}",
               error->data());
-  }
-}
-
-// Embedded Noto Sans CJK SC keeps Chinese text rendering identical on every
-// platform instead of depending on per-system font fallback quality.
-void RegisterUiFonts(slint::Window& window) {
-  RegisterFontAwesome(window);
-  if (const auto error = window.window_handle().register_font_from_data(
-          noto_sc_regular_otf, noto_sc_regular_otf_len)) {
-    LOG_ERROR("Failed to register Noto Sans SC Regular: {}", error->data());
-  }
-  if (const auto error = window.window_handle().register_font_from_data(
-          noto_sc_bold_otf, noto_sc_bold_otf_len)) {
-    LOG_ERROR("Failed to register Noto Sans SC Bold: {}", error->data());
   }
 }
 
@@ -1101,6 +1089,37 @@ SDL_DisplayID DisplayForSlintWindow(const slint::Window& window) {
   return display != 0 ? display : SDL_GetPrimaryDisplay();
 }
 
+// 启动时先用主屏。恢复到另一台显示器后，用原生窗口所在屏幕的实际倍率再核对一次。
+void SetWorkspaceDisplay(const slint::ComponentHandle<ui::MainWindow>& component,
+                         SDL_DisplayID display_id) {
+  SDL_Rect display{}, usable{};
+  if (!display_id || !SDL_GetDisplayBounds(display_id, &display) || display.w <= 0 || display.h <= 0) {
+    // 显示器初始化稍晚时沿用上次有效信息。没有记录就采用交互稿默认画布。
+    if (component->get_display_width() <= 0 || component->get_display_height() <= 0) {
+      component->set_display_width(1440);
+      component->set_display_height(900);
+      component->set_usable_width(1440);
+      component->set_usable_height(900);
+    }
+    return;
+  }
+  if (!SDL_GetDisplayUsableBounds(display_id, &usable)) usable = display;
+#ifdef __APPLE__
+  // macOS 返回逻辑点，不能重复扣除视网膜屏的缩放。
+  const float scale = 1.0f;
+#else
+  // show() 返回时 DPI 事件可能尚未派发，窗口此刻仍会报告默认的 1 倍。
+  const float scale = window_geometry::InitialDisplayScale(
+      SDL_GetDisplayContentScale(display_id), std::getenv("SLINT_SCALE_FACTOR"));
+#endif
+  const auto bounds = window_geometry::LogicalDisplay(
+      {display.w, display.h}, {usable.w, usable.h}, scale);
+  component->set_display_width(bounds.width);
+  component->set_display_height(bounds.height);
+  component->set_usable_width(bounds.usable_width);
+  component->set_usable_height(bounds.usable_height);
+}
+
 #if !defined(__APPLE__)
 window_geometry::PhysicalSize PhysicalWindowSize(const slint::Window& window,
                                                  float logical_width,
@@ -1371,7 +1390,10 @@ struct GuiApplication::StreamView {
   PointerMotion sensitivity_motion;
   std::string endpoint;
   unsigned endpoint_window_number = 1;
-  ConfigCenter::StreamWindowSize normal_size{1280, 720};
+  ConfigCenter::StreamWindowSize normal_size{1250, 764};
+  std::chrono::steady_clock::time_point connected_since{};
+  std::chrono::seconds elapsed{-1};
+  ui::SessionInk ink;
   int position_attempts = 2;
 #if defined(_WIN32)
   WindowsStreamFullscreen windows_fullscreen;
@@ -1509,6 +1531,11 @@ struct GuiApplication::StreamView {
 struct GuiApplication::SlintUi {
   std::unique_ptr<qianlimu::account::Client> account;
   std::optional<qianlimu::account::View> displayed_account;
+  std::shared_ptr<slint::VectorModel<ui::ComputerRow>> computers =
+      std::make_shared<slint::VectorModel<ui::ComputerRow>>();
+  std::string computer_query;
+  bool computer_online_only = false;
+  bool offer_computer = false;
   slint::Timer pointer_timer;
   std::optional<RemoteAction> pending_move;
   std::weak_ptr<RemoteSession> move_session;
@@ -1600,6 +1627,15 @@ struct GuiApplication::SlintUi {
       release_note_blocks_model =
           std::make_shared<slint::VectorModel<ui::ReleaseNoteBlock>>();
   std::map<std::string, StreamView> streams;
+  std::shared_ptr<slint::VectorModel<ui::TransferPeer>> transfer_peers =
+      std::make_shared<slint::VectorModel<ui::TransferPeer>>();
+  std::shared_ptr<slint::VectorModel<ui::TransferRecord>> transfer_records =
+      std::make_shared<slint::VectorModel<ui::TransferRecord>>();
+
+  static bool CanTransfer(const std::shared_ptr<RemoteSession>& session) {
+    return session && !session->closing_ && !session->view_only_ &&
+           session->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
+  }
   bool releasing_input = false;
   bool gallery_previous_mouse_control = false;
   std::shared_ptr<slint::VectorModel<ui::RecentConnection>> recent_model =
@@ -2096,9 +2132,6 @@ void GuiApplication::InitializeUi() {
     LOG_WARN("Could not install the window keyboard message hook");
   }
 #endif
-  const auto last_presented = config_center_->GetLastPresentedRelease();
-  ui_->main->set_release_welcome_pending(
-      last_presented.empty() || IsNewerVersion(last_presented, CROSSDESK_VERSION));
 #if defined(__APPLE__)
   SetMacStreamImmersiveFullscreen(config_center_->IsMacosImmersiveFullscreenEnabled());
   ui_->video_scheduler.Start([this](double queued_ms) {
@@ -2124,8 +2157,23 @@ void GuiApplication::InitializeUi() {
   // Set this only at startup so dismissing the notice lasts until exit.
   ui_->main->set_wayland_notice_open(is_wayland_session);
 #endif
+  // 在支持窗口拖动的平台上将窗口控制放回工作区，避免在首屏上方重复一层系统标题栏。
+#if defined(_WIN32) || defined(__APPLE__)
+  ui_->main->set_workspace_chrome(true);
+#elif defined(__linux__) && !defined(__OHOS__)
+  ui_->main->set_workspace_chrome(use_x11_custom_titlebar_);
+#endif
+  // 新工作区通过应用菜单查看发行说明，首次打开直接显示首页，更新和权限提示照常处理。
+  const auto last_presented = config_center_->GetLastPresentedRelease();
+  ui_->main->set_release_welcome_pending(
+      !ui_->main->get_workspace_chrome() &&
+      (last_presented.empty() || IsNewerVersion(last_presented, CROSSDESK_VERSION)));
+  SetWorkspaceDisplay(ui_->main, SDL_GetPrimaryDisplay());
+  ui_->main->set_account_computers(ui_->computers);
+  ui_->main->set_transfer_peers(ui_->transfer_peers);
+  ui_->main->set_transfer_records(ui_->transfer_records);
   ui_->main->set_release_note_blocks(ui_->release_note_blocks_model);
-  RegisterUiFonts(ui_->main->window());
+  RegisterFontAwesome(ui_->main->window());
   ui_->main->set_recent_connections(ui_->recent_model);
   LoadHistoryWorkspace();
   ui_->wall->set_gallery_tiles(ui_->gallery_model);
@@ -2135,7 +2183,7 @@ void GuiApplication::InitializeUi() {
   ui_->wall->set_custom_titlebar(ui_->main->get_custom_titlebar());
   ui_->wall->set_release_note_blocks(ui_->release_note_blocks_model);
   ui_->wall->set_update_open(false);
-  RegisterUiFonts(ui_->wall->window());
+  RegisterFontAwesome(ui_->wall->window());
   // The first DeskHub window is 960 x 720 logical pixels including its titlebar.
   // Slint sizes the client area, which excludes native window decorations.
   auto default_gallery_size =
@@ -2216,6 +2264,7 @@ void GuiApplication::PresentInitialMainWindow() {
   }
   ui_->login_launch_tray.Cancel();
   ui_->main->show();
+  SetWorkspaceDisplay(ui_->main, DisplayForSlintWindow(ui_->main->window()));
 #if _WIN32
   ConfigureWindowsWindowIcons(ui_->main->window().win32_hwnd());
 #elif defined(__APPLE__)
@@ -2233,6 +2282,7 @@ void GuiApplication::ShowMainWindow(const std::string& activation_token) {
   }
   ui_->login_launch_tray.Cancel();
   ui_->main->show();
+  SetWorkspaceDisplay(ui_->main, DisplayForSlintWindow(ui_->main->window()));
   ui_->main->window().set_minimized(false);
 #if _WIN32
   const HWND window = ui_->main->window().win32_hwnd();
@@ -2366,6 +2416,8 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_desktop_realtime_rate_control(config_center_->IsDesktopRealtimeRateControlEnabled());
   main->set_clipboard_sync_enabled(config_center_->IsClipboardSyncEnabled());
   main->set_use_remote_cursor(config_center_->UseRemoteCursor());
+  main->set_workspace_quality(config_center_->DefaultVideoQuality());
+  main->set_play_remote_audio(config_center_->PlayRemoteAudio());
   main->set_pause_video_when_minimized(config_center_->IsPauseVideoWhenMinimized());
   main->set_mute_local_audio_available(SpeakerCapturer::SupportsMutedOutput());
   main->set_mute_local_audio(config_center_->IsMuteLocalAudio());
@@ -2447,12 +2499,53 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_open_gallery([this] { ShowGalleryWindow(); });
   main->on_account_action([this, main, gallery_window](slint::SharedString action) {
     if (gallery_window) return;
+    if (action == "help") {
+      OpenUrl("https://qlm.zoumh.com/guide/");
+      return;
+    }
+    if (action == "hide-computers") {
+      ui_->offer_computer = false;
+      if (ui_->account) ui_->account->SetDirectoryVisible(false);
+      return;
+    }
     // 首次打开时才读取独立服务地址，浏览首页、局域网直连和开启桌面墙都不会发起账号请求。
     if (!ui_->account) {
       ui_->account = std::make_unique<qianlimu::account::Client>(path_manager_->GetConfigPath() / "account");
+      ui_->account->SetHost([this] {
+        qianlimu::account::HostStatus host;
+        if (!trusted_devices_) return host;
+        host.key = trusted_devices_->PublicKey();
+        host.sign = [this](std::string_view text) { return trusted_devices_->Sign(text); };
+        if (!IdConnectionsAllowed()) host.state = "lan";
+        else if (!AccountIdMode()) host.state = "paused";
+        else if (!signal_connected_ || !client_id_[0]) host.state = "connecting";
+        else {
+          host.state = "online";
+          host.peer = client_id_;
+        }
+        return host;
+      });
       main->set_account_origin(UiText(ui_->account->origin()));
     }
     auto& account = *ui_->account;
+    if (action == "computers") account.SetDirectoryVisible(true);
+    if (action == "switch") account.Cancel();
+    if (action == "use-server" && account.SetOrigin(std::string(main->get_account_origin()))) {
+      main->set_account_origin(UiText(account.origin()));
+      main->set_account_advanced(false);
+      main->set_account_agreed(false);
+    }
+    if (action == "send-email") {
+      account.SendEmail(std::string(main->get_account_email_input()));
+      main->set_account_mail_code({});
+    }
+    if (action == "email-login") {
+      account.SignIn(std::string(main->get_account_email_input()), std::string(main->get_account_mail_code()),
+                     main->get_account_agreed(), std::string(main->get_account_label_input()));
+    }
+    if ((action == "terms" || action == "privacy") && !account.origin().empty()) {
+      OpenUrl(account.origin() + (action == "terms" ? "/terms/" : "/privacy/"));
+    }
     if (action == "start" || action == "portal" || action == "check") {
       if (account.SetOrigin(std::string(main->get_account_origin()))) {
         main->set_account_origin(UiText(account.origin()));
@@ -2462,6 +2555,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       }
     }
     if (action == "show") {
+      account.CancelResolve();
       main->set_account_origin(UiText(account.origin()));
       account.Refresh();
     }
@@ -2474,6 +2568,15 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       // 浏览器只接收固定站点和页面路径，禁止通过链接传输票据、短码和令牌。
       if (!OpenUrl(account.browser_url())) main->set_account_origin(UiText(account.browser_url()));
     }
+    PollAccount();
+  });
+  main->on_computer_action([this, main, gallery_window](slint::SharedString action, slint::SharedString value) {
+    if (gallery_window || !ui_->account || main->get_work_page() != 1) return;
+    auto& account = *ui_->account;
+    if (action == "refresh") account.RefreshComputers();
+    if (action == "join") account.JoinComputer(std::string(value));
+    if (action == "leave") account.LeaveComputer();
+    if (action == "resolve" && AccountIdMode() && signal_connected_) account.Resolve(std::string(value));
     PollAccount();
   });
   main->on_connection_mode_changed([this, main](bool lan_mode) {
@@ -2600,10 +2703,15 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     return slint::CloseRequestResponse::HideWindow;
   });
   main->on_main_title_drag([this, main](int phase, float x, float y) {
-    if (ui_) {
+    if (ui_ && (main->get_gallery_mode() || !phase || !main->window().is_maximized())) {
       DragWindow(ui_->Window(main->get_gallery_mode()), phase, x, y,
                  main->get_gallery_mode() ? ui_->gallery_drag : ui_->main_drag);
     }
+  });
+  main->on_toggle_main_maximize([this, main] {
+    if (!ui_ || main->get_gallery_mode()) return;
+    auto& window = main->window();
+    window.set_maximized(!window.is_maximized());
   });
   main->on_minimize_main_window([this, main] {
     if (ui_) {
@@ -2814,6 +2922,11 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     return UiText(FormatRemotePeerIdInput(std::string_view(value)));
   });
   main->on_recent_connect(connect);
+  main->on_open_transfer([this](slint::SharedString id) {
+    const std::string remote(id);
+    // 用户操作时重新核实会话，避免断线或切换为仅观看后仍可从列表打开。
+    if (SlintUi::CanTransfer(FindRemoteSession(remote))) OpenFileManager(remote, false);
+  });
   main->on_recent_view_only(
       [this](slint::SharedString id) { ConnectFromUi(std::string(id), true); });
   main->on_recent_disconnect([this](slint::SharedString id) {
@@ -2824,6 +2937,20 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       DisconnectSession(props->remote_id_);
       SyncMainWindow();
     }
+  });
+  main->on_recent_favorite([this](slint::SharedString id, bool favorite) {
+    const std::string remote(id);
+    const auto row = std::find_if(recent_connections_.begin(), recent_connections_.end(),
+        [&](const auto& entry) {
+          return entry.second.remote_id == remote && entry.second.controller_id.empty();
+        });
+    if (!thumbnail_ || row == recent_connections_.end() || !thumbnail_->SetFavorite(remote, favorite)) {
+      ui_->main->set_offline_warning(UiText(localization::Literal("保存收藏失败，请检查数据目录。",
+          localization_language_index_)));
+      return;
+    }
+    row->second.favorite = favorite;
+    SyncMainWindow();
   });
   main->on_recent_edit_alias(
       [this](slint::SharedString id, slint::SharedString alias) {
@@ -2962,6 +3089,24 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       const MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, url.c_str(), user.c_str(), password.c_str()};
       return MiniRtcCheckNetworkProxy(&proxy, host.c_str(), port);
     });
+  });
+  // 常用偏好只写入当前项，绝不代替用户提交另一窗口尚未保存的整份设置。
+  main->on_save_workspace_quality([this, main, gallery_window](int value) {
+    return !gallery_window && !main->get_settings_open() && config_center_ &&
+           config_center_->SetDefaultVideoQuality(value) == 0;
+  });
+  main->on_save_workspace_setting([this, main, gallery_window](slint::SharedString option, bool value) {
+    if (gallery_window || main->get_settings_open() || !config_center_) return false;
+    const bool sync_wall = !ui_->wall->get_settings_open();
+    if (option == "remote-audio") {
+      if (config_center_->SetPlayRemoteAudio(value) != 0) return false;
+    } else if (option == "lock" && main->get_lock_on_disconnect_available()) {
+      if (config_center_->SetLockOnDisconnect(value) != 0) return false;
+      if (sync_wall) ui_->wall->set_lock_on_disconnect_enabled(value);
+    } else {
+      return false;
+    }
+    return true;
   });
   main->on_save_settings([this, main] {
     return SaveSettingsFromUi(main->get_gallery_mode());
@@ -3376,6 +3521,10 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
     return slint::CloseRequestResponse::KeepWindowShown;
   });
   stream->on_close_stream_window(close_window);
+  stream->set_local_lines(view.ink.lines);
+  stream->on_plot([&view](slint::SharedString command, float x, float y) {
+    view.ink.Plot(std::string_view(command), x, y);
+  });
   stream->on_stream_title_drag([&view](int phase, float x, float y) {
     DragWindow(view.window, phase, x, y, view.drag);
   });
@@ -3877,8 +4026,22 @@ void GuiApplication::Tick() {
       }
     if (interface_index < 0) {
       interface_index = available_interfaces.empty() ? -1 : 0;
-      display_address = interface_index == 0
-          ? available_interfaces.front().address : "";
+#ifdef _WIN32
+      // 首次展示优先使用实体网卡的 IPv4。保留手选地址和所有监听接口，包括虚拟网卡。
+      if (available_interfaces.size() > 1 && lan_->identity().listen_all()) {
+        const auto physical = lan::LocalIpInterfaces(true);
+        const auto preferred = std::find_if(available_interfaces.begin(), available_interfaces.end(),
+            [&](const auto& item) {
+              return item.address.find(':') == std::string::npos &&
+                     item.address.rfind("169.254.", 0) != 0 &&
+                     std::any_of(physical.begin(), physical.end(),
+                         [&](const auto& nic) { return nic.address == item.address; });
+            });
+        if (preferred != available_interfaces.end())
+          interface_index = static_cast<int>(preferred - available_interfaces.begin());
+      }
+#endif
+      display_address = interface_index >= 0 ? available_interfaces[interface_index].address : "";
     }
     const auto port =
         UiText(std::to_string(lan_->PortFor(display_address)));
@@ -4170,14 +4333,41 @@ void GuiApplication::Tick() {
   UpdateTickInterval();
 }
 
+bool GuiApplication::AccountIdMode() const {
+#ifdef QIANLIMU_RTC_PRESET
+  // 同一个数字在不同信令服务上可能对应另一台电脑。
+  return IdConnectionsAllowed() && config_center_->MatchesSignalPreset(
+      qianlimu::rtc::kHost, qianlimu::rtc::kSignalPort,
+      params_.signal_server_ip, params_.signal_server_port);
+#else
+  return false;
+#endif
+}
+
 void GuiApplication::PollAccount() {
   if (!ui_->account) return;
   auto& client = *ui_->account;
-  client.Tick();
-  const auto& state = client.view();
-  if (ui_->displayed_account == state) return;
-  ui_->displayed_account = state;
   auto& main = ui_->main;
+  const bool available = AccountIdMode() && signal_connected_ && client_id_[0];
+  if (main->get_computer_network() != available) main->set_computer_network(available);
+  if (!available || main->get_work_page() != 1 || main->get_account_open() ||
+      main->get_settings_open() || main->get_computer_editing() != 0) client.CancelResolve();
+  client.Tick();
+  if (auto id = client.TakePeer(); !id.empty() && id != client_id_) {
+    ConnectFromUi(id, main->get_connect_view_only(), true);
+  }
+  const auto& state = client.view();
+  const auto query = std::string(main->get_computer_query());
+  const bool online_only = main->get_computer_online_only();
+  if (ui_->displayed_account == state && ui_->computer_query == query &&
+      ui_->computer_online_only == online_only) return;
+  const bool just_signed_in = state.stage == qianlimu::account::Stage::SignedIn &&
+      (!ui_->displayed_account || ui_->displayed_account->user_id.empty());
+  ui_->displayed_account = state;
+  ui_->computer_query = query;
+  ui_->computer_online_only = online_only;
+  main->set_account_resend_after(state.resend_after);
+  main->set_account_email_ready(state.email_ready);
   main->set_account_stage(static_cast<int>(state.stage));
   main->set_account_slowed(state.slowed);
   main->set_account_confirming(state.confirming);
@@ -4192,6 +4382,59 @@ void GuiApplication::PollAccount() {
   char remaining[16]{};
   std::snprintf(remaining, sizeof(remaining), "%02d:%02d", state.remaining / 60, state.remaining % 60);
   main->set_account_remaining(state.confirming && state.remaining == 0 ? slint::SharedString{} : UiText(remaining));
+  // 过滤只影响展示，始终用稳定的电脑编号发起动作，统计和本机标志不受筛选影响。
+  const auto fold = [](std::string value) {
+    for (auto& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return value;
+  };
+  const auto needle = fold(query);
+  std::vector<ui::ComputerRow> rows;
+  bool local = false, publishing = false;
+  for (const auto& pc : state.computers) {
+    if (pc.self) {
+      local = true;
+      publishing = pc.publishing;
+    }
+    if ((online_only && pc.state != "online") || fold(pc.label).find(needle) == std::string::npos) continue;
+    ui::ComputerRow row{};
+    row.id = UiText(pc.id);
+    row.label = UiText(pc.label);
+    row.platform = UiText(pc.platform == "macos" ? "macOS" : pc.platform == "windows" ? "Windows" : "Linux");
+    row.state = UiText(pc.state);
+    if (pc.reported_at_ms > 0) row.updated = LocalDateTime(pc.reported_at_ms / 1000);
+    row.local = pc.self;
+    row.publishing = pc.publishing;
+    rows.push_back(std::move(row));
+  }
+  ui_->computers->set_vector(std::move(rows));
+  main->set_computer_total(static_cast<int>(state.computers.size()));
+  main->set_computer_local(local);
+  main->set_computer_publishing(publishing);
+  main->set_computer_status(static_cast<int>(state.directory));
+  main->set_computer_busy(state.syncing);
+  if (state.user_id.empty()) {
+    ui_->offer_computer = false;
+    main->set_computer_editing(0);
+    main->set_computer_query({});
+    main->set_computer_online_only(false);
+  } else if (just_signed_in) {
+    main->set_account_open(false);
+    main->set_directory_account(true);
+    main->set_work_page(1);
+    ui_->offer_computer = true;
+  }
+  if (state.directory == qianlimu::account::DirectoryStatus::Ready && !state.syncing) {
+    if ((main->get_computer_editing() == 1 && publishing) ||
+        (main->get_computer_editing() == 2 && !local)) main->set_computer_editing(0);
+    if (ui_->offer_computer && main->get_work_page() == 1 && !main->get_account_open() &&
+        !main->get_settings_open()) {
+      ui_->offer_computer = false;
+      if (!publishing) {
+        main->set_computer_label(UiText(state.device_label));
+        main->set_computer_editing(1);
+      }
+    }
+  }
 }
 
 void GuiApplication::PollUpdateCheck() {
@@ -5066,7 +5309,12 @@ void GuiApplication::SyncMainWindow() {
       tr_group("全部设备"),
       tr_group("未分组")};
   const bool lan_mode = ui_->main->get_lan_mode();
-  const bool incoming = ui_->main->get_recent_incoming();
+  const bool library = ui_->main->get_work_page() == 1;
+  const int history_filter = ui_->main->get_work_page() == 2 ? ui_->main->get_history_filter() : 0;
+  const bool incoming = !library && ui_->main->get_recent_incoming();
+  const bool favorites_only = !library && !incoming && ui_->main->get_recent_favorites_only();
+  const int library_filter = library ? ui_->main->get_library_filter() : 0;
+  const std::string library_query = library ? std::string(ui_->main->get_library_query()) : "";
   int recent_group_index = 0;
   if (ui_->recent_group_filter) {
     if (ui_->recent_group_filter->empty()) recent_group_index = 1;
@@ -5127,19 +5375,28 @@ void GuiApplication::SyncMainWindow() {
   }
   const auto matches_view = [&](const Thumbnail::RecentConnection& connection) {
     const bool is_lan = connection.incoming_lan || !connection.lan.address.empty();
+    if (history_filter != 0) {
+      const std::string_view system = HostPlatformName(connection.platform);
+      const bool mobile = system == "android" || system == "ios" || system == "harmonyos";
+      const bool desktop = system == "macos" || system == "windows" || system == "linux";
+      if (history_filter == 1 ? !desktop : !mobile) return false;
+    }
     return lan_mode == is_lan && incoming == !connection.controller_id.empty() &&
-           (incoming ||
+           (!favorites_only || connection.favorite) &&
+           (library || incoming ||
             ui_->gallery.MatchesGroup(connection.remote_id, ui_->recent_group_filter));
   };
   std::ostringstream signature_builder;
-  signature_builder << save_previews << '\n'
+  signature_builder << history_filter << ':' << library << ':' << library_filter << ':' << library_query << '\0'
+                    << save_previews << '\n'
                     << preview_size.width << ':' << preview_size.height << '\n'
-                    << lan_mode << ':' << incoming << '\n'
+                    << lan_mode << ':' << incoming << ':' << favorites_only << '\n'
                     << bool(ui_->recent_group_filter) << '\0'
                     << ui_->recent_group_filter.value_or("") << '\n';
   for (const auto& [key, connection] : recent_connections_) {
     if (!matches_view(connection)) continue;
     signature_builder << key << '\0' << connection.remote_id << '\0'
+                      << connection.favorite << '\0' << connection.connected_at << '\0'
                       << connection.lan.address << ':' << connection.lan.port << '\0'
                       << connection.remote_host_name << '\0'
                       << static_cast<int>(connection.platform) << '\0'
@@ -5167,6 +5424,7 @@ void GuiApplication::SyncMainWindow() {
     // has_thumbnail must remain false so the remote platform is rendered.
     ui::RecentConnection item{};
     item.remote_id = UiText(connection.remote_id);
+    item.formatted_id = UiText(FormatPeerId(connection.remote_id.c_str()));
     item.host_name = UiText(connection.remote_host_name);
     item.display_name = UiText(settings_.RecentConnectionDisplayName(connection));
     // Keep the identifying end of a long host name when the card elides its middle.
@@ -5177,9 +5435,10 @@ void GuiApplication::SyncMainWindow() {
     item.platform = UiText(HostPlatformName(connection.platform));
     item.lan = lan_mode;
     item.incoming = incoming;
+    item.favorite = !incoming && connection.favorite;
+    if (connection.connected_at > 0) item.last_connected = LocalDateTime(connection.connected_at);
     if (incoming) {
       item.source = UiText(connection.controller_id);
-      item.last_connected = LocalDateTime(connection.connected_at);
       model.push_back(std::move(item));
       continue;
     }
@@ -5218,6 +5477,27 @@ void GuiApplication::SyncMainWindow() {
   std::stable_partition(
       model.begin(), model.end(),
       [](const ui::RecentConnection& connection) { return connection.online; });
+  if (library) {
+    // 先统计完整列表，搜索和星标只影响本页展示，不改历史记录的分组与方向。
+    const auto online = [](const auto& item) { return item.online || item.connected; };
+    ui_->main->set_library_total(static_cast<int>(model.size()));
+    ui_->main->set_library_online(static_cast<int>(std::count_if(model.begin(), model.end(), online)));
+    ui_->main->set_library_favorites(static_cast<int>(std::count_if(model.begin(), model.end(),
+        [](const auto& item) { return item.favorite; })));
+    const auto normalize = [](std::string value) {
+      std::erase(value, ' ');
+      for (auto& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+      return value;
+    };
+    const auto needle = normalize(library_query);
+    std::erase_if(model, [&](const auto& item) {
+      if (library_filter == 1 && !online(item)) return true;
+      if (library_filter == 2 && !item.favorite) return true;
+      return !needle.empty() &&
+             normalize(std::string(item.display_name)).find(needle) == std::string::npos &&
+             normalize(std::string(item.lan ? item.endpoint : item.remote_id)).find(needle) == std::string::npos;
+    });
+  }
   ui_->recent_model->set_vector(std::move(model));
 }
 
@@ -5785,7 +6065,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
   stream->set_fullscreen_shortcut_label("Globe+F");
 #endif
   stream->set_control_hand_cursor_supported(SupportsControlHandCursor(ui_->main->window()));
-  RegisterUiFonts(stream->window());
+  RegisterFontAwesome(stream->window());
   ui_localization::ApplyStreamWindowStrings(stream, localization_language_index_);
   stream->set_display_full_names(view.display_model);
   stream->set_displays(view.display_tab_model);
@@ -5810,6 +6090,13 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
     NotifyVideoFrameReady(*view.session);
   });
   view.session->SetVideoRenderer(view.renderer);
+  if (ui_->main->get_display_width() > 0 && ui_->main->get_display_height() > 0) {
+    const auto size = window_geometry::InitialSessionSize(
+        int(ui_->main->get_display_width()), int(ui_->main->get_display_height()),
+        int(ui_->main->get_usable_width()), int(ui_->main->get_usable_height()));
+    view.normal_size = {size.width, size.height};
+  }
+  // 已调整过的远程窗口继续沿用该设备上一次保存的尺寸。
   if (stream->get_custom_titlebar()) view.normal_size.height += kStreamTitlebarLogicalHeight;
   if (auto saved = config_center_->GetStreamWindowSize(view.session->device_preference_key_))
     view.normal_size = *saved;
@@ -5897,7 +6184,7 @@ void GuiApplication::SyncSessionUnlock(StreamView& view) {
 void GuiApplication::BindDisplayWindowInput(StreamView& view, int slot) {
   auto& display = view.display_windows.at(slot);
   auto& window = display.window;
-  RegisterUiFonts(window->window());
+  RegisterFontAwesome(window->window());
   window->set_show_display_tab(true);
   ui_localization::ApplyStreamWindowStrings(window, localization_language_index_);
   window->on_toggle_fullscreen([&display] {
@@ -6220,6 +6507,7 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   auto title = localization::brand_name[localization_language_index_] + " — " + (name.empty() ? view.endpoint : name + " (" + view.endpoint + ")");
   if (view.endpoint_window_number > 1) title += " #" + std::to_string(view.endpoint_window_number);
   stream->set_session_title(UiText(title));
+  stream->set_device_label(UiText(name.empty() ? view.endpoint : name));
 #if _WIN32
   ConfigureWindowsStreamTaskbar(stream->window().win32_hwnd());
   ConfigureWindowsWindowIcons(stream->window().win32_hwnd());
@@ -6571,6 +6859,21 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
     stream->set_stats_target_fps(UiText(view.confirmed_frame_rate ? std::to_string(*view.confirmed_frame_rate) : "—"));
   }
   const auto now = std::chrono::steady_clock::now();
+  if (status == MiniRtcConnectionConnected) {
+    if (view.connected_since == std::chrono::steady_clock::time_point{}) view.connected_since = now;
+    const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - view.connected_since);
+    if (view.elapsed != elapsed) {
+      view.elapsed = elapsed;
+      const auto seconds = static_cast<unsigned long long>(elapsed.count());
+      char clock[40];
+      std::snprintf(clock, sizeof(clock), "%02llu:%02llu:%02llu",
+                    seconds / 3600, seconds / 60 % 60, seconds % 60);
+      stream->set_elapsed_text(UiText(clock));
+    }
+  } else {
+    view.connected_since = {};
+    view.elapsed = std::chrono::seconds{-1};
+  }
   const bool show_latency = props->net_traffic_stats_button_pressed_ &&
                             status == MiniRtcConnectionConnected;
   const bool refresh_latency = show_latency &&
@@ -6591,12 +6894,13 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
                   : "—"));
   const auto display_rtt = props->net_traffic_stats_.SmoothedRttMs(now);
   std::string connection_latency = "—";
-  if (show_latency && display_rtt) {
+  if (status == MiniRtcConnectionConnected && display_rtt) {
     connection_latency =
         *display_rtt < 1
             ? "<1 ms"
             : std::to_string(static_cast<int>(std::lround(*display_rtt))) + " ms";
   }
+  stream->set_round_trip(UiText(connection_latency));
   stream->set_stats_connection_latency(UiText(connection_latency));
   if (refresh_latency) {
     LOG_DEBUG("Latency stats: remote={} video_ms={} video_samples={} video_endpoint={} "
@@ -7023,7 +7327,7 @@ void GuiApplication::SyncClipboardNotification() {
     ui_->clipboard_notification.emplace(ui::ClipboardFileNotification::create());
     ui_->clipboard_notification_id = snapshot->id;
     auto& component = *ui_->clipboard_notification;
-    RegisterUiFonts(component->window());
+    RegisterFontAwesome(component->window());
     const auto action = [this, id = snapshot->id] {
       const auto current = clipboard_.NotificationSnapshot();
       if (!current || current->id != id) return;
@@ -7145,8 +7449,68 @@ void GuiApplication::SyncFileTransferNotifications() {
   const auto now = std::chrono::steady_clock::now();
   if (now < ui_->next_transfer_sync) return;
   ui_->next_transfer_sync = now + std::chrono::milliseconds(150);
+  // 任务列表与通知共用一次快照，只显示属于本机的顶级任务，不保存额外的文件路径。
+  auto tasks = transfers_.TransferTasks();
+  if (ui_->main->get_work_page() == 3) {
+    std::vector<ui::TransferRecord> rows;
+    const int filter = ui_->main->get_transfer_filter();
+    for (const auto& info : tasks) {
+      if (info.parent_id || !info.notify_locally) continue;
+      const bool done = info.status == Status::Completed;
+      const bool active = !done && info.status != Status::Failed && info.status != Status::Cancelled;
+      if ((filter == 1 && !active) || (filter == 2 && !done)) continue;
+      ui::TransferRecord row;
+      row.name = UiText(info.file_name);
+      row.peer = UiText(SessionDisplayName(info.remote_id));
+      row.complete = done;
+      row.active = active;
+      row.progress = done ? 100 : info.file_size == 0 ? 0 :
+          static_cast<int>(std::clamp(100.0 * info.sent_bytes / info.file_size, 0.0, 100.0));
+      if (done) row.state = UiText(localization::Literal("已完成", localization_language_index_));
+      else if (info.status == Status::Failed) row.state = UiText(localization::failed[localization_language_index_]);
+      else if (info.status == Status::Cancelled) row.state = UiText(localization::cancelled[localization_language_index_]);
+      else if (info.status == Status::Queued) row.state = UiText(localization::queued[localization_language_index_]);
+      else row.state = UiText(std::to_string(row.progress) + "%");
+      rows.push_back(std::move(row));
+    }
+    auto& files = ui_->transfer_records;
+    if (files->row_count() != rows.size()) {
+      files->set_vector(std::move(rows));
+    } else {
+      for (size_t i = 0; i < rows.size(); ++i) {
+        const auto old = files->row_data(i);
+        if (!old || old->name != rows[i].name || old->peer != rows[i].peer ||
+            old->state != rows[i].state || old->progress != rows[i].progress ||
+            old->active != rows[i].active || old->complete != rows[i].complete)
+          files->set_row_data(i, rows[i]);
+      }
+    }
+    std::vector<ui::TransferPeer> peers;
+    for (const auto& [_, view] : ui_->streams) {
+      if (!SlintUi::CanTransfer(view.session)) continue;
+      const auto& remote = view.session->remote_id_;
+      ui::TransferPeer peer;
+      peer.id = UiText(remote);
+      peer.name = UiText(SessionDisplayName(remote));
+      peers.push_back(std::move(peer));
+    }
+    // 只在设备或名称有变化时更新模型，保留列表焦点和滚动位置。
+    auto& model = ui_->transfer_peers;
+    if (model->row_count() != peers.size()) {
+      model->set_vector(std::move(peers));
+    } else {
+      for (size_t i = 0; i < peers.size(); ++i) {
+        const auto old = model->row_data(i);
+        if (!old || old->id != peers[i].id || old->name != peers[i].name)
+          model->set_row_data(i, peers[i]);
+      }
+    }
+  } else {
+    if (ui_->transfer_peers->row_count()) ui_->transfer_peers->set_vector({});
+    if (ui_->transfer_records->row_count()) ui_->transfer_records->set_vector({});
+  }
   std::set<uint32_t> live;
-  for (auto& info : transfers_.TransferTasks()) {
+  for (auto& info : tasks) {
     if (info.parent_id || !info.notify_locally) continue;
     live.insert(info.file_id);
     ui_->transfer_notifications[info.file_id].info = std::move(info);
@@ -7233,7 +7597,7 @@ void GuiApplication::SyncFileTransferNotifications() {
   if (created) {
     ui_->transfer_window.emplace(ui::FileTransferNotification::create());
     auto& window = *ui_->transfer_window;
-    RegisterUiFonts(window->window());
+    RegisterFontAwesome(window->window());
     const auto dismiss = [this] {
       for (const auto id : ui_->visible_transfer_ids)
         ui_->transfer_notifications.at(id).presentation.dismissed = true;
@@ -8003,7 +8367,7 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
   }
 }
 
-void GuiApplication::ConnectFromUi(const std::string& input, bool view_only) {
+void GuiApplication::ConnectFromUi(const std::string& input, bool view_only, bool prompt) {
   ui_->gallery_auth_id.clear();
   if (input.rfind("lan-", 0) == 0) {
     if (!LanAvailable()) return;
@@ -8040,7 +8404,9 @@ void GuiApplication::ConnectFromUi(const std::string& input, bool view_only) {
     }
   }
 
-  const auto password = thumbnail_->LoadConnectionPassword(remote_id, Thumbnail::ConnectionOrigin::Foreground);
+  // 从账号目录选择的对象单独验证，避免沿用手工输入同一识别码时保存的口令。
+  const auto password = prompt ? std::string{} :
+      thumbnail_->LoadConnectionPassword(remote_id, Thumbnail::ConnectionOrigin::Foreground);
   ConnectTo(remote_id, password.c_str(), !password.empty(), false, {.view_only = view_only});
 }
 

@@ -11,6 +11,7 @@ export component GalleryMenuButton inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> opens-up: false;
     in property <bool> compact-trigger: false;
+    in property <bool> plain-trigger;
     in property <bool> compact-menu: false;
     in property <length> menu-width: 200px;
     in property <length> horizontal-padding: 12px;
@@ -79,7 +80,7 @@ export component GalleryMenuButton inherits Rectangle {
         button-label := Text {
             visible: !root.compact-trigger;
             x: root.horizontal-padding; width: parent.width - root.horizontal-padding * 2 - 18px; height: parent.height;
-            text: root.text; color: root.enabled ? #24272d : #6b7a92;
+            text: root.text; color: root.enabled ? #24272d : #8e9298;
             font-size: 11px; overflow: elide; horizontal-alignment: center; vertical-alignment: center;
         }
         Text {
@@ -87,19 +88,20 @@ export component GalleryMenuButton inherits Rectangle {
             x: parent.width - root.horizontal-padding - 12px; width: 12px; height: parent.height;
             text: root.opens-up ? FontAwesomeIcons.angle-up : FontAwesomeIcons.angle-down;
             font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 9px;
-            color: root.enabled ? #62666d : #6b7a92;
+            color: root.enabled ? #62666d : #8e9298;
             horizontal-alignment: center; vertical-alignment: center;
         }
         if root.compact-trigger: FlatSurface {
             background: more-touch.pressed || popup.is-open ? ControlStyle.selected : more-touch.has-hover ? ControlStyle.hover : white;
             border-radius: UiRadius.menu;
+            outline-enabled: !root.plain-trigger || trigger-focus.has-focus;
             outline-color: trigger-focus.has-focus ? UiSurface.focus : UiSurface.edge;
             animate background, outline-color { duration: 120ms; }
             for dot in 3: Rectangle {
-                x: parent.width / 2 - 6px + dot * 5px;
+                x: parent.width / 2 - (root.plain-trigger ? 8px : 6px) + dot * (root.plain-trigger ? 6px : 5px);
                 y: (parent.height - self.height) / 2;
-                width: 2px; height: 2px; border-radius: 1px;
-                background: #35445e;
+                width: root.plain-trigger ? 3.5px : 2px; height: self.width; border-radius: self.width / 2;
+                background: root.plain-trigger ? #586d8c : #35445e;
             }
             more-touch := TouchArea {
                 enabled: root.enabled;
