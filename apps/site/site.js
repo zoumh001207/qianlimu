@@ -2,7 +2,7 @@
 
 (() => {
   // 老客户端在根路径带设备授权片段。切换栏目后也要检查当下的路径，避免误转其他页面上的同名锚点。
-  const account = new Set(['#activate', '#devices', '#security', '#activity',
+  const account = new Set(['#activate', '#overview', '#computers', '#devices', '#security', '#activity',
     '#wechat-bound', '#wechat-verified', '#wechat-bind-cancelled', '#wechat-verify-cancelled',
     '#wechat-ok', '#wechat-login-cancelled', '#wechat-error', '#wechat-unavailable']);
   function follow() {
@@ -15,6 +15,8 @@
   window.addEventListener('hashchange', follow);
 
   const header = document.querySelector('.mast');
+  // 新首页独立绘制，旧授权链接仍由上面的统一入口处理。
+  if (!header) return;
   const menu = document.querySelector('.nav-button');
   const nav = document.querySelector('#navigation');
   const compact = window.matchMedia('(max-width: 860px)');

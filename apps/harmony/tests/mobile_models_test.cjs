@@ -14,7 +14,72 @@ function load(name) {
     require: name => { if (name.startsWith('./')) return load(name.slice(2)); throw Error(name); } });
   return exports;
 }
+const workspace = load('WorkspaceModel');
+// 用可用窗口的逻辑宽度校验手机、平板和窄屏布局，查询也要支持已分组的设备码。
+assert.equal(workspace.workspaceInset, 18);
+assert.deepEqual([320, 360, 390, 412, 768].map(width => Math.round(workspace.workspaceCoverHeight(width))),
+  [115, 122, 133, 140, 205]);
+assert.equal(workspace.workspaceWideWidth, 760);
+assert.equal(workspace.workspaceMaximumWidth, 1200);
+assert.equal(workspace.workspaceFormattedId('526918370'), '526 918 370');
+assert.equal(workspace.workspaceDeviceId('526 918 370'), '526918370');
+for (const value of ['192.168.1.1:9876', '[::1]:9876', 'office.local', 'abc 123']) {
+  assert.equal(workspace.workspaceDeviceId(value), value);
+  assert.equal(workspace.workspaceFormattedId(value), value);
+}
+for (const needle of ['', '526 918', '  mac ', '家里', '工作']) {
+  assert.equal(workspace.workspaceMatches(needle, '526918370', 'Mac Studio', '家里的电脑', ['工作室']), true);
+}
+assert.equal(workspace.workspaceMatches('不存在', '526918370', 'Mac Studio', '家里的电脑', []), false);
 const { RemoteViewport, MouseInput, TouchInput, VideoSettings, NetworkStatistics, RecentPresence, asciiKey } = load('ControllerModels');
+// 不同宽度、键盘与缩放状态必须共享同一坐标变换。
+for (const width of [320, 360, 390, 412, 600]) {
+  const area = new RemoteViewport();
+  area.fit(width, 844, 1920, 1080);
+  assert.equal(workspace.workspacePortraitFits(width, 844, area.baseHeight), true);
+  area.portraitHeader = workspace.workspaceSessionHeader;
+  assert.equal(area.top(), 73);
+  assert.equal(area.contains(0, 72), false);
+  assert.equal(area.contains(0, 73), true);
+  assert.equal(area.y(73 + area.height() / 2), 0.5);
+  assert.equal(area.contains(0, 73 + area.height()), false);
+  area.setKeyboardBounds({ x: 0, y: 510, width, height: 334, bottomAligned: true });
+  assert.equal(area.top(), area.baseTop);
+  area.setKeyboardBounds();
+  assert.equal(area.top(), 73);
+  // 在同一高度的任意位置缩放时，纵向变换必须一致。
+  const centered = new RemoteViewport();
+  centered.fit(width, 844, 1920, 1080);
+  centered.portraitHeader = workspace.workspaceSessionHeader;
+  centered.zoom(2, width / 2, 73 + area.height() / 2);
+  area.zoom(2, width / 3, 73 + area.height() / 2);
+  assert.equal(area.top(), centered.top());
+  assert.equal(area.hasPortraitHeader(), false);
+  assert.equal(area.top(), area.baseTop - area.baseHeight / 2 + area.offsetY);
+  area.zoom(0.5, width / 2, 200);
+  assert.equal(area.top(), 73);
+  area.fit(844, width, 1920, 1080);
+  assert.equal(area.hasPortraitHeader(), false);
+  assert.equal(area.top(), area.baseTop);
+}
+assert.equal(workspace.workspacePortraitFits(390, 490, 218), false);
+assert.equal(workspace.workspacePortraitFits(390, 491, 218), true);
+assert.equal(workspace.workspacePortraitFits(270, 844, 152), false);
+assert.equal(workspace.workspacePortraitFits(390, 844, 840), false);
+assert.equal(workspace.workspaceElapsed(10200, 9000), '00:00:00');
+assert.equal(workspace.workspaceElapsed(140, 3723280), '01:02:03');
+const ink = new workspace.WorkspaceInk();
+assert.equal(ink.begin(7, 40, 20), true);
+assert.equal(ink.begin(8, 9, 9), false);
+assert.equal(ink.append(8, 9, 9), false);
+for (let n = 0; n < 2100; n++) ink.append(7, n, n);
+assert.equal(ink.strokes[0].length, 2048);
+ink.end();
+for (let n = 0; n < 150; n++) { ink.begin(n, n, n); ink.end(); }
+assert.equal(ink.strokes.length, 128);
+ink.undo(); assert.equal(ink.strokes.length, 127);
+ink.clear(); assert.equal(ink.strokes.length, 0);
+assert.equal(ink.append(7, 0, 0), false);
 const viewport = new RemoteViewport(); viewport.fit(320, 200, 1920, 1080);
 assert.equal(viewport.baseHeight, 180); assert.equal(viewport.top(), 10);
 const before = viewport.x(100); viewport.zoom(2, 100, 100); assert.equal(viewport.x(100), before);

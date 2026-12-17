@@ -8,13 +8,15 @@
 
 默认使用**局域网 IP 直连**。在被控电脑上查看地址和直连密码，在控制端输入该地址（例如 `192.168.1.20:52888`）并完成验证。首次启动不会注册公共设备 ID、连接公共中继或检查更新。已配置自建服务时可从设置中启用 ID 连接。内测版需要显式启用，普通构建保持离线默认值。
 
+**我的电脑。** 新版 Windows 和 Android 客户端支持直接使用 QQ 邮箱验证码登录。选择“加入我的电脑”后，可在同账号客户端查看电脑状态。跨网连接需主动启用千里目 ID，选择在线电脑后仍要完成远控验证。使用[网页管理平台](apps/account/README.md)可分别管理电脑和登录设备。相关功能需要同版本账号服务，在线状态还依赖信令核验。
+
 **账号登录可选。** Windows 可使用[本机 QQ 邮箱登录](apps/account/windows/README.md)，首次验证自动注册，账号和设备记录保存在本机。微信入口关闭。另有独立的演示信箱，仅接收虚构地址。Android 账号登录需要可信 HTTPS 站点。账号登录不会开启公共信令、中继服务或授予远程控制权限。
 
 [公网内测与撤回](apps/rtc/README.md) · [正式登录申请材料](apps/account/deploy/PRODUCTION.md) · [Android 本地签名](apps/android/SIGNING_ZH.md) · [Windows 本地签名](docs/WINDOWS_RELEASE_ZH.md)
 
 [使用和配置](docs/QIANLIMU.md) · [账号中心与本机预览](apps/account/README.md) · [私有部署](apps/account/deploy/README.md) · [本地构建](docs/BUILD.md) · [开源许可证](LICENSE) · [English](README.md)
 
-![千里目远程桌面首页，使用示例数据](docs/images/qianlimu-home.png)
+![千里目远程桌面首页，使用示例数据](docs/images/qianlimu-workspace-lan.png)
 
 保留上游版权声明与第三方许可。下方归档的链接、截图、公共服务和安装说明属于原版 CrossDesk。千里目的配置及运行方式请以上方使用说明为准。
 

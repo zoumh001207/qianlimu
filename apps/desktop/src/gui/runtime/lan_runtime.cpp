@@ -237,7 +237,8 @@ void GuiRuntime::ConnectLan(const std::string& address, unsigned port,
   if (!LanAvailable() || (lan_connecting_ && !lan_connecting_->closing))
     return;
   try {
-    auto props = std::make_shared<RemoteSession>(mode);
+    auto props = std::make_shared<RemoteSession>(
+        mode, config_center_->DefaultVideoQuality(), config_center_->PlayRemoteAudio());
     props->used_temporary_password_ = !TemporaryPassword::Normalize(password).empty();
     props->remember_password_ = remember_password && !props->used_temporary_password_;
     if (remember_password && lan::ValidPassword(password))

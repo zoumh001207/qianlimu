@@ -34,9 +34,12 @@ dependencies {
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
 }
 
-// 账号页与离线预览共用原画，构建时只复制这一个公开资源。
+// 首页和桌面客户端复用同一套公开壁纸，设备截图始终由本地预览存储管理。
 def brandArt = tasks.register('prepareBrandArt', Sync) {
-    from rootProject.file('../desktop/resources/brand/panorama.webp')
+    from(rootProject.file('../desktop/resources/brand')) {
+        include 'panorama.webp', 'desk-island.png', 'desk-peak.png', 'desk-wave-color.png', 'desk-sky.png', 'transfer-folder.png'
+        rename { name -> name.replace('-', '_') }
+    }
     into layout.buildDirectory.dir('generated/brand/res/drawable-nodpi')
 }
 tasks.named('preBuild').configure { dependsOn brandArt }

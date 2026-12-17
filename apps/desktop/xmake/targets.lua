@@ -24,6 +24,15 @@ function setup_targets()
     table.insert(windows_resource_defines,
         "CROSSDESK_VERSION_NUMERIC=" .. table.concat(version_parts, ","))
 
+    -- 配置、界面和测试必须使用同一份带证书的预设。离线构建不带公网地址。
+    local function use_rtc_preset()
+        local profile = os.getenv("QIANLIMU_RTC_PROFILE")
+        if profile and profile ~= "" then
+            add_includedirs(profile)
+            add_defines("QIANLIMU_RTC_PRESET=1")
+        end
+    end
+
     local function copy_slint_runtime(target)
         local slint = target:pkg("slint")
         if not slint and target:dep("gui") then
@@ -414,10 +423,14 @@ function setup_targets()
         set_default(false)
         set_languages("c++20")
         add_packages("cpp-httplib", "nlohmann_json")
-        add_deps("qianlimu_account")
-        add_files("apps/desktop/tests/account_client_test.cpp")
+        add_deps("qianlimu_account", "private_file")
+        add_includedirs("apps/desktop/src/gui")
+        add_files("apps/desktop/tests/account_client_test.cpp",
+                  "apps/desktop/src/gui/runtime/device_identity_store.cpp",
+                  "apps/desktop/src/gui/runtime/trusted_devices.cpp")
 
     target("network_defaults_test")
+        use_rtc_preset()
         set_kind("binary")
         set_default(false)
         add_deps("config_center", "minirtc")
@@ -589,6 +602,20 @@ function setup_targets()
         add_files("apps/desktop/src/thumbnail/*.cpp")
         add_includedirs("apps/desktop/src/thumbnail", {public = true})
 
+    target("recent_favorites_test")
+        set_kind("binary")
+        set_default(false)
+        add_packages("libyuv", "openssl3", "nlohmann_json")
+        add_deps("thumbnail", "rd_log", "desktop_common", "minirtc")
+        add_includedirs("apps/desktop/src")
+        add_files("apps/desktop/tests/recent_favorites_test.cpp",
+            "apps/desktop/src/network/lan/lan_identity.cpp",
+            "apps/desktop/src/network/lan/lan_password.cpp")
+        if is_os("windows") then
+            add_deps("windows_unattended_config")
+            add_syslinks("Iphlpapi", "Ws2_32", "Crypt32")
+        end
+
     target("autostart")
         set_kind("object")
         add_deps("rd_log")
@@ -652,6 +679,7 @@ function setup_targets()
     end
 
     target("config_center")
+        use_rtc_preset()
         local proxy_port = tonumber(get_config("CROSSDESK_PUBLIC_PROXY_WSS_PORT") or "9099")
         if not proxy_port or proxy_port % 1 ~= 0 or proxy_port < 1 or proxy_port > 65535 then
             raise("CROSSDESK_PUBLIC_PROXY_WSS_PORT must be in 1..65535")
@@ -790,6 +818,8 @@ function setup_targets()
 
     target("gui")
         set_kind("object")
+        -- 只有已装入内测信令证书的构建才允许从账号目录解析远控目标。
+        use_rtc_preset()
         add_rules("crossdesk.about_resources")
         set_languages("c++20")
         -- spdlog 1.14 bundles fmt 10, whose consteval parser is rejected by

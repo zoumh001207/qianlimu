@@ -1,5 +1,9 @@
 #include "config_center.h"
 
+#ifdef QIANLIMU_RTC_PRESET
+#include "qianlimu_rtc_profile.h"
+#endif
+
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -47,6 +51,29 @@ bool ValidServerEndpoint(const std::string& host, long port) {
   MiniRtcSignalServerAddress address{};
   return port >= 1 && port <= 65535 &&
          MiniRtcParseSignalServerAddress(host.data(), host.size(), &address) == 0;
+}
+
+struct SignalSettings {
+  bool enabled;
+  std::string host;
+  long port;
+  bool prefilled = false;
+};
+
+SignalSettings ReadSignalSettings(const CSimpleIniA& ini, const char* section) {
+  SignalSettings server{ini.GetBoolValue(section, "enable_self_hosted", false),
+                        ini.GetValue(section, "signal_server_host", ""),
+                        ini.GetLongValue(section, "signal_server_port", 0)};
+#ifdef QIANLIMU_RTC_PRESET
+  // 仅给未配置服务器的直连用户预填发行包内的地址。关掉已有服务器时保留原选择。
+  const std::string_view raw_port = ini.GetValue(section, "signal_server_port", "");
+  if (!server.enabled && server.host.empty() && (raw_port.empty() || raw_port == "0") &&
+      ini.GetBoolValue(section, "ip_direct_only", true) &&
+      ValidServerEndpoint(qianlimu::rtc::kHost, qianlimu::rtc::kSignalPort)) {
+    return {true, qianlimu::rtc::kHost, qianlimu::rtc::kSignalPort, true};
+  }
+#endif
+  return server;
 }
 
 ProxySettings ReadProxy(const CSimpleIniA& ini, const char* section) {
@@ -158,6 +185,12 @@ int ConfigCenter::Load(LoadMode mode) {
       LOG_ERROR("Cannot read existing configuration; disabling ID connections and clipboard sync and restricting LAN access");
       return -1;
     }
+  }
+  const auto server = ReadSignalSettings(*ini_, section_);
+  enable_self_hosted_ = server.enabled;
+  signal_server_host_ = server.host;
+  signal_server_port_ = static_cast<int>(server.port);
+  if (rc < 0) {
     if (mode == LoadMode::RepairFile) Save();
     return -1;
   }
@@ -168,7 +201,12 @@ int ConfigCenter::Load(LoadMode mode) {
       ? SlintBackendPreference::automatic
       : static_cast<SlintBackendPreference>(selected - kSlintBackendNames.begin());
 
-  bool persist_config_migration = false;
+  bool persist_config_migration = server.prefilled;
+  if (server.prefilled) {
+    ini_->SetBoolValue(section_, "enable_self_hosted", true);
+    ini_->SetValue(section_, "signal_server_host", server.host.c_str());
+    ini_->SetLongValue(section_, "signal_server_port", server.port);
+  }
   // Hardware codecs are always preferred, with software fallback in MiniRTC.
   persist_config_migration |= ini_->Delete(section_, "hardware_video_codec");
   // These options now belong only to the active remote connection. Discard
@@ -263,9 +301,6 @@ int ConfigCenter::Load(LoadMode mode) {
       persist_config_migration = true;
     }
   }
-  enable_self_hosted_ =
-      ini_->GetBoolValue(section_, "enable_self_hosted", enable_self_hosted_);
-
   {
     std::lock_guard lock(proxy_mutex_);
     proxy_ = ReadProxy(*ini_, section_);
@@ -278,23 +313,6 @@ int ConfigCenter::Load(LoadMode mode) {
     }
 #endif
     if (!ValidProxySettings(proxy_)) LOG_WARN("Invalid ID proxy configuration");
-  }
-  const char* signal_server_host_value =
-      ini_->GetValue(section_, "signal_server_host", nullptr);
-  if (signal_server_host_value != nullptr &&
-      strlen(signal_server_host_value) > 0) {
-    signal_server_host_ = signal_server_host_value;
-  } else {
-    signal_server_host_ = "";
-  }
-  const char* signal_server_port_value =
-      ini_->GetValue(section_, "signal_server_port", nullptr);
-  if (signal_server_port_value != nullptr &&
-      strlen(signal_server_port_value) > 0) {
-    signal_server_port_ =
-        static_cast<int>(ini_->GetLongValue(section_, "signal_server_port", 0));
-  } else {
-    signal_server_port_ = 0;
   }
   // 没有有效的自建信令地址时，旧配置也不能启动 ID 连接。
   if (!enable_self_hosted_ || !ValidServerEndpoint(signal_server_host_, signal_server_port_)) {
@@ -328,6 +346,9 @@ int ConfigCenter::Load(LoadMode mode) {
   persist_config_migration |= ini_->Delete(section_, "privacy_black_screen");
   persist_config_migration |= ini_->Delete(section_, "privacy_display_off");
 #endif
+  const auto default_quality = ini_->GetLongValue(section_, "default_video_quality", -1);
+  default_video_quality_.store(default_quality >= 0 && default_quality <= 2 ? static_cast<int>(default_quality) : -1);
+  play_remote_audio_.store(ini_->GetBoolValue(section_, "play_remote_audio", true));
   mute_local_audio_.store(ini_->GetBoolValue(section_, "mute_local_audio", false));
   lock_on_disconnect_.store(
       ini_->GetBoolValue(section_, "lock_on_disconnect", false));
@@ -491,6 +512,8 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "privacy_black_screen", privacy_mode == PrivacyScreenMode::black);
   ini_->SetBoolValue(section_, "privacy_display_off", privacy_mode == PrivacyScreenMode::display_off);
 #endif
+  ini_->SetLongValue(section_, "default_video_quality", default_video_quality_.load());
+  ini_->SetBoolValue(section_, "play_remote_audio", play_remote_audio_.load());
   ini_->SetBoolValue(section_, "mute_local_audio", mute_local_audio_.load());
   ini_->SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   ini_->SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
@@ -571,12 +594,14 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   const bool enable_ip = (import_ip_policy || apply_lan_availability) &&
       host.GetBoolValue(section_, "shared_lan_policy", false)
       ? host.GetBoolValue(section_, "enable_ip_direct", false) : enable_ip_direct_;
-  const bool self_hosted = host.GetBoolValue(section_, "enable_self_hosted", false);
-  const bool ip_only = requested_ip_only || !self_hosted;
+  const auto signal = ReadSignalSettings(host, section_);
+  const bool self_hosted = signal.enabled;
+  // 旧版 Windows 服务的空白快照也需要预填。预填只能保持直连，不能授权联网。
+  const bool ip_only = requested_ip_only || !self_hosted || signal.prefilled;
   const auto proxy = ReadProxy(host, section_);
   if (!ValidProxySettings(proxy)) return -1;
-  const std::string server = host.GetValue(section_, "signal_server_host", "");
-  const long port = host.GetLongValue(section_, "signal_server_port", 0);
+  const auto& server = signal.host;
+  const long port = signal.port;
   const long turn = host.GetLongValue(section_, "turn_mode", static_cast<long>(turn_mode_));
   const bool realtime_rc = host.GetBoolValue(section_, "desktop_realtime_rate_control",
       host.GetBoolValue(section_, "nvenc_single_pass", desktop_realtime_rate_control_.load()));
@@ -676,7 +701,9 @@ int ConfigCenter::SetConnectionMode(CONNECTION_MODE mode) {
 int ConfigCenter::SetNetworkAccess(bool enable_ip, bool ip_only) {
   if ((ip_only && !enable_ip) || (!ip_only && !IsSelfHosted())) return -1;
   if (enable_ip == enable_ip_direct_ && ip_only == ip_direct_only_) return 0;
-  const auto mode = enable_ip ? connection_mode_ : CONNECTION_MODE::DEVICE_ID;
+  // 从仅直连切到双模式时展示刚启用的 ID，后续按用户在首页选择的页签显示。
+  const auto mode = !enable_ip || (IsIpDirectOnly() && !ip_only)
+                        ? CONNECTION_MODE::DEVICE_ID : connection_mode_;
   if (StoreValues({{"enable_ip_direct", enable_ip ? "true" : "false"},
                    {"ip_direct_only", ip_only ? "true" : "false"},
                    {"connection_mode", mode == CONNECTION_MODE::DIRECT_IP ? "ip" : "id"}}) != 0)
@@ -691,11 +718,16 @@ int ConfigCenter::MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip) {
   // RTC callbacks immediately follow the protected machine snapshot. Retry a
   // failed user-cache write on later heartbeats, even if live policy matches.
   only = only || !IsSelfHosted();
+  // 安装版等待服务确认后再切换页签，后续心跳不能覆盖用户手动选回的 IP。
+  if (!only && IsIpDirectOnly()) connection_mode_ = CONNECTION_MODE::DEVICE_ID;
   UsePersistedHostIpPolicy(only, enable_ip);
+  const std::string_view mode = connection_mode_ == CONNECTION_MODE::DIRECT_IP ? "ip" : "id";
   if (ini_->GetBoolValue(section_, "ip_direct_only", true) == only &&
-      ini_->GetBoolValue(section_, "enable_ip_direct", true) == enable_ip_direct_) return 0;
+      ini_->GetBoolValue(section_, "enable_ip_direct", true) == enable_ip_direct_ &&
+      ini_->GetValue(section_, "connection_mode", "ip") == mode) return 0;
   return StoreValues({{"ip_direct_only", only ? "true" : "false"},
-                      {"enable_ip_direct", enable_ip_direct_ ? "true" : "false"}});
+                      {"enable_ip_direct", enable_ip_direct_ ? "true" : "false"},
+                      {"connection_mode", std::string(mode)}});
 }
 
 int ConfigCenter::SetDesktopRealtimeRateControl(bool enabled) {
@@ -1040,6 +1072,21 @@ int ConfigCenter::SetTrustedDevicesOnly(bool enabled) {
 }
 bool ConfigCenter::IsTrustedDevicesOnly() const { return trusted_devices_only_.load(); }
 
+int ConfigCenter::SetDefaultVideoQuality(int quality) {
+  if (quality < -1 || quality > 2) return -1;
+  if (default_video_quality_.load() == quality) return 0;
+  if (StoreValues({{"default_video_quality", std::to_string(quality)}}) != 0) return -1;
+  default_video_quality_.store(quality);
+  return 0;
+}
+
+int ConfigCenter::SetPlayRemoteAudio(bool enabled) {
+  if (play_remote_audio_.load() == enabled) return 0;
+  if (StoreValues({{"play_remote_audio", enabled ? "true" : "false"}}) != 0) return -1;
+  play_remote_audio_.store(enabled);
+  return 0;
+}
+
 int ConfigCenter::SetMuteLocalAudio(bool enabled) {
   if (mute_local_audio_.load() == enabled) return 0;
   if (StoreValues({{"mute_local_audio", enabled ? "true" : "false"}}) != 0) return -1;
@@ -1254,8 +1301,16 @@ std::string ConfigCenter::GetSignalServerHost() const {
 
 int ConfigCenter::GetSignalServerPort() const { return signal_server_port_; }
 
+bool ConfigCenter::MatchesSignalPreset(std::string_view preset_host, int preset_port,
+                                       std::string_view active_host, int active_port) const {
+  // 千里目的预填信令也使用自建服务器配置。切换地址期间，已保存和实际连接的地址必须同时匹配。
+  return !IsIpDirectOnly() && IsSelfHosted() && !preset_host.empty() && preset_port > 0 &&
+         signal_server_host_ == preset_host && signal_server_port_ == preset_port &&
+         active_host == preset_host && active_port == preset_port;
+}
+
 std::string ConfigCenter::GetDefaultServerHost() const {
-  // 千里目不内置公共服务器，只有显式保存的自建服务可以启用 ID 连接。
+  // 未配置服务时不回退到其他服务器。发行包的预设和手动保存的地址走同一条路径。
   return {};
 }
 

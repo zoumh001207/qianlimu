@@ -137,11 +137,11 @@ class EdgeTest(unittest.TestCase):
             check_site.check()
             self.assertTrue(set(pages) <= {call.args[1] for call in fetch.call_args_list})
             self.assertCountEqual([call.args[1] for call in fetch.call_args_list if call.kwargs.get("compressed")],
-                                  ["/", "/site.css", "/site.js"])
+                                  ["/", "/site.css", "/site.js", "/orbit.css", "/orbit.js"])
             for field in ("operator", "contact", "agreement"):
                 with self.subTest(field=field), patch.dict(cfg, {field: "different"}), self.assertRaises(ValueError):
                     check_site.check()
-            for path in ("/", "/account/", "/privacy/", "/open-source/", "/GPL-3.0.txt"):
+            for path in ("/", "/account/", "/privacy/", "/open-source/", "/GPL-3.0.txt", "/orbit.js", "/orbit.css"):
                 with self.subTest(path=path), patch.dict(pages, {path: b"stale"}), self.assertRaises(ValueError):
                     check_site.check()
 

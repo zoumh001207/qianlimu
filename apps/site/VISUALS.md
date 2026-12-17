@@ -1,10 +1,18 @@
 # 官网视觉资源
 
-网站和客户端共用[原版蓝色标志](../desktop/resources/brand/qianlimu.svg)。首屏和内页题头采用[原版蓝色山水画](../desktop/resources/brand/panorama.webp)的轻量版本 [scroll.webp](assets/scroll.webp)，尺寸为 1830 × 610。官网沿用客户端的深蓝文字和亮蓝操作色。
+官网、PC 和手机保留[千里目的原标志](../desktop/resources/brand/qianlimu.svg)。纸飞机是蓝色连接卡片的装饰。设备码、状态和操作由界面实时绘制，不能烘焙进底图。
 
-透明设备图和三幅小景使用内置图像生成工具 image_gen 制作，成品放在 [assets](assets)。电脑版产品示意图为 1440 × 960，页面宽度不超过 860 像素时切换到 840 × 560 的小屏版本。桥、帆和亭三幅小景各为 240 × 240，页面样式将它们统一为蓝色水墨。三步连接演示使用[真实 Windows 客户端示例截图](../../docs/images/qianlimu-home.png)，图中地址和设备均为示例。
+[交互体验资源](experience/art)沿用已确认的设计稿。天空用于背景，海岛和雪山用于设备封面，高铁、家人和咖啡馆用于场景介绍。桌面端的插画在[公共品牌资源](../desktop/resources/brand)，手机端使用同一组图。真实远程画面只在用户开启保存预览且缩略图存在时显示。
 
-页面图标使用 Lucide，新增的播放图标取自 lucide-static 0.468.0 的 circle-play，版权声明随页面内嵌。
+[官网使用教程](pages/guide.html)使用[桌面软件渲染测试画面](../../docs/images/qianlimu-workspace-lan.png)，宽 1156、高 746，地址与设备均为测试数据。三个相对定位框分别对应本机地址、远程地址和发起连接按钮。更新截图后运行 `npm run test:website` 检查三步定位。
+
+## 当前字体和图标
+
+交互体验通过 `build.mjs` 打包 Manrope、Noto Sans SC 字体子集、Lucide 线性图标和 Font Awesome 品牌图标。[随站点分发的许可](experience/bundle/orbit-license.txt)同时收入独立离线文件。品牌图标保留 Fonticons 署名和 CC BY 4.0 许可。网页只从本站加载脚本、字体与图片。
+
+## 早期插画与字体记录
+
+[原版蓝色山水画](../desktop/resources/brand/panorama.webp)及其轻量版本 [scroll.webp](assets/scroll.webp)随项目保存。原透明设备图和桥、帆、亭三幅小景放在 [assets](assets)。以下记录对应早期设计，供维护现有资源时查阅。
 
 ## 字体维护
 

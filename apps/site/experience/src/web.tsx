@@ -1,0 +1,314 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronRight,
+  Download,
+  Menu,
+  Monitor,
+  Plus,
+  Smartphone,
+  X,
+} from 'lucide-react'
+import { Brand, features, FeatureArt, HeroArt, OSIcon, type OS, Plane } from './art'
+import { useOrbit } from './state'
+import { art, topics, homeID, isWebsite } from './data'
+
+const nav = [
+  ['home', '首页'],
+  ['features', '产品功能'],
+  ['scenes', '应用场景'],
+  ['download', '下载中心'],
+  ['help', '帮助中心'],
+]
+export const systems: OS[] = ['Windows', 'macOS', 'Linux', 'Android', 'iOS']
+const scenarios = [
+  {
+    tab: '远程办公',
+    title: '路上也能接着做',
+    desc: '人在高铁上，方案还在工作室。连上办公电脑，打开项目资料，接着完成出发前的工作。',
+    image: 'train',
+    alt: '在行驶的高铁上使用笔记本连接工作室的电脑',
+    action: '连接工作室的 Mac',
+  },
+  {
+    tab: '协助家人',
+    title: '隔着屏幕，手把手教',
+    desc: '家里电脑遇到小问题，电话里总说不明白。输入家人提供的临时验证码，和他们一起看看屏幕。',
+    image: 'family',
+    alt: '家人一边看着笔记本电脑一边用手机沟通',
+    action: '体验远程协助',
+  },
+  {
+    tab: '临时取文件',
+    title: '忘带的文件，随时取',
+    desc: '到了咖啡馆才发现，旅行计划还在电脑里。打开手机，找到那份文件，直接传到手边。',
+    image: 'cafe',
+    alt: '年轻女士在室外用手机查看资料',
+    action: '取回旅行计划',
+  },
+]
+export function Site() {
+  const { go, setModal, request, primary, byID, route, enterDual } = useOrbit()
+  const [active, setActive] = useState('home')
+  const [menu, setMenu] = useState(false)
+  const [scene, setScene] = useState(0)
+  const [faq, setFAQ] = useState<number | null>(0)
+  const [elevated, setElevated] = useState(false)
+  const selected = scenarios[scene]
+  const openSection = (id: string) => {
+    setMenu(false)
+    if (id === 'download') {
+      setModal({ type: 'download' })
+      return
+    }
+    const section = document.getElementById('web-' + id)
+    if (section) {
+      history.replaceState(null, '', '#' + id)
+      if (id === 'home')
+        window.scrollTo({
+          top: 0,
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        })
+      else
+        section.scrollIntoView({
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        })
+      setActive(id)
+    }
+  }
+  useEffect(() => {
+    const onScroll = () => {
+      setElevated(window.scrollY > 15)
+      let id = 'home'
+      for (const [key] of nav) {
+        const el = document.getElementById('web-' + key)
+        if (el && el.getBoundingClientRect().top < Math.min(155, window.innerHeight * 0.32)) id = key
+      }
+      if (scrollY + innerHeight >= document.documentElement.scrollHeight - 20) id = 'help'
+      setActive(id)
+    }
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(false)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('keydown', esc)
+    const frame = requestAnimationFrame(() => {
+      document.getElementById('web-' + route.tab)?.scrollIntoView({ behavior: 'instant' })
+      onScroll()
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [route])
+  function startScene() {
+    if (scene === 0) request(primary, 'control', false, 'pc')
+    if (scene === 1) request(byID(homeID)!, 'control', true, 'pc')
+    if (scene === 2) setModal({ type: 'transfer', device: primary, from: 'app', select: 'deck' })
+  }
+  return (
+    <div className="site">
+      <a
+        href="#workspace"
+        className="skip-link"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('workspace')?.focus()
+        }}
+      >
+        跳到主要内容
+      </a>
+      <header className={'site-header' + (elevated ? ' shadow-header' : '')}>
+        <div className="web-wrap site-h-inner">
+          <Brand />
+          <nav className={menu ? 'site-nav shown' : 'site-nav'} aria-label="官网导航">
+            {nav.map(([id, name]) => (
+              <button
+                key={id}
+                aria-current={active === id ? 'page' : undefined}
+                className={active === id ? 'on' : ''}
+                onClick={() => openSection(id)}
+              >
+                {name}
+              </button>
+            ))}
+          </nav>
+          <div className="site-h-actions">
+            <button
+              className="btn primary try-btn"
+              onClick={() => {
+                setMenu(false)
+                if (window.innerWidth >= 960) enterDual()
+                else request(primary, 'control', false, 'app')
+              }}
+            >
+              在线体验
+              <ArrowUpRight size={17} strokeWidth={2.4} />
+            </button>
+            <button
+              className="mobile-toggle icon-btn"
+              aria-expanded={menu}
+              aria-label={menu ? '收起导航' : '展开导航'}
+              onClick={() => setMenu(!menu)}
+            >
+              {menu ? <X /> : <Menu />}
+            </button>
+          </div>
+        </div>
+      </header>
+      {menu && <button aria-label="关闭导航" className="nav-mask" onClick={() => setMenu(false)} />}
+      <main id="workspace" tabIndex={-1}>
+        <section id="web-home" className="hero">
+          <div className="hero-sky">
+            <img alt="" src={art.sky} width="1536" height="1024" />
+          </div>
+          <div className="web-wrap hero-layout">
+            <div className="hero-copy">
+              <h1>
+                远程控制，
+                <br />
+                近在手边<span className="final-stop">。</span>
+              </h1>
+              <p>
+                用手机或电脑，随时连接另一台设备。
+                <br />
+                远程办公、协助家人、传输文件，轻松搞定。
+              </p>
+              <div className="hero-actions">
+                <button className="btn primary" onClick={() => go('pc')}>
+                  <Monitor />
+                  体验 PC 客户端
+                </button>
+                <button className="btn secondary" onClick={() => go('app')}>
+                  <Smartphone />
+                  体验手机 App
+                </button>
+              </div>
+              <div className="os-line">
+                {systems.map((os) => (
+                  <button
+                    onClick={() => setModal({ type: 'download', os })}
+                    aria-label={os + ' 体验版'}
+                    title={os}
+                    key={os}
+                  >
+                    <OSIcon os={os} size={20} />
+                  </button>
+                ))}
+                <i />
+                <button className="all-os" onClick={() => setModal({ type: 'download' })}>
+                  全部平台
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            </div>
+            <HeroArt />
+          </div>
+        </section>
+        <section id="web-features" className="features web-wrap" aria-label="产品功能">
+          {features.map((f, i) => (
+            <button onClick={() => setModal({ type: 'feature', index: i })} className="feature" key={i}>
+              <FeatureArt index={i} />
+              <span>
+                <strong>{f.name}</strong>
+                <small>{f.desc}</small>
+              </span>
+            </button>
+          ))}
+        </section>
+        <section id="web-scenes" className="scenes">
+          <div className="web-wrap">
+            <h2>不在电脑前，也能从容应对</h2>
+            <div className="scene-tabs" role="group" aria-label="选择应用场景">
+              {scenarios.map((s, i) => (
+                <button aria-pressed={scene === i} onClick={() => setScene(i)} key={s.tab}>
+                  {s.tab}
+                </button>
+              ))}
+            </div>
+            <div className="scenario" key={scene}>
+              <img src={art[selected.image]} loading="lazy" width="1536" height="1024" alt={selected.alt} />
+              <div className="scenario-copy">
+                <h3>{selected.title}</h3>
+                <p>{selected.desc}</p>
+                <button className="link" onClick={startScene}>
+                  {scene === 0 ? '连接' + primary.name : selected.action}
+                  <ArrowRight size={19} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section id="web-help" className="help web-wrap">
+          <div>
+            <h2>常见问题</h2>
+            <button className="link" onClick={() => setModal({ type: 'guide' })}>
+              查看体验指南
+              <ArrowRight size={17} />
+            </button>
+          </div>
+          <div>
+            {topics.map((topic, i) => (
+              <div key={i} className="faq">
+                <h3>
+                  <button
+                    aria-expanded={faq === i}
+                    aria-controls={'faq-' + i}
+                    onClick={() => setFAQ(faq === i ? null : i)}
+                  >
+                    {topic.q}
+                    <Plus size={21} />
+                  </button>
+                </h3>
+                <p id={'faq-' + i} hidden={faq !== i}>
+                  {topic.a.replace('工作室的 Mac', primary.name)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="download-strip">
+          <div className="web-wrap">
+            <div>
+              <h2>让你的电脑，随时在手边</h2>
+              <p>选择一台设备，开始第一次远程连接。</p>
+            </div>
+            <Plane />
+            <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
+              <Download size={20} />
+              下载体验版
+            </button>
+          </div>
+        </section>
+      </main>
+      <footer className="web-wrap site-footer">
+        <Brand small />
+        <span>© 2026 千里目</span>
+        {isWebsite && (
+          <a className="official-account" href="/account/">
+            账号中心
+          </a>
+        )}
+        <button onClick={() => setModal({ type: 'about' })}>关于本演示</button>
+        <button onClick={() => openSection('home')}>返回顶部</button>
+      </footer>
+      {isWebsite && (
+        <nav className="web-wrap official-links" aria-label="千里目服务与条款">
+          <a href="/download/">下载中心</a>
+          <a href="/guide/">使用教程</a>
+          <a href="/support/">服务支持</a>
+          <a href="/support/#close">账号注销</a>
+          <a href="/support/#delete">数据删除</a>
+          <a href="/support/#report">投诉与举报</a>
+          <a href="/privacy/">隐私政策</a>
+          <a href="/terms/">用户协议</a>
+          <a href="/open-source/">开源许可</a>
+          <a href="/open-source/#source">对应源码</a>
+          <a href="/orbit-license.txt">界面资源许可</a>
+        </nav>
+      )}
+    </div>
+  )
+}

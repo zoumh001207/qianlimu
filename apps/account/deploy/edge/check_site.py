@@ -17,7 +17,7 @@ import build_site
 TYPES = {"html": "text/html", "css": "text/css", "js": "application/javascript",
          "svg": "image/svg+xml", "webp": "image/webp", "png": "image/png",
          "txt": "text/plain", "xml": "application/xml", "woff2": "font/woff2"}
-SHELL_FILES = ("index.html", "site.css", "site.js")
+SHELL_FILES = ("index.html", "site.css", "site.js", "orbit.css", "orbit.js")
 LIMIT = 1024 * 1024
 
 
@@ -103,7 +103,7 @@ def check():
     files = build_site.render()
     with ThreadPoolExecutor(max_workers=3) as pool:
         list(pool.map(compare, files))
-        # 正文随首页下发，额外确认用户启用压缩时收到同一份内容。
+        # 分别核验首页体验与其他栏目使用的两套样式和脚本。
         list(pool.map(lambda name: compare(name, compressed=True), SHELL_FILES))
     print("通过官网首页、样式及脚本的 gzip 协商和解压核对")
     print(f"通过官网、账号中心与素材的逐字节核对，共 {len(files)} 项，未提交表单或发送邮件")

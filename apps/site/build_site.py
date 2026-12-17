@@ -1,6 +1,7 @@
 """生成可离线检查的千里目官网。只读取明确列出的公开素材，不复制整个源码或产物目录。"""
 import argparse
 import hashlib
+import json
 from html import escape
 from pathlib import Path
 import re
@@ -15,16 +16,24 @@ ORIGIN = "https://qlm.zoumh.com"
 OPERATOR = "千里目项目组"
 CONTACT = "498735193@qq.com"
 VERSION = "1.7.10"
-# 本站直下的发布构建号。VERSION 仍是客户端版本号，verify_beta 据此核对旧验收批次。
-RELEASE = "1.7.10-20261215"
-ACCOUNT_AGREEMENT = "2026-12-13.1"
+ACCOUNT_AGREEMENT = "2026-12-15.1"
+# 下载文件与站点目录分别挂载。清单绑定每批次的构建号、文件名和哈希，保留仍可访问的旧版。
+RELEASE = json.loads((SITE / "releases.json").read_text("utf-8"))
+PACKAGES = RELEASE["files"]
+DOWNLOADS = frozenset({item["name"] for item in PACKAGES.values()} | {RELEASE["manifest"], "SHA256SUMS.txt"})
 # 公开资源逐项列出，原始画稿、工作文件和生成说明不进入部署目录。
 ARTWORK = ("scroll.webp", "duet.webp", "duet-small.webp", "bridge.webp", "sail.webp", "lookout.webp",
            "brush.woff2", "serif.woff2", "brush-license.txt", "serif-license.txt")
+EXPERIENCE = SITE / "experience"
+# 发布目录只包含构建产物与列明的本地资源，开发依赖与模拟设备数据不随站点公开。
+EXPERIENCE_ART = ("orbit-island.webp", "orbit-peak.webp", "orbit-sky.webp",
+                  "orbit-cafe.webp", "orbit-family.webp", "orbit-train.webp",
+                  *(f"orbit-cn-{n}.woff2" for n in range(1, 19)))
+EXPERIENCE_FILES = ("orbit.js", "orbit.css", "orbit-license.txt", "orbit-manrope.woff2")
 PAGES = {
     "home": ("产品介绍", "千里目远程桌面 · QianLiMu",
-             "用电脑或 Android 手机连接已获授权的 Windows 桌面。局域网可直接连接，无需注册。直接下载客户端，了解使用教程与账号服务。"),
-    "download": ("下载", "下载", "直接下载 Windows、Android、macOS、Linux 客户端与对应源码，查看签名状态、安装说明和 SHA-256 校验值。"),
+             "用电脑或 Android 手机连接已获授权的 Windows 桌面。在线体验千里目，下载客户端或访问账号中心。"),
+    "download": ("下载中心", "下载中心", "下载千里目 Windows 安装版、便携版、Android ARM64 内测版和 macOS 客户端，核对 SHA-256 或获取对应源码。"),
     "guide": ("使用教程", "使用教程", "从局域网首次连接开始，了解跨网络协助、QQ 邮箱登录、设备授权与常见问题。"),
     "support": ("服务支持", "服务支持", "联系千里目项目组，反馈问题、投诉举报、申请删除数据或自助注销账号。"),
     "open-source": ("开源许可", "开源许可与源码", "查看千里目远程桌面的 GPL-3.0-only 许可证、上游版权声明和对应版本源码获取方式。"),
@@ -33,6 +42,9 @@ PAGES = {
 }
 # 邮件仅在用户的邮件应用内起草。模板中没有用户输入或来自网址的参数。
 DRAFTS = {
+    "source": ("申请对应源码", f"对应版本源码申请 · {VERSION}",
+               "请提供下列千里目客户端对应的完整源码、构建说明及许可文件。\n"
+               f"版本或构建号（如 {VERSION}）\n平台及文件名（如知道）\n文件 SHA-256（选填）"),
     "feedback": ("写反馈邮件", "客服与问题反馈", "平台与版本\n遇到的问题\n复现步骤（选填）\n希望获得的帮助"),
     "close": ("联系人工协助", "账号注销协助", "我希望注销千里目账号。\n自助操作遇到的困难\n请回复核验步骤。"),
     "delete": ("申请处理个人信息", "数据删除或其他个人信息请求",
@@ -47,6 +59,32 @@ def path_for(key):
 
 def icon(name, extra=""):
     return f'<svg class="ico {extra}" aria-hidden="true"><use href="#i-{name}"/></svg>'
+
+
+def download_parts():
+    # 只允许明确列出的文件名。任何重复、异常扩展名或摘要不匹配都阻止构建。
+    batch = RELEASE["build"]
+    records = sorted(PACKAGES.values(), key=lambda item: item["name"])
+    if (not re.fullmatch(r"\d{8}", batch) or RELEASE["manifest"] != f"SHA256SUMS-{VERSION}-{batch}.txt"
+            or len(DOWNLOADS) != len(records) + 2):
+        raise ValueError("下载版本或文件名重复，请核对发布清单")
+    sums = ""
+    for item in records:
+        name = item["name"]
+        if (not re.fullmatch(r"qianlimu-[A-Za-z0-9_-]+-v\d+\.\d+\.\d+-\d{8}(?:-[a-z0-9-]+)?\.(?:exe|zip|apk|pkg|tar\.gz)", name)
+                or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
+                or type(item["bytes"]) is not int or item["bytes"] <= 0):
+            raise ValueError("下载文件名、大小或 SHA-256 无效")
+        sums += f'{item["sha256"]}  {name}\n'
+    if hashlib.sha256(sums.encode()).hexdigest() != RELEASE["manifestSha256"]:
+        raise ValueError("下载文件与校验清单不符")
+    result = {"batch": batch, "sums": f'{ORIGIN}/dl/{RELEASE["manifest"]}'}
+    for key, item in PACKAGES.items():
+        for field, value in (("url", ORIGIN + "/dl/" + item["name"]),
+                             ("size", f'{item["bytes"] / 1_048_576:.1f} MiB'),
+                             ("sha", item["sha256"]), ("name", item["name"])):
+            result[key + "_" + field] = value
+    return result
 
 
 def draft(key):
@@ -114,8 +152,10 @@ def public_content(parts):
     # 一个栏目只生成一次正文。直接打开链接和从菜单切换使用完全相同的内容。
     result = {}
     for key in PAGES:
+        if key == "home":
+            continue
         body = Template((SITE / "pages" / (key + ".html")).read_text("utf-8")).substitute(parts)
-        if key not in ("home", "download"):
+        if key != "download":
             body = article(key, body)
         result[key] = f'<main id="main" tabindex="-1">\n{body}\n</main>'
     return result
@@ -128,7 +168,7 @@ def other_pages(current, content):
         f'<template data-path="{path_for(key)}" data-section="{key}" '
         f'data-title="{escape(title_for(key))}" data-description="{escape(PAGES[key][2])}">'
         f'{content[key]}</template>'
-        for key in PAGES if key != current
+        for key in content if key != current
     )
 
 
@@ -143,8 +183,8 @@ def render():
     svg += (SITE / "symbols.svg").read_text("utf-8")
     parts = {
         "contact": CONTACT, "operator": OPERATOR, "origin": ORIGIN, "version": VERSION,
-        "release": RELEASE,
         "agreement": ACCOUNT_AGREEMENT,
+        **download_parts(),
         "symbols": f'<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">{license_info}{svg}</svg>',
         "up": icon("right", "up-arrow"),
         "copy_contact": f'<button type="button" class="copy" hidden data-address="{CONTACT}">{icon("copy")}复制邮箱</button>',
@@ -156,26 +196,30 @@ def render():
     content = public_content(parts)
     for key, (_, _, description) in PAGES.items():
         path = path_for(key)
+        if key == "home":
+            page = Template((SITE / "pages/home.html").read_text("utf-8"))
+            files["index.html"] = page.substitute(parts, title=title_for(key), description=description,
+                splash=(EXPERIENCE / "bundle/splash.html").read_text("utf-8")).encode()
+            continue
         links = []
         for link, (label, *_) in PAGES.items():
             if link in ("privacy", "terms"):
                 continue
             current = ' aria-current="page"' if link == key else ""
             links.append(f'<a href="{path_for(link)}"{current}>{label}</a>')
-        # 仅首页有书法标题，其余页面不提前请求未使用的字体。
-        brush = '<link rel="preload" href="/brush.woff2" as="font" type="font/woff2" crossorigin>\n  '
         html = layout.substitute(parts, title=title_for(key), description=description, path=path,
                                  section=key, content=content[key], other_pages=other_pages(key, content),
-                                 home_preload=brush if key == "home" else "",
                                  navigation="".join(links))
         files[path[1:] + "index.html"] = html.encode()
     files["account/index.html"] = account_page(portal).encode()
     for name, source in {
         "site.css": SITE / "site.css", "site.js": SITE / "site.js",
+        **{name: EXPERIENCE / "art" / name for name in EXPERIENCE_ART},
+        **{name: EXPERIENCE / "bundle" / name for name in EXPERIENCE_FILES},
         "qianlimu.svg": BRAND / "qianlimu.svg", "panorama.webp": BRAND / "panorama.webp",
         **{name: SITE / "assets" / name for name in ARTWORK},
         "landscape.webp": PORTAL / "landscape.webp", "portal.js": PORTAL / "portal.js",
-        "desktop.png": ROOT / "docs/images/qianlimu-home.png", "GPL-3.0.txt": ROOT / "LICENSE",
+        "desktop.png": ROOT / "docs/images/qianlimu-workspace-lan.png", "GPL-3.0.txt": ROOT / "LICENSE",
     }.items():
         files[name] = source.read_bytes()
     files["portal.css"] = (PORTAL / "portal.css").read_bytes() + b"\n" + (SITE / "account.css").read_bytes()

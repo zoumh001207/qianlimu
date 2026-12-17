@@ -1,6 +1,9 @@
 #include "crossdesk_ui.h"
+#include "application/window_geometry.h"
+#include "assets/fonts/fa_solid_900.h"
 #include "slint_render_test_platform.h"
 #include "ui/model_update.h"
+#include "ui/session_ink.h"
 #include "ui/ui_localization.h"
 
 #include <algorithm>
@@ -24,6 +27,7 @@ auto CreateMainWindow() {
   // measuring or clicking layouts whose geometry depends on their labels.
   crossdesk::ui_localization::ApplyMainWindowStrings(main, 0);
   main->set_language_index(0);
+  main->window().window_handle().register_font_from_data(fa_solid_900_ttf, fa_solid_900_ttf_len);
   return main;
 }
 
@@ -127,6 +131,415 @@ bool VerifyStreamPopups(RenderTestPlatform& platform) {
 }
 
 // 在真实的软件渲染帧之间打开和取消弹窗。条件组件尚未布局时，单独推进定时器无法测试初始焦点。
+// 软件渲染只使用测试数据。显式指定输出前缀时才将用例保存为离线图片。
+bool SaveWorkspace(const RenderTestWindow& screen, const std::string& name) {
+  const char* prefix = std::getenv("QIANLIMU_WORKSPACE_SNAPSHOT");
+  if (!prefix || !*prefix) return true;
+  std::ofstream out(std::string(prefix) + "-" + name + ".ppm", std::ios::binary);
+  out << "P6\n" << screen.extent.width << ' ' << screen.extent.height << "\n255\n";
+  for (const auto& pixel : screen.pixels) {
+    out.put(static_cast<char>(pixel.r));
+    out.put(static_cast<char>(pixel.g));
+    out.put(static_cast<char>(pixel.b));
+  }
+  return Check(out.good(), "无法保存工作台截图");
+}
+
+bool VerifySessionTools(RenderTestPlatform& platform) {
+  auto stream = crossdesk::ui::StreamWindow::create();
+  crossdesk::ui_localization::ApplyStreamWindowStrings(stream, 0);
+  auto& screen = *platform.adapter;
+  stream->window().set_size(slint::LogicalSize({1250, 764}));
+  stream->set_session_connected(true);
+  stream->set_device_label("工作室的 Mac");
+  stream->set_elapsed_text("00:01:23");
+  stream->set_round_trip("16 ms");
+  stream->set_has_frame(true);
+  if (auto frame = std::getenv("QIANLIMU_WORKSPACE_FRAME"))
+    stream->set_frame(slint::Image::load_from_path(frame));
+  crossdesk::ui::SessionInk ink;
+  stream->set_local_lines(ink.lines);
+  stream->on_plot([&](slint::SharedString action, float x, float y) {
+    ink.Plot(std::string_view(action), x, y);
+  });
+  int audio = 0, file = 0, full = 0, sent = 0;
+  stream->on_toggle_audio([&] { ++audio; });
+  stream->on_select_file([&] { ++file; });
+  stream->on_toggle_fullscreen([&] { ++full; });
+  stream->on_pointer_input([&](auto, auto kind, float, float) {
+    if (kind == slint::PointerEventKind::Down || kind == slint::PointerEventKind::Up) ++sent;
+  });
+  stream->show();
+  screen.Settle();
+  const int top = int(stream->get_video_area_top());
+  const float row = top + (764 - top) * .061f + 27;
+  if (!SaveWorkspace(screen, "session")) return false;
+  screen.Click(555, row);
+  screen.Click(637, row);
+  screen.Click(798, row);
+  if (!Check(file == 1 && audio == 1 && full == 1 && sent == 0, "会话工具栏按钮不得向远端传递点击")) return false;
+  screen.Click(714, row);
+  if (!Check(stream->get_marking() && stream->get_local_input_active(), "进入标注时应暂停远端输入")) return false;
+  const slint::LogicalPosition from({406, 290}), to({546, 380});
+  stream->window().dispatch_pointer_move_event(from);
+  stream->window().dispatch_pointer_press_event(from, slint::PointerEventButton::Left);
+  stream->window().dispatch_pointer_move_event(to);
+  stream->window().dispatch_pointer_release_event(to, slint::PointerEventButton::Left);
+  screen.Settle();
+  if (sent || ink.lines->row_count() < 2)
+    std::cerr << "笔迹记录 " << ink.lines->row_count() << "，远端点击 " << sent << "\n";
+  if (!SaveWorkspace(screen, "pen") || !Check(ink.lines->row_count() >= 2 && sent == 0, "笔迹应仅保留在本机")) return false;
+  screen.Click(740, row);
+  if (!Check(ink.lines->row_count() == 0, "应能按笔划撤销标注")) return false;
+  screen.Click(500, 350);
+  screen.Click(914, row);
+  if (!Check(!stream->get_marking() && !stream->get_local_input_active() && sent == 0 &&
+      ink.lines->row_count() == 0, "完成后应丢弃临时笔迹并恢复交互")) return false;
+  stream->set_view_only(true);
+  screen.Settle();
+  screen.Click(555, row);
+  screen.Click(714, row);
+  if (!Check(file == 1 && !stream->get_marking() && sent == 0, "仅观看时禁用发文件与标注")) return false;
+  stream->set_view_only(false);
+  screen.Click(625, row + 37);
+  if (!Check(!stream->invoke_is_local_control_area(625, row - top), "收起后不占用原有的画面区域")) return false;
+  screen.Click(625, top + 10);
+  screen.Click(465, row);
+  if (!Check(stream->get_video_menu_open() && sent == 0, "画质设置入口应打开现有会话面板")) return false;
+  stream->hide();
+  return true;
+}
+
+constexpr bool VerifyInitialSessionSize() {
+  const struct Case { int width, height, expected_width, expected_height; } examples[] = {
+      {1920, 1080, 1250, 781}, {1536, 864, 1250, 728}, {1440, 900, 1250, 764},
+      {1366, 768, 1229, 641}, {1280, 800, 1152, 673}, {1280, 720, 1152, 593}, {1024, 768, 922, 576}};
+  for (auto example : examples) {
+    const auto size = crossdesk::window_geometry::InitialSessionSize(
+        example.width, example.height, example.width, example.height - 48);
+    if (size.width != example.expected_width || size.height != example.expected_height) return false;
+  }
+  return true;
+}
+static_assert(VerifyInitialSessionSize(), "远程窗口的初始尺寸应与交互预览相同");
+
+bool VerifyWorkspace(RenderTestPlatform& platform) {
+  using crossdesk::ui::RecentConnection;
+  using crossdesk::ui::TransferPeer;
+  // 物理分辨率相同，缩放后仍要命中不同的首屏断点。未创建的窗口此时只报告 1 倍。
+  using namespace crossdesk::window_geometry;
+  if (!Check(InitialDisplayScale(1.5f, "1.25") == 1.25f &&
+             InitialDisplayScale(1.5f, "invalid") == 1.5f &&
+             InitialDisplayScale(1.5f, "nan") == 1.5f &&
+             InitialDisplayScale(0.f, nullptr) == 1.f, "系统缩放必须使用有效值")) return false;
+  const struct ScaledScreen { float scale; int w, h, client_w, client_h; } scales[] = {
+      {1.f, 1920, 1080, 1156, 786}, {1.25f, 1536, 864, 1156, 710},
+      {1.5f, 1280, 720, 1152, 615}, {1.75f, 1097, 617, 1020, 600}, {2.f, 960, 540, 893, 600}};
+  for (const auto& item : scales) {
+    const auto bounds = LogicalDisplay({1920, 1080}, {1920, 1080 - int(48 * item.scale)},
+                                        InitialDisplayScale(item.scale, nullptr));
+    auto main = CreateMainWindow();
+    main->set_display_width(bounds.width);
+    main->set_display_height(bounds.height);
+    main->set_usable_width(bounds.usable_width);
+    main->set_usable_height(bounds.usable_height);
+    if (!Check(bounds.width == item.w && bounds.height == item.h &&
+               main->get_minimum_window_width() == item.client_w &&
+               main->get_minimum_window_height() == item.client_h,
+               "高分屏首次启动必须按逻辑分辨率计算")) return false;
+  }
+  const struct Size { int width, height, rail, gutter, gap, preview; } sizes[] = {
+      {1156, 746, 214, 46, 21, 132}, {942, 612, 174, 31, 14, 105}, {704, 512, 125, 18, 12, 80}};
+  for (const auto& size : sizes) {
+    auto main = CreateMainWindow();
+    auto& screen = *platform.adapter;
+    main->set_spacious_workspace(size.width >= 942);
+    main->set_full_workspace(size.width == 1156);
+    main->set_local_id("862 459 731");
+    main->set_local_password("426835");
+    main->set_signal_connected(true);
+    main->set_account_stage(3);
+    main->set_account_nickname("林知夏");
+    main->set_ip_direct_enabled(false);
+    main->set_lan_mode(false);
+    main->window().set_size(slint::LogicalSize({float(size.width), float(size.height)}));
+    main->show();
+    screen.Settle();
+    const std::string key = std::to_string(size.width);
+    if (!Check(main->get_minimum_window_width() == size.width &&
+               main->get_minimum_window_height() == size.height, "工作台尺寸不正确") ||
+        !SaveWorkspace(screen, key + "-empty")) return false;
+
+    std::vector<RecentConnection> devices(3);
+    const char* names[] = {"工作室的 Mac", "家里的电脑", "旅行笔记本"};
+    for (int i = 0; i < 3; ++i) {
+      devices[i].remote_id = slint::SharedString(std::to_string(123456780 + i));
+      devices[i].formatted_id = slint::SharedString("123 456 " + std::to_string(780 + i));
+      devices[i].display_name = names[i];
+      devices[i].platform = i == 0 ? "macos" : "windows";
+      devices[i].online = i < 2;
+      devices[i].favorite = false;
+      devices[i].last_connected = "2026-12-15 13:17";
+    }
+    main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>(devices));
+    screen.Settle();
+    const float available = size.width - size.rail - 2 * size.gutter;
+    const float cards = main->get_recent_preview_width() * 3 + 2 * size.gap;
+    if (!Check(cards > available - 1 && cards < available + 1 &&
+               main->get_recent_preview_height() == size.preview, "最近连接卡片溢出") ||
+        !SaveWorkspace(screen, key)) return false;
+    if (size.width == 1156) {
+      int connected = 0;
+      main->on_recent_connect([&](slint::SharedString) { ++connected; });
+      main->on_connect_requested([&](slint::SharedString) { ++connected; });
+      main->on_format_remote_id([](slint::SharedString id) { return id; });
+      screen.Click(1059, 192);
+      if (!SaveWorkspace(screen, "picker")) return false;
+      screen.Click(848, 244, 3);
+      if (!SaveWorkspace(screen, "selected")) return false;
+      if (main->get_remote_id_input() != "123456780" || connected)
+        std::cerr << "选择设备后输入值为 " << std::string(main->get_remote_id_input()) << "，连接次数 " << connected << "\n";
+      if (!Check(main->get_remote_id_input() == "123456780" && !connected,
+                 "选择最近的设备只能回填地址")) return false;
+      main->set_remote_id_input("");
+    }
+    devices[0].favorite = true;
+    main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>(devices));
+    main->set_library_total(3);
+    main->set_library_online(2);
+    main->set_library_favorites(1);
+    main->set_work_page(1);
+    screen.Settle();
+    if (!SaveWorkspace(screen, key + "-devices")) return false;
+    screen.Click(size.width - size.gutter - 130, size.width == 1156 ? 114 : size.width == 942 ? 100 : 133);
+    if (!SaveWorkspace(screen, key + "-tiles")) return false;
+    main->set_work_page(3);
+    screen.Settle();
+    if (!SaveWorkspace(screen, key + "-transfer")) return false;
+    int opened = 0;
+    main->on_open_transfer([&](slint::SharedString id) { if (id == "test-peer") ++opened; });
+    TransferPeer target;
+    target.id = "test-peer";
+    target.name = names[0];
+    main->set_transfer_peers(std::make_shared<slint::VectorModel<TransferPeer>>(std::vector{target}));
+    screen.Settle();
+    screen.Click(size.width - size.gutter - 90, size.width == 1156 ? 193 : size.width == 942 ? 179 : 165);
+    if (!Check(opened == 1, "文件管理器入口应只打开所选会话一次")) return false;
+    main->set_work_page(0);
+    main->set_ip_direct_enabled(true);
+    main->set_lan_mode(true);
+    main->set_lan_listening(true);
+    main->set_lan_listener_ip("192.168.101.112");
+    main->set_lan_new_password("123456");
+    auto addresses = std::make_shared<slint::VectorModel<slint::SharedString>>(
+        std::vector<slint::SharedString>{"192.168.101.112", "192.168.1.105"});
+    main->set_lan_interfaces(addresses);
+    main->set_lan_interface_labels(addresses);
+    screen.Settle();
+    if (!SaveWorkspace(screen, key + "-lan")) return false;
+    main->hide();
+  }
+
+  // 整屏尺寸与交互稿一致时，系统任务栏和缩放不得改变首屏与封面尺寸。
+  const struct Viewport { int width, height, client_width, client_height; float preview; } starts[] = {
+      {1920, 1080, 1156, 786, 150}, {1536, 864, 1156, 710, 127}, {1440, 900, 1156, 746, 132},
+      {1366, 768, 1156, 663, 108}, {1280, 800, 1152, 695, 112}, {1280, 720, 1152, 615, 101},
+      {1152, 864, 1071, 710, 127}, {1024, 768, 952, 663, 108}, {960, 720, 893, 615, 101},
+      {810, 720, 786, 615, 101}, {800, 600, 776, 600, 98}, {960, 540, 893, 600, 98}};
+  for (const auto& start : starts) {
+    auto main = CreateMainWindow();
+    auto& screen = *platform.adapter;
+    main->set_workspace_chrome(true);
+    main->set_display_width(float(start.width));
+    main->set_display_height(float(start.height));
+    main->set_usable_width(float(start.width));
+    main->set_usable_height(float(start.height - 48));
+    if (!Check(main->get_minimum_window_width() == start.client_width &&
+               main->get_minimum_window_height() == start.client_height,
+               "首次打开的窗口应与交互预览的宽高一致")) return false;
+    main->set_local_id("862 459 731");
+    main->set_local_password("426835");
+    main->set_signal_connected(true);
+    main->set_ip_direct_enabled(false);
+    main->set_lan_mode(false);
+    main->set_account_stage(3);
+    main->set_account_nickname("林知夏");
+    std::vector<RecentConnection> devices(3);
+    const char* names[] = {"工作室的 Mac", "家里的电脑", "旅行笔记本"};
+    const char* identifiers[] = {"526918370", "318472905", "704186329"};
+    const char* formatted[] = {"526 918 370", "318 472 905", "704 186 329"};
+    for (int i = 0; i < 3; ++i) {
+      devices[i].remote_id = identifiers[i];
+      devices[i].formatted_id = formatted[i];
+      devices[i].last_connected = i == 0 ? "今天 09:35" : i == 1 ? "今天 04:42" : "12月15日 06:30";
+      devices[i].display_name = names[i];
+      devices[i].platform = i == 0 ? "macos" : "windows";
+      devices[i].online = i < 2;
+      devices[i].favorite = i == 0;
+    }
+    main->set_library_total(3);
+    main->set_library_online(2);
+    main->set_library_favorites(1);
+    main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>(devices));
+    main->window().set_size(slint::LogicalSize({float(start.client_width), float(start.client_height)}));
+    main->show();
+    screen.Settle();
+    const std::string key = "display-" + std::to_string(start.width) + "x" + std::to_string(start.height);
+    const float delta = main->get_recent_preview_height() - start.preview;
+    if (!SaveWorkspace(screen, key) ||
+        !Check(screen.extent.width == start.client_width && screen.extent.height == start.client_height,
+               "渲染尺寸必须与客户端申请的尺寸相同") ||
+        !Check(delta > -1 && delta < 1, "设备封面高度须与网页预览相差不到一个逻辑像素")) {
+      std::cerr << key << " 实际预览高度 " << main->get_recent_preview_height() << "\n";
+      return false;
+    }
+    if (start.width == 1440) {
+      // 使用工作区内的真实点击区域验证按钮，回调只记录事件，不操作测试机的窗口。
+      int minimized = 0, toggled = 0, closed = 0, gallery = 0;
+      main->on_minimize_main_window([&] { ++minimized; });
+      main->on_toggle_main_maximize([&] { ++toggled; });
+      main->on_close_main_window([&] { ++closed; });
+      main->on_open_gallery([&] { ++gallery; });
+      screen.Click(1051, 25);
+      screen.Click(1088, 25);
+      screen.Click(1125, 25);
+      if (!Check(minimized == 1 && toggled == 1 && closed == 1, "窗口按钮应分别响应最小化、最大化与关闭")) return false;
+      screen.Click(1008, 706);
+      if (!Check(main->get_phone_open(), "手机连接按钮打开本机设备码")) return false;
+      if (!SaveWorkspace(screen, key + "-phone")) return false;
+      screen.Click(40, 420);
+      if (!Check(!main->get_phone_open(), "点击遮罩退出手机连接")) return false;
+      screen.Click(49, 38);
+      if (!SaveWorkspace(screen, key + "-menu")) return false;
+      screen.Click(66, 94);
+      if (!Check(gallery == 1, "从品牌菜单进入桌面墙")) return false;
+      screen.Click(49, 38);
+      screen.Click(66, 124);
+      if (!Check(main->get_release_welcome_open(), "从品牌菜单查看版本说明")) return false;
+      main->set_release_welcome_open(false);
+      screen.Settle();
+    }
+    main->set_work_page(1);
+    screen.Settle();
+    if (!SaveWorkspace(screen, key + "-devices")) return false;
+    if (start.width == 1440) {
+      // 与账户同步的电脑和本机收藏是两个不同的数据源。
+      std::vector<crossdesk::ui::ComputerRow> rows;
+      for (const auto& [label, state] : std::vector<std::pair<const char*, const char*>>{
+               {"书房电脑", "online"}, {"办公室电脑", "online"}, {"旅行笔记本", "offline"},
+               {"工作室的 Mac", "lan"}}) {
+        crossdesk::ui::ComputerRow row{};
+        row.id = std::to_string(rows.size() + 1).c_str();
+        row.local = row.publishing = rows.empty();
+        row.label = label;
+        row.updated = "2026-12-15 13:17";
+        row.state = state;
+        row.platform = rows.size() == 3 ? "macOS" : "Windows";
+        rows.push_back(row);
+      }
+      main->set_computer_total(static_cast<int>(rows.size()));
+      main->set_account_computers(std::make_shared<slint::VectorModel<crossdesk::ui::ComputerRow>>(rows));
+      main->set_computer_status(2);
+      main->set_computer_publishing(true);
+      main->set_computer_local(true);
+      main->set_computer_network(true);
+      main->set_directory_account(true);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-computers")) return false;
+      main->set_directory_account(false);
+      main->set_work_page(2);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-history")) return false;
+      screen.Click(324, 113);
+      if (!Check(main->get_history_filter() == 1, "历史记录筛选电脑端")) return false;
+      screen.Click(392, 113);
+      if (!Check(main->get_history_filter() == 2, "历史记录筛选手机端")) return false;
+      main->set_work_page(3);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-transfer")) return false;
+      screen.Click(324, 113);
+      if (!Check(main->get_transfer_filter() == 1, "查看进行中的传输")) return false;
+      screen.Click(392, 113);
+      if (!Check(main->get_transfer_filter() == 2, "查看传输完成的文件")) return false;
+      screen.Click(276, 113);
+      if (!Check(main->get_transfer_filter() == 0, "返回所有传输")) return false;
+      screen.Click(1053, 112);
+      if (!Check(main->get_work_page() == 0, "新建传输返回连接验证页")) return false;
+    }
+    main->set_current_version("1.7.10");
+    main->set_mute_local_audio_available(true);
+    main->set_lock_on_disconnect_available(true);
+    main->set_pause_video_when_minimized(true);
+    main->set_mute_local_audio(true);
+    main->set_lock_on_disconnect_enabled(false);
+    main->set_workspace_quality(-1);
+    main->set_play_remote_audio(true);
+    bool writable = true;
+    int chosen_quality = -1;
+    main->on_save_workspace_quality([&](int value) {
+      chosen_quality = value;
+      return writable;
+    });
+    std::string preference;
+    main->on_save_workspace_setting([&](slint::SharedString option, bool) {
+      preference = std::string(option);
+      return writable;
+    });
+    if (start.width == 1440) {
+      screen.Click(83, 622);
+      if (!Check(main->get_work_page() == 4 && !main->get_settings_open(), "设置应在当前窗口内打开")) return false;
+    } else {
+      main->set_work_page(4);
+    }
+    screen.Settle();
+    if (!SaveWorkspace(screen, key + "-settings")) return false;
+    if (start.width == 1440) {
+      screen.Click(1065, 168);
+      if (!SaveWorkspace(screen, key + "-quality")) return false;
+      screen.Click(1020, 286, 4);
+      if (!Check(chosen_quality == 1 && main->get_workspace_quality() == 1 &&
+                     main->get_pause_video_when_minimized(), "选择高清且不改变高级设置")) return false;
+      writable = false;
+      screen.Click(1065, 244);
+      if (!Check(preference == "remote-audio" && main->get_play_remote_audio(), "保存出错时保留之前的开关值")) return false;
+      writable = true;
+      screen.Click(1065, 272);
+      if (!Check(!main->get_play_remote_audio() && main->get_mute_local_audio(), "远程声音与本机扬声器设置独立")) return false;
+      screen.Click(1065, 460);
+      if (!Check(preference == "lock" && main->get_lock_on_disconnect_enabled(), "锁屏开关写入独立配置")) return false;
+      screen.Click(1065, 385);
+      if (!Check(main->get_trusted_devices_open(), "本机访问应进入可信设备管理")) return false;
+      main->set_trusted_devices_open(false);
+      screen.Settle();
+      screen.Click(1065, 655);
+      if (!Check(main->get_settings_open(), "高级设置保留原配置弹窗")) return false;
+      main->set_settings_open(false);
+    }
+    main->set_work_page(0);
+    main->set_ip_direct_enabled(true);
+    main->set_lan_mode(true);
+    main->set_lan_listening(true);
+    main->set_lan_listener_ip("192.168.101.112");
+    auto addresses = std::make_shared<slint::VectorModel<slint::SharedString>>(
+        std::vector<slint::SharedString>{"192.168.101.112", "192.168.1.105"});
+    main->set_lan_interfaces(addresses);
+    main->set_lan_interface_labels(addresses);
+    main->set_lan_new_password("123456");
+    screen.Settle();
+    if (!SaveWorkspace(screen, key + "-lan")) return false;
+    if (start.width == 1440) {
+      main->set_account_stage(0);
+      main->set_id_connections_blocked(true);
+      main->set_signal_connected(false);
+      main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>());
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-empty")) return false;
+    }
+    main->hide();
+  }
+  return true;
+}
+
 bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -176,6 +589,7 @@ bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   for (int field = 0; field < 2; ++field) {
     main->set_account_origin("");
     main->set_account_label_input("");
+    main->set_account_advanced(true);
     main->set_account_open(true);
     screen.Settle();
     screen.Click(width / 2, height / 2 - 15 + field * 68);
@@ -186,6 +600,96 @@ bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
     if (!Check(!main->get_account_open() && closed == field + 1 && submitted == 0,
                "Escape must close the active account editor without starting a request")) return false;
   }
+  // 默认只打开邮箱表单，授权只在确认加入时触发，切换列表不发起连接。
+  int sends = 0, logins = 0, requests = 0;
+  main->on_account_action([&](slint::SharedString action) {
+    if (action == "send-email") ++sends;
+    if (action == "email-login") ++logins;
+  });
+  main->on_computer_action([&](slint::SharedString action, slint::SharedString value) {
+    if (action == "resolve" && value == "target") ++requests;
+  });
+  screen.Click(50, height - 30);
+  screen.Settle();
+  if (!Check(main->get_account_open() && !main->get_account_advanced(), "未能打开 QQ 邮箱登录")) return false;
+  screen.Click(width / 2, height / 2 - 27);
+  type("12345678");
+  screen.Click(width / 2 + 130, height / 2 + 44);
+  if (!Check(sends == 1 && main->get_account_email_input() == "12345678", "填写邮箱并请求验证码")) return false;
+  main->set_account_resend_after(30);
+  main->set_account_email_ready(true);
+  screen.Click(width / 2 + 130, height / 2 + 44);
+  screen.Click(width / 2 - 82, height / 2 + 44);
+  type("456789");
+  screen.Click(width / 2 - 188, height / 2 + 97);
+  screen.Click(width / 2 + 92, height / 2 + 174);
+  if (!Check(sends == 1 && logins == 1 && main->get_account_agreed() &&
+             main->get_account_mail_code() == "456789", "验证码和协议确认")) return false;
+  main->set_account_open(false);
+  screen.Settle();
+  if (!Check(main->get_account_mail_code().empty() && main->get_account_email_input().empty() &&
+             !main->get_account_agreed(), "关闭登录面板应清空输入")) return false;
+  main->set_account_stage(3);
+  main->set_computer_status(2);
+  main->set_computer_network(true);
+  crossdesk::ui::ComputerRow pc{};
+  pc.id = "target";
+  pc.label = "Desk";
+  pc.state = "online";
+  pc.platform = "Windows";
+  main->set_computer_total(1);
+  main->set_account_computers(std::make_shared<slint::VectorModel<crossdesk::ui::ComputerRow>>(std::vector{pc}));
+  screen.Click(50, 128);
+  screen.Settle();
+  if (!Check(main->get_work_page() == 1 && requests == 0, "导航不应自动连接")) return false;
+  screen.Click(344, 86);
+  if (!Check(main->get_directory_account() && requests == 0, "切换到同步电脑不应发起连接")) return false;
+  screen.Click(width - 72, 144);
+  screen.Settle();
+  if (!Check(main->get_computer_editing() == 1, "点击加入必须先确认")) return false;
+  screen.Key(slint::platform::key_codes::Escape);
+  screen.Settle();
+  if (!Check(!main->get_computer_editing() && !requests, "取消后仅作控制端")) return false;
+  screen.Click(width - 78, 284);
+  if (!Check(requests == 1, "点击电脑应只解析一次编号")) return false;
+  type("\n");
+  if (!Check(requests == 2, "焦点在电脑连接按钮上时可用回车发起连接")) return false;
+  pc.state = "offline";
+  main->set_account_computers(std::make_shared<slint::VectorModel<crossdesk::ui::ComputerRow>>(std::vector{pc}));
+  screen.Settle();
+  screen.Click(width - 78, 284);
+  if (!Check(requests == 2, "已离线的电脑不允许连接")) return false;
+  screen.Click(50, 220);
+  if (!Check(main->get_work_page() == 2 && requests == 2, "切换最近记录")) return false;
+  crossdesk::ui::RecentConnection entry{};
+  entry.remote_id = "recent-target";
+  entry.display_name = "Desk";
+  entry.last_connected = "2026-12-15 13:17";
+  auto records = std::make_shared<slint::VectorModel<crossdesk::ui::RecentConnection>>(std::vector{entry});
+  main->set_recent_connections(records);
+  int stars = 0, connections = 0;
+  main->on_recent_connect([&](slint::SharedString) { ++connections; });
+  main->on_recent_favorite([&](slint::SharedString id, bool favorite) {
+    if (id == "recent-target" && favorite != entry.favorite) ++stars;
+    entry.favorite = favorite;
+    records->set_row_data(0, entry);
+  });
+  screen.Settle();
+  screen.Click(width - 150, 143);
+  if (!Check(stars == 1 && entry.favorite && !connections, "星标只收藏当前记录，不发起远控")) return false;
+  screen.Click(width - 200, 84);
+  if (!Check(main->get_recent_favorites_only() && !connections, "只看收藏筛选")) return false;
+  screen.Click(width - 200, 84);
+  screen.Click(width - 150, 143);
+  if (!Check(!main->get_recent_favorites_only() && stars == 2 && !entry.favorite && !connections,
+             "再次点击取消收藏并恢复全部设备")) return false;
+  screen.Click(50, 82);
+  if (!Check(main->get_work_page() == 0, "返回远程协助")) return false;
+  screen.Settle();
+  screen.Click(293, 355);
+  if (!Check(stars == 3 && entry.favorite && !connections, "点击卡片内的收藏不能触发下方连接")) return false;
+  screen.Click(197, 365);
+  if (!Check(stars == 3 && connections == 1, "明确点击设备卡片只发起一次连接")) return false;
   main->hide();
   return true;
 }
@@ -203,15 +707,17 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   int selected_group = -1;
   main->on_recent_group_selected([&](int index) { selected_group = index; });
   screen.Settle();
-  const auto filter_closed = screen.Region(width - 170, 332, 140, 70);
-  screen.Click(width - 90, 304);
-  if (!Check(screen.Region(width - 170, 332, 140, 70) != filter_closed,
+  screen.Click(50, 220);
+  if (!Check(main->get_work_page() == 2, "分组筛选应在连接记录中打开")) return false;
+  const auto filter_closed = screen.Region(width - 170, 106, 140, 70);
+  screen.Click(width - 90, 84);
+  if (!Check(screen.Region(width - 170, 106, 140, 70) != filter_closed,
              "Group filter must reveal its contents while the pointer stays on the trigger")) return false;
   screen.Key(slint::platform::key_codes::Escape);
-  if (!Check(screen.Region(width - 170, 332, 140, 70) == filter_closed,
+  if (!Check(screen.Region(width - 170, 106, 140, 70) == filter_closed,
              "Escape must dismiss the group filter")) return false;
-  screen.Click(width - 90, 304);
-  screen.Click(width - 110, 399, 4);
+  screen.Click(width - 90, 84);
+  screen.Click(width - 110, 175, 4);
   if (!Check(selected_group == 2 && main->get_recent_group_index() == 2,
              "Group selection must survive a held click")) return false;
   // 在菜单项中心按住再松开，避开行间 7 像素的分隔线。
@@ -482,6 +988,8 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifySessionTools(*backend)) return 9;
+  if (!VerifyWorkspace(*backend)) return 8;
   if (!VerifyHomeInputFocus(*backend)) return 7;
   if (!VerifyStreamPopups(*backend)) return 1;
   if (!VerifyWorkbenchPopups(*backend)) return 2;

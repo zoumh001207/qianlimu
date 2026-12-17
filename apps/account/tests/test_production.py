@@ -60,11 +60,39 @@ class ProductionTest(unittest.TestCase):
         self.assertNotIn("127.0.0.1:18581:18581", live)
         self.assertNotIn("QLM_OUTBOX", live)
         self.assertIn("QLM_AUTHORITY:?", live)
+        self.assertIn("QLM_RTC_INDEX: /run/qlm-rtc/online", live)
+        self.assertIn("source: ./rtc-presence", live)
+        self.assertIn("create_host_path: false", live)
+        self.assertNotIn("rtc-presence", preview)
         self.assertIn("QLM_ORIGIN:?", live)
         with self.assertRaises(upgrade.Refused):
             prod.render_compose(live)
         with self.assertRaises(upgrade.Refused):
             prod.render_compose(preview.replace("127.0.0.1:18581", "0.0.0.0:18581"))
+
+    def test_index_only_allows_the_read_only_live_directory(self):
+        jar = {"type":"bind", "read_only":True, "source":str(upgrade.ACTIVE), "target":"/app/qianlimu.jar"}
+        index = {"type":"bind", "read_only":True, "source":str(self.root / "rtc-presence"), "target":"/run/qlm-rtc"}
+        path = "/run/qlm-rtc/online"
+        upgrade.verify_app_mounts([jar], None)
+        upgrade.verify_app_mounts([index, jar], path)
+        for mounts, value in (([jar], path), ([jar,index], None), ([jar,index], "/tmp/online"),
+                              ([jar,index,index], path), ([index,index], path), ([jar,dict(index,read_only=False)], path),
+                              ([jar,dict(index,source="/opt/qianlimu/rtc")], path), ([jar,dict(index,type="volume")], path)):
+            with self.assertRaises(upgrade.Refused):
+                upgrade.verify_app_mounts(mounts, value)
+        with patch.object(upgrade, "LIVE", False), self.assertRaises(upgrade.Refused):
+            upgrade.verify_app_mounts([jar,index], path)
+        with patch.object(upgrade.os, "geteuid", return_value=0):
+            wrong = self.root / "rtc-presence"
+            wrong.mkdir(mode=0o700)
+            with self.assertRaises(upgrade.Refused):
+                upgrade.check_index_directory(create=True)
+            self.assertEqual(wrong.stat().st_mode & 0o777, 0o700)
+            wrong.rmdir()
+            wrong.symlink_to(self.root)
+            with self.assertRaises(upgrade.Refused):
+                upgrade.check_index_directory(create=True)
 
     def test_real_hostname_required(self):
         self.assertEqual(self.common["QLM_ORIGIN"], "https://id.qianlimu.cn")
@@ -179,6 +207,14 @@ class ProductionTest(unittest.TestCase):
                 f"{self.root}\naccount\n" + json.dumps(bindings) + "\n" + json.dumps(app_mount)]
         with patch.object(upgrade, "run", side_effect=base):
             self.assertEqual(prod.containers(), {"account": application, "db": database})
+        app_mount.append({"Type":"bind","Destination":"/run/qlm-rtc","Source":str(self.root / "rtc-presence"),"RW":False})
+        extended = base[:2] + [f"{self.root}\naccount\n" + json.dumps(bindings) + "\n" + json.dumps(app_mount)]
+        with patch.object(upgrade, "run", side_effect=extended), patch.object(upgrade, "check_index_directory") as check:
+            self.assertEqual(prod.containers(), {"account": application, "db": database})
+            check.assert_called_once_with()
+        with patch.object(upgrade, "run", side_effect=[s.replace("rtc-presence","other") for s in extended]), \
+             self.assertRaises(upgrade.Refused):
+            prod.containers()
         for original, replacement in ((str(self.root), "other"), ("qianlimu-live_", "qianlimu_"),
                                       ("127.0.0.1", "0.0.0.0"), ("18582", "18581"), ('"RW": false','"RW": true')):
             with patch.object(upgrade, "run", side_effect=[s.replace(original, replacement) for s in base]), \

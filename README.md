@@ -8,13 +8,15 @@ QianLiMu is a remote desktop client based on CrossDesk v1.7.10. The project iden
 
 **Direct IP over a local network is the default.** Enter the address shown on the host, such as `192.168.1.20:52888`, and authenticate with its direct connection password. Public signaling, relay services and automatic update checks are disabled by default. Device ID sessions require an explicitly configured self-hosted server.
 
+**My computers.** Windows and Android clients can sign in with QQ Mail. Choose to add a Windows PC to your account to share its name and status. Selecting an online PC starts the regular access verification flow. This requires a matching account service, verified signaling status and explicit ID mode on both clients. See the [account guide](apps/account/README.md).
+
 **Accounts are optional.** Windows developers can use [local QQ Mail sign-in (中文)](apps/account/windows/README.md). Verifying an email address for the first time creates an account on that computer. This mode keeps WeChat disabled. The separate demo uses a test inbox. Android account access requires a trusted HTTPS site. Signing in does not grant remote control.
 
 [Opt-in public beta and operations (中文)](apps/rtc/README.md) · [Account deployment (中文)](apps/account/deploy/PRODUCTION.md) · [Local Android signing (中文)](apps/android/SIGNING_ZH.md)
 
 [中文说明](README_ZH.md) · [Account service and local preview](apps/account/README.md) · [LAN and configuration guide](docs/QIANLIMU.md) · [Build instructions](docs/BUILD_EN.md) · [License](LICENSE)
 
-![QianLiMu LAN home screen with sample connections](docs/images/qianlimu-home.png)
+![QianLiMu LAN home screen with sample connections](docs/images/qianlimu-workspace-lan.png)
 
 Original copyright notices and third-party licenses are retained. The archived upstream documentation below describes CrossDesk and its public services. See the guides above for QianLiMu settings and builds.
 

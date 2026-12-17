@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 280" width="440" height="280" fill="none">
+  <defs>
+    <linearGradient id="wing" x1="0" y1="36" x2="103" y2="5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f5ffff"/><stop offset="1" stop-color="#d6f0ff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="46" y1="22" x2="82" y2="72" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#e2f5ff"/><stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+  </defs>
+  <circle cx="450" cy="285" r="232" stroke="white" opacity=".18"/>
+  <circle cx="450" cy="285" r="177" stroke="white" opacity=".1"/>
+  <circle cx="450" cy="285" r="128" fill="white" opacity=".06"/>
+  <path d="M117 259C301 244 400 86 330 99c-59 12-30 84 139-51" stroke="white" stroke-width="1.6" opacity=".49" stroke-dasharray="6 7" stroke-linecap="round"/>
+  <g opacity=".91" transform="translate(304 146) scale(1.16) rotate(13 55 49)">
+    <path d="m34 52 11 37 55-79-56 18z" fill="#83c6ff"/>
+    <path d="m45 89 10-34 44-44z" fill="#bddfff"/>
+    <path d="M4 36.5 102 6c2-.7 3 .1.8 2L34 52 3.8 40c-2-1-1.7-2.6.2-3.5Z" fill="url(#wing)"/>
+    <path d="m47 58.5 55-52c.8-.5 2-.3 1.6 1.2L82.8 74c-.5 2-2.1 2-3.4 1.3Z" fill="url(#fold)"/>
+    <path d="M4 38.4 34 50l65-41-65 43zM47 58.5l55-52L49.6 58l32 17Z" fill="#fff" opacity=".44"/>
+  </g>
+</svg>

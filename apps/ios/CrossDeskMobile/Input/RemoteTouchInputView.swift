@@ -952,12 +952,15 @@ final class RemoteTouchSurface: UIView, UIGestureRecognizerDelegate {
             guard newScale != oldScale || previousFocus != focus else { return }
 
             let center = CGPoint(x: baseRect.midX, y: baseRect.midY - keyboardLift)
+            // 竖屏工具栏会在放大时收起。前一次焦点使用原有偏移，本次焦点回到全屏坐标系。
+            if keyboardViewportChanged == nil { keyboardLift = 0 }
+            let newCenterY = baseRect.midY - keyboardLift
             let mousePan = virtualMousePan ?? .zero
             let ratio = newScale / oldScale
             let proposedOffset = CGSize(
                 width: focus.x - center.x -
                     (previousFocus.x - center.x - viewportOffset.width - mousePan.width) * ratio,
-                height: focus.y - center.y -
+                height: focus.y - newCenterY -
                     (previousFocus.y - center.y - viewportOffset.height - mousePan.height) * ratio
             )
             if tip != nil { virtualMousePan = .zero }

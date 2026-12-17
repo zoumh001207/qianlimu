@@ -102,7 +102,7 @@ def exercise(expected):
             require(sql("SELECT COUNT(*) FROM qlm_user") == b"0" and
                     sql("SELECT COUNT(*) FROM qlm_session") == b"0", "授权取消后不应产生身份或会话")
             print("启动校验通过", selected, "已验证主机名、服务开关及空用户状态", flush=True)
-        require(sql("SELECT COUNT(*) FROM flyway_schema_history WHERE success=1 AND type='SQL'") == b"4",
+        require(sql("SELECT COUNT(*) FROM flyway_schema_history WHERE success=1 AND type='SQL'") == b"5",
                 "演练迁移数异常")
     require(not backup.temporary_exists(database), "临时数据库未退出")
     print("正式模式演练完成，微信取消、重复回调和数据库迁移通过。临时服务和数据库已退出。")

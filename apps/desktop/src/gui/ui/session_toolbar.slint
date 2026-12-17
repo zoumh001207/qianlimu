@@ -1,0 +1,190 @@
+import { WorkbenchButton } from "workbench_controls.slint";
+
+export struct SessionLabels {
+    quality: string, file: string, sound: string, mute: string, pen: string,
+    fullscreen: string, restore: string, disconnect: string, options: string,
+    show: string, hide: string, local: string, clear: string, undo: string,
+    done: string, view: string,
+}
+
+export struct SessionLine {
+    ax: float, ay: float, bx: float, by: float,
+}
+
+// 所有坐标以可见画面归一化。笔迹只保存在当前窗口，不发送给被控端。
+export component SessionDrawing inherits Rectangle {
+    in property <[SessionLine]> lines;
+    callback plot(string, float, float);
+    clip: true;
+    for segment in root.lines: Path {
+        // 限制每条线的脏区，标注时无需反复重绘整个视频面。
+        x: min(segment.ax, segment.bx) * root.width - 2px;
+        y: min(segment.ay, segment.by) * root.height - 2px;
+        width: abs(segment.ax - segment.bx) * root.width + 4px;
+        height: abs(segment.ay - segment.by) * root.height + 4px;
+        viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+        stroke: #ff435c; stroke-width: 3px;
+        MoveTo { x: max(0, segment.ax - segment.bx) * root.width / 1px + 2;
+                 y: max(0, segment.ay - segment.by) * root.height / 1px + 2; }
+        LineTo { x: max(0, segment.bx - segment.ax) * root.width / 1px + 2;
+                 y: max(0, segment.by - segment.ay) * root.height / 1px + 2; }
+    }
+    TouchArea {
+        private property <bool> in-stroke;
+        mouse-cursor: crosshair;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.in-stroke = true;
+                root.plot("begin", self.mouse-x / self.width, self.mouse-y / self.height);
+            }
+            if e.kind == PointerEventKind.cancel || e.kind == PointerEventKind.up { self.in-stroke = false; }
+        }
+        moved => {
+            if self.in-stroke && self.pressed {
+                root.plot("line", self.mouse-x / self.width, self.mouse-y / self.height);
+            }
+        }
+        scroll-event(e) => { accept }
+    }
+}
+
+component ToolButton inherits WorkbenchButton {
+    in property <string> label;
+    in property <bool> compact;
+    in property <bool> danger;
+    width: 78px; height: 39px;
+    text: self.compact ? "" : self.label;
+    tooltip: self.compact ? self.label : "";
+    quiet: true;
+    label-padding: 6px;
+    icon-size: 18px;
+    icon-gap: self.compact ? 0px : 6px;
+    border-radius: 10px;
+    text-color: self.danger ? #da304b : #1d3355;
+    icon-color: self.text-color;
+    hover-background: self.danger ? #ffe9ed : #e7f0ff;
+    pressed-background: self.danger ? #ffdee3 : #d6e6fc;
+}
+
+// 上方浮条提供常用操作，更多按钮保留完整的控制菜单和所有高级功能。
+export component SessionToolbar inherits Rectangle {
+    in property <SessionLabels> labels;
+    in property <string> name;
+    in property <string> latency;
+    in property <string> elapsed;
+    in property <bool> muted;
+    in property <bool> fullscreen;
+    in property <bool> viewing;
+    in property <bool> marking;
+    in property <bool> can-undo;
+    in-out property <bool> folded;
+    callback action(string);
+    private property <bool> compact: self.width < 680px;
+    private property <length> unit: (self.width - status.width - 80px) / 6;
+    height: self.folded ? 22px : 75px;
+    if !root.folded: Rectangle {
+        x: 0px; y: 0px; height: 55px; width: root.width;
+        border-radius: 17px;
+        background: #fafcfffa; border-width: 1px; border-color: #ffffffde;
+        drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #08275035;
+        TouchArea { scroll-event(e) => { accept } }
+    }
+    status := Rectangle {
+        visible: !root.folded && !root.marking;
+        x: 15px; y: 6px; height: 43px;
+        width: root.compact ? 116px : 129px;
+        Rectangle {
+            x: 2px; y: 8px; width: 7px; height: 7px;
+            border-radius: 4px; background: #13c495;
+        }
+        Text {
+            x: 16px; y: 0px; width: parent.width - 24px; height: 23px;
+            text: root.viewing ? root.labels.view + " · " + root.name : root.name;
+            color: #112440; font-size: 14px; font-weight: 700;
+            vertical-alignment: center; overflow: elide;
+        }
+        Image {
+            x: 0px; y: 25px; height: 14px; width: 14px;
+            source: @image-url("icons/room-signal.svg"); colorize: #079570;
+        }
+        Text {
+            x: 17px; y: 22px; height: 19px; width: 46px;
+            text: root.latency; color: #008362; font-size: 11px; font-weight: 600;
+            vertical-alignment: center; overflow: elide;
+        }
+        Text {
+            x: 64px; y: 22px; height: 19px; width: parent.width - self.x;
+            text: root.elapsed; color: #526983; font-size: 11px; vertical-alignment: center; overflow: elide;
+        }
+        Rectangle { x: parent.width - 1px; y: 8px; width: 1px; height: 27px; background: #d9e4f6; }
+    }
+    if !root.folded && !root.marking: Rectangle {
+        x: status.x + status.width + 5px; y: 8px; height: 39px; width: root.width - self.x - 9px;
+        quality := ToolButton {
+            x: 0px; width: root.unit; compact: root.compact;
+            icon-image: @image-url("icons/room-quality.svg"); label: root.labels.quality;
+            clicked => { root.action("quality"); }
+        }
+        files := ToolButton {
+            x: quality.x + quality.width; width: root.unit + 8px; compact: root.compact; enabled: !root.viewing;
+            icon-image: @image-url("icons/room-files.svg"); label: root.labels.file;
+            clicked => { root.action("files"); }
+        }
+        audio := ToolButton {
+            x: files.x + files.width; width: root.unit; compact: root.compact;
+            icon-image: root.muted ? @image-url("icons/room-mute.svg") : @image-url("icons/room-sound.svg");
+            label: root.muted ? root.labels.mute : root.labels.sound;
+            clicked => { root.action("audio"); }
+        }
+        pen := ToolButton {
+            x: audio.x + audio.width; width: root.unit; compact: root.compact; enabled: !root.viewing;
+            icon-image: @image-url("icons/room-pen.svg"); label: root.labels.pen;
+            clicked => { root.action("pen"); }
+        }
+        full := ToolButton {
+            x: pen.x + pen.width; width: root.unit; compact: root.compact;
+            icon-image: root.fullscreen ? @image-url("icons/room-restore.svg") : @image-url("icons/room-full.svg");
+            label: root.fullscreen ? root.labels.restore : root.labels.fullscreen;
+            clicked => { root.action("full"); }
+        }
+        more := ToolButton {
+            x: full.x + full.width; width: 36px; compact: true;
+            icon-image: @image-url("icons/room-more.svg"); label: root.labels.options;
+            clicked => { root.action("more"); }
+        }
+        Rectangle { x: more.x + more.width + 2px; y: 6px; width: 1px; height: 27px; background: #d9e4f6; }
+        ToolButton {
+            x: more.x + more.width + 6px; width: parent.width - self.x; compact: root.compact; danger: true;
+            icon-image: @image-url("icons/room-end.svg"); label: root.labels.disconnect;
+            clicked => { root.action("end"); }
+        }
+    }
+    if root.marking: Rectangle {
+        x: 15px; y: 8px; height: 39px; width: root.width - 27px;
+        Image { x: 5px; width: 20px; height: 20px; source: @image-url("icons/room-pen.svg"); colorize: #2063fb; }
+        Text {
+            x: 34px; width: parent.width - 301px; height: 39px; color: #1d3355; font-size: 13px;
+            text: root.labels.local; vertical-alignment: center; overflow: elide;
+        }
+        ToolButton {
+            x: parent.width - 257px; label: root.labels.undo; enabled: root.can-undo;
+            icon-image: @image-url("icons/room-undo.svg"); clicked => { root.action("undo"); }
+        }
+        ToolButton {
+            x: parent.width - 177px; label: root.labels.clear; enabled: root.can-undo;
+            icon-image: @image-url("icons/room-delete.svg"); clicked => { root.action("clear"); }
+        }
+        WorkbenchButton {
+            x: parent.width - 93px; width: 88px; height: 39px; text: root.labels.done; primary: true;
+            clicked => { root.action("done"); }
+        }
+    }
+    if !root.marking: WorkbenchButton {
+        x: (root.width - self.width) / 2; y: root.folded ? 0px : 53px; width: 44px; height: 22px;
+        border-radius: 7px; soft: true; normal-background: #f3f8fffa; hover-background: white;
+        icon-image: root.folded ? @image-url("icons/room-down.svg") : @image-url("icons/room-up.svg");
+        icon-size: 15px; icon-color: #425d85;
+        tooltip: root.folded ? root.labels.show : root.labels.hide;
+        clicked => { root.folded = !root.folded; }
+    }
+}

@@ -119,6 +119,18 @@ bool IsPublicControllerId(const std::string& id) {
           IsRemoteId(id.substr(4)));
 }
 
+// 主控历史按文件修改时间排序，界面也使用相同的时间。文件时钟和系统时钟的起点可能不同。
+int64_t ConnectionTime(const std::filesystem::path& path) {
+  using Seconds = std::chrono::duration<long double>;
+  std::error_code error;
+  const auto modified = std::filesystem::last_write_time(path, error);
+  if (error) return 0;
+  const Seconds file_now = std::filesystem::file_time_type::clock::now().time_since_epoch();
+  const Seconds system_now = std::chrono::system_clock::now().time_since_epoch();
+  const Seconds since_epoch = modified.time_since_epoch();
+  return static_cast<int64_t>(since_epoch.count() + std::round((system_now - file_now).count()));
+}
+
 bool SetConnectionTime(const std::filesystem::path& path, int64_t connected_at) {
   using FileTime = std::filesystem::file_time_type;
   using Seconds = std::chrono::duration<long double>;
@@ -299,6 +311,26 @@ uint64_t Thumbnail::PasswordRevision(const std::string& id) {
   return password_revisions_[id];
 }
 
+bool Thumbnail::SetFavorite(const std::string& id, bool favorite) try {
+  if (!IsRemoteId(id) && !IsLanRecordId(id)) return false;
+  std::lock_guard lock(mutex_);
+  const auto path = std::filesystem::path(save_path_) / (id + ".json");
+  RecentConnection existing;
+  if (!ReadRecord(path, &existing, ReadMode::Edit) || !existing.controller_id.empty()) return false;
+  if (existing.favorite == favorite) return true;
+  // 只更新已有主控记录的星标，不改连接顺序、预览或已保存的凭据。
+  std::ifstream input(path, std::ios::binary);
+  auto record = nlohmann::json::parse(input, nullptr, false);
+  input.close();
+  if (!record.is_object() || record.value("remote_id", "") != id ||
+      record.value("credential_store", "") == "delete") return false;
+  if (favorite) record["favorite"] = true;
+  else record.erase("favorite");
+  return WriteMetadata(path, record, std::filesystem::last_write_time(path));
+} catch (const std::exception&) {
+  return false;
+}
+
 Thumbnail::PasswordEditResult Thumbnail::EditConnectionPassword(
     const std::string& id, const std::string& password) try {
   if (!IsRemoteId(id) && !IsLanRecordId(id)) return PasswordEditResult::Failed;
@@ -358,6 +390,7 @@ bool Thumbnail::WriteRecord(const RecentConnection& connection, std::optional<Fi
     record["connected_at"] = connection.connected_at;
     return WriteMetadata(path, record, modified, connection.connected_at);
   }
+  if (connection.favorite) record["favorite"] = true;
   record["kind"] = connection.lan.address.empty() ? "cloud_id" : "lan_direct";
   record["lan"] = {{"address", connection.lan.address}, {"port", connection.lan.port}};
   if (connection.remember_password) {
@@ -445,6 +478,7 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
         return false;
     } else if (kind != "cloud_id" || !IsRemoteId(connection->remote_id))
       return false;
+    connection->favorite = record.contains("favorite") && record.at("favorite") == true;
     const bool domain = lan::IsDnsName(connection->lan.address);
     const bool metadata_only = mode == ReadMode::Metadata || mode == ReadMode::Edit;
     const auto store = record.value("credential_store", "");
@@ -760,6 +794,7 @@ int Thumbnail::LoadThumbnailLocked(
     if (path.extension() == ".json") {
       const auto it = records.find(path.stem().string());
       if (it != records.end()) {
+        if (it->second.controller_id.empty()) it->second.connected_at = ConnectionTime(path);
         recent_connections.emplace_back(it->first, it->second);
       }
     } else if (!save_previews_ && path.extension() == ".png" &&

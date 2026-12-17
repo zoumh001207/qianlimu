@@ -1,0 +1,494 @@
+import React, { useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  CircleHelp,
+  Copy,
+  Eye,
+  EyeOff,
+  History,
+  LayoutGrid,
+  Maximize2,
+  Minus,
+  Monitor,
+  MonitorSmartphone,
+  MonitorUp,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  Square,
+  X,
+} from 'lucide-react'
+import {
+  DeviceCard,
+  DemoHint,
+  Favorite,
+  HistoryPanel,
+  ModeSelect,
+  More,
+  NoResults,
+  Online,
+  Preferences,
+  ProfileChip,
+  Tool,
+  TransferHub,
+} from './common'
+import { DeviceThumb, Mark, OSIcon, Plane } from './art'
+import { cleanID, formatID, matchesDevice, type Mode, type Device } from './data'
+import { useOrbit } from './state'
+import { Remote } from './remote'
+
+const pcNav = [
+  { id: 'control', name: '远程控制', icon: MonitorUp },
+  { id: 'devices', name: '我的设备', icon: MonitorSmartphone },
+  { id: 'transfers', name: '文件传输', icon: ArrowLeftRight },
+  { id: 'history', name: '连接记录', icon: History },
+  { id: 'settings', name: '设置', icon: Settings },
+]
+function PcNavButton({ item }: { item: (typeof pcNav)[number] }) {
+  const { route, go, state } = useOrbit()
+  const running = state.transfers.filter((t) => t.state === 'running').length
+  const Icon = item.icon
+  return (
+    <button
+      className="pc-nav-action"
+      aria-current={route.tab === item.id ? 'page' : undefined}
+      onClick={() => go('pc/' + item.id)}
+      title={item.name}
+    >
+      <Icon size={20} />
+      <span>{item.name}</span>
+      {item.id === 'transfers' && running > 0 && <i aria-hidden="true">{running}</i>}
+    </button>
+  )
+}
+function Sidebar() {
+  const { setModal } = useOrbit()
+  return (
+    <aside className="pc-sidebar">
+      <div className="pc-brand">
+        <Mark size={32} />
+        <b>千里目</b>
+      </div>
+      <nav aria-label="电脑客户端菜单">
+        {pcNav.slice(0, -1).map((item) => (
+          <PcNavButton key={item.id} item={item} />
+        ))}
+      </nav>
+      <div className="pc-side-bottom">
+        <button className="pc-nav-action" onClick={() => setModal({ type: 'guide' })} title="使用帮助">
+          <CircleHelp size={20} />
+          <span>使用帮助</span>
+        </button>
+        <PcNavButton item={pcNav[4]} />
+        <ProfileChip />
+      </div>
+    </aside>
+  )
+}
+export function LocalInfo() {
+  const {
+    self,
+    state: { prefs },
+    copy,
+    setDevice,
+    toast,
+    setPrefs,
+  } = useOrbit()
+  const [show, setShow] = useState(false)
+  function refresh() {
+    const code = String(
+      ((Number(self.code) - 100000 + 137421 + Math.floor(Math.random() * 370000)) % 900000) + 100000,
+    )
+    setDevice(self.id, { code })
+    setShow(true)
+    toast('临时验证码已刷新，原验证码已失效')
+  }
+  return (
+    <div className="local-info">
+      <svg
+        className="orbit-lines"
+        viewBox="0 0 440 280"
+        fill="none"
+        preserveAspectRatio="xMaxYMid slice"
+        aria-hidden="true"
+      >
+        <circle cx="450" cy="285" r="232" stroke="white" opacity=".18" />
+        <circle cx="450" cy="285" r="177" stroke="white" opacity=".1" />
+        <circle cx="450" cy="285" r="128" fill="white" opacity=".06" />
+        <path
+          d="M117 259C301 244 400 86 330 99c-59 12-30 84 139-51"
+          stroke="white"
+          strokeWidth="1.6"
+          opacity=".49"
+          strokeDasharray="6 7"
+          strokeLinecap="round"
+        />
+      </svg>
+      <Plane white />
+      <div className="local-heading">
+        <h2>本机信息</h2>
+        <button
+          className="allow-state"
+          onClick={() => {
+            setPrefs({ allow: !prefs.allow })
+            toast(prefs.allow ? '已关闭本机连接' : '本机已允许连接')
+          }}
+          title={prefs.allow ? '点击关闭本机连接' : '点击允许连接本机'}
+        >
+          <i className={'dot' + (prefs.allow ? '' : ' off')} />
+          {prefs.allow ? '允许连接' : '连接已关闭'}
+        </button>
+      </div>
+      <div className="identity-block">
+        <span>本机设备码</span>
+        <div>
+          <strong>{formatID(self.id)}</strong>
+          <Tool label="复制本机设备码" onClick={() => copy(self.id)}>
+            <Copy size={17} />
+          </Tool>
+        </div>
+      </div>
+      <div className="identity-block code-block">
+        <span>临时验证码</span>
+        <div>
+          <strong className={show ? '' : 'hidden-code'}>{show ? self.code : '••••••'}</strong>
+          <Tool label={show ? '隐藏验证码' : '显示验证码'} onClick={() => setShow(!show)}>
+            {show ? <EyeOff size={18} /> : <Eye size={18} />}
+          </Tool>
+          <Tool label="复制验证码" onClick={() => copy(self.code, '验证码')}>
+            <Copy size={16} />
+          </Tool>
+          <Tool label="刷新验证码" onClick={refresh}>
+            <RefreshCw size={16} />
+          </Tool>
+        </div>
+      </div>
+    </div>
+  )
+}
+export function ConnectForm({ phone = false }: { phone?: boolean }) {
+  const { devices, request, validateID, byID, client, self } = useOrbit()
+  const [val, setVal] = useState('')
+  const [mode, setMode] = useState<Mode>('control')
+  const [err, setErr] = useState('')
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('pointerdown', outside)
+    window.addEventListener('keydown', esc)
+    return () => {
+      window.removeEventListener('pointerdown', outside)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [])
+  const validate = (s: string) => validateID(s, client)
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setOpen(false)
+    const error = validate(val)
+    if (error) {
+      setErr(error)
+      input.current?.focus()
+      return
+    }
+    request(byID(cleanID(val))!, mode, true, client)
+  }
+  function pick(d: Device) {
+    setVal(formatID(d.id))
+    setErr('')
+    setOpen(false)
+    input.current?.focus()
+  }
+  const field = 'code-input-' + (phone ? 'mobile' : 'pc')
+  return (
+    <form className="connect-form" onSubmit={submit} noValidate>
+      {!phone && <h2>连接远程设备</h2>}
+      <div className="device-input-wrap" ref={box}>
+        <div className={'device-input ' + (err ? 'error' : '')}>
+          <input
+            aria-label="远程设备码"
+            autoComplete="off"
+            inputMode="numeric"
+            maxLength={15}
+            ref={input}
+            placeholder="请输入对方的设备码"
+            value={val}
+            onChange={(e) => {
+              const v = e.target.value
+              setVal(v)
+              setOpen(false)
+              if (err) setErr(validate(v))
+            }}
+            aria-describedby={err ? field : undefined}
+            aria-invalid={!!err}
+          />
+          {val && (
+            <Tool
+              label="清空设备码"
+              onClick={() => {
+                setVal('')
+                setErr('')
+                input.current?.focus()
+              }}
+            >
+              <X size={15} />
+            </Tool>
+          )}
+          <button
+            type="button"
+            aria-label="选择演示设备码"
+            aria-expanded={open}
+            className="icon-btn device-menu-toggle"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <ChevronUp size={19} /> : <ChevronDown size={19} />}
+          </button>
+        </div>
+        {err && (
+          <p className="field-error" role="alert" id={field}>
+            {err}
+          </p>
+        )}
+        {open && (
+          <div className="recent-list">
+            <span>选择一台演示设备</span>
+            {devices.map((d) => (
+              <button key={d.id} type="button" onClick={() => pick(d)}>
+                <OSIcon os={d.os} size={16} />
+                <b className="ellipsis">{d.name}</b>
+                <span>{formatID(d.id)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <ModeSelect mode={mode} choose={setMode} />
+      {phone && (
+        <div className="sample-pick">
+          <span>试用设备码</span>
+          {devices.slice(0, 2).map((d) => (
+            <button key={d.id} type="button" onClick={() => pick(d)}>
+              {formatID(d.id)}
+            </button>
+          ))}
+          {client === 'app' && (
+            <button className="sample-local" type="button" onClick={() => pick(self)}>
+              <Monitor size={15} />
+              PC 本机　{formatID(self.id)}
+            </button>
+          )}
+        </div>
+      )}
+      <button className="btn primary full" type="submit">
+        {mode === 'send' ? '连接并传输' : '发起连接'}
+      </button>
+    </form>
+  )
+}
+function ControlPanel() {
+  const { go, state, devices, pairFromMobile } = useOrbit()
+  const recent = (d: Device) => state.events.find((e) => e.host === d.id)?.start ?? 0
+  const sorted = [...devices].sort((a, b) => recent(b) - recent(a))
+  return (
+    <div className="pc-home">
+      <div className="pair-grid">
+        <LocalInfo />
+        <ConnectForm />
+      </div>
+      <div className="section-title">
+        <h2>最近连接</h2>
+        <button className="plain-action" onClick={() => go('pc/devices')}>
+          全部设备
+          <ChevronRight size={16} />
+        </button>
+      </div>
+      <div className="device-cards">
+        {sorted.slice(0, 3).map((d) => (
+          <DeviceCard device={d} key={d.id} />
+        ))}
+      </div>
+      <div className="pc-footnote">
+        <DemoHint />
+        <button onClick={pairFromMobile}>
+          <MonitorSmartphone size={15} />
+          用手机连接本机
+          <ChevronRight size={15} />
+        </button>
+      </div>
+    </div>
+  )
+}
+export function DeviceLibrary() {
+  const { devices, request, setModal } = useOrbit()
+  const [filter, setFilter] = useState(0)
+  const [query, setQuery] = useState('')
+  const [grid, setGrid] = useState(false)
+  const show = devices.filter(
+    (d) =>
+      (filter === 0 || (filter === 1 && d.online) || (filter === 2 && d.favorite)) && matchesDevice(d, query),
+  )
+  return (
+    <section className="device-library">
+      <div className="hub-tools device-filter">
+        <div className="hub-tabs" role="group" aria-label="筛选设备">
+          {['全部设备', '在线', '收藏'].map((label, i) => (
+            <button key={label} aria-pressed={filter === i} onClick={() => setFilter(i)}>
+              {label}{' '}
+              <span>
+                {devices.filter((d) => i === 0 || (i === 1 && d.online) || (i === 2 && d.favorite)).length}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="device-filter-actions">
+          <div className="search small">
+            <Search size={16} />
+            <input
+              aria-label="搜索设备"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="设备名或设备码"
+            />
+            {query && (
+              <Tool label="清空搜索" onClick={() => setQuery('')}>
+                <X size={15} />
+              </Tool>
+            )}
+          </div>
+          <Tool label={grid ? '切换列表视图' : '切换网格视图'} pressed={grid} onClick={() => setGrid(!grid)}>
+            {grid ? <PanelLeft size={18} /> : <LayoutGrid size={18} />}
+          </Tool>
+          <button className="btn primary small" onClick={() => setModal({ type: 'add' })}>
+            <Plus size={16} />
+            添加设备
+          </button>
+        </div>
+      </div>
+      {show.length ? (
+        grid ? (
+          <div className="device-cards">
+            {show.map((d) => (
+              <DeviceCard key={d.id} device={d} />
+            ))}
+          </div>
+        ) : (
+          <div className="list-panel">
+            {show.map((d) => (
+              <div className="library-device" key={d.id}>
+                <button className="library-pick" onClick={() => request(d)}>
+                  <DeviceThumb d={d} />
+                  <span className="event-name">
+                    <b className="ellipsis">{d.name}</b>
+                    <small>{d.model}</small>
+                  </span>
+                </button>
+                <span className="list-id">{formatID(d.id)}</span>
+                <Online device={d} />
+                <Favorite device={d} />
+                <button className="btn small soft" onClick={() => request(d)}>
+                  {d.online ? '远程控制' : '唤醒设备'}
+                </button>
+                <More device={d} />
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        <NoResults
+          title="没有找到设备"
+          desc="检查输入的名称或设备码，也可以更改筛选条件。"
+          onClear={() => {
+            setQuery('')
+            setFilter(0)
+          }}
+        />
+      )}
+    </section>
+  )
+}
+export function PcClient() {
+  const { route, remote, expanded, setExpanded, go } = useOrbit()
+  const [min, setMin] = useState(false)
+  useEffect(() => setMin(false), [route])
+  const title = pcNav.find((n) => n.id === route.tab)?.name || '远程控制'
+  return (
+    <div
+      className={'pc-stage' + (remote ? ' session-stage' : '') + (expanded ? ' window-max' : '')}
+      id="workspace"
+      tabIndex={-1}
+    >
+      {remote ? (
+        <div className="pc-window remote-shell">
+          <Remote key={route.host + '-' + route.mode} />
+        </div>
+      ) : min ? (
+        <button className="minimized" onClick={() => setMin(false)}>
+          <Mark size={36} />
+          <span>
+            <b>千里目</b>
+            <small>点击还原窗口</small>
+          </span>
+          <Maximize2 size={18} />
+        </button>
+      ) : (
+        <div className="pc-window">
+          <Sidebar />
+          <main className="pc-body">
+            <div className="pc-titlebar">
+              <h1>{title}</h1>
+              <div className="window-tools">
+                <Tool
+                  label="最小化"
+                  onClick={() => {
+                    setMin(true)
+                    setExpanded(false)
+                  }}
+                >
+                  <Minus size={17} />
+                </Tool>
+                <Tool label={expanded ? '还原窗口' : '最大化'} onClick={() => setExpanded(!expanded)}>
+                  <Square size={14} />
+                </Tool>
+                <Tool
+                  label="关闭客户端"
+                  css="window-close"
+                  onClick={() => {
+                    setExpanded(false)
+                    go('home')
+                  }}
+                >
+                  <X size={17} />
+                </Tool>
+              </div>
+            </div>
+            <div className="pc-content" key={route.tab}>
+              {route.tab === 'devices' ? (
+                <DeviceLibrary />
+              ) : route.tab === 'transfers' ? (
+                <TransferHub />
+              ) : route.tab === 'history' ? (
+                <HistoryPanel />
+              ) : route.tab === 'settings' ? (
+                <Preferences />
+              ) : (
+                <ControlPanel />
+              )}
+            </div>
+          </main>
+        </div>
+      )}
+    </div>
+  )
+}

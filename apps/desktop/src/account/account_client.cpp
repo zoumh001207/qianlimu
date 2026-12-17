@@ -10,8 +10,11 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cstdint>
 #include <cstdlib>
 #include <stdexcept>
+#include <set>
+#include <utility>
 
 namespace qianlimu::account {
 namespace {
@@ -47,6 +50,28 @@ LoginMethods ReadMethods(const nlohmann::json& data) {
   if (!email) return wechat ? LoginMethods::Wechat : LoginMethods::Disabled;
   if (qq) return wechat ? LoginMethods::QqWechat : LoginMethods::Qq;
   return wechat ? LoginMethods::EmailWechat : LoginMethods::Email;
+}
+
+std::string Mailbox(std::string value) {
+  const auto first = value.find_first_not_of(' ');
+  if (first == std::string::npos) return {};
+  value = value.substr(first, value.find_last_not_of(' ') - first + 1);
+  if (value.size() >= 5 && value.size() <= 12 && value.find_first_not_of("0123456789") == std::string::npos)
+    value += "@qq.com";
+  for (auto& c : value) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  auto at = value.find('@');
+  if (at == 0 || at > 64 || (value.substr(at) != "@qq.com" && value.substr(at) != "@qianlimu.test") ||
+      value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789._+-") != at ||
+      std::string_view("._+-").find(value[0]) != std::string_view::npos) return {};
+  return value;
+}
+
+bool HexString(std::string_view value, size_t n) {
+  return value.size() == n && value.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+bool Identifier(std::string_view value) {
+  return value.size() == 9 && value.front() != '0' && value.find_first_not_of("0123456789") == std::string::npos;
 }
 
 bool ValidCode(std::string_view value) {
@@ -195,7 +220,7 @@ std::string ConfiguredOrigin(const std::filesystem::path& directory) {
       return CanonicalOrigin(crossdesk::private_file::Read(file));
     }
   } catch (...) { return {}; }
-  return "http://127.0.0.1:18581";
+  return kOfficialOrigin;
 }
 
 Client::Client(const std::filesystem::path& directory) : Client(directory, ConfiguredOrigin(directory)) {}
@@ -234,6 +259,11 @@ bool Client::SetOrigin(std::string_view origin) {
 void Client::ClearCredentials() {
   Erase(ticket_);
   Erase(token_);
+  Erase(email_);
+  Erase(payload_);
+  agreement_.clear();
+  email_until_ = retry_mail_ = {};
+  ClearDirectory();
 }
 
 void Client::Reset(Stage stage) {
@@ -271,7 +301,50 @@ void Client::Start(std::string label) {
   Launch(Operation::Create);
 }
 
+void Client::RememberOrigin() {
+  if (!remember_origin_) return;
+  try {
+    crossdesk::private_file::Write(directory_ / "portal-origin", origin_);
+    remember_origin_ = false;
+  } catch (...) {
+    // 目录只读时，当前进程仍可继续使用已验证的站点。
+  }
+}
+
+void Client::SendEmail(std::string email) {
+  if (origin_.empty() || view_.stage == Stage::InvalidOrigin || job_.valid() || !token_.empty() ||
+      !ticket_.empty() || Clock::now() < retry_mail_) return;
+  auto address = Mailbox(std::move(email));
+  if (address.empty()) { view_.stage = Stage::InvalidEmail; return; }
+  Reset(Stage::Starting);
+  email_ = std::move(address);
+  Launch(Operation::SendEmail);
+}
+
+void Client::SignIn(std::string email, std::string code, bool agreed, std::string label) {
+  if (job_.valid() || !token_.empty() || !ticket_.empty() || origin_.empty()) return;
+  if (email_.empty() || email_ != Mailbox(std::move(email)) || Clock::now() >= email_until_ ||
+      code.size() != 6 || code.find_first_not_of("0123456789") != std::string::npos) {
+    view_.stage = Stage::InvalidMailCode;
+  } else if (!agreed) {
+    view_.stage = Stage::AgreementRequired;
+  } else {
+    if (label.empty()) label = kLabel;
+    if (!SafeDisplayName(label)) { view_.stage = Stage::InvalidLabel; Erase(code); return; }
+    view_.stage = Stage::Starting;
+    view_.device_label = std::move(label);
+    payload_ = nlohmann::json{{"code",code},{"agreement",agreement_}}.dump();
+    Launch(Operation::SignIn);
+  }
+  Erase(code);
+}
+
 void Client::Cancel() {
+  CancelResolve();
+  if (!job_.valid() && token_.empty() && ticket_.empty() && (!email_.empty() || view_.stage >= Stage::EmailSent)) {
+    Reset(Stage::Idle);
+    return;
+  }
   if (view_.stage == Stage::InvalidLabel || view_.methods != LoginMethods::Unknown) {
     Reset(Stage::Idle);
     return;
@@ -306,6 +379,173 @@ void Client::Logout() {
   view_ = View{};
   view_.stage = Stage::SigningOut;
   if (!job_.valid()) Launch(Operation::Revoke);
+}
+
+bool Client::Ready() const {
+  return view_.stage == Stage::SignedIn && !token_.empty() && !job_.valid() &&
+         !cancel_ && !logout_ && Remaining(Clock::now()) > 0s && Clock::now() >= directory_retry_;
+}
+
+void Client::ClearDirectory() {
+  CancelResolve();
+  Erase(context_);
+  self_id_.clear();
+  self_label_.clear();
+  publishing_ = false;
+  next_directory_ = next_beat_ = directory_retry_ = {};
+  view_.computers.clear();
+  view_.directory = DirectoryStatus::Empty;
+  view_.syncing = false;
+}
+
+void Client::SetDirectoryVisible(bool visible) {
+  if (visible == directory_visible_) return;
+  directory_visible_ = visible;
+  if (!visible) CancelResolve();
+  else next_directory_ = {};
+}
+
+void Client::RefreshComputers() {
+  if (!Ready()) return;
+  view_.syncing = true;
+  if (view_.directory == DirectoryStatus::Empty) view_.directory = DirectoryStatus::Loading;
+  Launch(Operation::Computers);
+}
+
+void Client::JoinComputer(std::string label) {
+  if (!Ready() || context_.empty() || publishing_) return;
+  if (label.empty()) label = view_.device_label.empty() ? kLabel : view_.device_label;
+  if (!SafeDisplayName(label)) { view_.directory = DirectoryStatus::InvalidName; return; }
+  Publish(true, std::move(label), Clock::now());
+}
+
+void Client::LeaveComputer() {
+  if (!Ready() || self_id_.empty()) return;
+  payload_ = nlohmann::json{{"id", self_id_}, {"expectedLabel", self_label_}}.dump();
+  view_.syncing = true;
+  Launch(Operation::Leave);
+}
+
+void Client::Publish(bool join, std::string label, Clock::time_point now) {
+  // 私钥仅在设备原有的身份存储里使用。签名不接收来自服务器的任意文本。
+  next_beat_ = now + 20s;
+  try {
+    auto local = host_ ? host_() : HostStatus{};
+    if (!local.sign || !HexString(local.key, 64) || !HexString(context_, 64) ||
+        (local.state != "online" && local.state != "paused" && local.state != "lan" && local.state != "connecting") ||
+        (local.state == "online" ? !Identifier(local.peer) : !local.peer.empty())) {
+      view_.directory = DirectoryStatus::NoIdentity;
+      return;
+    }
+    auto message = "qianlimu.computer.v1\n" + context_ + (join ? "\njoin\n" : "\nbeat\n") +
+                   self_id_ + "\n" + local.state + "\n" + local.peer + "\n" + local.key;
+    auto signature = local.sign(message);
+    if (!HexString(signature, 128)) { view_.directory = DirectoryStatus::NoIdentity; return; }
+    auto report = nlohmann::json{{"id", self_id_}, {"state", local.state}, {"peer", local.peer},
+                                 {"key", local.key}, {"signature", signature}};
+    if (join) report["label"] = std::move(label);
+    payload_ = report.dump();
+    view_.syncing = true;
+    Launch(join ? Operation::Join : Operation::Heartbeat, now);
+  } catch (...) {
+    view_.directory = DirectoryStatus::NoIdentity;
+  }
+}
+
+void Client::CancelResolve() {
+  want_resolve_ = false;
+  resolved_peer_.clear();
+}
+
+void Client::Resolve(std::string id) {
+  if (!Ready() || !directory_visible_) return;
+  for (const auto& item : view_.computers) {
+    if (item.id != id || item.self || item.state != "online" || item.valid_until <= Clock::now()) continue;
+    payload_ = nlohmann::json{{"id",id}}.dump();
+    want_resolve_ = true;
+    view_.syncing = true;
+    Launch(Operation::Resolve);
+    return;
+  }
+  view_.directory = DirectoryStatus::Changed;
+  next_directory_ = {};
+}
+
+std::string Client::TakePeer() {
+  if (!want_resolve_ || !directory_visible_ || !Ready() || resolved_peer_.empty()) return {};
+  want_resolve_ = false;
+  return std::exchange(resolved_peer_, {});
+}
+
+void Client::ReadDirectory(const std::string& body, Clock::time_point now) {
+  auto data = nlohmann::json::parse(body);
+  const auto& rows = data.at("computers");
+  auto context = data.at("context").get<std::string>();
+  if (!HexString(context, 64) || !rows.is_array() || rows.size() > 30 || !data.at("serverTime").is_number_integer())
+    throw std::runtime_error("无效的电脑列表");
+  const auto server = data.at("serverTime").get<int64_t>();
+  if (server <= 0) throw std::runtime_error("无效的服务器时间");
+  std::vector<Computer> computers;
+  std::set<std::string> ids;
+  std::string self, label;
+  bool publishing = false;
+  for (const auto& row : rows) {
+    Computer item{row.at("id").get<std::string>(),row.at("label").get<std::string>(),
+                  row.at("platform").get<std::string>(),row.at("state").get<std::string>(),
+                  row.at("self").get<bool>(),row.at("publishing").get<bool>()};
+    const auto& id = item.id;
+    if (id.size() != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' ||
+        std::count(id.begin(), id.end(), '-') != 4 || id.find_first_not_of("0123456789abcdef-") != std::string::npos ||
+        !ids.insert(id).second || !SafeDisplayName(item.label) || (item.self && !self.empty()) ||
+        (!item.self && item.publishing) || !row.at("validUntil").is_number_integer() ||
+        !row.at("reportedAt").is_number_integer() ||
+        (item.platform != "windows" && item.platform != "macos" && item.platform != "linux") ||
+        (item.state != "online" && item.state != "lan" && item.state != "paused" && item.state != "connecting" &&
+         item.state != "offline" && item.state != "unverified")) throw std::runtime_error("无效的电脑资料");
+    if (item.self) {
+      self = item.id;
+      label = item.label;
+      publishing = item.publishing;
+    }
+    // 上报时间只用于展示，能否连接仍按服务器时限和本机单调时钟判断。
+    const auto reported = row.at("reportedAt").get<int64_t>();
+    if (reported > 0 && reported <= server && reported <= 253402300799999LL) item.reported_at_ms = reported;
+    const auto end = row.at("validUntil").get<int64_t>();
+    if (end > server && end - server <= 65000) item.valid_until = requested_ + std::chrono::milliseconds(end - server);
+    if (item.valid_until <= now) item.state = "offline";
+    computers.push_back(std::move(item));
+  }
+  context_ = std::move(context);
+  self_id_ = std::move(self);
+  self_label_ = std::move(label);
+  publishing_ = publishing;
+  view_.computers = std::move(computers);
+  view_.directory = DirectoryStatus::Ready;
+  view_.syncing = false;
+  next_directory_ = now + 15s;
+  directory_retry_ = {};
+}
+
+void Client::DirectoryFailure(int status, Clock::time_point now, std::chrono::seconds retry) {
+  if (status == 401) { Reset(Stage::Expired); return; }
+  CancelResolve();
+  view_.syncing = false;
+  view_.directory = status == 404 && op_ == Operation::Computers ? DirectoryStatus::Unavailable :
+      status == 409 || status == 404 ? DirectoryStatus::Changed : DirectoryStatus::Failed;
+  // 旧状态不能用于发起新连接；解绑与密钥变化只能由用户再次主动确认。
+  if ((status == 403 || status == 404 || status == 409) && op_ == Operation::Heartbeat) publishing_ = false;
+  for (auto& item : view_.computers) item.state = "unverified";
+  if (status == 429) directory_retry_ = now + retry;
+  next_directory_ = now + (view_.directory == DirectoryStatus::Changed ? 3s : 30s);
+}
+
+void Client::TickDirectory(Clock::time_point now) {
+  for (auto& item : view_.computers) {
+    if (item.valid_until <= now) item.state = "offline";
+  }
+  if (!Ready() || !resolved_peer_.empty()) return;
+  if (publishing_ && now >= next_beat_) Publish(false, {}, now);
+  else if (directory_visible_ && now >= next_directory_) RefreshComputers();
 }
 
 void Client::Refresh() {
@@ -346,7 +586,8 @@ void Client::Launch(Operation op, Clock::time_point now) {
   try {
     job_ = std::async(std::launch::async,
         [op, origin = origin_, dir = directory_, ticket = ticket_, token = token_,
-         label = view_.device_label, ca_bundle = ca_bundle_]() -> Response {
+         label = view_.device_label, ca_bundle = ca_bundle_, payload = std::move(payload_),
+         email = email_]() mutable -> Response {
       httplib::Client http(origin);
       http.set_connection_timeout(3, 0);
       http.set_read_timeout(4, 0);
@@ -372,7 +613,7 @@ void Client::Launch(Operation op, Clock::time_point now) {
       if (origin.starts_with("https://")) return {};
 #endif
       httplib::Request request;
-      request.method = op == Operation::Profile || op == Operation::Check ? "GET" : "POST";
+      request.method = op == Operation::Profile || op == Operation::Check || op == Operation::Computers ? "GET" : "POST";
       request.set_header("X-Qlm-Request", "1");
       request.set_header("Accept", "application/json");
       request.set_header("Accept-Encoding", "identity");
@@ -381,6 +622,24 @@ void Client::Launch(Operation op, Clock::time_point now) {
         // 只读公开配置，不创建安装标识，也不附加账号或设备凭据。
         request.path = "/api/v1/config";
         request.set_header("Cache-Control", "no-store");
+      } else if (op == Operation::SendEmail || op == Operation::SignIn) {
+        request.path = op == Operation::SendEmail ? "/api/v1/client/email/request" : "/api/v1/client/email/login";
+        if (op == Operation::SignIn) {
+          body = nlohmann::json::parse(payload);
+          body["label"] = label;
+          Erase(payload);
+        }
+        body["platform"] = kPlatform;
+        body["installation"] = Installation(dir, origin);
+        body["email"] = email;
+      } else if (op >= Operation::Computers) {
+        request.path = "/api/v1/client/computers";
+        if (op == Operation::Resolve) request.path += "/resolve";
+        else if (op == Operation::Join) request.path += "/join";
+        else if (op == Operation::Leave) request.path += "/leave";
+        else if (op == Operation::Heartbeat) request.path += "/heartbeat";
+        if (op != Operation::Computers) body = nlohmann::json::parse(payload);
+        request.set_header("Authorization", "Bearer " + token);
       } else if (op == Operation::Create) {
         request.path = "/api/v1/client/start";
         body = {{"platform", kPlatform}, {"label", label}, {"installation", Installation(dir, origin)}};
@@ -397,11 +656,13 @@ void Client::Launch(Operation op, Clock::time_point now) {
       }
       Response response;
       request.content_receiver = [&](const char* data, uint64_t size, uint64_t, uint64_t) {
-        if (size > 8192 - response.body.size()) return false;
+        const size_t limit = op >= Operation::Computers ? 16384 : 8192;
+        if (size > limit - response.body.size()) return false;
         response.body.append(data, static_cast<size_t>(size));
         return true;
       };
       auto result = http.send(request);
+      Erase(request.body);
       if (result) {
         response.status = result->status;
         if (response.status == 429) {
@@ -412,7 +673,7 @@ void Client::Launch(Operation op, Clock::time_point now) {
           if (parsed.ec == std::errc{} && parsed.ptr == end && seconds > 0)
             response.retry_after = std::chrono::seconds(std::min(seconds, 3600u));
         }
-        if (response.status == 200 && op != Operation::Cancel && op != Operation::Revoke) {
+        if (response.status == 200 && op != Operation::Cancel && op != Operation::Revoke && op != Operation::Leave) {
           const auto type = result->get_header_value("Content-Type");
           if (type.substr(0, type.find(';')) != "application/json") response.status = 0;
         }
@@ -443,6 +704,54 @@ void Client::Consume(Response response, Clock::time_point now) {
     return;
   }
   if (logout_) { Launch(Operation::Revoke); return; }
+  if (op_ >= Operation::Computers) {
+    if (token_.empty() || view_.stage != Stage::SignedIn) return;
+    view_.syncing = false;
+    if (response.status != 200) { DirectoryFailure(response.status, now, response.retry_after); return; }
+    if (op_ == Operation::Leave) {
+      ClearDirectory();
+      RefreshComputers();
+    } else if (op_ == Operation::Resolve) {
+      if (!want_resolve_ || !directory_visible_) return;
+      auto peer = nlohmann::json::parse(response.body).at("peer").get<std::string>();
+      if (!Identifier(peer)) { DirectoryFailure(0, now, 0s); return; }
+      resolved_peer_ = std::move(peer);
+    } else {
+      ReadDirectory(response.body, now);
+    }
+    return;
+  }
+  if (op_ == Operation::SendEmail || op_ == Operation::SignIn) {
+    if (cancel_ && (op_ == Operation::SendEmail || response.status != 200)) { Reset(Stage::Idle); return; }
+    if (response.status != 200) {
+      if (response.status == 429) retry_mail_ = now + response.retry_after;
+      view_.stage = response.status == 429 ? Stage::RateLimited :
+          response.status == 409 ? Stage::DeviceLimit :
+          response.status == 404 || response.status == 503 ? Stage::Unavailable :
+          response.status == 400 ? (op_ == Operation::SignIn ? Stage::InvalidMailCode : Stage::InvalidEmail)
+                                 : Stage::Unreachable;
+      return;
+    }
+    if (op_ == Operation::SendEmail) {
+      const auto data = nlohmann::json::parse(response.body);
+      const auto& expiry = data.at("expiresIn");
+      const auto& wait = data.at("retryAfter");
+      auto revision = data.at("agreement").get<std::string>();
+      if (!expiry.is_number_integer() || expiry < 1 || expiry > 300 || !wait.is_number_integer() ||
+          wait < 1 || wait > 3600 || revision.empty() || revision.size() > 24 ||
+          revision.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ._-") != std::string::npos) {
+        Reset(Stage::Unreachable);
+        return;
+      }
+      RememberOrigin();
+      agreement_ = std::move(revision);
+      email_until_ = requested_ + std::chrono::seconds(expiry.get<int>());
+      retry_mail_ = requested_ + std::chrono::seconds(wait.get<int>());
+      view_.stage = Stage::EmailSent;
+      view_.email_ready = true;
+      return;
+    }
+  }
   if (!cancel_ && op_ == Operation::Poll && Remaining(now) <= 0s) {
     cancel_ = true;
     cleanup_result_ = Stage::Expired;
@@ -499,19 +808,15 @@ void Client::Consume(Response response, Clock::time_point now) {
     view_.code = std::move(code);
     view_.stage = Stage::Waiting;
     view_.remaining = static_cast<int>(Remaining(now).count());
-    if (remember_origin_) {
-      // 服务确实能发放设备码后才记住站点，无效地址和未点击登录的编辑内容都不落盘。
-      try {
-        crossdesk::private_file::Write(directory_ / "portal-origin", origin_);
-        remember_origin_ = false;
-      } catch (...) {
-        // 只读目录仍允许当前进程完成登录。
-      }
-    }
+    RememberOrigin();
     next_request_ = now + interval_;
-  } else if (op_ == Operation::Poll) {
+  } else if (op_ == Operation::Poll || op_ == Operation::SignIn) {
     view_.slowed = false;
-    if (data.at("status") == "waiting") {
+    Erase(email_);
+    agreement_.clear();
+    view_.email_ready = false;
+    email_until_ = retry_mail_ = {};
+    if (op_ == Operation::Poll && data.at("status") == "waiting") {
       if (cancel_) { Abandon(cleanup_result_); return; }
       next_request_ = now + interval_;
       return;
@@ -567,7 +872,9 @@ void Client::Consume(Response response, Clock::time_point now) {
     wall_deadline_ += deferred_lifetime_;
     deferred_lifetime_ = 0s;
     profile_retry_at_ = {};
-    view_ = View{};
+    view_.remaining = 0;
+    view_.confirming = false;
+    view_.resend_after = 0;
     view_.stage = Stage::SignedIn;
     view_.expires_at = wall_deadline_;
     view_.nickname = std::move(nickname);
@@ -579,6 +886,12 @@ void Client::Consume(Response response, Clock::time_point now) {
 
 void Client::Tick(Clock::time_point now) {
   ExpireSession(now);
+  view_.resend_after = retry_mail_ > now ? static_cast<int>(std::chrono::ceil<std::chrono::seconds>(retry_mail_ - now).count()) : 0;
+  if (view_.email_ready && now >= email_until_ && !job_.valid()) {
+    Erase(email_);
+    view_.email_ready = false;
+    view_.stage = Stage::InvalidMailCode;
+  }
   // 请求正在等待响应时也应更新可见倒计时。已由服务端完成的领取结果仍需处理。
   if (view_.stage == Stage::Waiting || (view_.confirming && view_.remaining > 0)) {
     const auto remaining = Remaining(now);
@@ -587,13 +900,16 @@ void Client::Tick(Clock::time_point now) {
   if (job_.valid()) {
     if (job_.wait_for(0ms) != std::future_status::ready) return;
     // 资料请求可能在失效后才完成。这时只回收任务，不能重新填入已清理的姓名和账号。
-    if (op_ == Operation::Profile && token_.empty()) {
+    if ((op_ == Operation::Profile || op_ >= Operation::Computers) && token_.empty()) {
       try { job_.get(); } catch (...) {}
       return;
     }
     try { Consume(job_.get(), now); }
     catch (...) {
-      if (op_ == Operation::Revoke || op_ == Operation::Cancel) {
+      if (op_ >= Operation::Computers) {
+        if (logout_) Launch(Operation::Revoke);
+        else DirectoryFailure(0, now, 0s);
+      } else if (op_ == Operation::Revoke || op_ == Operation::Cancel) {
         Reset(op_ == Operation::Revoke ? Stage::SignedOutLocally : cleanup_result_);
       } else {
         Abandon(cancel_ ? cleanup_result_ : Stage::Unreachable);
@@ -606,6 +922,8 @@ void Client::Tick(Clock::time_point now) {
     if (now >= next_request_) Launch(Operation::Poll, now);
   } else if ((view_.stage == Stage::SignedIn || view_.stage == Stage::Offline) && now >= next_request_) {
     Launch(Operation::Profile);
+  } else if (view_.stage == Stage::SignedIn) {
+    TickDirectory(now);
   }
 }
 }

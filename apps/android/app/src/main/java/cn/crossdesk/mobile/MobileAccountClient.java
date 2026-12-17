@@ -13,6 +13,9 @@ import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -49,6 +52,15 @@ final class MobileAccountClient {
     }
     record Profile(String nickname, String userId, String deviceLabel) {
         @Override public String toString() { return "Profile[已隐藏账号资料]"; }
+    }
+
+    static final String OFFICIAL = "https://qlm.zoumh.com";
+    record MailChallenge(String email, String agreement, int retryAfter, int expiresIn) {
+        @Override public String toString() { return "MailChallenge[已隐藏邮箱]"; }
+    }
+    record Computer(String id, String label, String platform, String state, long validForMs, long reportedAt) {
+        boolean available() { return state.equals("online") && validForMs > 0; }
+        @Override public String toString() { return "Computer[已隐藏设备信息]"; }
     }
 
     private final String origin;
@@ -173,6 +185,11 @@ final class MobileAccountClient {
         String status = text(data, "status");
         if (status.equals("waiting")) return null;
         if (!status.equals("accepted")) throw new Failure(0);
+        return grant(data);
+    }
+
+    private Grant grant(JSONObject data) throws Failure {
+        if (!"accepted".equals(text(data,"status"))) throw new Failure(0);
         String token = requireToken(text(data, "token"));
         if (!(data.opt("expiresIn") instanceof Integer seconds) || seconds < 1 || seconds > 604800)
             throw new Failure(0, null, token);
@@ -181,6 +198,82 @@ final class MobileAccountClient {
         if (!(data.opt("confirmWithin") instanceof Integer window)
                 || window < 1 || window > 120 || window > seconds) throw new Failure(0, null, token);
         return new Grant(token, seconds, window);
+    }
+
+    static String mailbox(String input) throws Failure {
+        if (input == null) throw new Failure(0);
+        String value = input.trim().toLowerCase(Locale.ROOT);
+        if (value.matches("[0-9]{5,12}")) value += "@qq.com";
+        if (!value.matches("[a-z0-9][a-z0-9._+-]{0,63}@(qq\\.com|qianlimu\\.test)")) throw new Failure(0);
+        return value;
+    }
+
+    private JSONObject emailForm(String email, String installation) throws JSONException, Failure {
+        if (installation == null || !installation.matches("[a-zA-Z0-9_-]{20,80}")) throw new Failure(0);
+        return new JSONObject().put("email", mailbox(email)).put("platform", "android").put("installation", installation);
+    }
+
+    MailChallenge requestCode(String email, String installation) throws IOException, JSONException {
+        var data = call("email/request", emailForm(email,installation), null);
+        String revision = text(data,"agreement");
+        if (!revision.matches("[a-zA-Z0-9._-]{1,24}")
+                || !(data.opt("expiresIn") instanceof Integer expiry) || expiry < 1 || expiry > 300
+                || !(data.opt("retryAfter") instanceof Integer wait) || wait < 1 || wait > 3600) throw new Failure(0);
+        return new MailChallenge(mailbox(email), revision, wait, expiry);
+    }
+
+    Grant login(MailChallenge request, String installation, String label, String code, boolean consent)
+            throws IOException, JSONException {
+        if (request == null || code == null || !code.matches("[0-9]{6}") || !consent) throw new Failure(0);
+        var input = emailForm(request.email(), installation).put("label", checkedLabel(label))
+                .put("code", code).put("agreement", request.agreement());
+        return grant(call("email/login", input, null));
+    }
+
+    private static long number(JSONObject obj, String field) throws Failure {
+        var value = obj.opt(field);
+        if (value instanceof Long || value instanceof Integer) return ((Number)value).longValue();
+        throw new Failure(0);
+    }
+
+    private static String computerId(String value) throws Failure {
+        if (value == null || !value.matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")) throw new Failure(0);
+        return value;
+    }
+
+    List<Computer> computers(String token) throws IOException, JSONException {
+        var data = call("computers", null, requireToken(token));
+        var rows = data.optJSONArray("computers");
+        long now = number(data,"serverTime");
+        if (rows == null || rows.length() > 30 || now <= 0) throw new Failure(0);
+        var list = new ArrayList<Computer>();
+        var seen = new HashSet<String>();
+        for (int i = 0; i < rows.length(); i++) {
+            var row = rows.getJSONObject(i);
+            var id = computerId(text(row,"id"));
+            var label = text(row,"label");
+            var platform = text(row,"platform");
+            var state = text(row,"state");
+            if (!seen.add(id) || !displayable(label) || flag(row,"self")
+                    || !platform.matches("windows|linux|macos")
+                    || !state.matches("online|offline|paused|connecting|unverified|lan")) throw new Failure(0);
+            long until = number(row, "validUntil");
+            long valid = until > now && until - now <= 65000 ? until - now : 0;
+            if (valid == 0) state = "offline";
+            // 仅用于显示最近报告时间，连接资格仅依据服务端核验和单调时钟。
+            long reported = number(row, "reportedAt");
+            if (reported < 0 || reported > now || reported > 253402300799999L) reported = 0;
+            list.add(new Computer(id,label,platform,state,valid,reported));
+        }
+        return list;
+    }
+
+    String resolve(String token, Computer computer) throws IOException, JSONException {
+        if (computer == null || !computer.available()) throw new Failure(0);
+        var result = call("computers/resolve", new JSONObject().put("id", computerId(computer.id())), requireToken(token));
+        var peer = text(result,"peer");
+        if (!peer.matches("[1-9][0-9]{8}")) throw new Failure(0);
+        return peer;
     }
 
     void cancel(String ticket) throws IOException, JSONException {
@@ -224,12 +317,13 @@ final class MobileAccountClient {
             int status = conn.getResponseCode();
             if (status != 200) throw new Failure(status, conn.getHeaderField("Retry-After"));
             String type = conn.getContentType();
-            if (conn.getContentLength() > 8192) throw new Failure(0);
+            int limit = url.endsWith("/client/computers") ? 16384 : 8192;
+            if (conn.getContentLength() > limit) throw new Failure(0);
             try (InputStream input = conn.getInputStream(); ByteArrayOutputStream buf = new ByteArrayOutputStream()) {
                 byte[] block = new byte[1024];
                 int size;
                 while ((size = input.read(block)) != -1) {
-                    if (buf.size() + size > 8192) throw new Failure(0);
+                    if (buf.size() + size > limit) throw new Failure(0);
                     buf.write(block, 0, size);
                 }
                 if (buf.size() == 0) return new JSONObject();

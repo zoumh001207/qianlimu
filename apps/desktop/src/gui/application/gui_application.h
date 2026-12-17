@@ -92,6 +92,7 @@ private:
 #endif
   void PollUpdateCheck();
   void PollAccount();
+  bool AccountIdMode() const;
   std::string DiagnosticReport(bool failure) const;
   void ExportDiagnosticLogs();
   void PollDiagnosticExport();
@@ -192,7 +193,7 @@ private:
   void StartPortableWindowsServiceInstall();
   void JoinPortableWindowsServiceInstallThread();
 #endif
-  void ConnectFromUi(const std::string &remote_id, bool view_only);
+  void ConnectFromUi(const std::string &remote_id, bool view_only, bool prompt = false);
   void SetSessionViewOnly(const std::shared_ptr<RemoteSession>& session, bool view_only);
   void DisconnectSession(const std::string &remote_id);
   void RequestDisconnectLock(StreamView& view);

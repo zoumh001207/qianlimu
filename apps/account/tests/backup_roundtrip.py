@@ -22,10 +22,11 @@ def sample_schema(jar, sha256):
     scripts = upgrade.inspect_jar(jar, sha256)
     previous = ("V1__account.sql", "V2__identity_environment.sql", "V3__session_verification.sql")
     receipt = "V4__device_receipt.sql"
-    require(set(scripts) == {*previous, receipt}, "迁移清单已变化，请先更新演练用数据")
+    computers = "V5__personal_computers.sql"
+    require(set(scripts) == {*previous, receipt, computers}, "迁移清单已变化，请先更新演练用数据")
     with ZipFile(jar) as package:
         return (b"\n".join(package.read(upgrade.SCHEMA + path) for path in previous),
-                package.read(upgrade.SCHEMA + receipt))
+                package.read(upgrade.SCHEMA + receipt), package.read(upgrade.SCHEMA + computers))
 
 
 def sample_data():
@@ -50,7 +51,7 @@ INSERT INTO qlm_pairing VALUES (REPEAT('j',64),REPEAT('k',64),REPEAT('l',64),'wi
 
 def fingerprint(backup, mysql):
     result = {}
-    for table in sorted(backup.DURABLE | backup.OPTIONAL):
+    for table in sorted(backup.DURABLE | backup.OPTIONAL | {"qlm_computer"}):
         rows = backup.command(mysql, input=f"SELECT * FROM {table} ORDER BY 1, 2;\n".encode("ascii"))
         require(rows, "长期记录缺失")
         result[table] = hashlib.sha256(rows).digest()
@@ -61,7 +62,7 @@ def exercise(backup, folder, schema):
     # 同一时间只运行一个隔离容器。备份密钥仅留在此进程内，结束即删除演练文件。
     key = secrets.token_bytes(32)
     with backup.isolated_mysql() as (first, mysql):
-        previous, receipt = schema
+        previous, receipt, computers = schema
         backup.command(mysql, input=previous + b"\n" + sample_data())
         # 在已有会话的库上升级，然后分别模拟旧客户端服务和新服务的会话写入。
         backup.command(mysql, input=receipt + b"""
@@ -74,24 +75,33 @@ INSERT INTO qlm_session(id,user_id,token_hash,login_method,device_id,started_at,
         rows = backup.command(mysql, input=b"SELECT receipt_pending,expires_at FROM qlm_session ORDER BY id;\n")
         require(rows.split() == [b"0", b"990", b"0", b"991", b"1", b"992"], "存量或新增会话的确认状态有误")
         print("通过  旧会话截止时间保留，旧字段清单仍能写入，待确认会话可正确区分", flush=True)
+        backup.command(mysql, input=computers + b"""
+INSERT INTO flyway_schema_history VALUES (5, TRUE);
+INSERT INTO qlm_device(id,user_id,install_hash,label,platform,paired_at,seen_at)
+    VALUES ('d2','u1',REPEAT('9',64),'desktop','windows',108,112);
+INSERT INTO qlm_computer VALUES ('c1','d2','desktop',REPEAT('c',64),111,112);
+INSERT INTO qlm_session(id,user_id,token_hash,login_method,device_id,started_at,seen_at,expires_at)
+    VALUES ('s4','u1',REPEAT('t',64),'device','d2',112,113,994);
+INSERT INTO qlm_computer_status VALUES ('c1','s4','online','123456789',REPEAT('e',64));
+""")
         source = fingerprint(backup, mysql)
         sample = backup.command(mysql, input=b"SELECT HEX(nickname) FROM qlm_user WHERE id='u1';\n")
         require(sample.decode("ascii").strip() == "测试昵称 🌟".encode().hex().upper(), "测试字符集不符")
-        for table in sorted(backup.EPHEMERAL):
+        for table in sorted(backup.TRANSIENT):
             count = backup.command(mysql, input=f"SELECT COUNT(*) FROM {table};\n".encode("ascii")).strip()
-            require(count == (b"3" if table == "qlm_session" else b"1"), "未写入待排除的临时测试记录")
+            require(count == (b"4" if table == "qlm_session" else b"1"), "未写入待排除的临时测试记录")
         # 备份必须从刚才创建的临时容器导出，不能调用任何 Compose 服务。
         isolated = ["docker", "exec", "-i", first, "sh", "-ec"]
         with patch.object(backup, "COMPOSE", isolated), redirect_stdout(io.StringIO()):
             backup.create(folder, key)
     require(not backup.temporary_exists(first), "源容器未释放")
-    print("通过  临时源库已释放，七张长期数据表和五张临时表均已写入合成数据", flush=True)
+    print("通过  临时源库已释放，八张长期数据表和六张临时表均已写入合成数据", flush=True)
     sealed, = folder.glob("*.qlmbak")
     sql = backup.unseal(backup.safe_file(sealed, backup.LIMIT + 1024 * 1024), key)
     with backup.isolated_mysql() as (second, mysql):
         require(first != second, "恢复环境不独立")
         backup.command(mysql, input=sql, timeout=90)
-        require(backup.check_restored(mysql) == 12, "恢复表数量异常")
+        require(backup.check_restored(mysql) == 14, "恢复表数量异常")
         backup.command(mysql, input=b"SELECT receipt_pending FROM qlm_session LIMIT 0;\n")
         require(fingerprint(backup, mysql) == source, "长期记录校验值不一致")
     require(not backup.temporary_exists(second), "恢复容器未释放")

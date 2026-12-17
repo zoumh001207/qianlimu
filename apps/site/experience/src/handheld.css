@@ -1,0 +1,723 @@
+/* 手机会话的画面与触控板分开，横屏时让出更大的桌面空间。 */
+.handheld {
+  color: white;
+  --pad-gap: 18px;
+}
+.handheld .desktop-world {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.6;
+  flex: none;
+  color: var(--ink);
+}
+.mobile-remote-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 15px var(--pad-gap);
+  width: 100%;
+  min-height: 81px;
+  flex-shrink: 0;
+}
+.phone-glass .mobile-remote-head {
+  padding-top: 42px;
+  position: relative;
+}
+@media (min-width: 701px) and (min-height: 531px) {
+  .app-stage:not(.app-wide) .mobile-remote-head:before {
+    content: '';
+    position: absolute;
+    top: 9px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 28%;
+    height: 25px;
+    border-radius: 14px;
+    background: #040609;
+  }
+}
+.handheld .session-info strong {
+  font-size: 16px;
+  max-width: min(46vw, 180px);
+}
+.handheld .session-info .session-stats {
+  color: #5ce4aa;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.handheld .session-clock {
+  color: #b5c2d8;
+  font-size: 12px;
+}
+.handheld .view-tag {
+  color: #e1eaff;
+  background: #ffffff1c;
+}
+.handheld .end-session {
+  color: #fff;
+  background: #d73348;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.handheld .end-session:hover:not(:disabled) {
+  background: #c22d40;
+  color: white;
+}
+.handheld .end-session svg {
+  width: 16px;
+  height: 16px;
+}
+.trackpad-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 12px var(--pad-gap) 8px;
+  gap: 12px;
+}
+.pad-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #d9e2f1;
+  font-weight: 620;
+  line-height: 1.6;
+}
+.pad-top > span + span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--nightText);
+  font-weight: 460;
+}
+.trackpad {
+  background-color: #202c40;
+  background-image:
+    radial-gradient(ellipse at 50% 40%, #2d3d55b3, transparent 69%),
+    radial-gradient(#dce9ff28 0.8px, transparent 1px);
+  background-size:
+    100% 100%,
+    13px 13px;
+  border: 1px solid #ffffff13;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 18px;
+  color: #b4c4df;
+  font-size: 12px;
+  touch-action: none;
+  user-select: none;
+  min-height: 0;
+  overflow: hidden;
+  cursor: crosshair;
+}
+button.trackpad:active {
+  background-color: #2c3d56;
+}
+.annotating .trackpad {
+  cursor: default;
+  padding-bottom: 55px;
+}
+@media (max-height: 660px) {
+  .annotating .trackpad {
+    padding-bottom: 74px;
+  }
+  .annotating .trackpad svg {
+    display: none;
+  }
+}
+.trackpad svg {
+  opacity: 0.84;
+  stroke-width: 1.5;
+}
+.phone-tools {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: space-evenly;
+  min-height: 85px;
+  flex: none;
+  padding: 7px 8px max(21px, env(safe-area-inset-bottom));
+  position: relative;
+}
+.phone-tools .bar-action {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  justify-content: center;
+  align-items: center;
+  color: #f7fbff;
+  font-size: 11.5px;
+  height: 53px;
+  min-width: 44px;
+  padding: 0 5px;
+  border-radius: 10px;
+}
+.phone-tools .bar-action:hover:not(:disabled),
+.phone-tools .bar-action[aria-expanded='true'],
+.phone-tools .bar-action[aria-pressed='true']:not([aria-label]) {
+  background: #ffffff1c;
+  color: #bae0ff;
+}
+.phone-tools .q-control {
+  position: static;
+}
+.phone-tools .quality-menu {
+  bottom: calc(100% - 6px);
+  top: auto;
+  width: min(90%, 281px);
+}
+.phone-tools .indicator {
+  background: #82bcff;
+}
+.handheld .ink-actions {
+  bottom: 109px;
+  max-width: 94%;
+  gap: 3px;
+  padding: 7px 10px;
+}
+.handheld .ink-actions .icon-btn {
+  height: 35px;
+  width: 33px;
+}
+.handheld .ink-actions > span {
+  gap: 8px;
+}
+.handheld .session-transfer {
+  right: auto;
+  max-width: 90%;
+  left: 50%;
+  bottom: 105px;
+  transform: translateX(-50%);
+  color: var(--ink);
+  padding: 5px 8px 5px 14px;
+  animation: fade-in 0.2s;
+}
+.handheld .session-transfer button {
+  white-space: nowrap;
+}
+.handheld .session-transfer .ellipsis {
+  max-width: 123px;
+}
+.handheld .quality-menu button {
+  min-height: 44px;
+}
+.handheld.rotated .trackpad-wrap {
+  display: none;
+}
+.handheld.rotated .mobile-remote-head {
+  background: #111826;
+  padding: 5px 25px 5px 29px;
+  min-height: 51px;
+}
+.handheld.rotated .session-info {
+  flex-direction: row;
+  gap: 17px;
+  align-items: center;
+}
+.handheld.rotated .session-info strong {
+  font-size: 14px;
+}
+.handheld.rotated .desktop-world {
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  flex: 1;
+  min-height: 0;
+}
+.handheld.rotated .phone-tools {
+  padding: 6px min(9vw, 104px) 16px;
+  min-height: 62px;
+  gap: 4px;
+}
+.handheld.rotated .phone-tools .bar-action {
+  flex-direction: row;
+  min-width: 63px;
+  height: 40px;
+  gap: 8px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.handheld.rotated .ink-actions {
+  bottom: 80px;
+}
+.handheld.rotated .desk-window {
+  width: 70%;
+  height: 86%;
+  margin-top: 1.9%;
+}
+.handheld.rotated .desk-window.win-max {
+  width: 99%;
+  height: 98%;
+  margin-top: 0;
+}
+.handheld.rotated .desk-icons {
+  top: 11%;
+  gap: 0.3cqw;
+}
+.handheld.rotated .desk-icons button {
+  padding: 0.35cqw 0.6cqw;
+  gap: 0.32cqw;
+}
+.handheld.rotated .desk-icons .folder-art,
+.handheld.rotated .pic-icon {
+  width: 4.6cqw;
+}
+.handheld.rotated .desk-icons .app-glyph {
+  width: 3.85cqw;
+}
+.handheld.rotated .desk-dock button {
+  width: 3.7cqw;
+}
+.handheld.rotated .session-transfer {
+  bottom: 82px;
+}
+@container (max-width:560px) {
+  .system-bar {
+    min-height: 0;
+    height: 6.5%;
+    font-size: 8px;
+    gap: 2cqw;
+    padding: 0 3cqw;
+  }
+  .desk-icons {
+    left: 2.4%;
+    gap: 1.4cqw;
+    top: 10%;
+  }
+  .desk-icons button {
+    min-width: 44px;
+    min-height: 41px;
+    padding: 1cqw;
+    gap: 1cqw;
+    align-items: center;
+    justify-content: center;
+  }
+  .desk-icons .folder-art,
+  .pic-icon {
+    width: 9cqw;
+  }
+  .desk-icons .app-glyph {
+    width: 7.2cqw;
+  }
+  .desk-icons button > span:last-child {
+    font-size: 9px;
+  }
+  .desk-dock {
+    gap: 1.95cqw;
+    padding: 1.5cqw 2cqw;
+    bottom: 2.8%;
+    border-radius: 2.8cqw;
+  }
+  .desk-dock button {
+    width: 7.5cqw;
+  }
+  .desk-dock button:before {
+    content: '';
+    position: absolute;
+    inset: -1.5cqw -1cqw;
+  }
+  .desk-dock > i {
+    height: 6.4cqw;
+  }
+  .win-dock {
+    border-radius: 0;
+    bottom: 0;
+  }
+  .win-dock > svg:first-child {
+    width: 6cqw;
+    height: 6cqw;
+  }
+  .remote-cursor span {
+    padding: 3px 6px;
+    border-radius: 2px 7px 7px 7px;
+  }
+  .desk-window,
+  .desk-window.win-notes,
+  .desk-window.win-music,
+  .desk-window.win-settings {
+    border-radius: 10px;
+    width: 93%;
+    height: 86%;
+    margin: 2% 0 0;
+  }
+  .desk-window.win-max {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border-radius: 0;
+  }
+  .desk-top {
+    height: 34px;
+    padding: 0 83px 0 91px;
+  }
+  .desk-top > span {
+    font-size: 12px;
+  }
+  .desk-dots {
+    left: 5px;
+  }
+  .desk-dots button {
+    width: 27px;
+    height: 31px;
+  }
+  .desk-dots button:before {
+    width: 15px;
+    height: 15px;
+  }
+  .desk-dots button svg {
+    width: 11px;
+    height: 11px;
+    opacity: 1;
+  }
+  .desk-back {
+    right: 7px;
+    font-size: 12px;
+  }
+  .other-window .desk-dots {
+    right: 6px;
+    gap: 0;
+  }
+  .other-window .desk-back {
+    left: 8px;
+  }
+  .finder-main {
+    padding: 6px 8px;
+  }
+  .finder-head {
+    font-size: 11px;
+    margin-bottom: 3px;
+  }
+  .finder-head label {
+    min-height: 26px;
+  }
+  .finder-head input {
+    font-size: 12px;
+  }
+  .finder-files button {
+    font-size: 10.5px;
+    padding: 5px 0;
+    gap: 6px;
+    justify-content: flex-start;
+  }
+  .finder-files {
+    gap: 3px;
+    padding: 1px;
+  }
+  .finder-files .file-glyph {
+    width: 37px;
+    height: 37px;
+  }
+  .finder-files .file-glyph svg {
+    width: 21px;
+    height: 21px;
+  }
+  .finder-files img {
+    width: 54px;
+    height: 37px;
+  }
+  .gallery-tools {
+    padding: 3px 7px;
+    min-height: 35px;
+    gap: 4px;
+  }
+  .gallery-tools > span {
+    font-size: 10px;
+  }
+  .gallery-tools button img {
+    width: 29px;
+    height: 18px;
+  }
+  .gallery-tools button:not(.link) {
+    padding: 2px;
+    border-radius: 4px;
+  }
+  .gallery-photo button {
+    width: 29px;
+    height: 29px;
+  }
+  .gallery-tools .link {
+    font-size: 11px;
+  }
+  .note-title {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  .note-title span {
+    font-size: 10px;
+  }
+  .note-app textarea {
+    font-size: 13px;
+    line-height: 1.75;
+    padding: 7px 12px;
+  }
+  .doc-window {
+    padding: 8px;
+  }
+  .doc-window .plan-preview h3 {
+    font-size: 17px;
+    padding: 20px 3% 9px;
+  }
+  .doc-window .plan-preview section {
+    padding: 9px 4px;
+    font-size: 11px;
+    gap: 10px;
+  }
+  .doc-window .plan-preview section span {
+    gap: 4px;
+  }
+  .wallpaper-choices {
+    padding: 7px;
+    gap: 4px 8px;
+  }
+  .wallpaper-choices button {
+    gap: 3px;
+    padding: 2px;
+  }
+  .wallpaper-choices button > span:last-child {
+    font-size: 11px;
+    padding: 1px;
+  }
+  .wallpaper-choices .wallpaper {
+    height: 10cqw;
+  }
+  .song {
+    padding: 9px;
+  }
+  .song > img {
+    width: 39%;
+  }
+  .song h3 {
+    font-size: 16px;
+  }
+  .song p {
+    font-size: 11px;
+    margin-top: 3px;
+  }
+  .song-progress {
+    margin: 8px 0;
+  }
+  .song .btn {
+    font-size: 12px;
+    min-height: 30px;
+    padding: 0 13px;
+  }
+}
+@media (max-width: 700px) {
+  .pc-stage.session-stage {
+    padding: 0 8px 8px;
+  }
+  .session-stage .remote-shell {
+    width: 100%;
+    height: calc(100dvh - var(--bar-height) - 9px);
+    max-height: none;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+  .phone-glass .mobile-remote-head,
+  .mobile-remote-head {
+    padding: 13px 18px;
+    min-height: 72px;
+  }
+  .phone-tools {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    min-height: 76px;
+  }
+  .mobile-session .home-bar {
+    display: none;
+  }
+  .app-mode.session-mode .preview-bar {
+    background: var(--night);
+    border: none;
+  }
+  .app-mode.session-mode .preview-tabs {
+    background: #222e42;
+    border-color: #34425a;
+  }
+  .app-mode.session-mode .preview-tabs button {
+    color: #c9d6eb;
+  }
+  .app-mode.session-mode .preview-tabs .is-on {
+    background: #385376;
+    color: white;
+  }
+  .handheld.rotated .phone-tools .bar-action {
+    min-width: 56px;
+    padding: 0 7px;
+    font-size: 12px;
+    gap: 5px;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  .preview.wide-mode .preview-bar {
+    display: none;
+  }
+  .wide-mode .app-wide .phone-body,
+  .wide-mode .pc-stage.session-stage .remote-shell {
+    position: fixed;
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: 100dvh;
+    height: 100vw;
+    max-height: none;
+    max-width: none;
+    border-radius: 0;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  .wide-mode .pc-stage.session-stage {
+    padding: 0;
+  }
+  .handheld.rotated .mobile-remote-head {
+    min-height: 44px;
+    padding: 4px 18px;
+  }
+  .handheld.rotated .phone-tools {
+    padding: 3px 13vw 5px;
+    min-height: 49px;
+  }
+  .handheld.rotated .phone-tools .quality-menu {
+    bottom: 100%;
+  }
+  .handheld.rotated .desk-window {
+    margin: 1.5% 0 0;
+    height: 90%;
+  }
+  .handheld.rotated .desk-icons {
+    gap: 0.1cqw;
+  }
+  .handheld.rotated .desk-icons button {
+    padding: 0.16cqw;
+  }
+  .handheld.rotated .desk-icons .app-glyph {
+    width: 3.2cqw;
+  }
+  .handheld.rotated .desk-icons .folder-art,
+  .handheld.rotated .pic-icon {
+    width: 4cqw;
+  }
+  .handheld.rotated .desk-icons button > span:last-child {
+    font-size: 10px;
+  }
+  .handheld.rotated .desk-top {
+    height: 33px;
+  }
+  .handheld.rotated .ink-actions {
+    bottom: 55px;
+  }
+  .app-wide .embedded.modal-layer {
+    align-items: center;
+    padding: 12px;
+  }
+  .app-wide .embedded .popup {
+    border-radius: 17px;
+    padding: 15px 20px;
+    max-height: 100%;
+    max-width: 449px;
+  }
+  .app-wide .popup-title {
+    margin-bottom: 8px;
+  }
+}
+@media (max-width: 950px) and (max-height: 530px) and (orientation: landscape) {
+  .app-mode.session-mode .preview-bar {
+    display: none;
+  }
+  .app-mode.session-mode .trackpad-wrap {
+    display: none;
+  }
+  .app-mode.session-mode .mobile-remote-head {
+    min-height: 43px;
+    padding: 4px 25px;
+  }
+  .app-mode.session-mode .session-info {
+    flex-direction: row;
+    gap: 16px;
+  }
+  .app-mode.session-mode .desktop-world {
+    height: auto;
+    flex: 1;
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+  .app-mode.session-mode .phone-tools {
+    padding: 2px 5vw 4px;
+    min-height: 48px;
+  }
+  .app-mode.session-mode .phone-tools .bar-action {
+    flex-direction: row;
+    min-width: 55px;
+    font-size: 12px;
+    gap: 6px;
+    height: 42px;
+  }
+  .app-mode.session-mode .phone-tools > .bar-action:last-child {
+    display: none;
+  }
+  .app-mode.session-mode .desk-window {
+    width: 79%;
+    height: 92%;
+    margin-top: 1.7%;
+  }
+  .app-mode.session-mode .embedded.modal-layer {
+    align-items: center;
+    padding: 12px;
+  }
+  .app-mode.session-mode .embedded .popup {
+    border-radius: 18px;
+    max-width: 436px;
+    max-height: 100%;
+  }
+  .app-mode.session-mode .desk-icons {
+    gap: 0;
+  }
+  .app-mode.session-mode .desk-icons button {
+    padding: 0.2cqw;
+  }
+  .app-mode.session-mode .desk-icons .app-glyph,
+  .app-mode.session-mode .desk-icons .folder-art,
+  .app-mode.session-mode .pic-icon {
+    width: 4cqw;
+  }
+  .app-mode.session-mode .ink-actions {
+    bottom: 62px;
+  }
+}
+@media (max-height: 660px) and (max-width: 700px) and (orientation: portrait) {
+  .handheld:not(.rotated) .mobile-remote-head {
+    min-height: 60px;
+    padding: 8px 16px;
+  }
+  .trackpad-wrap {
+    padding-top: 8px;
+    gap: 5px;
+  }
+  .trackpad svg {
+    display: none;
+  }
+  .trackpad {
+    border-radius: 12px;
+  }
+  .trackpad span {
+    font-size: 11px;
+  }
+  .handheld:not(.rotated) .phone-tools {
+    min-height: 62px;
+    padding: 3px 8px 5px;
+  }
+  .handheld:not(.rotated) .desktop-world {
+    max-height: 45dvh;
+  }
+}

@@ -987,7 +987,8 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
     {
       std::unique_lock unique_lock(remote_sessions_mutex_);
       if (remote_sessions_.find(remote_id) == remote_sessions_.end()) {
-        remote_sessions_[remote_id] = std::make_shared<RemoteSession>(mode);
+        remote_sessions_[remote_id] = std::make_shared<RemoteSession>(
+            mode, config_center_->DefaultVideoQuality(), config_center_->PlayRemoteAudio());
         auto props = remote_sessions_[remote_id];
         props->history_store_ = thumbnail_;
         props->history_generation_ = thumbnail_->RecordGeneration(remote_id);

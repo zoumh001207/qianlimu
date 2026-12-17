@@ -14,6 +14,9 @@ export interface SessionPreferences {
   videoPreference: number; defaultQuality: number; defaultRate: number;
 }
 export interface RecentDevice {
+  connectedAt?: number;
+  connectedSeconds?: number;
+  historyCleared?: boolean;
   sessionPreferences?: SessionPreferences;
   id: string; name: string; alias: string; groups: string[];
   platform: string; remember: boolean; preview: string; credentialRef?: string; fingerprint?: string;
@@ -103,12 +106,35 @@ export class MobileStore {
     } catch { return []; }
   }
   private mutations: Map<string, number> = new Map();
+  private historyVersions: Map<string, number> = new Map();
+
+  private clearVisit(device: RecentDevice): void {
+    device.connectedAt = undefined;
+    device.connectedSeconds = undefined;
+    device.historyCleared = true;
+  }
+
+  clearHistory(scope: string): void {
+    const entries = this.recent(scope);
+    for (const device of entries) this.clearVisit(device);
+    this.put(`recent:${scope}`, JSON.stringify(entries));
+    this.historyVersions.set(scope, (this.historyVersions.get(scope) ?? 0) + 1);
+  }
+
+  finishVisit(scope: string, visit: RecentDevice): void {
+    const entries = this.recent(scope);
+    const device = entries.find((d: RecentDevice) => d.id === visit.id);
+    if (!device || device.historyCleared || !visit.connectedAt || device.connectedAt !== visit.connectedAt) return;
+    device.connectedSeconds = visit.connectedSeconds;
+    this.put(`recent:${scope}`, JSON.stringify(entries));
+  }
   private revision(scope: string, id: string): number {
     const key = scope + '/' + id, next = (this.mutations.get(key) ?? 0) + 1;
     this.mutations.set(key, next); return next;
   }
   async saveRecent(scope: string, device: RecentDevice, password: string, fingerprint: string = ''): Promise<void> {
     const revision = this.revision(scope, device.id);
+    const historyVersion = this.historyVersions.get(scope) ?? 0;
     const domain = device.id.includes(':') && !!bridge.mobileDirectEndpoint(device.id, true);
     if (domain && device.remember) {
       if (!/^[0-9a-f]{64}$/.test(fingerprint)) throw new Error(tr("直连证书无效"));
@@ -124,6 +150,8 @@ export class MobileStore {
       return;
     }
     const old = this.recent(scope), previous = old.find((d: RecentDevice) => d.id === device.id);
+    // 等待凭据存储时也可能收到清空操作。仍保留设备和凭据，但不能写回清空过的连接时间。
+    if ((this.historyVersions.get(scope) ?? 0) !== historyVersion) this.clearVisit(device);
     device.preview = previous?.preview ?? '';
     device.alias = previous?.alias ?? '';
     device.groups = previous?.groups ?? [];

@@ -17,11 +17,13 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -29,7 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-/** 只在用户主动进入并确认后联网。验证码和微信授权由系统浏览器处理。 */
+/** 只有用户选择登录才会发起请求。手机只作为控制端，保留浏览器设备码登录。 */
 final class AccountPage {
     private enum Action { START, CHECK, OPEN }
 
@@ -58,6 +60,17 @@ final class AccountPage {
     private int generation;
     private boolean foreground = true, destroyed, busy;
     private String note = "";
+    private Runnable pageBack;
+    private EditText mailAddress, verificationCode;
+    private TextView sendCode;
+    private CheckBox agreed;
+    private boolean advanced;
+    private String mailDraft = "", installDraft = "", serverDraft = "";
+    private MobileAccountClient.MailChallenge mailChallenge;
+    private long resendAfter, codeUntil, directoryAt, directoryReadAt;
+    private List<MobileAccountClient.Computer> computers;
+    private boolean directoryRequest, emailRequest;
+    private final Runnable sendTimer = this::updateSendButton;
 
     AccountPage(MainActivity host, MobileUi ui, Runnable back, Consumer<Runnable> withConsent) {
         this.host = host;
@@ -67,8 +80,13 @@ final class AccountPage {
         preferences = host.getSharedPreferences("qianlimu-account", Context.MODE_PRIVATE);
     }
 
-    void show() {
-        screen = host.formPage("account", L10n.tr("账号中心"), this::leave);
+    void show() { showFromHome(back); }
+
+    void showFromHome(Runnable returnTo) {
+        pageBack = returnTo;
+        screen = host.formPage("account", L10n.tr("我的电脑"), this::leave);
+        directoryAt = 0;
+        computers = null;
         if (expireIfNeeded()) return;
         nextCheck = retryAt;
         render();
@@ -77,6 +95,10 @@ final class AccountPage {
 
     private void render() {
         if (screen == null || destroyed) return;
+        main.removeCallbacks(sendTimer);
+        mailAddress = verificationCode = null;
+        sendCode = null;
+        agreed = null;
         screen.removeAllViews();
         LinearLayout header = host.section(screen, "");
         ui.card(header, 17);
@@ -85,7 +107,7 @@ final class AccountPage {
         LinearLayout identity = ui.column();
         identity.setPadding(ui.dp(13), 0, 0, 0);
         String title = profile != null ? profile.nickname() : challenge != null
-                ? L10n.tr("设备码") : host.getString(R.string.app_name);
+                ? L10n.tr("设备码") : advanced ? ui.context.getString(R.string.app_name) : L10n.tr("QQ 邮箱登录");
         TextView name = ui.text(title, 20, true);
         name.setMaxLines(2);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -113,11 +135,13 @@ final class AccountPage {
         header.addView(card, ui.size(-1, -2));
         TextView intro = ui.text(profile != null ? L10n.tr("已登录千里目。账号登录不会授予远程控制权限。")
                 : token != null ? L10n.tr("正在确认登录…")
-                : challenge == null ? L10n.tr("登录后可以管理设备。局域网直连无需登录。")
+                : challenge == null ? L10n.tr("首次登录自动注册。用同一账号查看电脑，局域网直连无需登录。")
                 : L10n.tr("在浏览器中输入设备码，核对后确认登录。请勿转发。"), 14, false);
         intro.setTextColor(MobileUi.SECONDARY);
         intro.setGravity(Gravity.START);
-        intro.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            intro.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
+        }
         intro.setLineSpacing(ui.dp(5), 1);
         card.addView(intro);
         if (profile != null && !profile.deviceLabel().isEmpty()) {
@@ -176,6 +200,41 @@ final class AccountPage {
             showTime();
         }
 
+        address = deviceName = null;
+        if (profile != null) {
+            renderComputers();
+            screen.addView(ui.action(L10n.tr("在网页管理账号"), MobileUi.BLUE, this::browser));
+            screen.addView(ui.action(L10n.tr("退出登录"), MobileUi.RED, this::signOut));
+        } else if (challenge != null || token != null) {
+            if (challenge != null) {
+                ui.gap(screen, 16);
+                screen.addView(ui.primary(L10n.tr("前往浏览器确认"), this::browser), ui.size(-1, 50));
+            }
+            screen.addView(ui.action(L10n.tr("取消"), MobileUi.RED, this::signOut));
+        } else if (busy) {
+            screen.addView(ui.action(L10n.tr("正在连接账号服务…"), MobileUi.SECONDARY, () -> {}));
+        } else {
+            renderMailForm();
+        }
+        if (!note.isEmpty()) {
+            ui.gap(screen, 12);
+            TextView alert = ui.text(note, 14, false);
+            alert.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            alert.setTextColor(0xFF924718);
+            alert.setBackground(ui.background(0xFFFFF4E3, 10));
+            alert.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+            alert.setLineSpacing(ui.dp(3), 1);
+            screen.addView(alert, ui.size(-1, -2));
+        }
+    }
+
+    private String selectedOrigin() {
+        if (!serverDraft.isEmpty()) return serverDraft;
+        String saved = api != null ? api.origin() : preferences.getString("origin", "");
+        return saved == null || saved.isEmpty() ? MobileAccountClient.OFFICIAL : saved;
+    }
+
+    private void renderAdvanced() {
         TextView label = ui.text(L10n.tr("账号服务地址"), 14, true);
         if (token == null && challenge == null && !busy) {
             ui.gap(screen, 10);
@@ -192,7 +251,7 @@ final class AccountPage {
             label.setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(9));
             screen.addView(label);
         }
-        String server = api == null ? preferences.getString("origin", "") : api.origin();
+        String server = selectedOrigin();
         if (token == null && challenge == null && !busy) {
             address = inputField(label, server, "https://", InputType.TYPE_TEXT_VARIATION_URI);
             address.setFilters(new InputFilter[]{new InputFilter.LengthFilter(270)});
@@ -221,39 +280,188 @@ final class AccountPage {
                     // 编辑服务地址时禁止把为原站点填写的名称发给新站点。
                     deviceDraft = "";
                     deviceName.setText("");
+                    clearMail();
+                    if (mailAddress != null) mailAddress.setText("");
+                    if (verificationCode != null) verificationCode.setText("");
+                    if (agreed != null) agreed.setChecked(false);
                 }
             });
-        } else {
-            address = deviceName = null;
-            TextView current = ui.text(server, 15, true);
-            current.setTextDirection(View.TEXT_DIRECTION_LTR);
-            current.setTextColor(MobileUi.SECONDARY);
-            current.setPadding(ui.dp(14), ui.dp(13), ui.dp(14), ui.dp(13));
-            ui.card(current, 12);
-            screen.addView(current, ui.size(-1, -2));
+
         }
-        ui.gap(screen, 20);
-        if (token == null && challenge == null) {
-            TextView start = ui.primary(L10n.tr(busy ? "正在连接账号服务…" : "获取设备码"), this::start);
-            start.setEnabled(!busy);
-            start.setAlpha(busy ? .72f : 1f);
-            screen.addView(start, ui.size(-1, 50));
-            if (!busy) screen.addView(ui.action(L10n.tr("打开账号中心"), MobileUi.BLUE, () -> begin(Action.OPEN)));
-        } else {
-            screen.addView(ui.primary(L10n.tr(challenge == null ? "打开账号中心" : "前往浏览器确认"), this::browser),
-                    ui.size(-1, 50));
-            screen.addView(ui.action(L10n.tr(challenge == null ? "退出登录" : "取消"), MobileUi.RED, this::signOut));
+        ui.gap(screen, 16);
+        screen.addView(ui.primary(L10n.tr("获取设备码"), this::start), ui.size(-1, 50));
+        screen.addView(ui.action(L10n.tr("打开账号中心"), MobileUi.BLUE, () -> begin(Action.OPEN)));
+        screen.addView(ui.action(L10n.tr("使用此服务登录 QQ 邮箱"), MobileUi.BLUE, () -> {
+            try {
+                serverDraft = MobileAccountClient.checkedOrigin(address.getText().toString());
+                deviceDraft = MobileAccountClient.checkedLabel(deviceName.getText().toString());
+            } catch (IllegalArgumentException bad) {
+                address.setError(L10n.tr("账号服务地址无效，请使用可信的 HTTPS 地址。"));
+                return;
+            } catch (MobileAccountClient.Failure invalid) {
+                deviceName.setError(L10n.tr("设备名称可留空，填写时请使用 1 至 24 个可显示字符。"));
+                return;
+            }
+            advanced = false;
+            note = "";
+            render();
+        }));
+        screen.addView(ui.action(L10n.tr("使用千里目官方服务"), MobileUi.SECONDARY, () -> {
+            serverDraft = MobileAccountClient.OFFICIAL;
+            deviceDraft = "";
+            note = "";
+            advanced = false;
+            clearMail();
+            render();
+        }));
+    }
+
+    private TextView fieldTitle(String title) {
+        TextView view = ui.text(L10n.tr(title), 14, true);
+        view.setPadding(ui.dp(4), ui.dp(16), 0, ui.dp(9));
+        screen.addView(view);
+        return view;
+    }
+
+    private void renderMailForm() {
+        if (advanced) { renderAdvanced(); return; }
+        var server = selectedOrigin();
+        if (!server.equals(MobileAccountClient.OFFICIAL)) {
+            var target = ui.text(L10n.tr("自定义服务") + "  " + server, 13, true);
+            target.setTextColor(0xFF924718);
+            target.setPadding(0, ui.dp(10), 0, 0);
+            screen.addView(target);
         }
-        if (!note.isEmpty()) {
-            ui.gap(screen, 12);
-            TextView alert = ui.text(note, 14, false);
-            alert.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            alert.setTextColor(0xFF924718);
-            alert.setBackground(ui.background(0xFFFFF4E3, 10));
-            alert.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
-            alert.setLineSpacing(ui.dp(3), 1);
-            screen.addView(alert, ui.size(-1, -2));
+        mailAddress = inputField(fieldTitle("QQ 邮箱"), mailDraft, L10n.tr("QQ 号或 QQ 邮箱"),
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        mailAddress.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});
+        mailAddress.setTextDirection(View.TEXT_DIRECTION_LTR);
+        mailAddress.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_GO) return false;
+            email(false);
+            return true;
+        });
+        verificationCode = inputField(fieldTitle("邮箱验证码"), "", L10n.tr("6 位验证码"), InputType.TYPE_TEXT_VARIATION_NORMAL);
+        verificationCode.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        verificationCode.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+        verificationCode.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_GO) return false;
+            email(true);
+            return true;
+        });
+        screen.removeView(verificationCode);
+        var codeRow = ui.row();
+        codeRow.addView(verificationCode, new LinearLayout.LayoutParams(0, -2, 1));
+        sendCode = ui.action("", MobileUi.BLUE, () -> email(false));
+        sendCode.setTextSize(14);
+        sendCode.setBackground(ui.background(0xFFE6EFFF, 12));
+        var params = ui.size(118, 52);
+        params.setMarginStart(ui.dp(10));
+        codeRow.addView(sendCode, params);
+        screen.addView(codeRow, ui.size(-1, -2));
+        updateSendButton();
+        ui.gap(screen, 10);
+        var legal = ui.row();
+        agreed = new CheckBox(host);
+        agreed.setSaveEnabled(false);
+        agreed.setText(L10n.tr("我已阅读并同意"));
+        agreed.setTextSize(12);
+        agreed.setTextColor(MobileUi.SECONDARY);
+        agreed.setMinHeight(ui.dp(48));
+        legal.addView(agreed, new LinearLayout.LayoutParams(0, -2, 1.6f));
+        for (String doc : new String[]{"terms","privacy"}) {
+            var link = ui.action(L10n.tr(doc.equals("terms") ? "用户协议" : "隐私政策"), MobileUi.BLUE,
+                    () -> withConsent.accept(() -> openInBrowser(server + "/" + doc + "/")));
+            link.setTextSize(13);
+            legal.addView(link, new LinearLayout.LayoutParams(0, -2, 1));
         }
+        screen.addView(legal, ui.size(-1,-2));
+        ui.gap(screen, 8);
+        screen.addView(ui.primary(L10n.tr("登录 / 注册"), () -> email(true)), ui.size(-1, 52));
+        var options = ui.action(L10n.tr("设备码登录与服务设置"), MobileUi.SECONDARY, () -> {
+            clearMail();
+            advanced = true;
+            note = "";
+            render();
+        });
+        options.setTextSize(14);
+        screen.addView(options, ui.size(-1, -2));
+    }
+
+    private void clearMail() {
+        main.removeCallbacks(sendTimer);
+        mailChallenge = null;
+        mailDraft = installDraft = "";
+        codeUntil = resendAfter = 0;
+    }
+
+    private void updateSendButton() {
+        main.removeCallbacks(sendTimer);
+        if (sendCode == null || screen == null || !foreground || destroyed) return;
+        long seconds = Math.max(0L, (resendAfter - SystemClock.elapsedRealtime() + 999) / 1000);
+        sendCode.setEnabled(seconds == 0);
+        sendCode.setText(seconds == 0 ? L10n.tr(mailChallenge == null ? "获取验证码" : "重新发送") : seconds + " s");
+        sendCode.setTextColor(seconds == 0 ? MobileUi.BLUE : MobileUi.SECONDARY);
+        if (seconds > 0) main.postDelayed(sendTimer, 1000);
+    }
+
+    private void email(boolean login) {
+        if (destroyed || busy || mailAddress == null || !foreground) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!login && now < resendAfter) return;
+        final String addressValue;
+        try {
+            addressValue = MobileAccountClient.mailbox(mailAddress.getText().toString());
+        } catch (MobileAccountClient.Failure invalid) {
+            mailAddress.setError(L10n.tr("请输入 QQ 号或 QQ 邮箱"));
+            return;
+        }
+        final String code = verificationCode.getText().toString();
+        var sent = mailChallenge;
+        if (login) {
+            if (sent == null || !sent.email().equals(addressValue) || now >= codeUntil) {
+                mailAddress.setError(L10n.tr("请为这个邮箱重新获取验证码"));
+                return;
+            }
+            if (!code.matches("[0-9]{6}")) { verificationCode.setError(L10n.tr("请输入 6 位验证码")); return; }
+            if (!agreed.isChecked()) { agreed.setError(L10n.tr("请先阅读并同意协议")); return; }
+        }
+        int current = generation;
+        var original = mailAddress;
+        String raw = original.getText().toString();
+        String origin = selectedOrigin();
+        withConsent.accept(() -> {
+            if (current != generation || destroyed || !foreground || busy || !host.hasNetworkConsent()
+                    || original != mailAddress || !raw.contentEquals(mailAddress.getText())
+                    || !origin.equals(selectedOrigin()) || login && (!agreed.isChecked()
+                    || !code.contentEquals(verificationCode.getText()))) return;
+            var client = new MobileAccountClient(origin);
+            api = client;
+            mailDraft = addressValue;
+            note = "";
+            emailRequest = true;
+            long start = SystemClock.elapsedRealtime();
+            if (!login) {
+                String saved = origin.equals(preferences.getString("origin", "")) ? preferences.getString("installation", "") : "";
+                String install = saved != null && !saved.isEmpty() ? saved : UUID.randomUUID().toString();
+                perform(() -> client.requestCode(addressValue, install), value -> {
+                    installDraft = install;
+                    mailChallenge = value;
+                    codeUntil = start + value.expiresIn() * 1000L;
+                    resendAfter = start + value.retryAfter() * 1000L;
+                    render();
+                    if (verificationCode != null) verificationCode.requestFocus();
+                }, ignored -> {});
+            } else {
+                String install = installDraft, name = deviceDraft;
+                perform(() -> client.login(sent, install, name, code, true), result -> {
+                    preferences.edit().putString("origin", origin).putString("installation", install).apply();
+                    clearMail();
+                    acceptGrant(result, start);
+                }, stale -> revoke(client, stale.token()));
+            }
+            render();
+        });
     }
 
     private EditText inputField(TextView title, String value, String hint, int variation) {
@@ -379,7 +587,7 @@ final class AccountPage {
     private void showTime() {
         if (detail == null) return;
         long left = Math.max(0, (expiresAt - SystemClock.elapsedRealtime() + 999) / 1000);
-        detail.setText(L10n.tr("有效时间") + "  " + String.format(Locale.ROOT, "%02d:%02d", left / 60, left % 60));
+        detail.setText(String.format(Locale.ROOT, "%s  %02d:%02d", L10n.tr("有效时间"), left / 60, left % 60));
     }
 
     // 设备码和登录令牌不会同时有效。使用包含深度休眠的经过时间，禁止依据手机时区续期。
@@ -394,6 +602,127 @@ final class AccountPage {
         return true;
     }
 
+    private void acceptGrant(MobileAccountClient.Grant value, long now) {
+        challenge = null;
+        deviceDraft = "";
+        token = value.token();
+        confirmedExpiresAt = 0;
+        expiresAt = now + value.expiresIn() * 1000L;
+        firstReadDelay = 5;
+        if (value.confirmWithin() > 0) {
+            confirmedExpiresAt = expiresAt;
+            expiresAt = now + value.confirmWithin() * 1000L;
+        }
+        if (expireIfNeeded()) return;
+        nextCheck = 0;
+        note = "";
+        render();
+    }
+
+    private void renderComputers() {
+        var row = ui.row();
+        row.addView(ui.text(L10n.tr("我的电脑"), 18, true), new LinearLayout.LayoutParams(0, -2, 1));
+        var refresh = ui.action(L10n.tr("刷新"), MobileUi.BLUE, this::refreshComputers);
+        refresh.setTextSize(14);
+        row.addView(refresh, ui.size(66, 48));
+        screen.addView(row, ui.size(-1, -2));
+        if (computers == null || computers.isEmpty()) {
+            String info = computers == null ? (note.isEmpty() ? "正在同步电脑…" : "暂时无法查看电脑，请刷新重试。")
+                    : "在电脑端用相同 QQ 邮箱登录，选择「加入我的电脑」。手机仅作控制端。";
+            var empty = ui.text(L10n.tr(info), 14, false);
+            empty.setTextColor(MobileUi.SECONDARY);
+            empty.setPadding(ui.dp(16),ui.dp(18),ui.dp(16),ui.dp(18));
+            empty.setLineSpacing(ui.dp(4),1);
+            ui.card(empty, 12);
+            screen.addView(empty, ui.size(-1, -2));
+            return;
+        }
+        for (var computer : computers) {
+            var item = ui.row();
+            ui.card(item, 14);
+            item.setPadding(ui.dp(14),ui.dp(10),ui.dp(8),ui.dp(10));
+            boolean online = computer.available() && SystemClock.elapsedRealtime() - directoryReadAt < computer.validForMs();
+            item.addView(ui.icon("display", online ? MobileUi.BLUE : MobileUi.SECONDARY), ui.size(24, 24));
+            var names = ui.column();
+            names.setPadding(ui.dp(12),0,ui.dp(6),0);
+            var name = ui.text(computer.label(),16,true);
+            name.setSingleLine();
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setSaveEnabled(false);
+            names.addView(name, ui.size(-1,-2));
+            String state = switch (computer.state()) {
+                case "online" -> online ? "在线" : "等待刷新";
+                case "lan" -> "仅局域网";
+                case "paused" -> "已暂停协助";
+                case "connecting" -> "正在连接";
+                case "unverified" -> "在线状态待核验";
+                default -> "离线";
+            };
+            String platform = switch (computer.platform()) {
+                case "windows" -> "Windows";
+                case "macos" -> "macOS";
+                default -> "Linux";
+            };
+            var status = ui.text(platform + "  ·  " + L10n.tr(state),13,false);
+            status.setTextColor(online ? 0xFF08784E : MobileUi.SECONDARY);
+            status.setPadding(0,ui.dp(5),0,0);
+            names.addView(status);
+            if (computer.reportedAt() > 0) {
+                var date = new java.util.Date(computer.reportedAt());
+                var update = ui.text(L10n.tr("上次更新") + "  "
+                        + android.text.format.DateFormat.getDateFormat(host).format(date) + " "
+                        + android.text.format.DateFormat.getTimeFormat(host).format(date), 12, false);
+                update.setPadding(0,ui.dp(3),0,0);
+                update.setTextColor(MobileUi.SECONDARY);
+                update.setSaveEnabled(false);
+                names.addView(update, ui.size(-1,-2));
+            }
+            item.addView(names, new LinearLayout.LayoutParams(0,-2,1));
+            if (online) {
+                var connect = ui.primary(L10n.tr("连接"), () -> resolve(computer));
+                connect.setContentDescription(L10n.tr("连接") + " " + computer.label());
+                item.addView(connect, ui.size(76,48));
+            }
+            screen.addView(item, ui.size(-1,-2));
+            ui.gap(screen,8);
+        }
+    }
+
+    private void refreshComputers() {
+        if (busy || token == null || profile == null || screen == null || !foreground || !host.hasNetworkConsent()
+                || expireIfNeeded() || SystemClock.elapsedRealtime() < retryAt) return;
+        String current = token;
+        var client = api;
+        directoryRequest = true;
+        long start = SystemClock.elapsedRealtime();
+        perform(() -> client.computers(current), list -> {
+            directoryReadAt = start;
+            directoryAt = start + 15000;
+            for (var computer : list)
+                if (computer.available()) directoryAt = Math.min(directoryAt, start + computer.validForMs());
+            computers = list;
+            note = "";
+            render();
+        }, ignored -> {});
+    }
+
+    private void resolve(MobileAccountClient.Computer computer) {
+        if (busy || !foreground || token == null || profile == null || !host.hasNetworkConsent() || expireIfNeeded()) return;
+        if (computers == null || !computers.contains(computer) || !computer.available()
+                || SystemClock.elapsedRealtime() - directoryReadAt >= computer.validForMs()) {
+            refreshComputers();
+            return;
+        }
+        if (!host.accountNetworkReady(true)) return;
+        String current = token;
+        var client = api;
+        directoryRequest = true;
+        perform(() -> client.resolve(current, computer), peer -> {
+            if (foreground && screen != null && current.equals(token) && !expireIfNeeded()
+                    && host.hasNetworkConsent()) host.connectAccountComputer(peer);
+        }, ignored -> {});
+    }
+
     private void schedule() {
         main.removeCallbacks(timer);
         if (destroyed || (challenge == null && token == null)) return;
@@ -402,7 +731,8 @@ final class AccountPage {
         // 后台、离开账号页或请求在途时只保留本地到期清理，不继续发起网络请求。
         if (foreground && screen != null) {
             if (challenge != null || confirmedExpiresAt != 0) delay = Math.min(delay, 500);
-            if (challenge == null && !busy) delay = Math.min(delay, Math.max(200, nextCheck - now));
+            if (!busy) delay = Math.min(delay, Math.max(200, nextCheck - now));
+            if (!busy && profile != null) delay = Math.min(delay, Math.max(200, Math.max(directoryAt, retryAt) - now));
         }
         main.postDelayed(timer, delay);
     }
@@ -411,6 +741,10 @@ final class AccountPage {
         if (destroyed || expireIfNeeded() || !foreground || screen == null || !host.hasNetworkConsent()) return;
         long now = SystemClock.elapsedRealtime();
         if (challenge != null || confirmedExpiresAt != 0) showTime();
+        if (!busy && profile != null && now >= Math.max(directoryAt, retryAt) && now < nextCheck) {
+            refreshComputers();
+            return;
+        }
         // 网络请求尚在途中也要更新倒计时，但不能同时发起第二次领取。
         if (busy || now < nextCheck) {
             schedule();
@@ -422,20 +756,7 @@ final class AccountPage {
             int interval = challenge.interval();
             perform(() -> client.poll(ticket), value -> {
                 if (value != null) {
-                    challenge = null;
-                    deviceDraft = "";
-                    token = value.token();
-                    confirmedExpiresAt = 0;
-                    expiresAt = now + value.expiresIn() * 1000L;
-                    firstReadDelay = 5;
-                    if (value.confirmWithin() > 0) {
-                        confirmedExpiresAt = expiresAt;
-                        expiresAt = now + value.confirmWithin() * 1000L;
-                    }
-                    if (expireIfNeeded()) return;
-                    nextCheck = 0;
-                    note = "";
-                    render();
+                    acceptGrant(value, now);
                 } else {
                     nextCheck = SystemClock.elapsedRealtime() + interval * 1000L;
                     if (!note.isEmpty()) {
@@ -472,6 +793,8 @@ final class AccountPage {
     private <T> void perform(Callable<T> task, Consumer<T> success, Consumer<T> stale) {
         if (destroyed || busy) return;
         int sequence = generation;
+        boolean listing = directoryRequest, mailing = emailRequest;
+        directoryRequest = emailRequest = false;
         busy = true;
         ExecutorService owner = worker;
         MobileAccountClient source = api;
@@ -505,7 +828,24 @@ final class AccountPage {
                     }
                     if (sequence != generation || expireIfNeeded()) return;
                     busy = false;
-                    if (malformed && (challenge != null || token != null)) {
+                    if (listing && code != 401 && code != 403) {
+                        computers = null;
+                        retryAt = retry > 0 ? SystemClock.elapsedRealtime() + retry * 1000L : 0;
+                        directoryAt = SystemClock.elapsedRealtime() + (code == 409 ? 3000 : 20000);
+                        note = L10n.tr(code == 409 || code == 404 ? "电脑状态已变化，请刷新后重试。" : "未能同步电脑，稍后将自动重试。");
+                        render();
+                        schedule();
+                    } else if (mailing) {
+                        if (retry > 0) resendAfter = SystemClock.elapsedRealtime() + retry * 1000L;
+                        note = L10n.tr(switch (code) {
+                            case 400 -> "请核对邮箱和验证码，过期后请重新获取。";
+                            case 409 -> "设备数量已达上限。请先在账号中心移除不用的设备。";
+                            case 429 -> "请求过于频繁，请稍后再试。";
+                            case 404, 503 -> "当前站点尚未开通客户端邮箱登录，可试用设备码登录。";
+                            default -> "无法连接账号服务，请检查网络后重试。";
+                        });
+                        render();
+                    } else if (malformed && (challenge != null || token != null)) {
                         String oldToken = token;
                         var pending = challenge;
                         invalidate(L10n.tr("无法连接账号服务。请检查服务地址与启动状态，局域网直连仍可使用。"));
@@ -550,6 +890,10 @@ final class AccountPage {
         firstReadDelay = 5;
         token = null;
         profile = null;
+        computers = null;
+        directoryAt = directoryReadAt = 0;
+        clearMail();
+        advanced = false;
         checked = null;
         deviceDraft = "";
         note = message;
@@ -589,12 +933,19 @@ final class AccountPage {
 
     private void leave() {
         detach();
-        back.run();
+        pageBack.run();
     }
 
     void detach() {
         if (screen == null) return;
         screen = null;
+        clearMail();
+        mailAddress = verificationCode = null;
+        agreed = null;
+        sendCode = null;
+        computers = null;
+        advanced = false;
+        serverDraft = "";
         address = deviceName = null;
         deviceDraft = "";
         detail = null;
@@ -609,7 +960,8 @@ final class AccountPage {
     void foreground(boolean value) {
         foreground = value;
         if (expireIfNeeded()) return;
-        if (value && challenge == null) nextCheck = retryAt;
+        if (value && challenge == null) nextCheck = directoryAt = retryAt;
+        updateSendButton();
         schedule();
     }
 
@@ -618,6 +970,7 @@ final class AccountPage {
         worker.shutdownNow();
         if (!destroyed) worker = Executors.newSingleThreadExecutor();
         preferences.edit().clear().apply();
+        serverDraft = "";
         api = null;
         invalidate("");
     }

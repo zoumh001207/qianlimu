@@ -114,6 +114,17 @@ public class AccountPageTest {
         return false;
     }
 
+    private static View command(View node, String name) {
+        if (node.isClickable() && L10n.tr(name).equals(node.getContentDescription())) return node;
+        if (node instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View match = command(group.getChildAt(i), name);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
     private static TextView action(View root, String label) {
         TextView found = find(root, L10n.tr(label));
         assertNotNull(label, found);
@@ -132,9 +143,19 @@ public class AccountPageTest {
         View link = (View) action(root(activity), "账号中心").getParent();
         assertTrue(link.performClick());
         assertEquals("account", field(activity, "page"));
+        showAdvanced(activity);
+    }
+
+    private static void showAdvanced(MainActivity activity) {
+        if (field(page(activity), "address") == null) {
+            assertNotNull(field(page(activity), "mailAddress"));
+            assertTrue(action(root(activity), "设备码登录与服务设置").performClick());
+        }
+        assertNotNull(field(page(activity), "address"));
     }
 
     private static void start(MainActivity activity, String origin) {
+        showAdvanced(activity);
         EditText address = (EditText) field(page(activity), "address");
         assertNotNull(address);
         address.setText(origin);
@@ -164,7 +185,12 @@ public class AccountPageTest {
     private AccountPage waiting(MainActivity activity, MobileAccountClient.Transport transport) {
         settings.edit().putBoolean("networkConsent", true).apply();
         AccountPage page = page(activity);
-        assign(page, "api", new MobileAccountClient("https://example.test", transport));
+        // 旧会话测试只对领取和资料请求计数。电脑目录用独立空列表隔离。
+        assign(page, "api", new MobileAccountClient("https://example.test", (url, body, token) -> {
+            if (url.endsWith("/computers")) return new org.json.JSONObject()
+                    .put("serverTime", 10000L).put("computers", new org.json.JSONArray());
+            return transport.request(url, body, token);
+        }));
         assign(page, "challenge", new MobileAccountClient.Challenge(
                 "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "ABCD-2345", 300, 12));
         assign(page, "expiresAt", SystemClock.elapsedRealtime() + 300000L);
@@ -172,6 +198,83 @@ public class AccountPageTest {
         invoke(page, "render");
         invoke(page, "tick");
         return page;
+    }
+
+    @Test public void emailStartsLocallyAndCannotSubmitWithoutFreshCodeAndConsent() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                Dialog initial = (Dialog) field(activity, "privacyDialog");
+                action(initial.getWindow().getDecorView(), "暂不同意").performClick();
+                assertTrue(action(root(activity), "我的电脑").performClick());
+                var page = page(activity);
+                assertNull(field(page, "address"));
+                assertNull(field(page, "api"));
+                var email = (EditText) field(page, "mailAddress");
+                var code = (EditText) field(page, "verificationCode");
+                var agree = (android.widget.CheckBox) field(page, "agreed");
+                assertFalse(agree.isChecked());
+                assertFalse(email.isSaveEnabled());
+                assertFalse(code.isSaveEnabled());
+                email.setText("example@example.org");
+                assertTrue(action(root(activity), "获取验证码").performClick());
+                assertNotNull(email.getError());
+                email.setText("12345678");
+                code.setText("123456");
+                assertTrue(action(root(activity), "登录 / 注册").performClick());
+                assertNotNull(email.getError());
+                assign(page, "mailChallenge", new MobileAccountClient.MailChallenge("12345678@qq.com", "qa", 60, 300));
+                assign(page, "codeUntil", SystemClock.elapsedRealtime() + 10000);
+                assertTrue(action(root(activity), "登录 / 注册").performClick());
+                assertNotNull(agree.getError());
+                assertNull(field(page, "api"));
+                assertFalse(activity.hasNetworkConsent());
+                showAdvanced(activity);
+                assertNull(field(page, "mailChallenge"));
+                assertEquals(MobileAccountClient.OFFICIAL, ((EditText) field(page, "address")).getText().toString());
+                assertTrue(action(root(activity), "使用千里目官方服务").performClick());
+                assertEquals("", ((EditText) field(page, "mailAddress")).getText().toString());
+                assertEquals("", ((EditText) field(page, "verificationCode")).getText().toString());
+                invoke(activity, "navigateBack");
+                assertEquals("home", field(activity, "page"));
+                assertNull(field(page, "mailAddress"));
+                assertTrue(account.getAll().isEmpty());
+            });
+        }
+    }
+
+    @Test public void directoryOnlyOffersVerifiedComputersAndDropsResultsOnSignOut() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(AccountPageTest::enter);
+            scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+                if (url.endsWith("/poll")) return accepted(300);
+                if (url.endsWith("/logout")) return new org.json.JSONObject();
+                assertTrue(url.endsWith("/me"));
+                return testProfile();
+            }));
+            await(scenario, "资料和空目录未就绪", p -> field(p, "computers") != null && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var page = page(activity);
+                long reported = System.currentTimeMillis() - 15000L;
+                assign(page, "computers", java.util.Arrays.asList(
+                        new MobileAccountClient.Computer("a", "测试电脑", "windows", "online", 15000L, reported),
+                        new MobileAccountClient.Computer("b", "书房", "windows", "unverified", 15000L, reported)));
+                assign(page, "directoryReadAt", SystemClock.elapsedRealtime());
+                invoke(page, "render");
+                assertEquals(L10n.tr("连接") + " 测试电脑", action(root(activity), "连接").getContentDescription());
+                assertNotNull(find(root(activity), "Windows  ·  " + L10n.tr("在线状态待核验")));
+                var updated = new java.util.Date(reported);
+                assertNotNull(find(root(activity), L10n.tr("上次更新") + "  "
+                        + android.text.format.DateFormat.getDateFormat(activity).format(updated) + " "
+                        + android.text.format.DateFormat.getTimeFormat(activity).format(updated)));
+                assign(page, "directoryReadAt", SystemClock.elapsedRealtime() - 16000L);
+                invoke(page, "render");
+                assertNull(find(root(activity), L10n.tr("连接")));
+                assertTrue(action(root(activity), "退出登录").performClick());
+                assertNull(field(page, "computers"));
+                assertNull(find(root(activity), "测试电脑"));
+                assertNotNull(field(page, "mailAddress"));
+            });
+        }
     }
 
     @Test public void throttledPollRespectsServerDelayAcrossResumeAndExpiresOnTime() {
@@ -235,7 +338,8 @@ public class AccountPageTest {
                 action(root(activity), "设备数量已达上限。请先在账号中心移除不用的设备。");
                 assertNull(field(page, "challenge"));
                 assertNull(field(page, "token"));
-                assertNotNull(field(page, "address"));
+                assertNotNull(field(page, "mailAddress"));
+                assertNull(field(page, "address"));
                 invoke(page, "tick");
             });
             assertEquals(1, polls.get());
@@ -272,7 +376,8 @@ public class AccountPageTest {
                 assertNull(field(page, "token"));
                 assertNull(field(page, "profile"));
                 assertNull(field(page, "challenge"));
-                assertNotNull(field(page, "address"));
+                assertNotNull(field(page, "mailAddress"));
+                assertNull(field(page, "address"));
                 invoke(page, "tick");
             });
             assertEquals(2, calls.get());
@@ -498,7 +603,8 @@ public class AccountPageTest {
                 page.foreground(true);
                 page.show();
                 invoke(page, "tick");
-                assertNotNull(field(page, "address"));
+                assertNotNull(field(page, "mailAddress"));
+                assertNull(field(page, "address"));
                 assertNull(find(root(activity), "一川"));
             });
             assertEquals(2, calls.get());
@@ -717,15 +823,16 @@ public class AccountPageTest {
         scenario.onActivity(activity -> {
             assertEquals("home", field(activity, "page"));
             assertFalse(settings.getBoolean("networkConsent", true));
-            assertTrue(action(root(activity), "仅观看").isClickable());
+            assertNotNull(command(root(activity), "快速连接"));
+            assertNotNull(command(root(activity), "添加设备"));
             TextView status = action(root(activity), "仅 IP 直连");
             assertTrue(status.isClickable() && status.isFocusable());
             assertTrue(status.getHeight() >= Math.round(48 * activity.getResources().getDisplayMetrics().density));
-            assertTrue(action(root(activity), "连接").getHeight() >= Math.round(
+            assertTrue(command(root(activity), "连接").getHeight() >= Math.round(
                     48 * activity.getResources().getDisplayMetrics().density));
-            TextView title = action(root(activity), "远程桌面");
+            TextView title = action(root(activity), "我的设备");
             assertNotNull(title.getLayout());
-            if (L10n.tr("远程桌面").equals("远程桌面")
+            if (L10n.tr("我的设备").equals("我的设备")
                     && activity.getResources().getConfiguration().fontScale <= 1.3f) {
                 assertEquals(1, title.getLineCount());
                 assertEquals(0, title.getLayout().getEllipsisCount(0));
@@ -747,6 +854,8 @@ public class AccountPageTest {
             assertTrue(item.performClick());
             assertEquals("account", field(activity, "page"));
             assertFalse(settings.getBoolean("networkConsent", true));
+            assertNotNull(field(page(activity), "mailAddress"));
+            assertNull(field(page(activity), "address"));
         });
     }
 
@@ -862,6 +971,7 @@ public class AccountPageTest {
             openFromLocalHome(scenario);
             capture("intro");
             scenario.onActivity(activity -> {
+                showAdvanced(activity);
                 EditText address = (EditText) field(page(activity), "address");
                 address.setText(origin);
                 ((EditText) field(page(activity), "deviceName")).setText("客厅平板");
@@ -904,6 +1014,7 @@ public class AccountPageTest {
                 assertEquals("Android", field(page(activity), "deviceDraft"));
                 assertTrue(action(root(activity), "取消").performClick());
                 assertNull(field(page(activity), "challenge"));
+                showAdvanced(activity);
                 EditText name = (EditText) field(page(activity), "deviceName");
                 assertEquals("", name.getText().toString());
                 name.setText("  客厅平板 🌟  ");
@@ -967,7 +1078,10 @@ public class AccountPageTest {
                 assertNull(field(page(activity), "api"));
                 assertNull(field(page(activity), "token"));
                 assertNull(field(page(activity), "challenge"));
-                assertEquals("", ((EditText) field(page(activity), "address")).getText().toString());
+                assertNull(field(page(activity), "address"));
+                assertEquals("", ((EditText) field(page(activity), "mailAddress")).getText().toString());
+                showAdvanced(activity);
+                assertEquals(MobileAccountClient.OFFICIAL, ((EditText) field(page(activity), "address")).getText().toString());
             });
         } finally {
             HttpsURLConnection.setDefaultSSLSocketFactory(original);
