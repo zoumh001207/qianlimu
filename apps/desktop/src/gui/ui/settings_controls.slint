@@ -146,7 +146,7 @@ export component SettingsRow inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> divider: true;
     in property <length> label-reserve: 180px;
-    height: root.hint == "" ? 48px : 66px;
+    height: root.hint == "" ? 48px : 82px;
     Text {
         x: 14px; y: root.hint == "" ? 0px : 10px;
         width: parent.width - root.label-reserve;
@@ -156,9 +156,9 @@ export component SettingsRow inherits Rectangle {
         vertical-alignment: root.hint == "" ? center : top;
     }
     if root.hint != "": Text {
-        x: 14px; y: 34px; width: parent.width - root.label-reserve; height: 20px;
+        x: 14px; y: 34px; width: parent.width - root.label-reserve; height: 42px;
         text: root.hint; color: WorkbenchStyle.muted;
-        font-size: 13px; overflow: elide; vertical-alignment: top;
+        font-size: 13px; wrap: word-wrap; vertical-alignment: top;
     }
     if root.divider: SurfaceSeparator {
         x: 14px; y: parent.height - 1px; width: parent.width - 28px; height: 1px; outline-color: UiSurface.separator;
@@ -181,7 +181,7 @@ export component SettingsToggleRow inherits SettingsRow {
 
 export component SettingsHintArea inherits TouchArea {
     callback hover-changed(bool, length, length);
-    height: 66px;
+    height: 82px;
     function update-hint() {
         root.hover-changed(self.has-hover, self.absolute-position.x + self.mouse-x,
             self.absolute-position.y + self.mouse-y);

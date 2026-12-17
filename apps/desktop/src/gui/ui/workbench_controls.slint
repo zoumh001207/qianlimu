@@ -3,18 +3,20 @@ import { UiRadius } from "ui_radius.slint";
 import { ControlStyle, ButtonStyle } from "common.slint";
 // Colors and spacing for the connection workbench; shapes are shared app-wide.
 export global WorkbenchStyle {
-    out property <color> canvas: #f5f8ff;
+    out property <color> canvas: #f2f5fa;
     out property <color> surface: #ffffff;
     out property <color> field-surface: #f5f8fd;
     out property <color> hover-surface: ControlStyle.hover;
     out property <color> pressed-surface: ControlStyle.pressed;
-    out property <color> separator: #e1e7ef;
+    out property <color> separator: #e4eaf3;
     out property <color> text: #101e39;
-    out property <color> muted: #69788e;
+    out property <color> muted: #5d6d87;
     // Normal-size text needs 4.5:1 contrast even on the darker canvas.
     out property <color> muted-text: #50617b;
     out property <color> accent: #215bfa;
-    out property <color> success: #18835a;
+    out property <color> accent-deep: #1244de;
+    out property <color> tint: #eaf1ff;
+    out property <color> success: #00845c;
 }
 
 // Instantiate while the anchor is hovered or keyboard-focused.
