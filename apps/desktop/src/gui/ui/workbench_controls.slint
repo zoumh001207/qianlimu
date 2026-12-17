@@ -3,20 +3,18 @@ import { UiRadius } from "ui_radius.slint";
 import { ControlStyle, ButtonStyle } from "common.slint";
 // Colors and spacing for the connection workbench; shapes are shared app-wide.
 export global WorkbenchStyle {
-    out property <color> canvas: #f2f5fa;
+    out property <color> canvas: #f5f8ff;
     out property <color> surface: #ffffff;
     out property <color> field-surface: #f5f8fd;
     out property <color> hover-surface: ControlStyle.hover;
     out property <color> pressed-surface: ControlStyle.pressed;
-    out property <color> separator: #e4eaf3;
+    out property <color> separator: #e1e7ef;
     out property <color> text: #101e39;
-    out property <color> muted: #5d6d87;
+    out property <color> muted: #69788e;
     // Normal-size text needs 4.5:1 contrast even on the darker canvas.
     out property <color> muted-text: #50617b;
     out property <color> accent: #215bfa;
-    out property <color> accent-deep: #1244de;
-    out property <color> tint: #eaf1ff;
-    out property <color> success: #00845c;
+    out property <color> success: #18835a;
 }
 
 // Instantiate while the anchor is hovered or keyboard-focused.
@@ -41,7 +39,7 @@ export component WorkbenchTooltip inherits Rectangle {
         width: parent.width - 20px;
         height: parent.height - 12px;
         text: root.text;
-        font-size: 14px;
+        font-size: 12px;
         color: white;
         wrap: word-wrap;
         horizontal-alignment: center;
@@ -51,15 +49,17 @@ export component WorkbenchTooltip inherits Rectangle {
 
 export component WorkbenchButton inherits FlatSurface {
     in property <string> text;
+    in property <bool> align-start: false;
     in property <length> label-padding: 10px;
     in property <length> vertical-hit-padding: 0px;
     out property <length> content-width: label.preferred-width + icon-width + icon-gap
         + (root.text == "" ? 0px : 2 * root.label-padding);
-    private property <length> icon-size: root.soft ? 12px : 14px;
+    in property <length> icon-size: root.soft ? 12px : 14px;
     private property <length> icon-width: root.icon-image.width > 0 ? root.icon-size
         : root.icon == "" ? 0px : glyph.preferred-width;
     in property <length> icon-gap: root.icon-width > 0px && root.text != "" ? 8px : 0px;
     in property <length> text-size: 13px;
+    in property <int> label-weight: root.primary ? 600 : 500;
     in property <color> text-color: root.destructive || root.primary ? white : WorkbenchStyle.text;
     in property <color> normal-outline-color: ButtonStyle.border;
     in property <color> normal-background: ButtonStyle.surface;
@@ -81,6 +81,7 @@ export component WorkbenchButton inherits FlatSurface {
     in property <bool> enabled: true;
     in property <MouseCursor> mouse-cursor: pointer;
     out property <bool> has-focus: button-focus.has-focus;
+    out property <bool> hovered: touch.has-hover;
     private property <bool> keyboard-focus: false;
     private property <bool> show-focus: button-focus.has-focus && root.keyboard-focus;
     private property <string> hover-label: root.tooltip != "" ? root.tooltip
@@ -117,7 +118,7 @@ export component WorkbenchButton inherits FlatSurface {
 
     // Bound only the content. The tooltip can still extend beyond the button.
     Rectangle {
-        x: (parent.width - self.width) / 2;
+        x: root.align-start ? 0px : (parent.width - self.width) / 2;
         width: min(parent.width, root.content-width); height: parent.height;
         clip: true;
         glyph := Text {
@@ -138,7 +139,7 @@ export component WorkbenchButton inherits FlatSurface {
         label := Text {
             x: root.label-padding + root.icon-width + root.icon-gap;
             width: max(0px, parent.width - self.x - root.label-padding); height: parent.height;
-            text: root.text; font-size: root.text-size; font-weight: root.primary ? 600 : 500;
+            text: root.text; font-size: root.text-size; font-weight: root.label-weight;
             color: root.text-color; overflow: elide;
             horizontal-alignment: center; vertical-alignment: center;
             accessible-role: none;
