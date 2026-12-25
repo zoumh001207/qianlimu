@@ -41,6 +41,7 @@ env:
   XMAKE_MIN_VERSION: "3.1.1"
   CROSSDESK_UPDATE_PUBLIC_KEY: ${{ vars.CROSSDESK_UPDATE_PUBLIC_KEY }}
   CROSSDESK_DESKTOP_VERSION: ${{ inputs.desktop_version }}
+  QIANLIMU_RTC_PROFILE: ${{ github.workspace }}/build/rtc-profile
 
 jobs:
   prepare-version:
@@ -133,6 +134,8 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Generate RTC preset
+        uses: ./.github/actions/rtc-profile
       - name: Ensure minimum Xmake version
         uses: ./.github/actions/ensure-xmake
         with:
@@ -300,6 +303,8 @@ jobs:
       - name: Initialize submodules
         run: git submodule update --init --recursive
 
+      - name: Generate RTC preset
+        uses: ./.github/actions/rtc-profile
       - name: Ensure minimum Xmake version
         uses: ./.github/actions/ensure-xmake
         with:
@@ -460,6 +465,8 @@ jobs:
       - name: Initialize submodules
         run: git submodule update --init --recursive
 
+      - name: Generate RTC preset
+        uses: ./.github/actions/rtc-profile
       - name: Ensure minimum Xmake version
         uses: ./.github/actions/ensure-xmake
         with:

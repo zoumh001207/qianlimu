@@ -3,7 +3,6 @@
 import argparse
 from datetime import datetime, timezone
 import fcntl
-import hmac
 import http.client
 import json
 import os
@@ -88,16 +87,13 @@ def counts(raw):
 
 
 def signal_counts(addr, bind):
-    # 私有预演连接回环地址，但 TLS 仍须严格按服务器 IP 和整张叶证书核对。
-    expected = ssl.PEM_cert_to_DER_cert(ops.CERT.read_text())
-    policy = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    # 私有预演连接回环地址，但 TLS 仍须按系统信任链和预设域名严格核对。
+    policy = ssl.create_default_context()
     policy.minimum_version = ssl.TLSVersion.TLSv1_2
-    policy.load_verify_locations(cadata=expected)
     with socket.create_connection((bind, ops.SIGNAL), timeout=5) as stream:
-        with policy.wrap_socket(stream, server_hostname=addr) as conn:
-            ops.require(hmac.compare_digest(conn.getpeercert(True), expected), "信令证书不匹配")
+        with policy.wrap_socket(stream, server_hostname="rtc.zoumh.com") as conn:
             until = ssl.cert_time_to_seconds(conn.getpeercert()["notAfter"])
-            conn.sendall(f"GET /api/stats HTTP/1.1\r\nHost: {addr}:{ops.SIGNAL}\r\nConnection: close\r\n\r\n".encode())
+            conn.sendall(f"GET /api/stats HTTP/1.1\r\nHost: rtc.zoumh.com:{ops.SIGNAL}\r\nConnection: close\r\n\r\n".encode())
             with http.client.HTTPResponse(conn) as response:
                 response.begin()
                 ops.require(response.status == 200, "信令统计暂不可用")

@@ -182,11 +182,12 @@ def verify_files(addr, bind):
     require(Path("private/turnserver.conf").read_text() == relay_config(bind), "中继配置与模板不一致")
     require(run("openssl", "x509", "-in", str(CERT), "-pubkey", "-noout") ==
             run("openssl", "pkey", "-in", str(KEY), "-pubout"), "服务证书和密钥不匹配")
-    run("openssl", "verify", "-verify_ip", addr, "-purpose", "sslserver",
-        "-CAfile", str(CERT), str(CERT))
+    # 证书为正规 CA 签发的域名证书：用系统信任根校验，bundle 只提供中间证书。
+    run("openssl", "verify", "-verify_hostname", "rtc.zoumh.com", "-purpose", "sslserver",
+        "-untrusted", str(CERT), str(CERT))
     run("openssl", "x509", "-checkend", "86400", "-in", str(CERT), "-noout")
     compose("config", "--quiet")
-    print("server-cert-sha256", hashlib.sha256(ssl.PEM_cert_to_DER_cert(CERT.read_text())).hexdigest())
+    print("server-cert-bundle-sha256", hashlib.sha256(CERT.read_bytes()).hexdigest())
     print("mode", "private" if bind == LOOP else "public")
 
 
@@ -202,14 +203,13 @@ def available(bind):
 
 
 def probe(addr, bind):
-    # 只信任当前叶证书，并校验实际 IP。对管理接口只验隔离状态。
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    # 按系统信任链和预设域名校验信令证书。对管理接口只验隔离状态。
+    ctx = ssl.create_default_context()
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    ctx.load_verify_locations(cafile=str(CERT))
     for url, expected in (("/api/stats", 200), ("/api/admin/stats", 404), ("/admin", 404)):
         with socket.create_connection((bind, SIGNAL), timeout=6) as stream:
-            with ctx.wrap_socket(stream, server_hostname=addr) as con:
-                con.sendall(f"GET {url} HTTP/1.1\r\nHost: {addr}:{SIGNAL}\r\nConnection: close\r\n\r\n".encode())
+            with ctx.wrap_socket(stream, server_hostname="rtc.zoumh.com") as con:
+                con.sendall(f"GET {url} HTTP/1.1\r\nHost: rtc.zoumh.com:{SIGNAL}\r\nConnection: close\r\n\r\n".encode())
                 data = con.makefile("rb").readline(256).split()
                 require(len(data) >= 2 and data[1] == str(expected).encode(), f"接口响应异常 {url}")
     # 检查 STUN 绑定事务号，不能将 TCP 端口可达误认为中继运行正常。
@@ -221,7 +221,7 @@ def probe(addr, bind):
             sock.sendall(msg)
             data = sock.recv(1024) if proto == socket.SOCK_DGRAM else sock.makefile("rb").read(20)
             require(data[:2] == b"\x01\x01" and data[4:20] == msg[4:], "STUN 绑定失败")
-    print("TLS/IP、信令状态、管理隔离、STUN UDP/TCP 通过")
+    print("TLS/域名、信令状态、管理隔离、STUN UDP/TCP 通过")
 
 
 def start(addr, bind):

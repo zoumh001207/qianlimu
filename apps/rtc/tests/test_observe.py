@@ -86,14 +86,13 @@ class ObserveTests(unittest.TestCase):
         ]
         stream = StringIO()
         with contextlib.ExitStack() as stack:
-            stack.enter_context(patch.object(observe, "load_leaf", return_value=("192.0.2.19", b"pem", None)))
-            stack.enter_context(patch.object(observe.ssl, "SSLContext"))
+            stack.enter_context(patch.object(observe.socket, "gethostbyname", return_value="192.0.2.19"))
+            stack.enter_context(patch.object(observe.ssl, "create_default_context"))
             stack.enter_context(patch.object(observe.time, "sleep"))
             pool = stack.enter_context(patch.object(observe, "ThreadPoolExecutor"))
             pool.return_value.__enter__.return_value.map.side_effect = data
             stack.enter_context(contextlib.redirect_stdout(stream))
-            self.assertEqual(observe.main(["--cert", "secret-path", "--sha256", "abcd",
-                                           "--samples", "3", "--json"]), 1)
+            self.assertEqual(observe.main(["--samples", "3", "--json"]), 1)
         log = stream.getvalue()
         self.assertEqual(len(log.splitlines()), 1)
         report = json.loads(log)
@@ -102,13 +101,13 @@ class ObserveTests(unittest.TestCase):
         self.assertEqual(report["channels"]["UDP"]["failed"], 1)
         self.assertEqual(report["channels"]["TCP"]["failed"], 1)
         self.assertEqual(report["route_changes"], {"UDP": 1, "TCP": 0})
-        for forbidden in ("private", "second-ip", "192.0.2.19", "secret-path", "abcd"):
+        for forbidden in ("private", "second-ip", "192.0.2.19"):
             self.assertNotIn(forbidden, log)
 
     def test_preflight_failure_does_not_expose_input(self):
-        with patch.object(observe, "load_leaf", side_effect=OSError("private file path")), \
+        with patch.object(observe.socket, "gethostbyname", side_effect=OSError("private file path")), \
                 contextlib.redirect_stdout(StringIO()) as stream:
-            self.assertEqual(observe.main(["--cert", "unknown", "--sha256", "hidden", "--json"]), 2)
+            self.assertEqual(observe.main(["--json"]), 2)
         self.assertEqual(json.loads(stream.getvalue()), {"status": "unknown"})
 
     def test_log_does_not_include_mapping_or_addresses(self):
@@ -122,12 +121,12 @@ class ObserveTests(unittest.TestCase):
                 return (4 if address else "TimeoutError"), address
             return 20, b"same_tcp_mask"
         with contextlib.ExitStack() as stack:
-            stack.enter_context(patch.object(observe, "load_leaf", return_value=("192.0.2.33", b"abc", None)))
+            stack.enter_context(patch.object(observe.socket, "gethostbyname", return_value="192.0.2.33"))
             stack.enter_context(patch.object(observe, "elapsed", side_effect=elapsed))
-            stack.enter_context(patch.object(observe.ssl, "SSLContext"))
+            stack.enter_context(patch.object(observe.ssl, "create_default_context"))
             stack.enter_context(patch.object(observe.time, "sleep"))
             stack.enter_context(contextlib.redirect_stdout(stream))
-            self.assertEqual(observe.monitor("", "", 3), 1)
+            self.assertEqual(observe.monitor(3), 1)
         log = stream.getvalue()
         self.assertIn("UDP_route=changed TCP_route=same", log)
         self.assertIn("samples=3 failures=1", log)
