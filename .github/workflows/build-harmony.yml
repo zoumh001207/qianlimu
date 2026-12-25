@@ -55,6 +55,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Use patched MiniRTC
+        uses: ./.github/actions/minirtc-fork
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
