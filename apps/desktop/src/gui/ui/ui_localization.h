@@ -222,6 +222,8 @@ inline int ApplyMainWindowStrings(
   workspace.set_temporary_code(Text(localization::Literal("临时验证码", language)));
   workspace.set_sign_in_required(Text(localization::Literal("登录后查看我的电脑", language)));
   workspace.set_host_info(Text(localization::Literal("同账号设备可见，本机远控权限不变。", language)));
+  workspace.set_trusted_hint(Text(localization::Literal("查看和移除已信任的设备。", language)));
+  workspace.set_more_settings_hint(Text(localization::Literal("语言、网络和代理等全部设置都在这里", language)));
   auto& strings = window->global<ui::UiStrings>();
   strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
   strings.set_receive_microphone(Text(localization::receive_microphone[language]));
@@ -318,6 +320,13 @@ inline int ApplyMainWindowStrings(
   strings.set_group_network(Text(localization::Literal("连接与网络", language)));
   strings.set_group_general(Text(localization::Literal("通用", language)));
   strings.set_group_advanced(Text(localization::Literal("高级设置", language)));
+  strings.set_group_display_sound_desc(Text(localization::Literal("远程画面和声音怎么传过来", language)));
+  strings.set_group_access_desc(Text(localization::Literal("谁能连这台电脑、连上后能做什么", language)));
+  strings.set_group_network_desc(Text(localization::Literal("这台电脑怎么连出去、怎么接受连接", language)));
+  strings.set_group_general_desc(Text(localization::Literal("语言、开机启动等日常选项", language)));
+  strings.set_group_advanced_desc(Text(localization::Literal("不清楚作用的话不要改这里", language)));
+  strings.set_remote_code_hint(Text(localization::Literal("设备码在对方千里目首页的蓝色卡片上", language)));
+  strings.set_remote_address_hint(Text(localization::Literal("地址在对方千里目首页的蓝色卡片上", language)));
   strings.set_hint_language(Text(localization::Literal("界面显示的语言。", language)));
   strings.set_hint_codec(Text(localization::Literal("新连接时画质与流畅度的平衡方式。", language)));
   strings.set_hint_remote_cursor(Text(localization::Literal("显示对方电脑上的鼠标指针形状。", language)));

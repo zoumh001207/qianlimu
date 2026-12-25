@@ -176,6 +176,7 @@ export component WorkspaceSettings inherits Rectangle {
             PreferenceAction {
                 width: parent.width - 2px;
                 y: 1px; height: root.row-size; title: root.trusted-label;
+                description: WorkspaceStrings.trusted-hint;
                 switch-row: false; value: root.manage-label; divider: true;
                 clicked => { root.manage(); }
             }
@@ -209,6 +210,7 @@ export component WorkspaceSettings inherits Rectangle {
             PreferenceAction {
                 width: parent.width - 2px;
                 y: 61px; height: 60px; title: WorkspaceStrings.more-settings;
+                description: WorkspaceStrings.more-settings-hint;
                 switch-row: false; clicked => { root.advanced(); }
             }
         }
