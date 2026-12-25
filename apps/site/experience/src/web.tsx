@@ -177,14 +177,29 @@ export function Site() {
                 远程办公、协助家人、传输文件，轻松搞定。
               </p>
               <div className="hero-actions">
-                <button className="btn primary" onClick={() => go('pc')}>
-                  <Monitor />
-                  体验 PC 客户端
-                </button>
-                <button className="btn secondary" onClick={() => go('app')}>
-                  <Smartphone />
-                  体验手机 App
-                </button>
+                {isWebsite ? (
+                  <a className="btn primary" href="/download/">
+                    <Download size={18} />
+                    下载客户端
+                  </a>
+                ) : (
+                  <button className="btn primary" onClick={() => go('pc')}>
+                    <Monitor />
+                    体验 PC 客户端
+                  </button>
+                )}
+                <div className="hero-try">
+                  {isWebsite && (
+                    <button className="btn secondary" onClick={() => go('pc')}>
+                      <Monitor />
+                      体验 PC 客户端
+                    </button>
+                  )}
+                  <button className="btn secondary" onClick={() => go('app')}>
+                    <Smartphone />
+                    体验手机 App
+                  </button>
+                </div>
               </div>
               <div className="os-line">
                 {systems.map((os) => (
@@ -244,10 +259,17 @@ export function Site() {
         <section id="web-help" className="help web-wrap">
           <div>
             <h2>常见问题</h2>
-            <button className="link" onClick={() => setModal({ type: 'guide' })}>
-              查看体验指南
-              <ArrowRight size={17} />
-            </button>
+            {isWebsite ? (
+              <a className="link" href="/guide/">
+                查看使用教程
+                <ArrowRight size={17} />
+              </a>
+            ) : (
+              <button className="link" onClick={() => setModal({ type: 'guide' })}>
+                查看体验指南
+                <ArrowRight size={17} />
+              </button>
+            )}
           </div>
           <div>
             {topics.map((topic, i) => (
@@ -276,10 +298,17 @@ export function Site() {
               <p>选择一台设备，开始第一次远程连接。</p>
             </div>
             <Plane />
-            <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
-              <Download size={20} />
-              下载体验版
-            </button>
+            {isWebsite ? (
+              <a className="btn primary" href="/download/">
+                <Download size={20} />
+                下载客户端
+              </a>
+            ) : (
+              <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
+                <Download size={20} />
+                下载体验版
+              </button>
+            )}
           </div>
         </section>
       </main>
@@ -291,7 +320,7 @@ export function Site() {
             账号中心
           </a>
         )}
-        <button onClick={() => setModal({ type: 'about' })}>关于本演示</button>
+        <button onClick={() => setModal({ type: 'about' })}>关于在线体验</button>
         <button onClick={() => openSection('home')}>返回顶部</button>
       </footer>
       {isWebsite && (

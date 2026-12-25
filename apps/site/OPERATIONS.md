@@ -4,7 +4,7 @@
 
 ## 2026 年 12 月 17 日官网与客户端
 
-[下载中心](https://qlm.zoumh.com/download/)直接提供 Windows、Android 和 macOS 客户端，保留历史下载与对应版本源码。Windows 和 Android 新版按 `20261217` 文件名辨认。Android 旧版由临时 CI 证书签发，新版无法覆盖安装。客服请提醒用户保留原装应用和数据，改用独立测试设备。核对过程与回退方法见[发布记录](../../docs/QIANLIMU-DEPLOYMENT-20261217.md)。下文的历史批次说明只适用于各自日期。
+[下载中心](https://qlm.zoumh.com/download/)直接提供 Windows、Android、macOS 和 Linux 客户端，保留历史下载与对应版本源码。当前公开文件按 `20261217` 文件名辨认，对应源码为 `qianlimu-source-v1.7.10-20261217.tar.gz`。Android 旧版由临时 CI 证书签发，新版无法覆盖安装。客服请提醒用户保留原装应用和数据，改用独立测试设备。当前校验值见[发布记录](../../docs/QIANLIMU-DEPLOYMENT-20261217.md)和 [releases.json](releases.json)。下文的历史批次说明只适用于各自日期。
 
 ## 2026 年 12 月 14 日官网菜单提速
 

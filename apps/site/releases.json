@@ -23,6 +23,16 @@
       "bytes": 37195293,
       "sha256": "df6f5ea70dfce3e1a50a5fb4cca6ab31b3c32c9b12ccd6a657cffe7d25cbaa36"
     },
+    "linux_amd64": {
+      "name": "qianlimu-linux-amd64-v1.7.10-20261217.deb",
+      "bytes": 30916200,
+      "sha256": "1c4b501e21380353270c5bb73e1644f5ebdf9abea0a4d0a9e4ba1d7187d06683"
+    },
+    "linux_arm64": {
+      "name": "qianlimu-linux-arm64-v1.7.10-20261217.deb",
+      "bytes": 28913772,
+      "sha256": "b4276410442ad2b9bc3df5177b6c051c9c09718ae5108924a2fd4e08998b8d10"
+    },
     "legacy_source": {
       "name": "qianlimu-source-v1.7.10-20261215.tar.gz",
       "bytes": 22988228,
@@ -57,16 +67,6 @@
       "name": "qianlimu-source-v1.7.10-20261217.tar.gz",
       "bytes": 38917009,
       "sha256": "01930182b469680b494c83065ab82123dfcce25bf9566b38e10bcc104585c9b6"
-    },
-    "linux_amd64": {
-      "name": "qianlimu-linux-amd64-v1.7.10-20261217.deb",
-      "bytes": 30916200,
-      "sha256": "1c4b501e21380353270c5bb73e1644f5ebdf9abea0a4d0a9e4ba1d7187d06683"
-    },
-    "linux_arm64": {
-      "name": "qianlimu-linux-arm64-v1.7.10-20261217.deb",
-      "bytes": 28913772,
-      "sha256": "b4276410442ad2b9bc3df5177b6c051c9c09718ae5108924a2fd4e08998b8d10"
     }
   }
 }

@@ -2,15 +2,19 @@
 <div class="jump"><a href="#lan">同一局域网 $arrow</a><a href="#remote">不在同一网络 $arrow</a><a href="#account">同账号连接电脑 $arrow</a></div>
 <section>
   <h2 id="install">准备客户端</h2>
-  <p>在<a href="/download/">下载中心</a>选择平台。Windows 和 Android 新版为 $version 内测版，构建号 $batch。使用前请保留原有数据。</p>
+  <p>在<a href="/download/">下载中心</a>选择平台。当前公开的是 $version 内测版，构建号 $batch，覆盖 Windows、Android、macOS 和 Linux。使用前请保留原有数据。</p>
   <h3>先核对文件</h3>
   <p>取得文件后，将它的 SHA-256 与<a href="$sums" download>官网校验清单</a>中对应文件名左侧的摘要核对。在 Windows 上，可在文件所在文件夹打开 PowerShell，把下方文件名替换成实际名称后运行。</p>
   <pre><code>Get-FileHash -Algorithm SHA256 -LiteralPath ".\收到的文件名"</code></pre>
-  <p>校验值不一致、来源不清楚或系统提示有风险时，请停止安装并<a href="/support/#feedback">联系项目组</a>。校验值只用于比对文件，不能代替发布者签名。</p>
+  <p>macOS 可运行 <code>shasum -a 256 收到的文件名</code>，Linux 可运行 <code>sha256sum 收到的文件名</code>。校验值不一致、来源不清楚或系统提示有风险时，请停止安装并<a href="/support/#feedback">联系项目组</a>。校验值只用于比对文件，不能代替发布者签名。</p>
   <h3>Windows 电脑</h3>
-  <p>安装版请按向导操作，便携版请完整解压到一个新的可写文件夹，再启动 <code>QianLiMu.exe</code>。每台电脑独立解压。不要覆盖旧目录，也不要把运行过的文件夹发给别人，里面可能留有设备身份和设置。</p>
+  <p>安装版请按向导操作，便携版请完整解压到一个新的可写文件夹，再启动 <code>QianLiMu.exe</code>。每台电脑独立解压。不要覆盖旧目录，也不要把运行过的文件夹发给别人，里面可能留有设备身份和设置。当前安装包未做代码签名。</p>
   <h3>Android 手机或平板</h3>
   <p>需要 Android 8.0 及以上的 ARM64 设备。当前仅支持作为控制端。请阅读应用内隐私说明，自行决定是否授权联网。新旧内测版使用不同的测试证书，无法覆盖官网 12 月 15 日版。请保留原应用和数据，改用独立测试设备。</p>
+  <h3>macOS 电脑</h3>
+  <p>按 Mac 的芯片选择 Apple 芯片或 Intel 安装包。此版本未签名、未公证。打开安装包前请先核对来源和校验值，并按系统提示确认这是你主动下载的软件。</p>
+  <h3>Linux 电脑</h3>
+  <p>下载中心提供 Debian、Ubuntu 等发行版使用的 DEB 安装包，按 x86_64 或 ARM64 选择。可用软件中心打开，或在文件所在目录执行 <code>sudo apt install ./文件名.deb</code>。当前安装包未签名。</p>
 </section>
 <section>
   <h2 id="lan">同一局域网直连</h2>
