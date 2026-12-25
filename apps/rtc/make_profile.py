@@ -78,7 +78,7 @@ inline constexpr int kSignalPort = {port};
 """)
     save(target, "qlm_ws_client.cpp", adapted)
     save(target, "config.ini", portable_config(host))
-    print("信令预设", f"wss://{host}:{port}/")
+    print("RTC preset", f"wss://{host}:{port}/")
 
 
 if __name__ == "__main__":
