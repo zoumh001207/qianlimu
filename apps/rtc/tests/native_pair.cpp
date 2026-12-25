@@ -93,6 +93,7 @@ struct TestPeer {
     params.user_id = "";
     params.user_data = this;
     params.enable_srtp = true;
+    params.require_full_srtp = true;
     params.turn_mode = mode;
     params.video_content_type = MiniRtcVideoContentType::ScreenContent;
     params.video_quality = MiniRtcVideoQuality::MiniRtcVideoQualityHigh;
@@ -121,7 +122,9 @@ struct TestPeer {
                                     const MiniRtcNetTrafficStats* stats, const char*, size_t, void* p) {
       auto& self = *static_cast<TestPeer*>(p);
       if (stats) {
-        if (stats->srtp_active) self.secure = true;
+        // Full encryption needs both flags; srtp_active alone may be a
+        // legacy video-only session and must not count as secure.
+        if (stats->srtp_active && stats->audio_data_srtp_active) self.secure = true;
         if (stats->rtt_ms >= 0 && stats->rtt_ms < 60000) self.rtt = static_cast<int>(stats->rtt_ms);
         const auto loss = stats->video_inbound_stats.loss_rate;
         if (loss >= 0 && loss <= 1) self.loss = static_cast<int>(loss * 1000);

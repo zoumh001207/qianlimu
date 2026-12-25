@@ -608,6 +608,8 @@ std::string ConnectionStatusText(MiniRtcConnectionStatus status, int language) {
       return localization::device_offline[language];
     case MiniRtcConnectionProxyRelayUnavailable:
       return localization::proxy_relay_unavailable[language];
+    case MiniRtcConnectionCryptoUnsupported:
+      return localization::crypto_unsupported[language];
     case MiniRtcConnectionStatus::MiniRtcConnectionFailed:
     default:
       return localization::p2p_failed[language];
@@ -2450,6 +2452,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
   main->invoke_sync_swap_macos_ctrl_cmd(main->get_swap_macos_ctrl_cmd());
   main->set_lock_on_disconnect_enabled(config_center_->IsLockOnDisconnect());
+  main->set_require_full_srtp(config_center_->IsRequireFullSrtp());
   main->set_trusted_devices_only(config_center_->IsTrustedDevicesOnly());
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   main->set_privacy_setting_available(true);
@@ -3119,6 +3122,9 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     } else if (option == "lock" && main->get_lock_on_disconnect_available()) {
       if (config_center_->SetLockOnDisconnect(value) != 0) return false;
       if (sync_wall) ui_->wall->set_lock_on_disconnect_enabled(value);
+    } else if (option == "require-full-srtp") {
+      if (config_center_->SetRequireFullSrtp(value) != 0) return false;
+      if (sync_wall) ui_->wall->set_require_full_srtp(value);
     } else {
       return false;
     }
@@ -6826,6 +6832,11 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
           ? codecs.local_decoder : "—"));
   stream->set_stats_encryption_enabled(
       status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && net.srtp_active);
+  // srtp_active alone can mean a legacy peer encrypted video only; flag the
+  // partial state so the badge never presents it as full encryption.
+  stream->set_stats_encryption_partial(
+      status == MiniRtcConnectionStatus::MiniRtcConnectionConnected && net.srtp_active &&
+      !net.audio_data_srtp_active);
   std::vector<ui::NetworkStatsRow> stats_rows;
   stats_rows.reserve(4);
   const auto append_stats_row = [&](const std::string& label,
@@ -10501,6 +10512,8 @@ void GuiApplication::SyncGallery() {
       // Missing/stale reports cannot confirm either encrypted or plaintext.
       device.encryption_known = has_report;
       device.encryption_enabled = has_report && stats.srtp_active;
+      device.encryption_full =
+          has_report && stats.srtp_active && stats.audio_data_srtp_active;
       if (mode != MiniRtcTraversalMode::MiniRtcTraversalUnknown && has_report) {
         device.inbound = UiText(FormatBitrate(stats.total_inbound_stats.bitrate));
         device.outbound = UiText(FormatBitrate(stats.total_outbound_stats.bitrate));

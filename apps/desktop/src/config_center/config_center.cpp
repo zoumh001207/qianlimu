@@ -186,6 +186,7 @@ int ConfigCenter::Load(LoadMode mode) {
       // restrictions or overwrite the user's settings with default values.
       trusted_devices_only_.store(true);
       ip_direct_only_.store(true);
+      require_full_srtp_.store(true);
       clipboard_sync_enabled_.store(false);
       LOG_ERROR("Cannot read existing configuration; disabling ID connections and clipboard sync and restricting LAN access");
       return -1;
@@ -280,6 +281,14 @@ int ConfigCenter::Load(LoadMode mode) {
   // while the current application always requests encrypted native media.
   if (!ini_->GetBoolValue(section_, "enable_srtp", false)) {
     ini_->SetBoolValue(section_, "enable_srtp", true);
+    persist_config_migration = true;
+  }
+  // Full-SRTP enforcement defaults on. Configurations written by older
+  // builds have no key; only an explicit false allows legacy peers whose
+  // audio/data channel would stay plaintext.
+  require_full_srtp_.store(ini_->GetBoolValue(section_, "require_full_srtp", true));
+  if (!ini_->GetValue(section_, "require_full_srtp", nullptr)) {
+    ini_->SetBoolValue(section_, "require_full_srtp", true);
     persist_config_migration = true;
   }
   direct_start_bitrate_bps_ = ReadStartingBitrate(
@@ -491,6 +500,7 @@ int ConfigCenter::Save() {
   ini_->SetBoolValue(section_, "enable_turn",
                     turn_mode_ != TURN_MODE::DISABLED);
   ini_->SetBoolValue(section_, "enable_srtp", true);
+  ini_->SetBoolValue(section_, "require_full_srtp", require_full_srtp_.load());
   ini_->SetBoolValue(section_, "enable_self_hosted", enable_self_hosted_);
 
   WriteProxy(*ini_, section_, GetProxySettings());
@@ -573,6 +583,7 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only,
   host.SetBoolValue(section_, "nvenc_single_pass", realtime_rc);
   host.SetLongValue(section_, "video_encode_format", static_cast<long>(video_encode_format_));
   host.SetBoolValue(section_, "trusted_devices_only", trusted_devices_only_.load());
+  host.SetBoolValue(section_, "require_full_srtp", require_full_srtp_.load());
   host.SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   host.SetBoolValue(section_, "enable_privacy_screen", false);
   host.SetBoolValue(section_, "save_remote_previews", false);
@@ -620,6 +631,9 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
       section_, "disable_receiver_padding_probing",
       kDefaultDisableReceiverPaddingProbing);
   const bool trusted = host.GetBoolValue(section_, "trusted_devices_only", false);
+  // Snapshots from older hosts have no key; absence must not weaken the
+  // policy, so it defaults to requiring full SRTP.
+  const bool require_full_srtp = host.GetBoolValue(section_, "require_full_srtp", true);
   const bool lock = host.GetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   if (!MiniRtcIsValidTurnMode(turn) || !format ||
       (self_hosted && !ValidServerEndpoint(server, port))) return -1;
@@ -643,6 +657,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
                    {"disable_receiver_padding_probing",
                     disable_receiver_padding_probing ? "true" : "false"},
                    {"trusted_devices_only", trusted ? "true" : "false"},
+                   {"require_full_srtp", require_full_srtp ? "true" : "false"},
                    {"lock_on_disconnect", lock ? "true" : "false"}}) != 0) {
 #ifdef _WIN32
     if (old_proxy.credential != proxy.credential) RemoveProxyPassword(proxy, directory);
@@ -666,6 +681,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   desktop_realtime_rate_control_.store(realtime_rc);
   video_encode_format_ = *format;
   trusted_devices_only_.store(trusted);
+  require_full_srtp_.store(require_full_srtp);
   lock_on_disconnect_.store(lock);
   return 0;
 }
@@ -1299,6 +1315,14 @@ bool ConfigCenter::IsForceRelay() const {
 }
 
 bool ConfigCenter::IsEnableSrtp() const { return true; }
+
+bool ConfigCenter::IsRequireFullSrtp() const { return require_full_srtp_.load(); }
+
+int ConfigCenter::SetRequireFullSrtp(bool enabled) {
+  if (StoreValues({{"require_full_srtp", enabled ? "true" : "false"}}) != 0) return -1;
+  require_full_srtp_.store(enabled);
+  return 0;
+}
 
 std::string ConfigCenter::GetSignalServerHost() const {
   return signal_server_host_;

@@ -107,6 +107,9 @@ inline int ApplyMainWindowStrings(
   workspace.set_local_speakers(Text(localization::Literal("被控时将这台电脑的扬声器静音", language)));
   workspace.set_remote_pointer(Text(localization::Literal("显示远程电脑上的鼠标指针", language)));
   workspace.set_lock_hint(Text(localization::Literal("最后一个远程控制端断开后，自动锁定本机。", language)));
+  workspace.set_require_full_srtp(Text(localization::Literal("要求全程加密", language)));
+  workspace.set_require_full_srtp_hint(Text(localization::Literal(
+      "对方不支持全加密时拒绝 ID 连接；仅可信设备模式下始终要求全加密。", language)));
   workspace.set_failed_to_save(Text(localization::Literal("保存失败，请重试", language)));
   workspace.set_assist(Text(localization::Literal("远程控制", language)));
   workspace.set_my_pcs(Text(localization::Literal("我的设备", language)));
@@ -646,6 +649,8 @@ inline int ApplyStreamWindowStrings(
       Text(localization::transport_encryption_enabled[language]));
   strings.set_stats_encryption_disabled(
       Text(localization::transport_encryption_disabled[language]));
+  strings.set_stats_encryption_partial(
+      Text(localization::transport_encryption_partial[language]));
   return language;
 }
 

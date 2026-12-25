@@ -124,6 +124,7 @@ class ConfigCenter {
   bool IsMuteLocalAudio() const { return mute_local_audio_.load(); }
   int SetLockOnDisconnect(bool enabled);
   int SetTrustedDevicesOnly(bool enabled);
+  int SetRequireFullSrtp(bool enabled);
   int SetSaveRemotePreviews(bool enabled);
   int SetPauseVideoWhenMinimized(bool enabled);
   int SetUseRemoteCursor(bool enabled);
@@ -163,6 +164,10 @@ class ConfigCenter {
   bool IsReceiverPaddingProbingDisabled() const;
   bool IsForceRelay() const;
   bool IsEnableSrtp() const;
+  // ID-mode peers that cannot negotiate full SRTP (video, audio and data)
+  // are refused while this is on. Default on; only an explicit false in
+  // config.ini opts into legacy plaintext / video-only peers.
+  bool IsRequireFullSrtp() const;
   std::string GetSignalingProxy() const { auto p = GetProxySettings(); return p.mode == ProxyMode::SignalingOnly ? p.url : ""; }
   bool HasValidSignalingProxy() const { return ValidProxySettings(GetProxySettings()); }
   std::string GetSignalServerHost() const;
@@ -257,6 +262,7 @@ class ConfigCenter {
   std::atomic<bool> mute_local_audio_{false};
   std::atomic<bool> lock_on_disconnect_{false};
   std::atomic<bool> trusted_devices_only_{false};
+  std::atomic<bool> require_full_srtp_{true};
   std::atomic<bool> save_remote_previews_{true};
   std::atomic<bool> pause_video_when_minimized_{true};
   std::atomic<bool> use_remote_cursor_{true};

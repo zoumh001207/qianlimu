@@ -110,6 +110,7 @@ export global StreamStrings {
     in-out property <string> stats-encryption: "Encryption";
     in-out property <string> stats-encryption-enabled: "Enabled";
     in-out property <string> stats-encryption-disabled: "Disabled";
+    in-out property <string> stats-encryption-partial: "Video only";
 }
 
 struct ControlBarTooltip {
@@ -1142,6 +1143,9 @@ export component StreamWindow inherits Window {
     in property <string> stats-encoder: "—";
     in property <string> stats-decoder: "—";
     in property <bool> stats-encryption-enabled: false;
+    // Video is SRTP-protected but audio/data are plaintext (legacy peer).
+    // Never render this state with the full-encryption badge or shield.
+    in property <bool> stats-encryption-partial: false;
     in property <bool> file-transfer-visible: false;
     in property <[FileTransferEntry]> file-transfers;
 
@@ -2227,7 +2231,7 @@ export component StreamWindow inherits Window {
                     + max(48px, left-values.preferred-width, mode-text.preferred-width + 12px);
                 out property <length> right-width: right-label-width-probe.preferred-width + 6px
                     + max(68px, right-values.preferred-width, encryption-text.preferred-width + 12px
-                        + (root.stats-encryption-enabled ? 14px : 0px));
+                        + (root.stats-encryption-enabled && !root.stats-encryption-partial ? 14px : 0px));
                 // Fit common codec names in full. Longer names scroll within their column.
                 out property <length> device-value-width: min(112px, device-values.preferred-width);
                 private property <length> device-column-width:
@@ -2261,8 +2265,10 @@ export component StreamWindow inherits Window {
                     font-size: ImGuiFontStyle.small; font-weight: 600;
                 }
                 encryption-text := Text {
-                    text: root.stats-encryption-enabled
-                        ? StreamStrings.stats-encryption-enabled : StreamStrings.stats-encryption-disabled;
+                    text: root.stats-encryption-partial
+                        ? StreamStrings.stats-encryption-partial
+                        : root.stats-encryption-enabled
+                            ? StreamStrings.stats-encryption-enabled : StreamStrings.stats-encryption-disabled;
                     font-size: ImGuiFontStyle.small; font-weight: 600;
                 }
                 device-labels := Text {
@@ -2450,8 +2456,9 @@ export component StreamWindow inherits Window {
                     private property <[string]> metric-values: [
                         root.stats-fps, root.stats-resolution, root.stats-video-latency,
                         root.stats-connection-latency, root.stats-connection-mode,
-                        root.stats-encryption-enabled ? StreamStrings.stats-encryption-enabled
-                            : StreamStrings.stats-encryption-disabled,
+                        root.stats-encryption-partial ? StreamStrings.stats-encryption-partial
+                            : root.stats-encryption-enabled ? StreamStrings.stats-encryption-enabled
+                                : StreamStrings.stats-encryption-disabled,
                     ];
                     for label[index] in [
                         StreamStrings.display-fps-label, StreamStrings.stats-resolution, StreamStrings.stats-video-latency,
@@ -2460,7 +2467,7 @@ export component StreamWindow inherits Window {
                     ]: Rectangle {
                         private property <string> reading: stats-table.metric-values[index];
                         private property <length> encryption-icon-width:
-                            index == 5 && root.stats-encryption-enabled ? 14px : 0px;
+                            index == 5 && root.stats-encryption-enabled && !root.stats-encryption-partial ? 14px : 0px;
                         x: mod(index, 2) == 1 ? stats-table.details-right-x : 8px;
                         y: stats-table.details-y + floor(index / 2) * 20px;
                         width: mod(index, 2) == 1 ? stats-table.width - stats-table.details-right-x - 8px
@@ -2492,13 +2499,13 @@ export component StreamWindow inherits Window {
                             x: parent.width - self.width; y: 2px; height: 16px;
                             border-radius: 4px;
                             background: index == 4 ? #edf3fc : index == 5
-                                ? (root.stats-encryption-enabled ? #eaf6ee : #fff3e3) : transparent;
+                                ? (root.stats-encryption-enabled && !root.stats-encryption-partial ? #eaf6ee : #fff3e3) : transparent;
                             Text {
                                 x: parent.badge-padding; y: 0px; height: parent.height;
                                 width: max(0px, parent.width - parent.badge-padding * 2 - parent.icon-width);
                                 text: reading;
                                 color: index == 4 ? #275188 : index == 5
-                                    ? (root.stats-encryption-enabled ? #18794e : #946015) : #253247;
+                                    ? (root.stats-encryption-enabled && !root.stats-encryption-partial ? #18794e : #946015) : #253247;
                                 font-size: (index == 4 || index == 5) ? ImGuiFontStyle.small : ImGuiFontStyle.body;
                                 font-weight: 600; horizontal-alignment: right;
                                 vertical-alignment: center; overflow: elide;
@@ -2507,7 +2514,7 @@ export component StreamWindow inherits Window {
                                 enabled: index == 4 && root.stats-local-endpoint != "" && root.stats-remote-endpoint != "";
                                 mouse-cursor: default;
                             }
-                            if index == 5 && root.stats-encryption-enabled: Text {
+                            if index == 5 && root.stats-encryption-enabled && !root.stats-encryption-partial: Text {
                                 x: parent.width - parent.badge-padding - 10px; y: 2px;
                                 width: 10px; height: 12px;
                                 text: FontAwesomeIcons.shield-halved;

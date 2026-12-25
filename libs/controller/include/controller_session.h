@@ -61,6 +61,9 @@ struct SessionOptions {
   int quality = 2, max_bitrate_bps = 6000000;
   bool hardware_acceleration = false;
   bool force_relay = false;
+  // Refuse ID-mode peers that cannot negotiate full SRTP. Hosts running
+  // current QianLiMu always can; disable only for legacy CrossDesk hosts.
+  bool require_full_srtp = true;
   std::chrono::seconds timeout{30};
   std::string diagnostic_directory;
   std::string network_proxy, proxy_username, proxy_password;

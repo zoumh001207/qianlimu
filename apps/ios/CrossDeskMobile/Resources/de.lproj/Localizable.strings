@@ -23,7 +23,7 @@
 "OpenFEC 许可与源码" = "OpenFEC Lizenz und Quelle";
 "P2P 直连" = "P2P-Direktverbindung";
 "P2P/TURN 建链失败，请检查网络后重试。" = "P2P/TURN Verbindungsaufbau fehlgeschlagen, bitte überprüfen Sie das Netzwerk und versuchen Sie es erneut.";
-"SRTP 已启用" = "SRTP enabled";
+"SRTP 已启用" = "SRTP aktiviert";
 "TLS 证书校验失败" = "Die Überprüfung des TLS-Zertifikats ist fehlgeschlagen";
 "TURN 中继" = "TURN-Relais";
 "上下滑动，可滑出按键范围" = "Nach oben und unten schieben, um aus dem Tastenbereich herauszurutschen";
@@ -479,7 +479,7 @@
 "连接设备并通过验证后，即可传输文件。" = "Zum Übertragen von Dateien zuerst das Gerät verbinden und den Zugriff bestätigen.";
 "发起连接" = "Verbinden";
 "暂无近期连接" = "Keine aktuellen Verbindungen";
-"传输" = "Transfer";
+"传输" = "Übertragung";
 "记录" = "Verlauf";
 "快速连接" = "Schnellverbindung";
 "搜索设备" = "Geräte suchen";

@@ -75,6 +75,8 @@ class NetTrafficStatsCache {
     total_inbound_stats_.Store(stats.total_inbound_stats);
     total_outbound_stats_.Store(stats.total_outbound_stats);
     srtp_active_.store(stats.srtp_active, std::memory_order_relaxed);
+    audio_data_srtp_active_.store(stats.audio_data_srtp_active,
+                                  std::memory_order_relaxed);
     rtt_ms_.store(stats.rtt_ms, std::memory_order_relaxed);
     connection_latency_.Update(stats.rtt_ms);
     last_report_ms_.store(
@@ -102,6 +104,8 @@ class NetTrafficStatsCache {
     stats.total_inbound_stats = total_inbound_stats_.Load();
     stats.total_outbound_stats = total_outbound_stats_.Load();
     stats.srtp_active = srtp_active_.load(std::memory_order_relaxed);
+    stats.audio_data_srtp_active =
+        audio_data_srtp_active_.load(std::memory_order_relaxed);
     stats.rtt_ms = rtt_ms_.load(std::memory_order_relaxed);
     return stats;
   }
@@ -178,6 +182,7 @@ class NetTrafficStatsCache {
   InboundStats total_inbound_stats_;
   OutboundStats total_outbound_stats_;
   std::atomic<bool> srtp_active_{false};
+  std::atomic<bool> audio_data_srtp_active_{false};
   std::atomic<double> rtt_ms_{-1};
   std::atomic<int64_t> last_report_ms_{0};
   ConnectionLatencyStats connection_latency_;

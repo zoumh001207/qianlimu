@@ -424,6 +424,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
   std::string remote_id = handler->ConnectionKey(user_id, user_id_size);
   const bool disconnected = status == MiniRtcConnectionStatus::MiniRtcConnectionDisconnected ||
                             status == MiniRtcConnectionProxyRelayUnavailable ||
+                            status == MiniRtcConnectionCryptoUnsupported ||
                             status == MiniRtcConnectionStatus::MiniRtcConnectionFailed ||
                             status == MiniRtcConnectionStatus::MiniRtcConnectionClosed;
 
@@ -521,6 +522,7 @@ void PeerEventHandler::DispatchConnectionStatus(MiniRtcConnectionStatus status,
       }
       case MiniRtcConnectionStatus::MiniRtcConnectionDisconnected:
       case MiniRtcConnectionProxyRelayUnavailable:
+      case MiniRtcConnectionCryptoUnsupported:
       case MiniRtcConnectionStatus::MiniRtcConnectionFailed:
       case MiniRtcConnectionStatus::MiniRtcConnectionClosed: {
         runtime->keyboard_.ReleaseRemotePressedKeys(remote_id,

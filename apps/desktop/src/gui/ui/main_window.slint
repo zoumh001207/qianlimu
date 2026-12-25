@@ -1311,6 +1311,7 @@ export component MainWindow inherits Window {
     callback save-workspace-quality(int) -> bool;
     in-out property <int> workspace-quality: -1;
     in-out property <bool> play-remote-audio: true;
+    in-out property <bool> require-full-srtp: true;
     private property <bool> preference-error: false;
     in-out property <bool> account-advanced;
     in-out property <string> account-email-input;
@@ -3009,6 +3010,7 @@ export component MainWindow inherits Window {
             height: parent.height - self.y - config-notice.height - 12px;
             quality: root.workspace-quality;
             remote-audio: root.play-remote-audio;
+            require-full-srtp: root.require-full-srtp;
             select-quality(value) => {
                 root.preference-error = !root.save-workspace-quality(value);
                 if !root.preference-error { root.workspace-quality = value; }
@@ -3025,6 +3027,7 @@ export component MainWindow inherits Window {
                 if !root.preference-error {
                     if option == "remote-audio" { root.play-remote-audio = value; }
                     else if option == "lock" { root.lock-on-disconnect-enabled = value; }
+                    else if option == "require-full-srtp" { root.require-full-srtp = value; }
                 }
             }
             advanced => { root.preference-error = false; root.settings-open = true; }

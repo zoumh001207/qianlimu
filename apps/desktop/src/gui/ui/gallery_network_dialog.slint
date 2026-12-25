@@ -12,6 +12,9 @@ export struct GalleryNetworkDevice {
     mode: string,
     encryption-known: bool,
     encryption-enabled: bool,
+    // Video, audio and data are all SRTP-protected. encryption-enabled
+    // without this flag means a legacy peer encrypted video only.
+    encryption-full: bool,
     video-latency: string,
     inbound: string,
     outbound: string,
@@ -75,17 +78,21 @@ component NetworkRow inherits Rectangle {
                 encryption-badge := Rectangle {
                     width: encryption-text.preferred-width + 12px;
                     background: !root.device.encryption-known ? #f0f2f5
-                        : root.device.encryption-enabled ? #e8f5ec : #fff3df;
+                        : root.device.encryption-full ? #e8f5ec
+                        : root.device.encryption-enabled ? #fff3df : #fdecea;
                     border-radius: 3px;
                     encryption-text := Text {
                         x: 6px; width: parent.width - 12px; height: parent.height;
                         text: !root.device.encryption-known
                             ? GalleryStrings.texts[38]
-                            : root.device.encryption-enabled
+                            : root.device.encryption-full
                                 ? GalleryStrings.texts[39]
-                                : GalleryStrings.texts[40];
+                                : root.device.encryption-enabled
+                                    ? GalleryStrings.texts[292]
+                                    : GalleryStrings.texts[40];
                         color: !root.device.encryption-known ? WorkbenchStyle.muted-text
-                            : root.device.encryption-enabled ? #18794e : #8a6428;
+                            : root.device.encryption-full ? #18794e
+                            : root.device.encryption-enabled ? #8a6428 : #b62d46;
                         font-size: 12px; horizontal-alignment: center;
                         vertical-alignment: center; overflow: elide;
                     }

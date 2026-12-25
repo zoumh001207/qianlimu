@@ -963,6 +963,7 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
           MiniRtcPollTrackedJoin(stale->peer_, stale->join_attempt_) == MiniRtcJoinProgress::Rejected;
       if (rejected || status == MiniRtcConnectionStatus::MiniRtcConnectionDisconnected ||
           status == MiniRtcConnectionProxyRelayUnavailable ||
+          status == MiniRtcConnectionCryptoUnsupported ||
           status == MiniRtcConnectionStatus::MiniRtcConnectionFailed ||
           status == MiniRtcConnectionStatus::MiniRtcConnectionClosed) {
         // The recreated session starts with an empty password; callers that
