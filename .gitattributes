@@ -18,3 +18,5 @@ apps/account/deploy/*.cmd text eol=crlf
 apps/account/windows/start-preview.cmd text eol=crlf
 apps/android/test/account/*.java text eol=lf
 apps/android/app/src/main/java/cn/crossdesk/mobile/MobileAccountClient.java text eol=lf
+# 桌面内嵌字体按源码包字节保留，避免检出时改写换行。
+apps/desktop/src/gui/assets/fonts/noto_sc_* text eol=lf

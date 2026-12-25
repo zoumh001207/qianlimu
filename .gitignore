@@ -19,3 +19,22 @@ node_modules/
 
 # 本地发布产物、运行配置和设备身份数据
 /dist/
+
+# Maven 构建产物、账号服务运行数据和本地密钥
+apps/account/target/
+apps/account/runtime/
+apps/account/outbox/
+apps/account/.env
+apps/account/.env.*
+!apps/account/.env.example
+apps/account/**/*.p12
+apps/account/**/*.pem
+apps/account/**/*.key
+apps/account/**/*.dpapi
+apps/account/**/*.jks
+apps/account/**/*.keystore
+apps/account/**/*.mv.db
+apps/account/**/*.trace.db
+apps/account/deploy/qianlimu-account.jar
+apps/account/deploy/stage/
+apps/account/deploy/backups/

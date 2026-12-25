@@ -158,7 +158,7 @@ function DownloadDemo({ initial }: { initial?: OS }) {
   const phone = os === 'iOS' || os === 'Android'
   const key = phone ? 'app' : 'pc'
   const title = phone ? '手机 App' : 'PC 客户端'
-  const available = os === 'Windows' || os === 'macOS' || os === 'Android'
+  const available = os === 'Windows' || os === 'macOS' || os === 'Linux' || os === 'Android'
   const [saving, setSaving] = useState(false)
   async function save() {
     setSaving(true)
