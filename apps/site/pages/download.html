@@ -1,5 +1,8 @@
 <div class="page-head"><div class="wrap"><h1>下载中心</h1><p>千里目 $version · Windows、Android、macOS 和 Linux 内测版。直接下载，无需登录。</p></div></div>
 <div class="wrap downloads">
+  <nav class="platform-jump" aria-label="选择平台">
+    <a href="#windows">Windows</a><a href="#android">Android</a><a href="#macos">macOS</a><a href="#linux">Linux</a><a href="#previous">历史版本</a>
+  </nav>
   <div class="editions">
     <section id="windows">
       <div class="edition-name"><span class="mark">$device</span><div><h2>Windows</h2><p>Windows 10 及以上 · x64 · $batch</p></div></div>
@@ -28,37 +31,39 @@
       </details>
     </section>
   </div>
+  <div class="editions editions-secondary">
+    <section id="macos">
+      <div class="edition-name"><span class="mark">$device</span><div><h2>macOS</h2><p>1.7.10 · $batch · 新版界面</p></div></div>
+      <p>按 Mac 的芯片选择对应的安装包。此版本未签名、未公证，请先核对来源和校验值。</p>
+      <div class="release-actions">
+        <a class="btn secondary-file" href="$mac_arm_url" download>$download Apple 芯片 <small>$mac_arm_size</small></a>
+        <a class="btn secondary-file" href="$mac_intel_url" download>$download Intel <small>$mac_intel_size</small></a>
+      </div>
+      <details class="release-digest">
+        <summary>文件名与 SHA-256</summary>
+        <code>$mac_arm_name</code><code>$mac_arm_sha</code>
+        <code>$mac_intel_name</code><code>$mac_intel_sha</code>
+      </details>
+    </section>
+      <section id="linux">
+      <div class="edition-name"><span class="mark">$device</span><div><h2>Linux</h2><p>1.7.10 · $batch · DEB 安装包</p></div></div>
+      <p>适用于 Debian、Ubuntu 等 DEB 系发行版。按 CPU 架构选择安装包，下载后用软件中心打开，或在终端执行 <code>sudo apt install ./文件名.deb</code>。</p>
+      <div class="release-actions">
+        <a class="btn secondary-file" href="$linux_amd64_url" download>$download x86_64 <small>$linux_amd64_size</small></a>
+        <a class="btn secondary-file" href="$linux_arm64_url" download>$download ARM64 <small>$linux_arm64_size</small></a>
+      </div>
+      <details class="release-digest">
+        <summary>文件名与 SHA-256</summary>
+        <code>$linux_amd64_name</code><code>$linux_amd64_sha</code>
+        <code>$linux_arm64_name</code><code>$linux_arm64_sha</code>
+      </details>
+    </section>
+  </div>
   <div class="release-tools">
     <a class="next" href="$source_url" download>$code 本期对应源码 · $source_size</a>
     <a class="next" href="$sums" download>$check SHA-256 校验清单</a>
     <a class="next" href="/guide/#install">安装与使用教程 $right</a>
   </div>
-  <section class="other-systems" id="macos">
-    <div class="edition-name"><span class="mark">$device</span><div><h2>macOS</h2><p>1.7.10 · $batch · 新版界面</p></div></div>
-    <p>按 Mac 的芯片选择对应的安装包。此版本未签名、未公证，请先核对来源和校验值。</p>
-    <div class="release-actions">
-      <a class="btn secondary-file" href="$mac_arm_url" download>$download Apple 芯片 <small>$mac_arm_size</small></a>
-      <a class="btn secondary-file" href="$mac_intel_url" download>$download Intel <small>$mac_intel_size</small></a>
-    </div>
-    <details class="release-digest">
-      <summary>文件名与 SHA-256</summary>
-      <code>$mac_arm_name</code><code>$mac_arm_sha</code>
-      <code>$mac_intel_name</code><code>$mac_intel_sha</code>
-    </details>
-  </section>
-  <section class="other-systems" id="linux">
-    <div class="edition-name"><span class="mark">$device</span><div><h2>Linux</h2><p>1.7.10 · $batch · DEB 安装包</p></div></div>
-    <p>适用于 Debian、Ubuntu 等 DEB 系发行版。按 CPU 架构选择安装包，下载后用软件中心打开，或在终端执行 <code>sudo apt install ./文件名.deb</code>。</p>
-    <div class="release-actions">
-      <a class="btn secondary-file" href="$linux_amd64_url" download>$download x86_64 <small>$linux_amd64_size</small></a>
-      <a class="btn secondary-file" href="$linux_arm64_url" download>$download ARM64 <small>$linux_arm64_size</small></a>
-    </div>
-    <details class="release-digest">
-      <summary>文件名与 SHA-256</summary>
-      <code>$linux_amd64_name</code><code>$linux_amd64_sha</code>
-      <code>$linux_arm64_name</code><code>$linux_arm64_sha</code>
-    </details>
-  </section>
   <section class="previous-build" id="previous">
     <h2>历史版本</h2>
     <p>以下为 2026 年 12 月 15 日构建的客户端。Android 提供已补齐测试签名的 APK。请勿覆盖使用过的 Windows 便携目录。</p>
