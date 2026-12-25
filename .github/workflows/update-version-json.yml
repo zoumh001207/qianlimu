@@ -54,7 +54,7 @@ jobs:
             --pattern 'qianlimu-*' --dir release
 
       - name: Upload release assets to download server
-        uses: burnett01/rsync-deployments@5.2
+        uses: burnett01/rsync-deployments@0dc935cdecc5f5e571865e60d2a6cdc673704823 # 5.2
         with:
           switches: -avzr --progress --exclude=*.ipa
           path: release/
@@ -81,7 +81,7 @@ jobs:
             --release-json release.json
 
       - name: Upload version.json to server
-        uses: burnett01/rsync-deployments@5.2
+        uses: burnett01/rsync-deployments@0dc935cdecc5f5e571865e60d2a6cdc673704823 # 5.2
         with:
           switches: -avzr
           path: version.json

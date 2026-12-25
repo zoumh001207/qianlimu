@@ -195,7 +195,7 @@ jobs:
           fi
 
       - name: Install xmake
-        uses: xmake-io/github-action-setup-xmake@v1
+        uses: xmake-io/github-action-setup-xmake@3a1a5dddfc7fa625d9a698738334bf55655a861a # v1
         with:
           xmake-version: "${{ env.XMAKE_MIN_VERSION }}"
           actions-cache-folder: ${{ runner.temp }}/crossdesk-ios-xmake-toolchain
