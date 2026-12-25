@@ -1,10 +1,10 @@
-name: Use patched MiniRTC fork
-description: Check out the SRTP-hardened MiniRTC fork commit (gitlink update pending)
+name: Apply SRTP hardening to MiniRTC
+description: Apply the require-full-SRTP patch to the pinned MiniRTC submodule
 runs:
   using: composite
   steps:
-    - name: Checkout patched MiniRTC
+    - name: Apply SRTP patch to MiniRTC
       shell: bash
       run: |
-        git -C deps/submodules/minirtc fetch --depth 1 https://github.com/zoumh001207/minirtc.git 070aeed6745de6e9d31b2d3c25af160beb240bf8
-        git -C deps/submodules/minirtc checkout -f 070aeed6745de6e9d31b2d3c25af160beb240bf8
+        git -C deps/submodules/minirtc checkout -f 19446f00578167c5ca64c88d5d0b66790d732dae
+        git -C deps/submodules/minirtc apply "$GITHUB_WORKSPACE/.github/actions/minirtc-fork/srtp.patch"

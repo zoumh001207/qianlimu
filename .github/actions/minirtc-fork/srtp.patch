@@ -1,0 +1,437 @@
+diff --git a/src/api/minirtc.h b/src/api/minirtc.h
+index aa6031b..ebe3f2d 100644
+--- a/src/api/minirtc.h
++++ b/src/api/minirtc.h
+@@ -75,7 +75,11 @@ enum MiniRtcConnectionStatus {
+   /// The target exists but is not available for joining.
+   MiniRtcConnectionRemoteUnavailable,
+   /// The enabled network proxy produced no usable local TURN relay candidate.
+-  MiniRtcConnectionProxyRelayUnavailable
++  MiniRtcConnectionProxyRelayUnavailable,
++  /// require_full_srtp rejected the peer: it offered no DTLS fingerprint or
++  /// no audio/data SRTP capability, so the session would not be fully
++  /// encrypted. Update the peer or disable the policy to connect.
++  MiniRtcConnectionCryptoUnsupported
+ };
+ 
+ /// Signaling connection/login events; MiniRtcInit() does not wait for these events.
+@@ -429,6 +433,9 @@ typedef struct MiniRtcNetTrafficStats {
+   MiniRtcOutboundStats data_outbound_stats;
+   MiniRtcInboundStats total_inbound_stats;
+   MiniRtcOutboundStats total_outbound_stats;
++  /// DTLS completed and SRTP sessions installed. This alone does not prove
++  /// full encryption: a legacy peer may encrypt video only. Check
++  /// audio_data_srtp_active before reporting a fully encrypted session.
+   bool srtp_active;
+   /// -1 without a valid sample; zero RTT remains valid.
+   double rtt_ms = -1;
+@@ -447,6 +454,10 @@ typedef struct MiniRtcNetTrafficStats {
+   /// Empty before selection, on direct paths, or when only the remote peer relays.
+   /// This is not the relay candidate's peer-side transport or the proxy tunnel.
+   char relay_protocol[8] = {};
++  /// Audio and data (input, clipboard, files) are SRTP-protected and DTLS is
++  /// ready. A session is fully encrypted only when both srtp_active and this
++  /// flag are true; srtp_active without it means video-only encryption.
++  bool audio_data_srtp_active;
+ } MiniRtcNetTrafficStats;
+ 
+ // -----------------------------------------------------------------------------
+@@ -605,6 +616,13 @@ typedef struct {
+   MiniRtcTurnMode turn_mode;
+   /// Enable native media SRTP; browser WebRTC uses encryption.
+   bool enable_srtp;
++  /// Reject peers that cannot encrypt every media type: a remote SDP without
++  /// a DTLS fingerprint, or without the audio/data SRTP capability, fails
++  /// negotiation with MiniRtcConnectionCryptoUnsupported instead of silently
++  /// falling back to plaintext or video-only encryption. IP direct sessions
++  /// always enforce this. False (including a zero-initialized struct) keeps
++  /// the legacy interoperability fallback.
++  bool require_full_srtp;
+   /// Screen sharing or real-time video hint.
+   MiniRtcVideoContentType video_content_type;
+ 
+diff --git a/src/ice/ice_utils.h b/src/ice/ice_utils.h
+index 4875a4c..f40f37f 100644
+--- a/src/ice/ice_utils.h
++++ b/src/ice/ice_utils.h
+@@ -80,6 +80,26 @@ inline std::optional<bool> ParseAudioDataSrtpCapability(const std::string& sdp)
+   }
+   return found;
+ }
++struct SrtpNegotiation {
++  bool accept;
++  bool enable_srtp;
++  bool audio_data_srtp;
++};
++
++// Pure SRTP mode decision for one remote SDP. Full encryption requires a
++// local SRTP request, a remote DTLS fingerprint, and the remote audio/data
++// SRTP capability. Without require_full_srtp the legacy fallbacks remain:
++// no fingerprint selects plaintext media, and a fingerprint without the
++// capability encrypts video only.
++inline SrtpNegotiation EvaluateSrtpNegotiation(
++    bool local_enable_srtp, bool remote_has_fingerprint,
++    bool remote_audio_data_capable, bool require_full_srtp) {
++  const bool enable_srtp = local_enable_srtp && remote_has_fingerprint;
++  const bool audio_data_srtp = enable_srtp && remote_audio_data_capable;
++  const bool accept = !require_full_srtp || (enable_srtp && audio_data_srtp);
++  return {accept, enable_srtp, audio_data_srtp};
++}
++
+ inline bool SupportsUdpPunchRetry(const std::string& sdp) {
+   return SupportsUdpPunch(sdp) &&
+          SupportsUniqueIceAttribute(
+diff --git a/src/pc/connection_interface.h b/src/pc/connection_interface.h
+index 2598e97..918ce3f 100644
+--- a/src/pc/connection_interface.h
++++ b/src/pc/connection_interface.h
+@@ -45,6 +45,7 @@ struct ConnectionInfo {
+   bool reliable_ice;
+   MiniRtcTurnMode turn_mode;
+   bool enable_srtp;
++  bool require_full_srtp = false;
+   MiniRtcVideoContentType video_content_type;
+   MiniRtcVideoCodec video_codec = MiniRtcVideoCodec::H264;
+   MiniRtcVideoQuality video_quality;
+diff --git a/src/pc/direct_peer.cpp b/src/pc/direct_peer.cpp
+index 39bb1c9..7fd353f 100644
+--- a/src/pc/direct_peer.cpp
++++ b/src/pc/direct_peer.cpp
+@@ -67,6 +67,9 @@ int PeerConnection::InitDirect(PeerConnectionParams params,
+   connection_info_.reliable_ice = false;
+   connection_info_.turn_mode = MiniRtcTurnMode::MiniRtcTurnDisabled;
+   connection_info_.enable_srtp = true;
++  // Direct sessions already refuse non-full-SRTP peers; state it explicitly
++  // so the policy does not depend on the direct branch alone.
++  connection_info_.require_full_srtp = true;
+   connection_info_.video_content_type = params.video_content_type;
+   connection_info_.desktop_realtime_rate_control =
+       params.desktop_encoding_mode == MiniRtcDesktopEncodingMode::LowLoad;
+diff --git a/src/pc/minirtc_connection.cpp b/src/pc/minirtc_connection.cpp
+index b8d0ecd..d961909 100644
+--- a/src/pc/minirtc_connection.cpp
++++ b/src/pc/minirtc_connection.cpp
+@@ -78,6 +78,11 @@ int MiniRtcConnection::Init() {
+       LOG_INFO("Ice closed");
+       callbacks_.on_connection_status(MiniRtcConnectionStatus::MiniRtcConnectionClosed, user_id.data(),
+                                       user_id.size(), callbacks_.user_data);
++    } else if ("crypto_unsupported" == ice_status) {
++      is_ice_transport_ready_ = false;
++      callbacks_.on_connection_status(MiniRtcConnectionCryptoUnsupported,
++                                      user_id.data(), user_id.size(),
++                                      callbacks_.user_data);
+     } else if ("proxy_relay_unavailable" == ice_status) {
+       is_ice_transport_ready_ = false;
+       callbacks_.on_connection_status(MiniRtcConnectionProxyRelayUnavailable, user_id.data(),
+@@ -290,6 +295,7 @@ void MiniRtcConnection::ProcessIceWorkMsg(const IceWorkMsg& msg) {
+           callbacks_.on_net_status_report);
+ 
+       ice_transport_->SetDirectPolicy(info_.direct_policy, info_.direct_error);
++      ice_transport_->SetRequireFullSrtp(info_.require_full_srtp);
+       if (ice_transport_->InitIceTransmission(
+               info_.ice_config.value_or(IceServerConfiguration{})) != 0) {
+         is_ice_transport_ready_ = false;
+@@ -359,6 +365,7 @@ void MiniRtcConnection::ProcessIceWorkMsg(const IceWorkMsg& msg) {
+           callbacks_.on_net_status_report);
+ 
+       ice_transport_->SetDirectPolicy(info_.direct_policy, info_.direct_error);
++      ice_transport_->SetRequireFullSrtp(info_.require_full_srtp);
+       if (ice_transport_->InitIceTransmission(
+               info_.ice_config.value_or(IceServerConfiguration{})) != 0) {
+         is_ice_transport_ready_ = false;
+@@ -383,7 +390,10 @@ void MiniRtcConnection::ProcessIceWorkMsg(const IceWorkMsg& msg) {
+       int ret = ice_transport_->SetRemoteSdp(remote_sdp);
+       if (0 != ret) {
+         LOG_ERROR("Set remote sdp failed");
+-        on_ice_status_change_("failed", remote_user_id);
++        on_ice_status_change_(
++            ice_transport_->CryptoPolicyRejected() ? "crypto_unsupported"
++                                                   : "failed",
++            remote_user_id);
+         break;
+       }
+       FlushRemoteIceCandidates();
+@@ -403,8 +413,14 @@ void MiniRtcConnection::ProcessIceWorkMsg(const IceWorkMsg& msg) {
+         int ret = ice_transport_->SetRemoteSdp(remote_sdp);
+         if (0 != ret) {
+           LOG_ERROR("Set remote sdp failed");
+-          if (info_.direct_policy.enabled())
+-            on_ice_status_change_("failed", remote_user_id);
++          // Report every answer-side negotiation failure; silently dropping
++          // it would leave the session hanging until an ICE timeout. A
++          // full-SRTP policy refusal gets its own status so the UI can
++          // explain the remedy.
++          on_ice_status_change_(
++              ice_transport_->CryptoPolicyRejected() ? "crypto_unsupported"
++                                                     : "failed",
++              remote_user_id);
+           break;
+         }
+ 
+diff --git a/src/pc/peer_connection.cpp b/src/pc/peer_connection.cpp
+index 42fd4a0..d92974a 100644
+--- a/src/pc/peer_connection.cpp
++++ b/src/pc/peer_connection.cpp
+@@ -207,6 +207,7 @@ int PeerConnection::Init(PeerConnectionParams params) {
+     cfg_turn_mode_ = reader.Get("turn mode", "mode", "");
+     cfg_enable_turn_ = reader.Get("enable turn", "turn_on", "false");
+     cfg_enable_srtp_ = reader.Get("enable srtp", "turn_on", "true");
++    cfg_require_full_srtp_ = reader.Get("require full srtp", "turn_on", "false");
+     cfg_video_content_type_ =
+         reader.Get("video content type", "type", "screen_content");
+     cfg_video_quality_ = reader.Get("video quality", "quality", "high");
+@@ -225,6 +226,7 @@ int PeerConnection::Init(PeerConnectionParams params) {
+       video_codec_ = MiniRtcVideoCodec::H265;
+     turn_mode_ = ParseTurnMode(cfg_turn_mode_, cfg_enable_turn_ == "true");
+     enable_srtp_ = cfg_enable_srtp_ == "true" ? true : false;
++    require_full_srtp_ = cfg_require_full_srtp_ == "true";
+     video_content_type_ = ParseVideoContentType(cfg_video_content_type_);
+     video_frame_rate_ =
+         NormalizeVideoFrameRate(std::stoi(cfg_video_frame_rate_));
+@@ -256,6 +258,7 @@ int PeerConnection::Init(PeerConnectionParams params) {
+       turn_mode_ = MiniRtcTurnMode::MiniRtcTurnDisabled;
+     }
+     enable_srtp_ = params.enable_srtp;
++    require_full_srtp_ = params.require_full_srtp;
+     video_content_type_ = NormalizeVideoContentType(params.video_content_type);
+     video_quality_ = params.video_quality;
+     video_frame_rate_ = NormalizeVideoFrameRate(params.video_frame_rate);
+@@ -296,6 +299,7 @@ int PeerConnection::Init(PeerConnectionParams params) {
+   connection_info_.reliable_ice = reliable_ice_;
+   connection_info_.turn_mode = network_proxy_ ? MiniRtcTurnForceTcp : turn_mode_;
+   connection_info_.enable_srtp = enable_srtp_;
++  connection_info_.require_full_srtp = require_full_srtp_;
+   connection_info_.video_content_type = video_content_type_;
+   connection_info_.video_codec = video_codec_;
+   connection_info_.video_quality = video_quality_;
+diff --git a/src/pc/peer_connection.h b/src/pc/peer_connection.h
+index 487ede6..8a7c4fa 100644
+--- a/src/pc/peer_connection.h
++++ b/src/pc/peer_connection.h
+@@ -65,6 +65,7 @@ typedef struct {
+   MiniRtcVideoCodec video_codec;
+   MiniRtcTurnMode turn_mode;
+   bool enable_srtp;
++  bool require_full_srtp;
+   MiniRtcVideoContentType video_content_type;
+ 
+   MiniRtcVideoQuality video_quality;
+@@ -226,6 +227,7 @@ class PeerConnection {
+   std::string cfg_turn_mode_;
+   std::string cfg_enable_turn_;
+   std::string cfg_enable_srtp_;
++  std::string cfg_require_full_srtp_;
+   std::string cfg_video_content_type_;
+   std::string cfg_video_quality_;
+   std::string cfg_video_frame_rate_;
+@@ -236,6 +238,7 @@ class PeerConnection {
+   MiniRtcVideoCodec video_codec_ = MiniRtcVideoCodec::H264;
+   MiniRtcTurnMode turn_mode_ = MiniRtcTurnMode::MiniRtcTurnDisabled;
+   bool enable_srtp_ = true;
++  bool require_full_srtp_ = false;
+   MiniRtcVideoContentType video_content_type_ = MiniRtcVideoContentType::ScreenContent;
+   MiniRtcVideoQuality video_quality_ = MiniRtcVideoQuality::MiniRtcVideoQualityHigh;
+   int video_frame_rate_ = 60;
+diff --git a/src/rtc/minirtc_inner.cpp b/src/rtc/minirtc_inner.cpp
+index 59ff8ae..05c2b46 100644
+--- a/src/rtc/minirtc_inner.cpp
++++ b/src/rtc/minirtc_inner.cpp
+@@ -68,6 +68,7 @@ MiniRtcPeerPtr* MiniRtcCreatePeerWithVideoCodec(const MiniRtcParams* params,
+     peer_ptr->pc_params.video_codec = codec;
+     peer_ptr->pc_params.turn_mode = params->turn_mode;
+     peer_ptr->pc_params.enable_srtp = params->enable_srtp;
++    peer_ptr->pc_params.require_full_srtp = params->require_full_srtp;
+     peer_ptr->pc_params.video_content_type = params->video_content_type;
+     peer_ptr->pc_params.desktop_encoding_mode = params->desktop_encoding_mode;
+     peer_ptr->pc_params.video_quality = params->video_quality;
+diff --git a/src/transport/ice_transport.cpp b/src/transport/ice_transport.cpp
+index 09a444a..5127c09 100644
+--- a/src/transport/ice_transport.cpp
++++ b/src/transport/ice_transport.cpp
+@@ -382,6 +382,9 @@ int IceTransport::InitIceTransmission(
+           minirtc_net_traffic_stats.srtp_active =
+               ice_transport_controller_ &&
+               ice_transport_controller_->IsSrtpActive();
++          minirtc_net_traffic_stats.audio_data_srtp_active =
++              ice_transport_controller_ &&
++              ice_transport_controller_->IsAudioDataSrtpActive();
+           minirtc_net_traffic_stats.rtt_ms = rtt_ms.value_or(-1);
+           if (ice_transport_controller_)
+             ice_transport_controller_->PopulateVideoCodecStats(
+@@ -641,6 +644,9 @@ void IceTransport::OnNewSelectedPair(NiceAgent* agent, guint stream_id,
+   MiniRtcNetTrafficStats net_traffic_stats{};
+   net_traffic_stats.srtp_active = ice_transport_controller_ &&
+                                 ice_transport_controller_->IsSrtpActive();
++  net_traffic_stats.audio_data_srtp_active =
++      ice_transport_controller_ &&
++      ice_transport_controller_->IsAudioDataSrtpActive();
+ 
+   ReportNetworkStats(net_traffic_stats);
+ }
+@@ -1478,9 +1484,17 @@ bool IceTransport::NegotiateSrtp(const std::string& remote_sdp,
+     LOG_ERROR("Invalid audio/data SRTP capability");
+     return false;
+   }
+-  const bool enable_srtp = enable_srtp_ && remote_has_fingerprint;
+-  const bool audio_data_srtp = enable_srtp && *capability;
+-  if (direct_policy_.enabled() && (!enable_srtp || !audio_data_srtp)) {
++  const bool require_full_srtp = direct_policy_.enabled() || require_full_srtp_;
++  const auto negotiated = EvaluateSrtpNegotiation(
++      enable_srtp_, remote_has_fingerprint, *capability, require_full_srtp);
++  const bool enable_srtp = negotiated.enable_srtp;
++  const bool audio_data_srtp = negotiated.audio_data_srtp;
++  if (!negotiated.accept) {
++    crypto_policy_rejected_ = true;
++    LOG_ERROR(
++        "Rejecting peer without full SRTP (fingerprint={}, audio/data "
++        "capability={}); require_full_srtp is enabled",
++        remote_has_fingerprint, *capability);
+     if (direct_error_) direct_error_(MiniRtcDirectRequiredCryptoUnsupported);
+     return false;
+   }
+@@ -1502,6 +1516,11 @@ bool IceTransport::NegotiateSrtp(const std::string& remote_sdp,
+   if (enable_srtp_ && !audio_data_srtp_enabled_) {
+     LOG_INFO("Peer uses legacy SRTP: video encrypted, audio/data plaintext");
+   }
++  if (!enable_srtp_) {
++    LOG_WARN(
++        "Peer negotiated plaintext media (no DTLS fingerprint); "
++        "require_full_srtp is disabled");
++  }
+   return true;
+ }
+ 
+diff --git a/src/transport/ice_transport.h b/src/transport/ice_transport.h
+index 7d53579..856deff 100644
+--- a/src/transport/ice_transport.h
++++ b/src/transport/ice_transport.h
+@@ -69,6 +69,13 @@ class IceTransport {
+     direct_policy_ = policy;
+     direct_error_ = std::move(error);
+   }
++  // Reject remote SDPs that cannot negotiate full SRTP. Direct sessions
++  // enforce this regardless of the flag.
++  void SetRequireFullSrtp(bool require) { require_full_srtp_ = require; }
++  // True after NegotiateSrtp refused a peer under the full-SRTP policy, so
++  // callers can report MiniRtcConnectionCryptoUnsupported instead of a
++  // generic failure.
++  bool CryptoPolicyRejected() const { return crypto_policy_rejected_; }
+   int InitIceTransmission(const IceServerConfiguration& ice_config);
+ 
+   int DestroyIceTransmission();
+@@ -230,6 +237,8 @@ class IceTransport {
+   bool using_network_proxy_ = false;
+   MiniRtcTurnMode turn_mode_ = MiniRtcTurnMode::MiniRtcTurnDisabled;
+   bool enable_srtp_ = true;
++  bool require_full_srtp_ = false;
++  bool crypto_policy_rejected_ = false;
+   bool audio_data_srtp_enabled_ = false;
+   MiniRtcVideoContentType video_content_type_ = MiniRtcVideoContentType::ScreenContent;
+   MiniRtcVideoQuality video_quality_ = MiniRtcVideoQualityHigh;
+diff --git a/src/transport/ice_transport_controller.h b/src/transport/ice_transport_controller.h
+index 2355373..1ece2c0 100644
+--- a/src/transport/ice_transport_controller.h
++++ b/src/transport/ice_transport_controller.h
+@@ -103,6 +103,11 @@ class IceTransportController
+   void SetFecMode(FecMode mode) { fec_mode_.store(mode); }
+   // DTLS readiness is published only after the SRTP sessions are installed.
+   bool IsSrtpActive() const { return dtls_ready_.load(); }
++  // Audio/data SRTP is active only when it was negotiated and DTLS is ready.
++  // IsSrtpActive() alone may describe a legacy video-only session.
++  bool IsAudioDataSrtpActive() const {
++    return dtls_ready_.load() && audio_data_srtp_enabled_;
++  }
+   void PopulateVideoCodecStats(MiniRtcNetTrafficStats& stats);
+ 
+   uint32_t AddVideoSendChannel(const std::string& channel_name);
+diff --git a/minirtc-fix/tests/ice/srtp_negotiation_test.cpp b/tests/ice/srtp_negotiation_test.cpp
+new file mode 100644
+index 0000000..3b609de
+--- /dev/null
++++ b/tests/ice/srtp_negotiation_test.cpp
+@@ -0,0 +1,85 @@
++/*
++ * Standalone test for the SRTP negotiation decision used by
++ * IceTransport::NegotiateSrtp. Build and run without the full MiniRTC stack:
++ *
++ *   g++ -std=c++17 -Wall -Wextra -I src/ice \
++ *       tests/ice/srtp_negotiation_test.cpp -o /tmp/srtp_negotiation_test
++ *   /tmp/srtp_negotiation_test
++ *
++ * Exit code 0 means every case passed.
++ */
++
++#include <cstdio>
++#include <string>
++
++#include "ice_utils.h"
++
++namespace {
++
++int failures = 0;
++
++void Check(bool ok, const char* message) {
++  if (!ok) {
++    std::fprintf(stderr, "FAIL: %s\n", message);
++    ++failures;
++  }
++}
++
++void CheckNegotiation(bool local_enable, bool fingerprint, bool capability,
++                      bool require_full, bool want_accept, bool want_srtp,
++                      bool want_audio_data, const char* message) {
++  const auto got = minirtc::EvaluateSrtpNegotiation(local_enable, fingerprint,
++                                                    capability, require_full);
++  Check(got.accept == want_accept && got.enable_srtp == want_srtp &&
++            got.audio_data_srtp == want_audio_data,
++        message);
++}
++
++}  // namespace
++
++int main() {
++  using minirtc::ParseAudioDataSrtpCapability;
++
++  // Full encryption: fingerprint and audio/data capability both present.
++  CheckNegotiation(true, true, true, true, true, true, true,
++                   "full SRTP accepted under policy");
++  CheckNegotiation(true, true, true, false, true, true, true,
++                   "full SRTP accepted without policy");
++
++  // Legacy video-only peer: fingerprint but no audio/data capability.
++  CheckNegotiation(true, true, false, true, false, true, false,
++                   "video-only peer rejected under policy");
++  CheckNegotiation(true, true, false, false, true, true, false,
++                   "video-only peer accepted without policy");
++
++  // Plaintext peer: no DTLS fingerprint.
++  CheckNegotiation(true, false, false, true, false, false, false,
++                   "plaintext peer rejected under policy");
++  CheckNegotiation(true, false, false, false, true, false, false,
++                   "plaintext peer accepted without policy");
++  // A capability line without a fingerprint still cannot encrypt.
++  CheckNegotiation(true, false, true, true, false, false, false,
++                   "capability without fingerprint rejected under policy");
++
++  // Local SRTP disabled: nothing can be encrypted.
++  CheckNegotiation(false, true, true, true, false, false, false,
++                   "local SRTP off rejected under policy");
++  CheckNegotiation(false, true, true, false, true, false, false,
++                   "local SRTP off accepted without policy");
++
++  // Capability parsing: absence is legacy, malformed input is an error.
++  const auto absent = ParseAudioDataSrtpCapability("v=0\r\nm=video 9\r\n");
++  Check(absent.has_value() && !*absent, "absent capability parses as legacy");
++  const auto present = ParseAudioDataSrtpCapability(
++      "v=0\r\na=x-minirtc-audio-data-srtp:1\r\nm=video 9\r\n");
++  Check(present.has_value() && *present, "capability parses as supported");
++  const auto duplicate = ParseAudioDataSrtpCapability(
++      "a=x-minirtc-audio-data-srtp:1\r\na=x-minirtc-audio-data-srtp:1\r\n");
++  Check(!duplicate.has_value(), "duplicate capability is rejected");
++  const auto unknown = ParseAudioDataSrtpCapability(
++      "a=x-minirtc-audio-data-srtp:2\r\n");
++  Check(!unknown.has_value(), "unknown capability version is rejected");
++
++  if (failures == 0) std::printf("all SRTP negotiation cases passed\n");
++  return failures == 0 ? 0 : 1;
++}
