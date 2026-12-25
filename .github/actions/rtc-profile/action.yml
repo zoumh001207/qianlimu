@@ -1,0 +1,13 @@
+name: Generate RTC signaling preset
+description: Generate the rtc.zoumh.com signaling preset profile for QianLiMu builds
+runs:
+  using: composite
+  steps:
+    - name: Generate RTC preset profile
+      shell: bash
+      run: |
+        if command -v python3 >/dev/null 2>&1; then
+          python3 apps/rtc/make_profile.py
+        else
+          python apps/rtc/make_profile.py
+        fi

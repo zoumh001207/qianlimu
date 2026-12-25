@@ -2,7 +2,7 @@
 
 本版本支持 Windows x64 被控端和 Windows、Android ARM64 控制端。启动时保持局域网优先。需要跨网时，在 Windows 的「设置」中选择「ID/IP 双模式」并保存，在 Android 的「设置 → 服务器」中点「填入千里目公网内测地址」和「完成」。两端使用同一套内测信令地址。通过被控端明确授权后连接，退出时可恢复仅 IP 直连。
 
-本目录包含内测构建、验证和服务器运维工具。普通构建不嵌入内测证书。账号、配对访问密码和设备身份互相独立。账号中心的部署和申请材料见[正式账号接入](../account/deploy/PRODUCTION.md)。
+本目录包含内测构建、验证和服务器运维工具。普通构建不嵌入公网信令预设。账号、配对访问密码和设备身份互相独立。账号中心的部署和申请材料见[正式账号接入](../account/deploy/PRODUCTION.md)。
 
 ### 网络不稳定时
 
@@ -20,9 +20,9 @@
 
 | 项目 | 当前约定 |
 | --- | --- |
-| 网络入口 | 仅内测客户端使用 `wss://189.24.71.159:19099/`。不是网页或账号中心。 |
+| 网络入口 | 仅内测客户端使用 `wss://rtc.zoumh.com:19099/`。不是网页或账号中心。 |
 | 中继 | 13478 的 TCP 和 UDP 接受 TURN/STUN，28100 到 28163 的 UDP 用于中继分配。TCP 指客户端到 TURN 的传输。 |
-| 校验 | 只在这一个 WSS 地址使用专用服务器叶证书，同时核对 IPv4、有效期、证书链、完整 DER 和路径。没有向操作系统安装根证书。 |
+| 校验 | 信令使用正规 CA 签发的域名证书，客户端按系统信任链校验并强制核对主机名 `rtc.zoumh.com`。没有向操作系统安装根证书，也不再 pin 叶证书。 |
 | 开放范围 | 任何可达的测试客户端都可以登记自己的设备、取得临时中继凭据。访问远端仍须通过连接授权。未设置 IP 白名单。 |
 | 账号与管理 | 账号预览只监听本机，正式账号须单独启用。管理端口不对外发布。公开统计接口有版本和在线计数。 |
 | 资源 | 每个身份至多 6 个中继分配，总计 10 个。单分配 600,000 B/s，所有分配的带宽预留合计 6,000,000 B/s。输入和输出分别计量。连接可能同时申请多个分配。 |
@@ -63,15 +63,13 @@ python3 -B manage.py check
 
 1. 在根用户管理的 `/opt/qianlimu` 内新建权限为 0700 的 `rtc`，按 0600 复制 `deploy/compose.yaml`、`deploy/turnserver.conf.in` 和 `deploy/manage.py`。以 0600 创建内容为 `qianlimu-rtc-v1` 的 `.owner`。
 2. 核对并按 `compose.yaml` 里两个完整镜像引用逐个 `docker pull`，包括各自的 SHA-256。管理命令不自动拉取镜像。不要执行会影响整机的清理命令。
-3. 在专用目录执行 `python3 -B manage.py init --ip <主机公网IPv4>`。它只生成回环配置、独立密钥和 IP 证书。随后执行 `python3 -B manage.py stage`，再执行 `python3 -B manage.py check`。
-4. 仅取回 `private/certs/api.crossdesk.cn_bundle.crt` 这张公开证书。名称来自上游镜像约定。对照部署输出中的 SHA-256，制作匹配的内测客户端。不要拷贝配套的 key 文件、signal.env、nonce、设备库或日志。
+3. 在专用目录执行 `python3 -B manage.py init --ip <主机公网IPv4>`。它只生成回环配置和独立密钥。随后把 `rtc.zoumh.com` 的正规 CA 证书对放入 `private/certs/`（bundle 为完整链），执行 `python3 -B manage.py stage`，再执行 `python3 -B manage.py check`。
+4. 证书文件名来自上游镜像约定。客户端只内置域名预设，不需要取回任何证书。不要拷贝配套的 key 文件、signal.env、nonce、设备库或日志。
 5. 确定上线窗口、运营成本及流量上限后再执行 `public --ip`，从外部进行签名登记、分配和双向收发。若失败先撤回公网。不要覆盖原站点、重置账号数据或修改无关端口。
 
 ### 证书续期
 
-当前内测叶证书在 **北京时间 2027 年 6 月 11 日 19 时 24 分 15 秒** 到期。公钥证书的 DER SHA-256 为 `89a40b92a6a1ba691313043b9b7fc8a691d2466ae2686138ced86883308a2301`。从可信部署渠道再次确认，切勿将远端动态返回的未知指纹直接作为可信配置。
-
-建议至少提前 30 天准备下一版客户端。固定的是完整叶证书，更换后旧版即使沿用原私钥也不能连接新证书。可在独立预演实例验证新证书和新客户端，密钥由主机所有者保管。在维护窗口停服、备份专用目录和设备库、替换证书对并确保权限与原文件一致，再恢复服务和匹配客户端，检查失败时按原证书对回退。没有部署自动续期或静默放宽验证。长期建议使用自己的域名和标准证书，保留现有客户端到新客户端的迁移期。
+信令证书为 Let's Encrypt 签发的 `rtc.zoumh.com` 域名证书，客户端走系统信任链，不 pin 叶证书。续期只需在服务器替换 `private/certs/` 下的证书对（bundle 放完整链、key 放私钥，文件名保持上游约定）并重启信令容器，旧客户端无需更新。续期后执行 `python3 -B manage.py check` 核对域名与链校验。旧香港机 IP 预设（189.24.71.159）已随域名化退役，新版客户端会自动把已保存的旧地址迁移到域名。
 
 ### 设备库备份与恢复演练
 
@@ -94,19 +92,17 @@ python3 -B manage.py check
 
 ## 构建与验收
 
-Python 需 3.11 以上，依赖在 `tests/requirements.txt`。命令从仓库根目录运行。先按[本地构建](../../docs/BUILD.md)准备 Windows 工具链，按 [Android 构建说明](../android/README.md)准备移动端工具链。常规 LAN 构建不要设置 `QIANLIMU_RTC_PROFILE`。以下示例使用源码快照中的 `public-signal.crt`，在开发工作树可换成从部署通道核对的公开证书路径。
+Python 需 3.11 以上，依赖在 `tests/requirements.txt`。命令从仓库根目录运行。先按[本地构建](../../docs/BUILD.md)准备 Windows 工具链，按 [Android 构建说明](../android/README.md)准备移动端工具链。常规 LAN 构建不要设置 `QIANLIMU_RTC_PROFILE`。信令预设域名固定为 `rtc.zoumh.com`，生成配置不需要任何证书文件。
 
 ```powershell
-$cert = "public-signal.crt"
-$pin = "89a40b92a6a1ba691313043b9b7fc8a691d2466ae2686138ced86883308a2301"
-python.exe -B apps/rtc/make_profile.py --cert $cert --sha256 $pin
+python.exe -B apps/rtc/make_profile.py
 pwsh.exe -File scripts/build_windows_portable.ps1 -Test -Jobs 4 -RtcProfile build/rtc-profile -OutputName QianLiMu-1.7.10-rtc-beta
 python.exe -B -m unittest discover -s apps/rtc/tests -p test_profile.py
 ```
 
-`make_profile.py` 会核对上游信令文件摘要，根据明确授权的单张叶证书生成编译文件。它不改动 MiniRTC 子模块。源码快照包含主项目本地修改、固定版本的 MiniRTC、许可、构建配方、测试和三份原有回环 TLS 测试夹具，后者仅用于 Android 测试。快照没有 Git 历史、个人配置、线上密钥、账号库或编译缓存。Android 开发构建会使用快照基线生成许可信息，并标识为本地修改。
+`make_profile.py` 会核对上游信令文件摘要，生成固定域名预设的编译文件。它不改动 MiniRTC 子模块。源码快照包含主项目本地修改、固定版本的 MiniRTC、许可、构建配方、测试和三份原有回环 TLS 测试夹具，后者仅用于 Android 测试。快照没有 Git 历史、个人配置、线上密钥、账号库或编译缓存。Android 开发构建会使用快照基线生成许可信息，并标识为本地修改。
 
-在 Linux 或 WSL 下构建 Android 时要将下面的变量指向**同一份**由本次证书生成的配置目录。Gradle 的原生任务会继承此变量。使用 Linux 本地文件系统上的工作副本可减少跨文件系统开销。
+在 Linux 或 WSL 下构建 Android 时要将下面的变量指向**同一份**预设配置目录。Gradle 的原生任务会继承此变量。使用 Linux 本地文件系统上的工作副本可减少跨文件系统开销。
 
 ```bash
 export QIANLIMU_RTC_PROFILE="$PWD/build/rtc-profile"
@@ -117,8 +113,8 @@ cd apps/android
 回到项目根目录，先验证 APK 签名、架构与 16 KB 对齐，再执行组合打包。Windows 当前的 `build/windows/x64/release` 仍需是本次内测构建。生成的 Windows 包在 `QianLiMu/data/config.ini` 预填信令地址，并保留仅 IP 直连模式。若切换回普通版本后需要重打内测包，先重新构建配套的内测客户端。
 
 ```powershell
-python.exe -B apps/rtc/package_beta.py --cert $cert --sha256 $pin --windows build/outputs/QianLiMu-1.7.10-rtc-beta/QianLiMu-1.7.10-windows-x64-portable.zip --android apps/android/app/build/outputs/apk/debug/app-debug.apk
-python.exe -B scripts/package_qianlimu_source.py --cert $cert --sha256 $pin
+python.exe -B apps/rtc/package_beta.py --windows build/outputs/QianLiMu-1.7.10-rtc-beta/QianLiMu-1.7.10-windows-x64-portable.zip --android apps/android/app/build/outputs/apk/debug/app-debug.apk
+python.exe -B scripts/package_qianlimu_source.py
 ```
 
 ### 区分可达、持续传输与视频可用性
@@ -127,13 +123,13 @@ python.exe -B scripts/package_qianlimu_source.py --cert $cert --sha256 $pin
 
 ```powershell
 python.exe -B -m unittest discover -s apps/rtc/tests -p test_observe.py
-python.exe -B apps/rtc/tests/observe_public.py --cert $cert --sha256 $pin --samples 1
-python.exe -B apps/rtc/tests/observe_public.py --cert $cert --sha256 $pin --samples 11 --json
-python.exe -B apps/rtc/tests/hold_relay.py --cert $cert --sha256 $pin --seconds 1020
+python.exe -B apps/rtc/tests/observe_public.py --samples 1
+python.exe -B apps/rtc/tests/observe_public.py --samples 11 --json
+python.exe -B apps/rtc/tests/hold_relay.py --seconds 1020
 ```
 
 - `observe_public.py` 每 12 秒发起一次新的 HTTPS、UDP STUN 和 TCP STUN 事务。指定 91 次可观察约 18 分钟。任意一次失败便返回非零，UDP 单个请求没有重发。响应须核对事务号、长度及 [IPv4 映射属性](https://www.rfc-editor.org/rfc/rfc8489.html#section-14.2)。只在内存中比较每种传输的最近两次有效出口地址，输出首次、相同、变化或未知，不输出地址和端口。出口相同仍可能发生端口重映射、拥塞或现有连接中断。超时率不能直接当成视频丢包率。
-- 可用 `--json` 仅输出匿名汇总。HTTPS 要求证书匹配，且返回的信令统计包含有效的在线、活动与恢复计数。`failures` 统计至少一项失败的采样轮数，每项另列成功数、失败数、最长连续失败次数和延迟。P50、P95 是成功请求耗时的最近秩分位数，无成功时为空，样本很少时请直接参考最大值。检测耗时包含建连和响应时间，不代表视频时延。完整通过返回 0，存在失败样本返回 1，检测无法完成返回 2。
+- 可用 `--json` 仅输出匿名汇总。HTTPS 要求域名证书通过系统信任链校验，且返回的信令统计包含有效的在线、活动与恢复计数。`failures` 统计至少一项失败的采样轮数，每项另列成功数、失败数、最长连续失败次数和延迟。P50、P95 是成功请求耗时的最近秩分位数，无成功时为空，样本很少时请直接参考最大值。检测耗时包含建连和响应时间，不代表视频时延。完整通过返回 0，存在失败样本返回 1，检测无法完成返回 2。
 - `hold_relay.py` 登记两个临时测试身份，分别通过 UDP 和 TCP 建立一个 TURN 分配，按五秒一个周期互发本次专用的随机数据，每轮最多四次尝试。分配每次请求 120 秒，通道刷新间隔 180 秒。1020 秒覆盖一次 900 秒凭据有效期。只核验已有分配持续传输，不用过期凭据申请新分配。最大成功间隔超过 15 秒、最终双向回执缺失、提前结束、已关闭或捕获异步异常均无法通过。日志区分 `relay` 和 `wss`。
 - `--on-server` 供运维人员在服务器的千里目部署目录内作独立对照，不接受外部地址、认证参数或指定设备。只在受信任环境使用已审核的脚本和依赖。此模式从专用配置在内存签发测试凭据，跳过 WSS。不要将服务端配置或脚本运行环境复制给客户端。
 - 帧测试使用下文的原生双端程序。每一端都可能申请一个以上的中继分配。开始前核对用量，避免并发测试占用全部额度。自动模式可能选中本机直连，需按实际输出的 `path` 解释。若画面停滞，先停止输入、断开并重新验证后连接。排查时分别核对客户端时钟、信令状态、分配余量和中继持续性，保留脱敏统计。请保留证书校验和系统防火墙，不要将含有设备身份的便携目录交给他人。

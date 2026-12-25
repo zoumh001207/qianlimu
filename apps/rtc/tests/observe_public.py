@@ -13,7 +13,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rtc_profile import PORT, TURN_PORT, check, load_leaf
+from rtc_profile import HOST, PORT, TURN_PORT, check
 
 
 CHANNELS = ("HTTPS", "UDP", "TCP")
@@ -31,11 +31,10 @@ def check_signal_response(raw):
           "信令状态缺少有效计数")
 
 
-def tls(host, context, certificate):
+def tls(host, context):
     connection = http.client.HTTPSConnection(host, PORT, context=context, timeout=4)
     try:
         connection.connect()
-        check(connection.sock.getpeercert(binary_form=True) == certificate, "证书异常")
         connection.request("GET", "/api/stats", headers={"Connection": "close"})
         response = connection.getresponse()
         check(response.status == 200, "健康状态异常")
@@ -119,11 +118,10 @@ def channel_summary(values):
             "p50_ms": percentile(50), "p95_ms": percentile(95), "max_ms": times[-1] if times else None}
 
 
-def monitor(cert, pin, count, *, json_only=False):
-    host, der, _ = load_leaf(cert, pin)
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+def monitor(count, *, json_only=False):
+    host = socket.gethostbyname(HOST)
+    context = ssl.create_default_context()
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.load_verify_locations(cadata=der)
     start = time.monotonic()
     errors = 0
     values = {channel: [] for channel in CHANNELS}
@@ -135,7 +133,7 @@ def monitor(cert, pin, count, *, json_only=False):
             if delay > 0:
                 time.sleep(delay)
             now = datetime.now(timezone.utc).strftime("%H:%M:%SZ")
-            results = list(pool.map(elapsed, [(tls, host, context, der),
+            results = list(pool.map(elapsed, [(tls, HOST, context),
                                               (stun, host, socket.SOCK_DGRAM), (stun, host, socket.SOCK_STREAM)]))
             if any(type(value) is not int for value, _ in results):
                 errors += 1
@@ -164,16 +162,14 @@ def monitor(cert, pin, count, *, json_only=False):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cert", type=Path, required=True)
-    parser.add_argument("--sha256", required=True)
     parser.add_argument("--samples", type=int, choices=range(1, 111), default=1, metavar="1..110")
     parser.add_argument("--json", action="store_true", help="仅输出分协议的匿名汇总，便于核对不同测试环境")
     args = parser.parse_args(argv)
     try:
-        return monitor(args.cert, args.sha256, args.samples, json_only=args.json)
+        return monitor(args.samples, json_only=args.json)
     except Exception:
         # 不将本机目录、证书路径或用户输入的原文写入可分享的检查结果。
-        print('{"status":"unknown"}' if args.json else "检测未完成，请核对内测证书、摘要、系统时间和依赖。")
+        print('{"status":"unknown"}' if args.json else "检测未完成，请核对信令域名、系统时间和依赖。")
         return 2
 
 

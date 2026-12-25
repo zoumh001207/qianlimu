@@ -12,7 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from package_account_preview import ROOT, check, check_source, ensure_folder, replace_data
 sys.path.insert(0, str(ROOT / "apps/rtc"))
-from rtc_profile import load_leaf
+from rtc_profile import HOST, PORT
 from package_beta import checked_zip, version
 
 SUBMODULE = "deps/submodules/minirtc"
@@ -85,15 +85,13 @@ def collect(folder, prefix=""):
         yield name, data, modes.get(raw) == b"100755" or name.endswith(".sh") or name.endswith("/gradlew")
 
 
-def content(cert, pin):
+def content():
     sub = ROOT / SUBMODULE
     check(sub.is_dir() and sub.resolve() == sub and (sub / ".git").exists(), "请初始化 MiniRTC 子模块")
     mini = revision(sub)
     check(git(ROOT, "rev-parse", "HEAD:" + SUBMODULE).strip().decode() == mini,
           "MiniRTC 检出版本与主项目基线不一致，请核实后再打包")
     base = revision(ROOT)
-    host, der, expiry = load_leaf(cert, pin)
-    import ssl
     files = {}
     for directory, prefix in ((ROOT, ""), (sub, SUBMODULE + "/")):
         for name, data, executable in collect(directory, prefix):
@@ -104,12 +102,10 @@ def content(cert, pin):
                   "apps/rtc/make_profile.py", "apps/rtc/README.md", "apps/account/deploy/PRODUCTION.md",
                   "apps/android/scripts/sign_release.py")), "源文件不完整")
     check(len({name.casefold() for name in files}) == len(files), "跨平台文件名冲突")
-    for name in ("SOURCE-SNAPSHOT.json", "SOURCE-SHA256SUMS.txt", "public-signal.crt"):
+    for name in ("SOURCE-SNAPSHOT.json", "SOURCE-SHA256SUMS.txt"):
         check(name not in files, "快照附加文件重名")
-    # 重新编码公开叶证书，不按原始输入复制任何附加内容。
-    files["public-signal.crt"] = (ssl.DER_cert_to_PEM_cert(der).encode("ascii"), False)
     manifest = {"schema": 1, "project": "qianlimu", "base": base, "minirtc": mini, "isModified": True,
-                "signalIPv4": host, "leafSHA256": sha256(der).hexdigest(), "leafExpiresUTC": expiry.isoformat(),
+                "signalHost": HOST, "signalPort": PORT,
                 "instructions": "apps/rtc/README.md", "testFixtures": sorted(FIXTURES)}
     files["SOURCE-SNAPSHOT.json"] = ((json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf8"), False)
     sums = "".join(f"{sha256(data).hexdigest()}  {name}\n" for name, (data, _) in sorted(files.items()))
@@ -134,10 +130,8 @@ def archive(files, prefix):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cert", type=Path, required=True)
-    parser.add_argument("--sha256", required=True)
-    args = parser.parse_args()
-    files = content(args.cert, args.sha256)
+    parser.parse_args()
+    files = content()
     name = f"QianLiMu-{version()}-beta-source"
     data = archive(files, name)
     digest = sha256(data).hexdigest()

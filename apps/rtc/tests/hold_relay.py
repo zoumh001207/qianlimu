@@ -62,17 +62,16 @@ async def public_credentials(args, stack, sockets):
     # 客户端只在预核对的 WSS 会话中新注册匿名测试身份，不接受真实用户的设备号或口令。
     from check_public import register
     from websockets.asyncio.client import connect
-    from rtc_profile import load_leaf, PORT as SIGNAL
-    host, der, _ = load_leaf(args.cert, args.sha256)
-    policy = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    from rtc_profile import HOST, PORT as SIGNAL
+    import socket
+    host = socket.gethostbyname(HOST)
+    policy = ssl.create_default_context()
     policy.minimum_version = ssl.TLSVersion.TLSv1_2
-    policy.load_verify_locations(cadata=der)
     credentials = []
     for _ in range(2):
         connection = await stack.enter_async_context(connect(
-            f"wss://{host}:{SIGNAL}/", ssl=policy, proxy=None, open_timeout=10, close_timeout=2,
+            f"wss://{HOST}:{SIGNAL}/", ssl=policy, proxy=None, open_timeout=10, close_timeout=2,
             max_size=256 * 1024, ping_interval=15, ping_timeout=12))
-        require(connection.transport.get_extra_info("ssl_object").getpeercert(True) == der)
         sockets.append(connection)
         _, cred = await register(connection, host)
         credentials.append(cred)
@@ -171,15 +170,11 @@ async def run(args):
 if __name__ == "__main__":
     logging.disable(logging.CRITICAL)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cert", type=Path)
-    parser.add_argument("--sha256")
     parser.add_argument("--on-server", action="store_true")
     parser.add_argument("--seconds", type=int, default=1020)
     args = parser.parse_args()
-    if (not 10 <= args.seconds <= 1200 or args.seconds % 5 or
-            (args.on_server and (args.cert or args.sha256)) or
-            (not args.on_server and not (args.cert and args.sha256))):
-        parser.error("只允许 10 到 1200 秒的整五秒验证，请明确使用预核对的证书或专用服务器模式")
+    if not 10 <= args.seconds <= 1200 or args.seconds % 5:
+        parser.error("只允许 10 到 1200 秒的整五秒验证")
     try:
         sys.exit(asyncio.run(asyncio.wait_for(run(args), args.seconds + 90)))
     except Exception as exc:
