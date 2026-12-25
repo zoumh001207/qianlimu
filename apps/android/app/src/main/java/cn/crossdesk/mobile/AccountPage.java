@@ -123,7 +123,7 @@ final class AccountPage {
             var expiry = ui.text(L10n.tr("登录有效至") + "  "
                     + android.text.format.DateFormat.getDateFormat(host).format(end) + " "
                     + android.text.format.DateFormat.getTimeFormat(host).format(end), 12, false);
-            expiry.setTextColor(0xFF3A567D);
+            expiry.setTextColor(MobileUi.SECONDARY);
             expiry.setPadding(0, ui.dp(3), 0, 0);
             expiry.setSaveEnabled(false);
             identity.addView(expiry);
@@ -147,13 +147,13 @@ final class AccountPage {
         if (profile != null && !profile.deviceLabel().isEmpty()) {
             ui.gap(card, 14);
             LinearLayout registered = ui.column();
-            registered.setBackground(ui.background(0xFFEEF4FF, 10));
+            registered.setBackground(ui.background(MobileUi.SOFT_BLUE, 10));
             registered.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
             TextView deviceTitle = ui.text(L10n.tr("设备名称"), 13, false);
-            deviceTitle.setTextColor(0xFF465F86);
+            deviceTitle.setTextColor(MobileUi.SECONDARY);
             registered.addView(deviceTitle);
             TextView registeredName = ui.text(profile.deviceLabel(), 16, true);
-            registeredName.setTextColor(0xFF254B83);
+            registeredName.setTextColor(MobileUi.INK);
             registeredName.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
             registeredName.setSaveEnabled(false);
             registeredName.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
@@ -165,7 +165,7 @@ final class AccountPage {
         if (challenge != null) {
             ui.gap(card, 18);
             LinearLayout codeBox = ui.column();
-            codeBox.setBackground(ui.background(0xFFEEF4FF, 12));
+            codeBox.setBackground(ui.background(MobileUi.SOFT_BLUE, 12));
             codeBox.setPadding(ui.dp(10), ui.dp(11), ui.dp(10), ui.dp(15));
             TextView code = ui.text(challenge.code(), 28, true);
             code.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
@@ -173,7 +173,7 @@ final class AccountPage {
             code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
             code.setSaveEnabled(false);
             code.setGravity(Gravity.CENTER);
-            code.setTextColor(0xFF124DBD);
+            code.setTextColor(MobileUi.BLUE);
             code.setLetterSpacing(0.09f);
             code.setTextDirection(View.TEXT_DIRECTION_LTR);
             code.setSingleLine();
@@ -181,12 +181,12 @@ final class AccountPage {
             codeBox.addView(code, ui.size(-1, 46));
             detail = ui.text("", 13, false);
             detail.setGravity(Gravity.CENTER);
-            detail.setTextColor(0xFF3A567D);
+            detail.setTextColor(MobileUi.SECONDARY);
             codeBox.addView(detail, ui.size(-1, -2));
             if (!deviceDraft.isEmpty()) {
                 TextView requestName = ui.text(deviceDraft, 14, true);
                 requestName.setGravity(Gravity.CENTER);
-                requestName.setTextColor(0xFF254B83);
+                requestName.setTextColor(MobileUi.INK);
                 requestName.setPadding(0, ui.dp(8), 0, 0);
                 codeBox.addView(requestName, ui.size(-1, -2));
             }
@@ -195,7 +195,7 @@ final class AccountPage {
         } else if (confirmedExpiresAt != 0) {
             detail = ui.text("", 13, true);
             detail.setPadding(0, ui.dp(10), 0, 0);
-            detail.setTextColor(0xFF254B83);
+            detail.setTextColor(MobileUi.INK);
             card.addView(detail, ui.size(-1, -2));
             showTime();
         }
@@ -220,8 +220,8 @@ final class AccountPage {
             ui.gap(screen, 12);
             TextView alert = ui.text(note, 14, false);
             alert.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            alert.setTextColor(0xFF924718);
-            alert.setBackground(ui.background(0xFFFFF4E3, 10));
+            alert.setTextColor(MobileUi.AMBER);
+            alert.setBackground(ui.background(MobileUi.SOFT_AMBER, 10));
             alert.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
             alert.setLineSpacing(ui.dp(3), 1);
             screen.addView(alert, ui.size(-1, -2));
@@ -261,7 +261,7 @@ final class AccountPage {
                 methods.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 boolean notice = checked == MobileAccountClient.LoginMethods.PREVIEW
                         || checked == MobileAccountClient.LoginMethods.DISABLED;
-                methods.setTextColor(notice ? 0xFF924718 : 0xFF184AC6);
+                methods.setTextColor(notice ? MobileUi.AMBER : MobileUi.BLUE);
                 methods.setPadding(ui.dp(4), ui.dp(10), ui.dp(4), 0);
                 screen.addView(methods, ui.size(-1, -2));
             }
@@ -328,13 +328,15 @@ final class AccountPage {
         var server = selectedOrigin();
         if (!server.equals(MobileAccountClient.OFFICIAL)) {
             var target = ui.text(L10n.tr("自定义服务") + "  " + server, 13, true);
-            target.setTextColor(0xFF924718);
+            target.setTextColor(MobileUi.AMBER);
             target.setPadding(0, ui.dp(10), 0, 0);
             screen.addView(target);
         }
         mailAddress = inputField(fieldTitle("QQ 邮箱"), mailDraft, L10n.tr("QQ 号或 QQ 邮箱"),
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         mailAddress.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});
+        mailAddress.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        mailAddress.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
         mailAddress.setTextDirection(View.TEXT_DIRECTION_LTR);
         mailAddress.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_GO) return false;
@@ -343,6 +345,8 @@ final class AccountPage {
         });
         verificationCode = inputField(fieldTitle("邮箱验证码"), "", L10n.tr("6 位验证码"), InputType.TYPE_TEXT_VARIATION_NORMAL);
         verificationCode.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        verificationCode.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        verificationCode.setAutofillHints(View.AUTOFILL_HINT_SMS_OTP);
         verificationCode.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
         verificationCode.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_GO) return false;
@@ -354,7 +358,7 @@ final class AccountPage {
         codeRow.addView(verificationCode, new LinearLayout.LayoutParams(0, -2, 1));
         sendCode = ui.action("", MobileUi.BLUE, () -> email(false));
         sendCode.setTextSize(14);
-        sendCode.setBackground(ui.background(0xFFE6EFFF, 12));
+        sendCode.setBackground(ui.background(MobileUi.SOFT_BLUE, 12));
         var params = ui.size(118, 52);
         params.setMarginStart(ui.dp(10));
         codeRow.addView(sendCode, params);
@@ -664,7 +668,7 @@ final class AccountPage {
                 default -> "Linux";
             };
             var status = ui.text(platform + "  ·  " + L10n.tr(state),13,false);
-            status.setTextColor(online ? 0xFF08784E : MobileUi.SECONDARY);
+            status.setTextColor(online ? MobileUi.GREEN : MobileUi.SECONDARY);
             status.setPadding(0,ui.dp(5),0,0);
             names.addView(status);
             if (computer.reportedAt() > 0) {

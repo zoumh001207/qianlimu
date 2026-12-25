@@ -75,10 +75,10 @@ final class AboutPages {
         for(LicenseCatalog.Component item:catalog.components){
             if(item.id.equals("crossdesk")||item.id.equals("openfec"))continue;
             if(!first)ui.divider(list);first=false;
-            LinearLayout row=ui.row();row.setPadding(ui.dp(16),ui.dp(12),ui.dp(12),ui.dp(12));
-            LinearLayout labels=ui.column();labels.addView(ui.text(item.name,16,false));ui.gap(labels,4);
-            TextView license=ui.text(item.license,12,false);license.setTextColor(SECONDARY);labels.addView(license);
-            row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));TextView chevron=ui.text(" ›",23,false);chevron.setTextColor(0xFFB7B7BD);row.addView(chevron);
+            LinearLayout row=ui.row();row.setPadding(ui.dp(16),ui.dp(12),ui.dp(12),ui.dp(12));row.setMinimumHeight(ui.dp(56));
+            LinearLayout labels=ui.column();TextView name=ui.text(item.name,16,false);name.setSingleLine();name.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(name);ui.gap(labels,4);
+            TextView license=ui.text(item.license,12,false);license.setTextColor(SECONDARY);license.setSingleLine();license.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(license);
+            row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));TextView chevron=ui.text(" ›",23,false);chevron.setTextColor(CHEVRON);row.addView(chevron);
             row.setContentDescription(item.name+"，"+item.license);row.setClickable(true);row.setFocusable(true);row.setOnClickListener(v->component(item,this::components));list.addView(row);
         }
         activity.footer(content,L10n.tr("各组件遵循所列开源许可证，其授予的权利不受本应用普通使用条款限制。查看源码需要网络连接。"));
@@ -128,7 +128,7 @@ final class AboutPages {
     private void value(LinearLayout parent,String label,String value){
         LinearLayout row=ui.row();row.setPadding(ui.dp(16),ui.dp(14),ui.dp(16),ui.dp(14));
         TextView key=ui.text(label,16,false);key.setPadding(0,0,ui.dp(16),0);row.addView(key);
-        TextView content=ui.text(value,16,false);content.setTextColor(SECONDARY);content.setGravity(Gravity.END);content.setTextIsSelectable(true);row.addView(content,new LinearLayout.LayoutParams(0,-2,1));parent.addView(row);
+        TextView content=ui.text(value,16,false);content.setTextColor(SECONDARY);content.setGravity(Gravity.END);content.setTextIsSelectable(true);content.setSingleLine();content.setEllipsize(android.text.TextUtils.TruncateAt.END);row.addView(content,new LinearLayout.LayoutParams(0,-2,1));parent.addView(row);
     }
     private void paragraph(LinearLayout parent,String text,int color){TextView view=ui.text(text,13,false);view.setTextColor(color);view.setPadding(ui.dp(16),ui.dp(12),ui.dp(16),ui.dp(12));view.setLineSpacing(ui.dp(3),1);parent.addView(view);}
     private void external(LinearLayout parent,String title,String url){

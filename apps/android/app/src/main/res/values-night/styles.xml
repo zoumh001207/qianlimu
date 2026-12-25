@@ -1,0 +1,11 @@
+<resources>
+    <!-- 深色模式：与 MobileUi 深色调色板一致，避免窗口/状态栏先闪浅色。 -->
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#4576F7</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#0C1424</item>
+    </style>
+    <style name="DisconnectDialogTheme" parent="@android:style/Theme.Material.Dialog.Alert" />
+</resources>

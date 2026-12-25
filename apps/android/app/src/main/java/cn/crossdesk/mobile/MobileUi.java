@@ -9,17 +9,46 @@ import android.widget.*;
 
 /** 千里目移动端的颜色、字号和控件样式。布局使用 dp，文字使用 sp。 */
 final class MobileUi {
-    static final int BACKGROUND=0xFFF5F8FF, INK=0xFF101E39, SECONDARY=0xFF50617B,
-            LINE=0xFFE2EAFA, BLUE=0xFF215BFA, RED=0xFFBC2A37, GREEN=0xFF007E61;
+    // 调色板随系统深色模式切换；浅色值与原设计一致。Activity 未声明 uiMode
+    // configChanges，切换深色时会重建并在此重新取值，静态引用读到的都是当前值。
+    static boolean DARK;
+    static int BACKGROUND=0xFFF5F8FF, SURFACE=Color.WHITE, SURFACE_SOFT=0xFFF9FBFF,
+            INK=0xFF101E39, SECONDARY=0xFF50617B, LINE=0xFFE2EAFA,
+            BLUE=0xFF215BFA, RED=0xFFBC2A37, RED_BG=0xFFBC2A37, GREEN=0xFF007E61,
+            AMBER=0xFF9A5B00, SOFT_BLUE=0xFFEEF4FF, SOFT_AMBER=0xFFFFF4E3,
+            SOFT_GREEN=0xFFE5F4E8, SOFT_RED=0xFFFFE8E6, SELECTED=0xFFD5E7FF,
+            TRACK=0xFFE9E9EF, THUMB=Color.WHITE, FIELD_LINE=0xFFBDCCE0, CHEVRON=0xFFB7B7BD;
     // Match the iOS 26 Form sections and segmented Picker dimensions.
-    static final int SETTINGS_CARD_RADIUS=26, SEGMENT_HEIGHT=32, SEGMENT_INSET=2;
+    // 分段控件是设置页主操作，高度由 32 提到 40 以接近 48dp 触控建议。
+    static final int SETTINGS_CARD_RADIUS=26, SEGMENT_HEIGHT=40, SEGMENT_INSET=2;
     final Context context;
-    MobileUi(Context context) { this.context=context; }
+    MobileUi(Context context) {
+        this.context=context;
+        DARK=(context.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                ==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        // 进程存活时切换深浅会重建 Activity，两个分支都要完整赋值，不能只设深色。
+        if(!DARK){
+            BACKGROUND=0xFFF5F8FF;SURFACE=Color.WHITE;SURFACE_SOFT=0xFFF9FBFF;
+            INK=0xFF101E39;SECONDARY=0xFF50617B;LINE=0xFFE2EAFA;
+            BLUE=0xFF215BFA;RED=0xFFBC2A37;RED_BG=0xFFBC2A37;GREEN=0xFF007E61;
+            AMBER=0xFF9A5B00;SOFT_BLUE=0xFFEEF4FF;SOFT_AMBER=0xFFFFF4E3;
+            SOFT_GREEN=0xFFE5F4E8;SOFT_RED=0xFFFFE8E6;SELECTED=0xFFD5E7FF;
+            TRACK=0xFFE9E9EF;THUMB=Color.WHITE;FIELD_LINE=0xFFBDCCE0;CHEVRON=0xFFB7B7BD;
+            return;
+        }
+        BACKGROUND=0xFF0C1424;SURFACE=0xFF17233C;SURFACE_SOFT=0xFF1E2E4E;
+        INK=0xFFEAF0FF;SECONDARY=0xFFA9BCD9;LINE=0xFF2B3D61;
+        BLUE=0xFF4576F7;RED=0xFFFF8A94;RED_BG=0xFFC93A47;GREEN=0xFF3ECF9F;
+        AMBER=0xFFFFC56D;SOFT_BLUE=0xFF1D3159;SOFT_AMBER=0xFF3D2E14;
+        SOFT_GREEN=0xFF14382B;SOFT_RED=0xFF40202A;SELECTED=0xFF2A4A8A;
+        TRACK=0xFF24365C;THUMB=0xFF3D5A8F;FIELD_LINE=0xFF3A4F78;CHEVRON=0xFF7286A8;
+    }
     int dp(float value) { return Math.round(value*context.getResources().getDisplayMetrics().density); }
     GradientDrawable background(int color,int radius) {
         GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;
     }
-    void card(View view,int radius) { GradientDrawable shape=background(Color.WHITE,radius);shape.setStroke(dp(.5f),LINE);view.setBackground(shape);view.setClipToOutline(true); }
+    void card(View view,int radius) { GradientDrawable shape=background(SURFACE,radius);shape.setStroke(dp(.5f),LINE);view.setBackground(shape);view.setClipToOutline(true); }
     ImageView brand() {
         ImageView logo = new ImageView(context);
         logo.setImageResource(R.drawable.mobile_brand);
@@ -45,7 +74,8 @@ final class MobileUi {
         art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         frame.addView(art, new FrameLayout.LayoutParams(-1, -1));
         GradientDrawable mist = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFFF1F8FF, 0xEBF2FAFF, 0x0BF2FAFF});
+                DARK ? new int[]{0xF217233C, 0xB317233C, 0x1417233C}
+                        : new int[]{0xFFF1F8FF, 0xEBF2FAFF, 0x0BF2FAFF});
         heading.setBackground(mist);
         heading.setPadding(dp(18), dp(20), dp(18), dp(20));
         frame.addView(heading, new FrameLayout.LayoutParams(-1, -1));
@@ -93,8 +123,9 @@ final class MobileUi {
             landscape = new ImageView(context);
             landscape.setImageResource(R.drawable.panorama);
             landscape.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            int fade = SURFACE & 0x00FFFFFF;
             landscape.setForeground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{Color.WHITE, 0x90FFFFFF, 0x30FFFFFF}));
+                    new int[]{SURFACE, 0x90000000 | fade, 0x30000000 | fade}));
             landscape.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(landscape, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
             addView(message, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
@@ -118,8 +149,10 @@ final class MobileUi {
     LinearLayout platformLabel(FrameLayout preview, String platform) {
         boolean laptop = "macos".equals(platform);
         boolean terminal = "linux".equals(platform);
-        int ink = laptop ? 0xFF116557 : terminal ? 0xFF404F95 : 0xFF2154B6;
-        preview.setBackgroundColor(laptop ? 0xFFE2F5F1 : terminal ? 0xFFEBEFFF : 0xFFE6F1FF);
+        int ink = DARK ? (laptop ? 0xFF5FD3B3 : terminal ? 0xFFA9B8FF : 0xFF8FB4FF)
+                : laptop ? 0xFF116557 : terminal ? 0xFF404F95 : 0xFF2154B6;
+        preview.setBackgroundColor(DARK ? (laptop ? 0xFF14382F : terminal ? 0xFF232B52 : 0xFF1B3057)
+                : laptop ? 0xFFE2F5F1 : terminal ? 0xFFEBEFFF : 0xFFE6F1FF);
         String title = laptop ? "macOS" : terminal ? "Linux" : "windows".equals(platform)
                 ? "Windows" : L10n.tr("远程电脑");
         TextView name = text(title, 14, true);
@@ -149,10 +182,10 @@ final class MobileUi {
     // 文本框的焦点轮廓由系统焦点状态驱动，不覆盖输入组件的业务监听。
     void accountInput(EditText field) {
         android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
-        GradientDrawable active = background(Color.WHITE, 12);
+        GradientDrawable active = background(SURFACE, 12);
         active.setStroke(dp(2), BLUE);
-        GradientDrawable normal = background(Color.WHITE, 12);
-        normal.setStroke(dp(1), 0xFFBDCCE0);
+        GradientDrawable normal = background(SURFACE, 12);
+        normal.setStroke(dp(1), FIELD_LINE);
         states.addState(new int[]{android.R.attr.state_focused}, active);
         states.addState(new int[]{}, normal);
         field.setBackground(states);
@@ -183,20 +216,21 @@ final class MobileUi {
     }
     TextView action(String title,int color,Runnable click) {
         TextView v=text(title,16,true);v.setGravity(Gravity.CENTER);v.setTextColor(color);
+        v.setSingleLine();v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         v.setMinHeight(dp(48));v.setClickable(true);v.setFocusable(true);v.setOnClickListener(ignored->click.run());
         v.setAccessibilityDelegate(new View.AccessibilityDelegate(){@Override public void onInitializeAccessibilityNodeInfo(View host,android.view.accessibility.AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(host,info);info.setClassName("android.widget.Button");}});
         return v;
     }
     TextView primary(String title,Runnable click) {
         TextView v=action(title,Color.WHITE,click);
-        v.setMaxLines(2);v.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        v.setSingleLine(false);v.setMaxLines(2);v.setEllipsize(android.text.TextUtils.TruncateAt.END);v.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         GradientDrawable shape = background(BLUE, 12);
         android.content.res.ColorStateList ripple = android.content.res.ColorStateList.valueOf(0x45FFFFFF);
         v.setBackground(new android.graphics.drawable.RippleDrawable(ripple, shape, null));
         return v;
     }
     View iconButton(String icon,String label,Runnable click) {
-        FrameLayout box=new FrameLayout(context);box.setBackground(background(Color.WHITE,10));
+        FrameLayout box=new FrameLayout(context);box.setBackground(background(SURFACE,10));
         Icon glyph=new Icon(context,icon,INK);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER);box.addView(glyph,p);
         box.setContentDescription(label);box.setClickable(true);box.setFocusable(true);box.setOnClickListener(v->click.run());return box;
     }
