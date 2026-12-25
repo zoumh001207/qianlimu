@@ -263,9 +263,9 @@ class SiteChecks(unittest.TestCase):
         actual = {a["href"].split("/dl/")[1] for a in links}
         self.assertTrue(all("download" in a for a in links))
         self.assertSetEqual(actual, site.DOWNLOADS - {"SHA256SUMS.txt", packages["legacy_android_alias"]["name"]})
-        for key in ("installer", "portable", "android", "source"):
+        for key in ("installer", "portable", "android", "source", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
             self.assertIn(f'-v{site.VERSION}-{site.RELEASE["build"]}', packages[key]["name"])
-        for key in ("installer", "portable", "android", "mac_arm", "mac_intel"):
+        for key in ("installer", "portable", "android", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
             self.assertIn(packages[key]["sha256"], page.active)
         self.assertIn("无法覆盖", page.active)
         for key in ("source", "legacy_source"):

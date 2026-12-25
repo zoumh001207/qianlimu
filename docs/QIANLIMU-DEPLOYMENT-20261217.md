@@ -1,10 +1,31 @@
 # 千里目官网与客户端发布记录
 
-北京时间 2026 年 12 月 17 日 01:40:03，千里目官网已切换到 `v-8a37e78e8a79defc`。官网、PC、手机和双屏交互演示共用正式域名。保留原名称、标志、账号入口、协议版本和服务地址。
+当前官网下载目录以北京时间 2026 年 12 月 17 日 17:27 至 17:29 更新后的文件为准。校验清单 `SHA256SUMS.txt` 与 `SHA256SUMS-1.7.10-20261217.txt` 内容相同，SHA-256 为 `92c897ccae0f7b671209b0607808eed0178df962cf1fd8f953c0253bb4b1cc60`。仓库内的 [releases.json](../apps/site/releases.json) 已按这组公开文件对齐。同日 01:40 的首发记录保留在下文，其中的安装包和源码包已被后续同名或改名文件替换。
 
 [打开官网](https://qlm.zoumh.com/) · [PC 体验](https://qlm.zoumh.com/#pc) · [手机体验](https://qlm.zoumh.com/#app) · [双屏联动](https://qlm.zoumh.com/#duo) · [下载中心](https://qlm.zoumh.com/download/) · [本批校验清单](https://qlm.zoumh.com/dl/SHA256SUMS-1.7.10-20261217.txt)
 
-## 本批下载
+## 当前公开下载
+
+| 文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| [Windows x64 安装版](https://qlm.zoumh.com/dl/qianlimu-win-x64-v1.7.10-20261217.exe) | 29,161,886 | `d78cac30a43ba4f179b1238668f2591b520388f45405f23b86369b2afda511fe` |
+| [Windows x64 便携版](https://qlm.zoumh.com/dl/qianlimu-win-x64-portable-v1.7.10-20261217.zip) | 38,805,392 | `8bd42548d1daeb509c6250a88a26bda8d85b2434365b8593a7fe87923963bdd2` |
+| [Android ARM64 APK](https://qlm.zoumh.com/dl/qianlimu-android-arm64-v1.7.10-20261217-preview.apk) | 33,068,877 | `91f63bb2f5899ef03893b650ec2e5d41920425870fb8886dcaefc9a5e5955e7a` |
+| [macOS Apple 芯片](https://qlm.zoumh.com/dl/qianlimu-macos-arm64-v1.7.10-20261217.pkg) | 34,181,909 | `f96b4ca7c9bfadb0d692b412fe2d065c2aa5e21342e10ac63b3a6a33519891d6` |
+| [macOS Intel](https://qlm.zoumh.com/dl/qianlimu-macos-x64-v1.7.10-20261217.pkg) | 37,195,293 | `df6f5ea70dfce3e1a50a5fb4cca6ab31b3c32c9b12ccd6a657cffe7d25cbaa36` |
+| [Linux x86_64 DEB](https://qlm.zoumh.com/dl/qianlimu-linux-amd64-v1.7.10-20261217.deb) | 30,916,200 | `1c4b501e21380353270c5bb73e1644f5ebdf9abea0a4d0a9e4ba1d7187d06683` |
+| [Linux ARM64 DEB](https://qlm.zoumh.com/dl/qianlimu-linux-arm64-v1.7.10-20261217.deb) | 28,913,772 | `b4276410442ad2b9bc3df5177b6c051c9c09718ae5108924a2fd4e08998b8d10` |
+| [本期对应源码](https://qlm.zoumh.com/dl/qianlimu-source-v1.7.10-20261217.tar.gz) | 38,917,009 | `01930182b469680b494c83065ab82123dfcce25bf9566b38e10bcc104585c9b6` |
+
+历史版本仍保留 12 月 15 日的 Windows、Android 和对应源码。更早的 `qianlimu-source-v1.7.10-20261217.zip` 仍可下载，但它不是当前校验清单中的对应源码，也不包含账号服务和官网源码。Windows、macOS 和 Linux 安装包未做代码签名或公证，Android 版使用测试签名。iOS、鸿蒙没有发布安装包。
+
+已提交的 `chatgpt` 提交 `eb4c53a2` 早于这次公开源码包。源码包中的桌面界面、本地化文本和内嵌 Noto Sans CJK SC 字体与该提交不同。工作区已按公开源码包收回这些差异，便于仓库继续作为产品记录。本次没有改 GitHub 默认分支，也没有重新发布官网。
+
+## 2026 年 12 月 17 日 01:40 首发
+
+北京时间 2026 年 12 月 17 日 01:40:03，千里目官网已切换到 `v-8a37e78e8a79defc`。官网、PC、手机和双屏交互演示共用正式域名。保留原名称、标志、账号入口、协议版本和服务地址。
+
+## 首发下载
 
 | 文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
@@ -12,6 +33,8 @@
 | [Windows x64 便携版](https://qlm.zoumh.com/dl/qianlimu-win-x64-portable-v1.7.10-20261217.zip) | 34,118,935 | `2f78cb060f1c4c3989ac7d57ca555aa0bd52c1695bfa5ed2db8a89b84a5b9537` |
 | [Android ARM64 APK](https://qlm.zoumh.com/dl/qianlimu-android-arm64-v1.7.10-20261217-preview.apk) | 32,224,682 | `d2f203d6f498bbb137309422763d8ef8daa243cf7f94e322d248dce65df22f81` |
 | [Windows 和 Android 对应源码](https://qlm.zoumh.com/dl/qianlimu-source-v1.7.10-20261217.zip) | 10,929,636 | `935d72756dc430790a0b80cb7876344baedcef3adcc34c7df28faae086a2ce62` |
+
+上表只记录 01:40 当时发布的文件。同名的 Windows 和 Android 下载地址后来已被下午批次覆盖，现在打开这些链接会得到当前公开下载中的新文件。旧 ZIP 源码地址仍返回上表中的文件。
 
 本次仅通过官网分发内测版，未启用自动更新或应用商店发布。macOS 保留 12 月 15 日版本和对应源码。iOS、鸿蒙没有发布安装包。Windows 安装版和便携版均未进行代码签名。便携版请解压到新的可写目录，保留旧版的配置和身份文件。安装版与便携版初次使用均默认仅 IP 直连。公网使用方法见[连接教程](https://qlm.zoumh.com/guide/#remote)。
 
@@ -28,7 +51,9 @@ Android 版本名为 `1.7.10`，构建号 10，包名 `cn.qianlimu.mobile`。使
 
 ## 复核和回退
 
-在与该版本一致的项目根目录中运行下列命令。完整下载检查会从公开域名读取现有和历史文件，逐个验证内容，不保存到本地。
+当前公开下载以文首清单为准。下面的摘要表只描述 01:40 那次切换，其中下载清单哈希 `0517de88…` 已被当前的 `92c897cc…` 替换。
+
+在与当前 `releases.json` 一致的项目根目录中运行下列命令。完整下载检查会从公开域名读取现有和历史文件，逐个验证内容，不保存到本地。
 
 ```powershell
 python.exe -I -B -X utf8 apps/account/deploy/edge/check_site.py

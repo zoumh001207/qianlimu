@@ -222,7 +222,7 @@ export component EmailFields inherits Rectangle {
     }
     Caption {
         x: 0px; y: 187px; width: parent.width; height: 19px;
-        text: root.origin; font-size: 12px;
+        text: root.origin; font-size: 14px;
         color: root.origin == "https://qlm.zoumh.com" ? #526782 : #995013;
     }
 }
@@ -347,7 +347,7 @@ export component ComputerDirectory inherits Rectangle {
                     }
                     if pc.updated != "": Caption {
                         x: 51px; y: 30px; width: table.os - 61px; height: 20px;
-                        text: pc.updated; font-size: 12px;
+                        text: pc.updated; font-size: 14px;
                         accessible-label: WorkspaceStrings.updated + " " + pc.updated;
                     }
                     Caption {

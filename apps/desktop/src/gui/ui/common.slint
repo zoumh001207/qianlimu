@@ -5,7 +5,7 @@ import { UiRadius } from "ui_radius.slint";
 export component ScrollingText inherits Rectangle {
     in property <string> text;
     in property <color> text-color;
-    in property <length> font-size: 11px;
+    in property <length> font-size: 13px;
     in property <int> font-weight: 400;
     in property <bool> align-right: false;
     private property <length> distance: max(0px, label.preferred-width - root.width);
@@ -56,18 +56,18 @@ export global FloatingBarStyle {
 
 // Fields and selection controls share a muted fill.
 export global ControlStyle {
-    out property <color> surface: #dce6f3;
-    out property <color> hover: #cedef1;
-    out property <color> pressed: #bfd2ec;
-    out property <color> selected: #bcd4f7;
-    out property <color> selected-hover: #adcaf1;
-    out property <color> selected-pressed: #99bce8;
-    out property <color> selected-text: #1d4e9e;
+    out property <color> surface: #e3ebf8;
+    out property <color> hover: #d7e4f6;
+    out property <color> pressed: #c8dbf4;
+    out property <color> selected: #c9dcfb;
+    out property <color> selected-hover: #b8d0f9;
+    out property <color> selected-pressed: #a5c2f5;
+    out property <color> selected-text: #1244de;
     out property <color> disabled: #f0f2f5;
-    out property <color> icon: #52657f;
-    out property <color> input-surface: #f0f5fb;
+    out property <color> icon: #50617b;
+    out property <color> input-surface: #f5f8fd;
     out property <color> input-focused: #ffffff;
-    out property <color> input-placeholder: #596e88;
+    out property <color> input-placeholder: #65748c;
     // These tints over white match the field fills for standard LineEdit.
     out property <color> input-tint: #235eaa10;
     out property <color> input-focus-tint: #235eaa00;
@@ -76,27 +76,29 @@ export global ControlStyle {
 // Action buttons use a light surface and a crisp edge, distinct from fields.
 export global ButtonStyle {
     out property <color> surface: #ffffff;
-    out property <color> hover: #f0f5ff;
-    out property <color> pressed: #dfe9fa;
-    out property <color> border: #b8c7db;
-    out property <color> hover-border: #7e9fd1;
-    out property <color> pressed-border: #6488bf;
-    out property <color> disabled-border: #dce2eb;
-    out property <color> selected: #1257d7;
-    out property <color> selected-hover: #0f4fc2;
-    out property <color> selected-pressed: #0b419e;
+    out property <color> hover: #eef4ff;
+    out property <color> pressed: #dde9fd;
+    out property <color> border: #c3d2e8;
+    out property <color> hover-border: #8fb0e8;
+    out property <color> pressed-border: #6f97dd;
+    out property <color> disabled-border: #dde4ee;
+    out property <color> selected: #215bfa;
+    out property <color> selected-hover: #1244de;
+    out property <color> selected-pressed: #0d38b8;
 }
 
 // ImGui loads a 32px font atlas and applies per-window font scales. These
 // logical sizes reproduce those visual tiers on Slint's HiDPI renderer.
+// Type scale follows the companion-remote demo: 14px base text, 13px body,
+// 12px minimum for secondary text so CJK glyphs stay legible.
 export global ImGuiFontStyle {
-    out property <length> base: 12px;
-    out property <length> section-title: 18px;
-    out property <length> panel-label: 17px;
-    out property <length> field-value: 22px;
-    out property <length> prominent: 16px;
-    out property <length> body: 11px;
-    out property <length> small: 10px;
+    out property <length> base: 14px;
+    out property <length> section-title: 20px;
+    out property <length> panel-label: 18px;
+    out property <length> field-value: 24px;
+    out property <length> prominent: 17px;
+    out property <length> body: 13px;
+    out property <length> small: 12px;
 }
 
 // Font Awesome 6 Free Solid glyphs used by the legacy ImGui client. The font
@@ -142,6 +144,9 @@ export global FontAwesomeIcons {
     out property <string> volume-high: "\u{f028}";
     out property <string> volume-xmark: "\u{f6a9}";
     out property <string> xmark: "\u{f00d}";
+    out property <string> clock: "\u{f1da}";
+    out property <string> circle-question: "\u{f059}";
+    out property <string> gear: "\u{f013}";
 }
 
 export component IconButton inherits Rectangle {
@@ -314,7 +319,7 @@ export component CompactComboBox inherits FlatSurface {
         width: parent.width - self.x - (root.show-arrow ? 28px : self.x);
         height: parent.height;
         text: root.model[root.current-index];
-        color: root.enabled && root.option-enabled(root.current-index) ? #202124 : #8b8f95;
+        color: root.enabled && root.option-enabled(root.current-index) ? #202124 : #6b7a92;
         font-size: root.subtle ? 12px : ImGuiFontStyle.body;
         overflow: elide;
         vertical-alignment: center;
@@ -325,10 +330,10 @@ export component CompactComboBox inherits FlatSurface {
         width: 18px; height: parent.height;
         // Switch glyphs so the software renderer also shows the open state.
         text: combo-popup.is-open ? FontAwesomeIcons.angle-up : FontAwesomeIcons.angle-down;
-        color: !root.enabled ? #98a2b3 : combo-popup.is-open ? UiSurface.focus : ControlStyle.icon;
+        color: !root.enabled ? #7c8aa0 : combo-popup.is-open ? UiSurface.focus : ControlStyle.icon;
         font-family: "Font Awesome 6 Free";
         font-weight: 900;
-        font-size: 10px;
+        font-size: 12px;
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: none;
@@ -396,14 +401,14 @@ export component CompactComboBox inherits FlatSurface {
                         : option-touch.pressed ? ButtonStyle.pressed : option-touch.has-hover ? ButtonStyle.hover : white;
                     Text {
                         x: 6px; width: parent.width - 28px; height: parent.height; text: choice;
-                        color: !parent.selectable ? #8b8f95 : index == root.current-index ? ControlStyle.selected-text : #202124;
+                        color: !parent.selectable ? #6b7a92 : index == root.current-index ? ControlStyle.selected-text : #202124;
                         accessible-role: none;
                         font-weight: index == root.current-index ? 600 : 400;
                         font-size: root.subtle ? 12px : ImGuiFontStyle.body; overflow: elide; vertical-alignment: center;
                     }
                     if index == root.current-index: Text {
                         x: parent.width - 20px; width: 14px; height: parent.height;
-                        text: FontAwesomeIcons.check; color: parent.selectable ? UiSurface.focus : #8b8f95;
+                        text: FontAwesomeIcons.check; color: parent.selectable ? UiSurface.focus : #6b7a92;
                         font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 10px;
                         horizontal-alignment: center; vertical-alignment: center;
                         accessible-role: none;
@@ -449,7 +454,7 @@ export component ImGuiCheckBox inherits FlatSurface {
     border-radius: 4px;
     if root.checked: Text {
         text: FontAwesomeIcons.check;
-        color: root.enabled ? white : #8b8f95;
+        color: root.enabled ? white : #6b7a92;
         font-family: "Font Awesome 6 Free";
         font-weight: 900;
         font-size: 16px;
@@ -510,7 +515,7 @@ export component CompactButton inherits FlatSurface {
     animate background, outline-color { duration: 100ms; }
     Text {
         text: root.text;
-        color: root.enabled ? #24272d : #8e9298;
+        color: root.enabled ? #24272d : #6b7a92;
         font-size: root.text-size;
         overflow: elide;
         horizontal-alignment: center;
@@ -569,7 +574,7 @@ export component SecondaryButton inherits FlatSurface {
 
     Text {
         text: root.text;
-        color: root.enabled ? #303f55 : #949aa5;
+        color: root.enabled ? #303f55 : #6b7a92;
         font-size: root.text-size;
         font-weight: 500;
         horizontal-alignment: center;
@@ -592,7 +597,7 @@ export component ToggleSwitch inherits Rectangle {
 
     width: 36px;
     height: 20px;
-    background: !root.enabled ? #d0d5dd : root.checked ? #2463c7 : #98a2b3;
+    background: !root.enabled ? #d0d5dd : root.checked ? #2463c7 : #7c8aa0;
     border-radius: self.height / 2;
 
     Rectangle {

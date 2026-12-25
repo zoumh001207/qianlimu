@@ -53,7 +53,7 @@ component NetworkRow inherits Rectangle {
                 visible: !root.heading;
                 x: 0px; y: 30px; width: parent.width; height: 17px; spacing: 4px;
                 id-text := Text {
-                    text: root.device.id; font-size: 10px; color: WorkbenchStyle.muted-text;
+                    text: root.device.id; font-size: 12px; color: WorkbenchStyle.muted-text;
                     min-width: 0px;
                     max-width: max(0px, parent.width - mode-badge.width - encryption-badge.width - 12px);
                     vertical-alignment: center; overflow: elide;
@@ -64,7 +64,7 @@ component NetworkRow inherits Rectangle {
                     background: #edf2f7; border-radius: 3px;
                     mode-text := Text {
                         x: 6px; width: parent.width - 12px; height: parent.height;
-                        text: root.device.mode; font-size: 10px; color: #586f87;
+                        text: root.device.mode; font-size: 12px; color: #586f87;
                         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
                     }
                     mode-hover := TouchArea {
@@ -86,7 +86,7 @@ component NetworkRow inherits Rectangle {
                                 : GalleryStrings.texts[40];
                         color: !root.device.encryption-known ? WorkbenchStyle.muted-text
                             : root.device.encryption-enabled ? #18794e : #8a6428;
-                        font-size: 10px; horizontal-alignment: center;
+                        font-size: 12px; horizontal-alignment: center;
                         vertical-alignment: center; overflow: elide;
                     }
                 }
@@ -105,7 +105,7 @@ component NetworkRow inherits Rectangle {
             }
             if !root.heading: Text {
                 y: 30px; height: 17px; width: parent.width;
-                text: root.device.fps; font-size: 11px; color: WorkbenchStyle.muted-text;
+                text: root.device.fps; font-size: 13px; color: WorkbenchStyle.muted-text;
                 vertical-alignment: center; overflow: elide;
             }
         }
@@ -114,25 +114,25 @@ component NetworkRow inherits Rectangle {
             if root.heading: Text {
                 x: 0px; width: parent.width;
                 text: GalleryStrings.texts[42];
-                font-size: 11px; font-weight: 600; color: WorkbenchStyle.muted-text;
+                font-size: 13px; font-weight: 600; color: WorkbenchStyle.muted-text;
                 vertical-alignment: center; overflow: elide;
             }
             if !root.heading: Text {
                 x: 0px; y: 8px; height: 20px; width: 14px;
-                text: "↓"; color: #2676b9; font-size: 12px; vertical-alignment: center;
+                text: "↓"; color: #2676b9; font-size: 14px; vertical-alignment: center;
             }
             if !root.heading: Text {
                 x: 17px; y: 8px; height: 20px; width: parent.width - 17px;
-                text: root.device.inbound; color: #293746; font-size: 12px;
+                text: root.device.inbound; color: #293746; font-size: 14px;
                 vertical-alignment: center; overflow: elide;
             }
             if !root.heading: Text {
                 x: 0px; y: 30px; height: 17px; width: 14px;
-                text: "↑"; color: WorkbenchStyle.muted-text; font-size: 11px; vertical-alignment: center;
+                text: "↑"; color: WorkbenchStyle.muted-text; font-size: 13px; vertical-alignment: center;
             }
             if !root.heading: Text {
                 x: 17px; y: 30px; height: 17px; width: parent.width - 17px;
-                text: root.device.outbound; color: WorkbenchStyle.muted-text; font-size: 11px;
+                text: root.device.outbound; color: WorkbenchStyle.muted-text; font-size: 13px;
                 vertical-alignment: center; overflow: elide;
             }
         }
@@ -149,7 +149,7 @@ component NetworkRow inherits Rectangle {
             if !root.heading: Text {
                 y: 30px; height: 17px; width: parent.width;
                 text: GalleryStrings.texts[44] + root.device.loss;
-                font-size: 11px; color: WorkbenchStyle.muted-text;
+                font-size: 13px; color: WorkbenchStyle.muted-text;
                 vertical-alignment: center; overflow: elide;
             }
         }
@@ -172,11 +172,11 @@ component NetworkRow inherits Rectangle {
                 width: (parent.width - 12px) / 2;
                 label := Text {
                     x: 0px; height: parent.height; width: self.preferred-width;
-                    text: item.label; font-size: 10px; color: #586f87; vertical-alignment: center;
+                    text: item.label; font-size: 12px; color: #586f87; vertical-alignment: center;
                 }
                 ScrollingText {
                     x: label.width + 4px; width: max(0px, parent.width - self.x); height: parent.height;
-                    text: item.value; font-size: 10px; text-color: #586f87;
+                    text: item.value; font-size: 12px; text-color: #586f87;
                 }
             }
         }
@@ -193,7 +193,7 @@ component NetworkEmptyState inherits Rectangle {
         }
         Text {
             text: GalleryStrings.texts[48];
-            font-size: 11px; color: WorkbenchStyle.muted-text; horizontal-alignment: center;
+            font-size: 13px; color: WorkbenchStyle.muted-text; horizontal-alignment: center;
         }
     }
 }
@@ -237,7 +237,7 @@ export component GalleryNetworkDialog inherits Rectangle {
             x: 20px; y: 48px; width: parent.width - 40px; height: 18px;
             text: GalleryStrings.texts[51] + root.devices.length
                 + GalleryStrings.texts[52] + "    " + GalleryStrings.texts[289] + "  " + root.controller-system;
-            font-size: 11px; color: WorkbenchStyle.muted-text; overflow: elide;
+            font-size: 13px; color: WorkbenchStyle.muted-text; overflow: elide;
         }
         NetworkRow {
             x: 12px; y: 78px; width: parent.width - 38px; height: 30px;

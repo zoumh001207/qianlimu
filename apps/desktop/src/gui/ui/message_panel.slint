@@ -89,7 +89,7 @@ export component MessagePanel inherits SettingsDialog {
         notice-label := Text {
             x: 10px; y: 10px; width: parent.width - 20px;
             height: self.preferred-height;
-            text: root.notice-text; font-size: 12px; wrap: word-wrap; color: #b3261e;
+            text: root.notice-text; font-size: 14px; wrap: word-wrap; color: #b3261e;
         }
     }
     message-content := FlatSurface {
@@ -136,7 +136,7 @@ export component MessagePanel inherits SettingsDialog {
                         }
                         Text {
                             x: 10px; y: 35px; width: parent.width - 20px; height: 18px;
-                            text: item.date; color: WorkbenchStyle.muted; font-size: 11px;
+                            text: item.date; color: WorkbenchStyle.muted; font-size: 13px;
                             overflow: elide; vertical-alignment: center;
                         }
                         accessible-role: button;
@@ -194,7 +194,7 @@ export component MessagePanel inherits SettingsDialog {
                             Text {
                                 vertical-stretch: 0; text: root.selected-date;
                                 accessible-label: root.selected-date + " · " + (root.selected-read ? MessageStrings.read : MessageStrings.unread);
-                                color: WorkbenchStyle.muted; font-size: 11px; wrap: word-wrap;
+                                color: WorkbenchStyle.muted; font-size: 13px; wrap: word-wrap;
                             }
                         }
                         IconButton {

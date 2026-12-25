@@ -231,7 +231,7 @@ export component DeviceLibrary inherits Rectangle {
                     text: root.tile || root.small ? device-card.address : pc.platform == "macos" ? "macOS" :
                         pc.platform == "windows" ? "Windows" : pc.platform == "linux" ? "Linux" :
                         pc.platform == "android" ? "Android" : pc.platform == "ios" ? "iOS" : pc.group-names;
-                    font-size: 12px; color: WorkbenchStyle.muted-text; vertical-alignment: center; overflow: elide;
+                    font-size: 14px; color: WorkbenchStyle.muted-text; vertical-alignment: center; overflow: elide;
                 }
                 address := Text {
                     visible: !root.tile && !root.small;
@@ -252,7 +252,7 @@ export component DeviceLibrary inherits Rectangle {
                     Text {
                         x: root.tile ? 21px : 13px; width: parent.width - self.x - 2px; height: parent.height;
                         text: pc.lan ? "LAN" : device-card.ready ? WorkspaceStrings.online : WorkspaceStrings.offline;
-                        font-size: 12px; font-weight: 500;
+                        font-size: 14px; font-weight: 500;
                         color: root.tile ? white : device-card.ready ? #008463 : #657994;
                         vertical-alignment: center; overflow: elide;
                     }

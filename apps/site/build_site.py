@@ -33,7 +33,7 @@ EXPERIENCE_FILES = ("orbit.js", "orbit.css", "orbit-license.txt", "orbit-manrope
 PAGES = {
     "home": ("产品介绍", "千里目远程桌面 · QianLiMu",
              "用电脑或 Android 手机连接已获授权的 Windows 桌面。在线体验千里目，下载客户端或访问账号中心。"),
-    "download": ("下载中心", "下载中心", "下载千里目 Windows 安装版、便携版、Android ARM64 内测版和 macOS 客户端，核对 SHA-256 或获取对应源码。"),
+    "download": ("下载中心", "下载中心", "下载千里目 Windows、Android、macOS 和 Linux 客户端，核对 SHA-256 或获取对应源码。"),
     "guide": ("使用教程", "使用教程", "从局域网首次连接开始，了解跨网络协助、QQ 邮箱登录、设备授权与常见问题。"),
     "support": ("服务支持", "服务支持", "联系千里目项目组，反馈问题、投诉举报、申请删除数据或自助注销账号。"),
     "open-source": ("开源许可", "开源许可与源码", "查看千里目远程桌面的 GPL-3.0-only 许可证、上游版权声明和对应版本源码获取方式。"),
@@ -71,7 +71,7 @@ def download_parts():
     sums = ""
     for item in records:
         name = item["name"]
-        if (not re.fullmatch(r"qianlimu-[A-Za-z0-9_-]+-v\d+\.\d+\.\d+-\d{8}(?:-[a-z0-9-]+)?\.(?:exe|zip|apk|pkg|tar\.gz)", name)
+        if (not re.fullmatch(r"qianlimu-[A-Za-z0-9_-]+-v\d+\.\d+\.\d+-\d{8}(?:-[a-z0-9-]+)?\.(?:exe|zip|apk|pkg|deb|tar\.gz)", name)
                 or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
                 or type(item["bytes"]) is not int or item["bytes"] <= 0):
             raise ValueError("下载文件名、大小或 SHA-256 无效")
