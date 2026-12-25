@@ -346,7 +346,7 @@ final class AccountPage {
         verificationCode = inputField(fieldTitle("邮箱验证码"), "", L10n.tr("6 位验证码"), InputType.TYPE_TEXT_VARIATION_NORMAL);
         verificationCode.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         verificationCode.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
-        verificationCode.setAutofillHints(View.AUTOFILL_HINT_SMS_OTP);
+        verificationCode.setAutofillHints("smsOTPCode");
         verificationCode.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
         verificationCode.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_GO) return false;
