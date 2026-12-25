@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """离线组装千里目公网内测包。只接收已经完成构建和签名自检的本项目文件。"""
 import argparse
-from datetime import timedelta, timezone
 from hashlib import sha256
 import io
 from pathlib import Path
@@ -12,7 +11,7 @@ import sys
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from make_profile import ROOT, portable_config
-from rtc_profile import load_leaf, PORT, TURN_PORT
+from rtc_profile import HOST, PORT, TURN_PORT
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from package_account_preview import DESKTOP_FILES, check, check_source, check_webp, digest, ensure_folder, replace_data
@@ -21,7 +20,6 @@ ASSETS = ROOT / "apps/rtc/guide"
 NATIVE = "lib/arm64-v8a/libcrossdesk_android.so"
 CONFIG = "QianLiMu/data/config.ini"
 INTRO = "使用说明.txt"
-TIME_ZONE = timezone(timedelta(hours=8))
 
 
 def version():
@@ -40,7 +38,7 @@ def read_build(path):
     return path.read_bytes()
 
 
-def config_from_profile(profile, host):
+def config_from_profile(profile, host=HOST):
     p = profile / "config.ini"
     expected = portable_config(host).encode("ascii")
     check(read_build(p) == expected, "预填配置出现额外字段、自动联网或不匹配的服务器")
@@ -69,7 +67,7 @@ def put(archive, name, data):
     archive.writestr(info, data, compress_type=ZIP_DEFLATED, compresslevel=6)
 
 
-def windows(raw, der, config, intro):
+def windows(raw, config, intro):
     release = ROOT / "build/windows/x64/release"
     buf = io.BytesIO()
     with ZipFile(io.BytesIO(raw)) as original, ZipFile(buf, "w") as out:
@@ -85,7 +83,7 @@ def windows(raw, der, config, intro):
             check_source(source)
             check(sha256(data).hexdigest() == digest(source), "Windows 压缩包与当前构建不一致 " + name)
             if name == "QianLiMu.exe":
-                check(data.startswith(b"MZ") and data.count(der) == 1, "Windows 主程序没有嵌入指定证书")
+                check(data.startswith(b"MZ") and data.count(HOST.encode()) >= 1, "Windows 主程序没有嵌入信令预设域名")
             put(out, name, data)
         put(out, CONFIG, config)
         put(out, INTRO, intro)
@@ -96,7 +94,7 @@ def windows(raw, der, config, intro):
     return result
 
 
-def verify_apk(data, der):
+def verify_apk(data):
     with ZipFile(io.BytesIO(data)) as apk:
         files = checked_zip(apk, 256)
         check({p for p in files if p.endswith(".so")} == {NATIVE}, "Android 原生库清单不符")
@@ -104,7 +102,7 @@ def verify_apk(data, der):
                       for n in files), "Android 安装包含有非发行配置")
         lib = apk.read(NATIVE)
         check(lib.startswith(b"\x7fELF\x02\x01") and struct.unpack_from("<H", lib, 18)[0] == 183
-              and lib.count(der) == 1, "Android 架构或内测证书不匹配")
+              and lib.count(HOST.encode()) >= 1, "Android 架构或信令预设域名不匹配")
         entry = apk.getinfo(NATIVE)
         count, extra = struct.unpack_from("<HH", data, entry.header_offset + 26)
         check(not entry.compress_type and (entry.header_offset + 30 + count + extra) % 16384 == 0,
@@ -132,17 +130,15 @@ def build(args):
     current = version()
     base = ROOT / "build/outputs"
     folder = base / f"QianLiMu-{current}-public-beta"
-    host, der, expiry = load_leaf(args.cert, args.sha256)
     windows_name = f"QianLiMu-{current}-windows-x64-beta.zip"
     android_name = f"QianLiMu-{current}-android-arm64-beta-debug.apk"
-    values = {"VERSION": current, "SERVER": host, "PORT": PORT, "TURN": TURN_PORT,
-              "EXPIRES": expiry.astimezone(TIME_ZONE).strftime("%Y-%m-%d %H:%M:%S"),
-              "PIN": sha256(der).hexdigest(), "WINDOWS": windows_name, "ANDROID": android_name}
-    config = config_from_profile(args.profile.absolute(), host)
+    values = {"VERSION": current, "SERVER": HOST, "PORT": PORT, "TURN": TURN_PORT,
+              "WINDOWS": windows_name, "ANDROID": android_name}
+    config = config_from_profile(args.profile.absolute())
     intro = render("guide.txt", values).replace("\n", "\r\n").encode("utf-8-sig")
-    win = windows(read_build(args.windows.absolute()), der, config, intro)
+    win = windows(read_build(args.windows.absolute()), config, intro)
     android = read_build(args.android.absolute())
-    verify_apk(android, der)
+    verify_apk(android)
     for name, body in (("WIN", win), ("APK", android)):
         values[name + "_SIZE"] = f"{len(body)/1048576:.1f} MB"
         values[name + "_HASH"] = sha256(body).hexdigest()
@@ -186,8 +182,6 @@ def build(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cert", required=True, type=Path)
-    parser.add_argument("--sha256", required=True)
     parser.add_argument("--profile", type=Path, default=ROOT / "build/rtc-profile")
     parser.add_argument("--windows", type=Path, required=True)
     parser.add_argument("--android", type=Path, required=True)

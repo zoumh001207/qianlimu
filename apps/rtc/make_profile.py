@@ -4,7 +4,7 @@ import argparse
 import hashlib
 from pathlib import Path
 
-from rtc_profile import check, load_leaf, PORT
+from rtc_profile import check, preset, HOST, PORT
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "deps/submodules/minirtc/src/ws/ws_client.cpp"
@@ -15,25 +15,19 @@ def adapt(text):
     check(hashlib.sha256(text.encode("utf8")).hexdigest() == ORIGINAL,
           "MiniRTC 信令实现已变化。请审阅初始化、地址和校验回调后再生成内测版本。")
     # 每处替换必须唯一。任何不符合预期的上游更新都应中止构建。
+    # 预设地址走系统信任链，只额外强制主机名校验；自建站点保持原行为。
     changes = [
-        ('#include "ws_client.h"', '#include "ws_client.h"\n#include "pinned_signal.h"'),
-        ("    LoadTlsSystemRootCertificates(ctx->native_handle());", """    const bool qlm_pinned = qianlimu::rtc::Matches(websocketpp::uri(uri_));
-    if (qlm_pinned) {
-      qianlimu::rtc::Configure(ctx->native_handle());
-    } else {
-      LoadTlsSystemRootCertificates(ctx->native_handle());
-    }"""),
+        ('#include "ws_client.h"', '#include "ws_client.h"\n#include "preset_signal.h"'),
+        ("    LoadTlsSystemRootCertificates(ctx->native_handle());", """    LoadTlsSystemRootCertificates(ctx->native_handle());
+    const bool qlm_preset = qianlimu::rtc::Matches(websocketpp::uri(uri_));"""),
         ("[weak_self](bool preverified, asio::ssl::verify_context& ctx) {",
-         """[weak_self, qlm_pinned](bool preverified, asio::ssl::verify_context& ctx) {
-          if (qlm_pinned) {
-            auto self = weak_self.lock();
-            if (!self) return false;
-            if (qianlimu::rtc::Verify(preverified, ctx.native_handle())) {
-              self->tls_failure_count_ = 0;
-              return true;
+         """[weak_self, qlm_preset](bool preverified, asio::ssl::verify_context& ctx) {
+          if (qlm_preset &&
+              !qianlimu::rtc::VerifyHostname(preverified, ctx.native_handle())) {
+            if (auto self = weak_self.lock()) {
+              self->SetStatus(WsTlsCertError);
+              ++self->tls_failure_count_;
             }
-            self->SetStatus(WsTlsCertError);
-            ++self->tls_failure_count_;
             return false;
           }"""),
         ('    LOG_ERROR("TLS init error: {}", e.what());',
@@ -53,8 +47,9 @@ def save(directory, name, text):
         path.write_bytes(data)
 
 
-def portable_config(host):
+def portable_config(host=HOST):
     # 只预填可选服务，用户在设置里选择设备 ID 模式后才联网。
+    check(host == HOST, "预填信令地址只能是预设域名")
     return f"""[Settings]
 enable_ip_direct=true
 ip_direct_only=true
@@ -65,33 +60,26 @@ signal_server_port={PORT}
 """
 
 
-def generate(cert, pin, output):
-    host, der, expiry = load_leaf(cert, pin)
+def generate(output):
+    host, port = preset()
     target = output.resolve()
     check(target.is_relative_to((ROOT / "build").resolve()), "输出必须在当前项目的 build 内")
     target.mkdir(parents=True, exist_ok=True)
     adapted = adapt(SOURCE.read_text(encoding="utf8"))
-    body = "\n".join("  " + ", ".join(f"0x{b:02x}" for b in der[i:i+14]) + ","
-                     for i in range(0, len(der), 14))
     save(target, "qianlimu_rtc_profile.h", f"""#pragma once
-// 自动生成的公开信令地址和服务器叶证书。没有任何客户端或服务器私钥。
+// 自动生成的公开信令预设。证书由系统信任链校验，这里不嵌入任何证书或私钥。
 namespace qianlimu::rtc {{
 inline constexpr char kHost[] = "{host}";
-inline constexpr int kSignalPort = {PORT};
-inline constexpr unsigned char kServerCertificate[] = {{
-{body}
-}};
+inline constexpr int kSignalPort = {port};
 }}
 """)
     save(target, "qlm_ws_client.cpp", adapted)
     save(target, "config.ini", portable_config(host))
-    print("内测证书有效至", expiry.isoformat())
+    print("信令预设", f"wss://{host}:{port}/")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cert", required=True, type=Path)
-    parser.add_argument("--sha256", required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "build/rtc-profile")
     args = parser.parse_args()
-    generate(args.cert, args.sha256, args.output)
+    generate(args.output)

@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 import re
 import secrets
+import socket
 import ssl
 import sys
 import time
@@ -19,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from websockets.asyncio.client import connect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rtc_profile import PORT, TURN_PORT, CheckError, check, load_leaf
+from rtc_profile import HOST, PORT, TURN_PORT, CheckError, check
 
 
 class Receiver(asyncio.DatagramProtocol):
@@ -104,22 +105,20 @@ async def test_relay(kind, host, peers):
             await asyncio.wait_for(asyncio.gather(*(r.closed.wait() for _, r in channels)), 8)
 
 
-async def verify(args):
-    host, der, _ = load_leaf(args.cert, args.sha256)
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+async def verify():
+    host = socket.gethostbyname(HOST)
+    ctx = ssl.create_default_context()
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-    ctx.load_verify_locations(cadata=der)
     async with contextlib.AsyncExitStack() as scope:
         devices = []
         for i in range(2):
             ws = await scope.enter_async_context(connect(
-                f"wss://{host}:{PORT}/", ssl=ctx, proxy=None, open_timeout=10, close_timeout=3,
+                f"wss://{HOST}:{PORT}/", ssl=ctx, proxy=None, open_timeout=10, close_timeout=3,
                 max_size=256 * 1024))
-            check(ws.transport.get_extra_info("ssl_object").getpeercert(True) == der, "服务器证书不匹配")
             devices.append(await register(ws, host))
         check(devices[0][0] != devices[1][0], "两个测试端使用了相同身份")
         check(devices[0][1]["username"] != devices[1][1]["username"], "临时凭据没有隔离")
-        print("WSS 证书、两端设备签名、独立 ID、短期中继凭据通过", flush=True)
+        print("WSS 域名证书、两端设备签名、独立 ID、短期中继凭据通过", flush=True)
         for kind in ("udp", "tcp"):
             await test_relay(kind, host, devices)
     print("两端已释放分配并关闭信令连接", flush=True)
@@ -128,10 +127,9 @@ async def verify(args):
 if __name__ == "__main__":
     logging.disable(logging.CRITICAL)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cert", required=True, type=Path)
-    parser.add_argument("--sha256", required=True)
+    parser.parse_args()
     try:
-        asyncio.run(verify(parser.parse_args()))
+        asyncio.run(verify())
     except TransactionFailed as exc:
         # 错误描述来自远端，只记录已解析的标准数字码与操作类型。
         code, reason = exc.response.attributes.get("ERROR-CODE", (0, ""))

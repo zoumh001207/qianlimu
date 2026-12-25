@@ -20,7 +20,7 @@ from package_account_preview import ROOT, DESKTOP_FILES, check, check_source, en
 sys.path.insert(0, str(ROOT / "apps/rtc"))
 from package_beta import CONFIG, INTRO, checked_zip, put, version
 from make_profile import portable_config
-from rtc_profile import load_leaf
+from rtc_profile import HOST
 
 OWN = ("QianLiMu.exe", "qianlimu_service.exe", "qianlimu_session_helper.exe",
        "qianlimu_privacy_cursor_helper.exe", "qianlimu_privacy_window.dll", "wgc_plugin.dll")
@@ -184,12 +184,9 @@ def read_package(args):
     for name in ["LICENSE", "PRIVACY.md"]:
         check(contents[name] == (ROOT / name).read_bytes(), "许可或隐私文件不同步")
     if beta:
-        check(args.cert and args.leaf_sha256, "内测包还需核对信令公开证书和指纹")
-        host, der, _ = load_leaf(args.cert, args.leaf_sha256)
-        check(contents[CONFIG] == portable_config(host).encode("ascii") and contents[OWN[0]].count(der) == 1,
-              "内测包预填地址或信令证书不符")
-    else:
-        check(not args.cert and not args.leaf_sha256, "普通便携包不使用附加的联网参数")
+        check(contents[CONFIG] == portable_config().encode("ascii")
+              and contents[OWN[0]].count(HOST.encode()) >= 1,
+              "内测包预填地址或信令预设域名不符")
     return contents, beta
 
 
@@ -250,8 +247,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--zip", type=Path, required=True)
     parser.add_argument("--sha256", required=True)
-    parser.add_argument("--cert", type=Path)
-    parser.add_argument("--leaf-sha256")
     parser.add_argument("--sign", action="store_true")
     parser.add_argument("--signtool", type=Path)
     parser.add_argument("--thumbprint")

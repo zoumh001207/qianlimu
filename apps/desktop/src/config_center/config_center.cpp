@@ -65,6 +65,11 @@ SignalSettings ReadSignalSettings(const CSimpleIniA& ini, const char* section) {
                         ini.GetValue(section, "signal_server_host", ""),
                         ini.GetLongValue(section, "signal_server_port", 0)};
 #ifdef QIANLIMU_RTC_PRESET
+  // 旧预设写死香港机 IP，该机 2027-01-02 到期。已保存旧地址的用户自动迁移到
+  // 域名预设，启用状态保持不变；其他自建地址不受影响。
+  if (server.host == "189.24.71.159" && server.port == qianlimu::rtc::kSignalPort) {
+    server.host = qianlimu::rtc::kHost;
+  }
   // 仅给未配置服务器的直连用户预填发行包内的地址。关掉已有服务器时保留原选择。
   const std::string_view raw_port = ini.GetValue(section, "signal_server_port", "");
   if (!server.enabled && server.host.empty() && (raw_port.empty() || raw_port == "0") &&

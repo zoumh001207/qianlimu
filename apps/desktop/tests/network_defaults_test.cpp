@@ -87,6 +87,18 @@ bool Run(const std::filesystem::path& directory) {
     ok &= Check(!incomplete.IsSelfHosted() && IsDirectOnly(incomplete),
                 "残缺地址和过时的联网授权不得替换为公网预设");
   }
+  // 已保存旧香港机预设地址的用户自动迁移到域名，启用状态保持；其他端口不迁移。
+  std::ofstream(legacy) << "[Settings]\nenable_ip_direct=true\nip_direct_only=false\n"
+                           "connection_mode=id\nenable_self_hosted=true\n"
+                           "signal_server_host=189.24.71.159\nsignal_server_port=19099\n";
+  ConfigCenter migrated(legacy);
+  ok &= Check(migrated.IsSelfHosted() && migrated.GetSignalServerHost() == qianlimu::rtc::kHost &&
+              migrated.GetSignalServerPort() == qianlimu::rtc::kSignalPort,
+              "旧香港机预设地址应迁移到域名预设");
+  std::ofstream(legacy) << "[Settings]\nenable_self_hosted=true\n"
+                           "signal_server_host=189.24.71.159\nsignal_server_port=9443\n";
+  ok &= Check(ConfigCenter(legacy).GetSignalServerHost() == "189.24.71.159",
+              "非预设端口的自建地址不得被迁移改写");
   ok &= Check(config.SetSelfHosted(false) == 0, "预设允许在直连模式下关闭");
 #else
   ok &= Check(!config.IsSelfHosted() && config.GetSignalServerHost().empty(),
