@@ -64,6 +64,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Use patched MiniRTC
+        uses: ./.github/actions/minirtc-fork
       - name: Generate RTC preset
         uses: ./.github/actions/rtc-profile
       - name: Set up Java
