@@ -83,6 +83,7 @@ export component WorkspaceSettings inherits Rectangle {
     in property <bool> lock-available;
     in property <bool> lock;
     in property <string> trusted-label;
+    in property <bool> require-full-srtp;
     in property <string> manage-label;
     in property <string> about-label;
     in property <string> version;
@@ -170,17 +171,27 @@ export component WorkspaceSettings inherits Rectangle {
             text: WorkspaceStrings.local-access;
         }
         access-panel := WorkbenchCard {
-            y: access-title.y + 37px; width: panel.visible-width; height: (root.lock-available ? root.row-size * 2 : root.row-size) + 2px;
+            y: access-title.y + 37px; width: panel.visible-width; height: (root.lock-available ? root.row-size * 3 : root.row-size * 2) + 2px;
             border-radius: 16px;
             PreferenceAction {
                 width: parent.width - 2px;
                 y: 1px; height: root.row-size; title: root.trusted-label;
-                switch-row: false; value: root.manage-label; divider: root.lock-available;
+                description: WorkspaceStrings.trusted-hint;
+                switch-row: false; value: root.manage-label; divider: true;
                 clicked => { root.manage(); }
+            }
+            PreferenceAction {
+                width: parent.width - 2px;
+                y: root.row-size + 1px; height: root.row-size;
+                title: WorkspaceStrings.require-full-srtp;
+                description: WorkspaceStrings.require-full-srtp-hint;
+                divider: root.lock-available;
+                checked: root.require-full-srtp;
+                clicked => { root.toggle("require-full-srtp", !root.require-full-srtp); }
             }
             if root.lock-available: PreferenceAction {
                 width: parent.width - 2px;
-                y: root.row-size + 1px; height: root.row-size;
+                y: root.row-size * 2 + 1px; height: root.row-size;
                 title: root.lock-label; description: WorkspaceStrings.lock-hint;
                 checked: root.lock; clicked => { root.toggle("lock", !root.lock); }
             }
@@ -199,6 +210,7 @@ export component WorkspaceSettings inherits Rectangle {
             PreferenceAction {
                 width: parent.width - 2px;
                 y: 61px; height: 60px; title: WorkspaceStrings.more-settings;
+                description: WorkspaceStrings.more-settings-hint;
                 switch-row: false; clicked => { root.advanced(); }
             }
         }

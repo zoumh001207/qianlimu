@@ -495,6 +495,10 @@ int GuiRuntime::CreateConnectionPeer() {
   params_.disable_receiver_padding_probing =
       config_center_->IsReceiverPaddingProbingDisabled();
   params_.enable_srtp = config_center_->IsEnableSrtp();
+  // Trusted-device proofs travel on the data channel, so trusted-only mode
+  // must never accept a legacy peer whose data channel stays plaintext.
+  params_.require_full_srtp = config_center_->IsRequireFullSrtp() ||
+                              config_center_->IsTrustedDevicesOnly();
   params_.desktop_encoding_mode = config_center_->GetDesktopEncodingMode();
   params_.video_content_type = MiniRtcVideoContentType::ScreenContent;
   // Bootstrap outgoing media with fixed defaults. Live overrides come only

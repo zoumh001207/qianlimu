@@ -28,7 +28,7 @@
     <string name="text_5ae7dc4079223967" formatted="false">"OpenFEC-Hinweis"</string>
     <string name="text_69ad29820a259526" formatted="false">"OpenFEC Lizenz und Quelle"</string>
     <string name="text_63ae4a0c7a448d21" formatted="false">"P2P-Direktverbindung"</string>
-    <string name="text_70cae3c6aad8e152" formatted="false">"SRTP enabled"</string>
+    <string name="text_70cae3c6aad8e152" formatted="false">"SRTP aktiviert"</string>
     <string name="text_ef813fec7d6d8a3b" formatted="false">"TURN-Relais"</string>
     <string name="text_ebede975edd52aee" formatted="false">"{0}-Übertragung fehlgeschlagen"</string>
     <string name="text_b3ffb6e982ecf5df" formatted="false">"Geräte: {0}"</string>
@@ -586,7 +586,7 @@
     <string name="text_f348744f2cacf10d" formatted="false">"Zum Übertragen von Dateien zuerst das Gerät verbinden und den Zugriff bestätigen."</string>
     <string name="text_7efc92da53362bfb" formatted="false">"Verbinden"</string>
     <string name="text_3425f5654ea77994" formatted="false">"Keine aktuellen Verbindungen"</string>
-    <string name="text_a2f59f64d2623d19" formatted="false">"Transfer"</string>
+    <string name="text_a2f59f64d2623d19" formatted="false">"Übertragung"</string>
     <string name="text_9fad24e2c377ee89" formatted="false">"Verlauf"</string>
     <string name="text_bec3d896410b5294" formatted="false">"Schnellverbindung"</string>
     <string name="text_c21e12d69e053e63" formatted="false">"Geräte suchen"</string>

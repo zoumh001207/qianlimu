@@ -108,6 +108,10 @@ int main() {
   ok &= ExpectContains("gui_application.cpp", gui_application,
                        "case MiniRtcConnectionStatus::MiniRtcConnectionRemoteUnavailable:");
   ok &= ExpectContains("gui_application.cpp", gui_application,
+                       "case MiniRtcConnectionCryptoUnsupported:");
+  ok &= ExpectContains("peer_event_handler.cpp", peer_event_handler_cpp,
+                       "case MiniRtcConnectionCryptoUnsupported:");
+  ok &= ExpectContains("gui_application.cpp", gui_application,
                        "return localization::device_offline[language];");
   ok &= ExpectContains("runtime_state.h", runtime_state_h,
                        "pending_presence_probe_started_at_");

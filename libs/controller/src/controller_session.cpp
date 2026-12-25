@@ -98,6 +98,7 @@ MiniRtcParams ControllerSession::Parameters() {
   p.av1_encoding = false;
   p.turn_mode = options_.force_relay ? MiniRtcTurnForceUdpTcp : MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
+  p.require_full_srtp = options_.require_full_srtp;
   p.video_content_type = MiniRtcVideoContentType::ScreenContent;
   p.video_quality = MiniRtcVideoQualityLow;
   p.video_frame_rate = 30;
@@ -269,6 +270,8 @@ void ControllerSession::Tick() {
         Fail("device_offline_or_unavailable");
       else if (e.code == MiniRtcConnectionProxyRelayUnavailable)
         Fail("proxy_relay_unavailable");
+      else if (e.code == MiniRtcConnectionCryptoUnsupported)
+        Fail("crypto_unsupported");
       else if (e.code == MiniRtcConnectionFailed)
         Fail(Connected() ? "connection_lost" : "connection_failed");
       else if (e.code == MiniRtcConnectionClosed || e.code == MiniRtcConnectionDisconnected)
@@ -609,6 +612,8 @@ json ControllerSession::Status() const {
            {{"video_bps", network_.video_inbound_stats.bitrate},
             {"rtt_ms", network_.rtt_ms},
             {"srtp", network_.srtp_active},
+            {"audio_data_srtp", network_.audio_data_srtp_active},
+            {"srtp_full", network_.srtp_active && network_.audio_data_srtp_active},
             {"traversal", int(traversal_)},
             {"relay_protocol", network_.relay_protocol}}}};
 }

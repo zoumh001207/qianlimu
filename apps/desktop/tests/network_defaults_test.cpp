@@ -43,6 +43,15 @@ bool Run(const std::filesystem::path& directory) {
   const auto path = directory / "config.ini";
   ConfigCenter config(path);
   bool ok = Check(IsDirectOnly(config), "首次启动应仅允许 IP 直连");
+  ok &= Check(config.IsRequireFullSrtp(), "首次启动应默认要求全 SRTP");
+  ok &= Check(config.SetRequireFullSrtp(false) == 0 && !config.IsRequireFullSrtp() &&
+              !ConfigCenter(path).IsRequireFullSrtp(), "关闭全 SRTP 要求后重新读取仍关闭");
+  ok &= Check(config.SetRequireFullSrtp(true) == 0 && ConfigCenter(path).IsRequireFullSrtp(),
+              "恢复全 SRTP 要求后重新读取仍开启");
+  const auto legacy_srtp = directory / "legacy_srtp.ini";
+  std::ofstream(legacy_srtp) << "[Settings]\nenable_srtp=false\n";
+  ok &= Check(ConfigCenter(legacy_srtp).IsRequireFullSrtp(),
+              "旧配置缺少 require_full_srtp 时应默认要求全 SRTP");
 #ifdef QIANLIMU_RTC_PRESET
   const auto has_preset = [](const ConfigCenter& current) {
     return current.IsSelfHosted() && current.GetSignalServerHost() == qianlimu::rtc::kHost &&

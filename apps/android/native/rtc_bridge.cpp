@@ -425,6 +425,7 @@ MiniRtcParams Parameters(Session* s, bool controller) {
   p.native_video_output = controller;
   p.turn_mode = MiniRtcTurnAutoUdpTcp;
   p.enable_srtp = true;
+  p.require_full_srtp = true;
   p.video_content_type = MiniRtcVideoContentType::ScreenContent;
   p.video_quality = MiniRtcVideoQualityMedium;
   p.video_frame_rate = 30;

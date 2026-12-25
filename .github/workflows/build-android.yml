@@ -64,6 +64,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Use patched MiniRTC
+        uses: ./.github/actions/minirtc-fork
       - name: Generate RTC preset
         uses: ./.github/actions/rtc-profile
       - name: Set up Java
@@ -118,7 +120,7 @@ jobs:
 
       - name: Set up Android SDK
         if: steps.android-sdk-cache.outputs.cache-hit != 'true'
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           cmdline-tools-version: "15859902"
           log-accepted-android-sdk-licenses: false
@@ -138,7 +140,7 @@ jobs:
           echo "${ANDROID_HOME}/platform-tools" >> "${GITHUB_PATH}"
 
       - name: Install xmake
-        uses: xmake-io/github-action-setup-xmake@v1
+        uses: xmake-io/github-action-setup-xmake@3a1a5dddfc7fa625d9a698738334bf55655a861a # v1
         with:
           xmake-version: ${{ env.XMAKE_MIN_VERSION }}
           actions-cache-folder: .xmake-toolchain-cache
@@ -180,7 +182,7 @@ jobs:
           key: ${{ steps.native-cache.outputs.cache-primary-key }}
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-provider: external
 

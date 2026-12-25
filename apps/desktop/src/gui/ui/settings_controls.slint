@@ -125,14 +125,23 @@ export component SettingsSelect inherits CompactComboBox {
 
 export component SettingsGroup inherits Rectangle {
     in property <string> title;
+    // 一句话说明这一组管什么，不用逐行看完才知道该改哪组。
+    in property <string> description;
     in property <int> rows: 1;
-    height: 30px + rows-layout.preferred-height;
+    private property <length> header-height: root.description == "" ? 30px : 52px;
+    height: root.header-height + rows-layout.preferred-height;
     Text {
         x: 2px; y: 0px; width: parent.width - 4px; height: 22px; text: root.title;
         font-size: 16px; font-weight: 700; color: WorkbenchStyle.text; vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.description != "": Text {
+        x: 2px; y: 24px; width: parent.width - 4px; height: 20px; text: root.description;
+        font-size: 13px; color: WorkbenchStyle.muted-text; vertical-alignment: center;
+        overflow: elide;
     }
     FlatSurface {
-        y: 30px; width: parent.width; height: rows-layout.preferred-height;
+        y: root.header-height; width: parent.width; height: rows-layout.preferred-height;
         background: white; border-radius: UiRadius.card; outline-color: UiSurface.edge;
         rows-layout := VerticalLayout { padding: 6px; spacing: 0px; @children }
     }
@@ -171,10 +180,31 @@ export component SettingsToggleRow inherits SettingsRow {
     in property <bool> toggle-on-click: true;
     callback clicked();
     label-reserve: 80px;
+    // 开关本身只有 36x20，把右侧整列都做成点击区，免得要点准小开关。
+    // 左界停在自托管行的「编辑」按钮右侧之外，不抢它的点击。
+    TouchArea {
+        x: parent.width - 58px; width: 58px; height: parent.height;
+        enabled: root.enabled; mouse-cursor: pointer;
+        clicked => {
+            if root.toggle-on-click { root.checked = !root.checked; }
+            root.clicked();
+        }
+    }
     ToggleSwitch {
         x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;
         checked <=> root.checked; enabled: root.enabled;
         toggle-on-click: root.toggle-on-click;
+        accessible-role: switch;
+        accessible-label: root.label;
+        accessible-description: root.hint;
+        accessible-checked: root.checked;
+        accessible-enabled: root.enabled;
+        accessible-action-default => {
+            if root.enabled {
+                if root.toggle-on-click { root.checked = !root.checked; }
+                root.clicked();
+            }
+        }
         clicked => { root.clicked(); }
     }
 }

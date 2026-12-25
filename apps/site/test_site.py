@@ -270,7 +270,8 @@ class SiteChecks(unittest.TestCase):
             self.assertIn(f'-v{site.VERSION}-{site.RELEASE["build"]}', packages[key]["name"])
         for key in ("installer", "portable", "android", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
             self.assertIn(packages[key]["sha256"], page.active)
-        self.assertIn("无法覆盖", page.active)
+        self.assertIn("正式签名", page.active)
+        self.assertIn("先卸载旧版", page.active)
         self.assertIn("macOS 和 Linux", page.active)
         self.assertIn("Linux DEB 安装包未签名", self.pages["terms/index.html"].active)
         self.assertIn("macOS 电脑", self.pages["guide/index.html"].active)

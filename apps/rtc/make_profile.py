@@ -8,20 +8,21 @@ from rtc_profile import check, preset, HOST, PORT
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "deps/submodules/minirtc/src/ws/ws_client.cpp"
+# 已审阅的两种信令实现：子模块固定版，以及 SRTP 强化 fork
+# zoumh001207/minirtc@070aeed（CI 的 minirtc-fork 步骤在生成预设前
+# 先切换子模块）。fork 版已用 ConfigureServerIdentity 对全部 WSS 做
+# 主机名/IP 校验，下面的预设校验保留为第二层；其校验回调多捕获了
+# clock/available 两个变量，锚点与固定版不同。
 ORIGINAL = "30932f2390a3eebc087c2e27e091fe06a361b73724332af2335dfea02ba3f882"
+FORK = "449f96ee9ef27018f3c53037df31e490d07cf217a44fef83381c0b20bb838597"
 
 
 def adapt(text):
-    check(hashlib.sha256(text.encode("utf8")).hexdigest() == ORIGINAL,
+    check(hashlib.sha256(text.encode("utf8")).hexdigest() in (ORIGINAL, FORK),
           "MiniRTC 信令实现已变化。请审阅初始化、地址和校验回调后再生成内测版本。")
     # 每处替换必须唯一。任何不符合预期的上游更新都应中止构建。
     # 预设地址走系统信任链，只额外强制主机名校验；自建站点保持原行为。
-    changes = [
-        ('#include "ws_client.h"', '#include "ws_client.h"\n#include "preset_signal.h"'),
-        ("    LoadTlsSystemRootCertificates(ctx->native_handle());", """    LoadTlsSystemRootCertificates(ctx->native_handle());
-    const bool qlm_preset = qianlimu::rtc::Matches(websocketpp::uri(uri_));"""),
-        ("[weak_self](bool preverified, asio::ssl::verify_context& ctx) {",
-         """[weak_self, qlm_preset](bool preverified, asio::ssl::verify_context& ctx) {
+    preset_check = """
           if (qlm_preset &&
               !qianlimu::rtc::VerifyHostname(preverified, ctx.native_handle())) {
             if (auto self = weak_self.lock()) {
@@ -29,7 +30,18 @@ def adapt(text):
               ++self->tls_failure_count_;
             }
             return false;
-          }"""),
+          }"""
+    callback = "[weak_self](bool preverified, asio::ssl::verify_context& ctx) {"
+    if text.count(callback) != 1:
+        callback = ("[weak_self, clock, available]"
+                    "(bool preverified, asio::ssl::verify_context& ctx) {")
+    check(text.count(callback) == 1, "MiniRTC 信令适配位置不唯一")
+    captured = callback.replace("[weak_self", "[weak_self, qlm_preset", 1)
+    changes = [
+        ('#include "ws_client.h"', '#include "ws_client.h"\n#include "preset_signal.h"'),
+        ("    LoadTlsSystemRootCertificates(ctx->native_handle());", """    LoadTlsSystemRootCertificates(ctx->native_handle());
+    const bool qlm_preset = qianlimu::rtc::Matches(websocketpp::uri(uri_));"""),
+        (callback, captured + preset_check),
         ('    LOG_ERROR("TLS init error: {}", e.what());',
          """    ctx->set_verify_callback([](bool, asio::ssl::verify_context&) { return false; });
     LOG_ERROR("TLS init error: {}", e.what());""")]

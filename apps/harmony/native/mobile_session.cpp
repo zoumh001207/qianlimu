@@ -286,7 +286,7 @@ class MobileSession {
     MiniRtcParams p{};
     std::snprintf(p.signal_server_ip,sizeof(p.signal_server_ip),"%s",server_.c_str());
     std::snprintf(p.log_path,sizeof(p.log_path),"%s",logs_.c_str());
-    p.signal_server_port = port_; p.enable_srtp = true; p.turn_mode = MiniRtcTurnAutoUdpTcp;
+    p.signal_server_port = port_; p.enable_srtp = true; p.require_full_srtp = true; p.turn_mode = MiniRtcTurnAutoUdpTcp;
     p.video_content_type = MiniRtcVideoContentType::ScreenContent; p.video_quality = MiniRtcVideoQualityMedium; p.video_frame_rate = 30;
     p.video_degradation_preference = MiniRtcVideoDegradationPreference::MaintainResolution;
     p.hardware_acceleration = true;

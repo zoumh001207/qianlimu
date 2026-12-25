@@ -50,7 +50,7 @@ final class WorkspaceViews {
 
     private RippleDrawable ripple(int fill, int radius) {
         return new RippleDrawable(ColorStateList.valueOf(0x16215BFA),
-                ui.background(fill, radius), ui.background(Color.WHITE, radius));
+                ui.background(fill, radius), ui.background(SURFACE, radius));
     }
 
     TextView label(String caption, int size, int color, boolean bold) {
@@ -92,16 +92,16 @@ final class WorkspaceViews {
         String[] icons = {"display", "transfer", "history", "user"};
         ui.divider(root);
         LinearLayout bar = ui.row();
-        bar.setBackgroundColor(Color.WHITE);
+        bar.setBackgroundColor(SURFACE);
         bar.setPadding(dp(7), 0, dp(7), 0);
         for (int i = 0; i < labels.length; i++) {
             int index = i;
-            int color = selected == i ? BLUE : 0xFF607595;
+            int color = selected == i ? BLUE : SECONDARY;
             LinearLayout button = ui.column();
             button.setGravity(Gravity.CENTER);
             button.setPadding(dp(3), dp(8), dp(3), dp(7));
             button.setMinimumHeight(dp(64));
-            button.setBackground(ripple(Color.WHITE, 14));
+            button.setBackground(ripple(SURFACE, 14));
             if (index == PROFILE) {
                 FrameLayout avatar = new FrameLayout(context);
                 avatar.addView(ui.icon(icons[i], color), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
@@ -124,7 +124,8 @@ final class WorkspaceViews {
 
     void background(View canvas) {
         canvas.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFFE8F1FF, 0xFFF5F8FF, 0xFFF3F6FC}));
+                DARK ? new int[]{0xFF101C33, 0xFF0C1424, 0xFF0C1424}
+                        : new int[]{0xFFE8F1FF, 0xFFF5F8FF, 0xFFF3F6FC}));
     }
 
     LinearLayout section(LinearLayout parent, String name) {
@@ -228,7 +229,7 @@ final class WorkspaceViews {
 
     LinearLayout whitePanel() {
         LinearLayout panel = ui.column();
-        panel.setBackground(ui.background(Color.WHITE, 18));
+        panel.setBackground(ui.background(SURFACE, 18));
         panel.setClipToOutline(true);
         panel.setElevation(dp(1));
         if (android.os.Build.VERSION.SDK_INT >= 28) {
@@ -293,7 +294,7 @@ final class WorkspaceViews {
 
     void divider(LinearLayout list) {
         View line = new View(context);
-        line.setBackgroundColor(0xFFE7EFFB);
+        line.setBackgroundColor(LINE);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Math.max(1, dp(.75f)));
         params.setMargins(dp(15), 0, dp(9), 0);
         list.addView(line, params);
@@ -355,7 +356,7 @@ final class WorkspaceViews {
             LinearLayout details = ui.row();
             details.addView(presence(status, online, false));
             View separator = new View(context);
-            separator.setBackgroundColor(0xFFDAE1ED);
+            separator.setBackgroundColor(LINE);
             LinearLayout.LayoutParams rule = ui.size(1, 12);
             rule.setMarginStart(dp(10));
             details.addView(separator, rule);
@@ -370,7 +371,7 @@ final class WorkspaceViews {
             key.setContentDescription(L10n.tr("已保存密码"));
             caption.addView(key, ui.size(13, 13));
         }
-        caption.addView(tool("more", L10n.tr("更多操作"), 0xFF60718C, 20, menu), ui.size(44, 48));
+        caption.addView(tool("more", L10n.tr("更多操作"), SECONDARY, 20, menu), ui.size(48, 48));
         item.addView(caption, ui.size(-1, -2));
         item.setForeground(ripple(Color.TRANSPARENT, featured ? 18 : 0));
         command(item, description, open);
@@ -401,7 +402,7 @@ final class WorkspaceViews {
                 tab.addView(line, new FrameLayout.LayoutParams(dp(22), dp(3), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
             }
             command(tab, labels[i], () -> choose.accept(index));
-            LinearLayout.LayoutParams params = ui.size(-2, 44);
+            LinearLayout.LayoutParams params = ui.size(-2, 48);
             if (i != 0) params.setMarginStart(dp(15));
             tabs.addView(tab, params);
         }
@@ -421,8 +422,8 @@ final class WorkspaceViews {
         int inset = dp(primary ? 13 : 19);
         int color = primary ? Color.WHITE : BLUE;
         button.setPadding(inset, 0, inset, 0);
-        button.setMinimumHeight(dp(primary ? 42 : 46));
-        button.setBackground(ripple(primary ? BLUE : Color.WHITE, primary ? 9 : 12));
+        button.setMinimumHeight(dp(48));
+        button.setBackground(ripple(primary ? BLUE : SURFACE, primary ? 9 : 12));
         button.addView(ui.icon(primary ? "plus" : "transfer", color), ui.size(17, 17));
         TextView text = label(title, primary ? 13 : 15, color, true);
         text.setMaxWidth(dp(primary ? 115 : 228));
@@ -452,7 +453,7 @@ final class WorkspaceViews {
         box.addView(title, ui.size(-1, -2));
         ui.gap(box, 9);
         TextView message = ui.text(L10n.tr("在本机与远程电脑之间收发文件"), 13, false);
-        message.setTextColor(0xFF65748C);
+        message.setTextColor(SECONDARY);
         message.setGravity(Gravity.CENTER);
         message.setPadding(dp(16), 0, dp(16), 0);
         box.addView(message, ui.size(-1, -2));
@@ -546,7 +547,7 @@ final class WorkspaceViews {
         TextView link = label(title, 12, BLUE, true);
         link.setMaxWidth(dp(126));
         link.setGravity(Gravity.CENTER);
-        link.setBackground(new android.graphics.drawable.InsetDrawable(ripple(0xFFECF2FF, 9), 0, dp(6), 0, dp(6)));
+        link.setBackground(new android.graphics.drawable.InsetDrawable(ripple(SOFT_BLUE, 9), 0, dp(6), 0, dp(6)));
         link.setPadding(dp(11), 0, dp(11), 0);
         command(link, title, action);
         return link;
@@ -582,14 +583,14 @@ final class WorkspaceViews {
         LinearLayout row = preference(group, name, L10n.tr("连接远程桌面时使用"));
         LinearLayout picker = ui.row();
         picker.setGravity(Gravity.CENTER);
-        picker.setBackground(ui.background(0xFFF1F5FF, 8));
+        picker.setBackground(ui.background(SOFT_BLUE, 8));
         picker.setPadding(dp(10), 0, dp(6), 0);
         picker.setMinimumWidth(dp(64));
         TextView current = label(choices[selected], 13, BLUE, true);
         current.setMaxWidth(dp(88));
         picker.addView(current);
         picker.addView(ui.icon("qualityMenu", BLUE), ui.size(17, 17));
-        row.addView(picker, ui.size(-2, 38));
+        row.addView(picker, ui.size(-2, 48));
         row.setBackground(ripple(Color.TRANSPARENT, 12));
         command(row, name, () -> new android.app.AlertDialog.Builder(context).setTitle(name)
                 .setSingleChoiceItems(choices, current.getTag() instanceof Integer value ? value : selected,
@@ -626,7 +627,7 @@ final class WorkspaceViews {
         toggle.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
         toggle.setTrackTintList(new ColorStateList(new int[][]{
                 new int[]{android.R.attr.state_checked}, new int[]{}
-        }, new int[]{BLUE, 0xFFA9B8D2}));
+        }, new int[]{BLUE, FIELD_LINE}));
         toggle.setOnCheckedChangeListener((button, enabled) -> apply.accept(enabled));
         row.addView(toggle, ui.size(-2, 48));
         row.setOnClickListener(v -> toggle.toggle());
@@ -637,7 +638,7 @@ final class WorkspaceViews {
         row.setMinimumHeight(dp(54));
         row.setBackground(ripple(Color.TRANSPARENT, 12));
         row.setPadding(dp(17), dp(7), dp(13), dp(7));
-        row.addView(ui.icon(icon, 0xFF435A7D), ui.size(21, 21));
+        row.addView(ui.icon(icon, SECONDARY), ui.size(21, 21));
         TextView label = label(title, 14, INK, true);
         label.setPadding(dp(13), 0, dp(6), 0);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));

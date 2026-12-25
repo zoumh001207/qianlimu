@@ -1,0 +1,10 @@
+name: Apply SRTP hardening to MiniRTC
+description: Apply the require-full-SRTP patch to the pinned MiniRTC submodule
+runs:
+  using: composite
+  steps:
+    - name: Apply SRTP patch to MiniRTC
+      shell: bash
+      run: |
+        git -C deps/submodules/minirtc checkout -f 19446f00578167c5ca64c88d5d0b66790d732dae
+        git -C deps/submodules/minirtc apply "$GITHUB_WORKSPACE/.github/actions/minirtc-fork/srtp.patch"

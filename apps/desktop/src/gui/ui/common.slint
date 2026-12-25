@@ -320,7 +320,7 @@ export component CompactComboBox inherits FlatSurface {
         height: parent.height;
         text: root.model[root.current-index];
         color: root.enabled && root.option-enabled(root.current-index) ? #202124 : #6b7a92;
-        font-size: root.subtle ? 12px : ImGuiFontStyle.body;
+        font-size: root.subtle ? 14px : ImGuiFontStyle.body;
         overflow: elide;
         vertical-alignment: center;
         accessible-role: none;
@@ -404,7 +404,7 @@ export component CompactComboBox inherits FlatSurface {
                         color: !parent.selectable ? #6b7a92 : index == root.current-index ? ControlStyle.selected-text : #202124;
                         accessible-role: none;
                         font-weight: index == root.current-index ? 600 : 400;
-                        font-size: root.subtle ? 12px : ImGuiFontStyle.body; overflow: elide; vertical-alignment: center;
+                        font-size: root.subtle ? 14px : ImGuiFontStyle.body; overflow: elide; vertical-alignment: center;
                     }
                     if index == root.current-index: Text {
                         x: parent.width - 20px; width: 14px; height: parent.height;
