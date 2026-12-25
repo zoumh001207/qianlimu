@@ -88,8 +88,11 @@ class SiteChecks(unittest.TestCase):
         self.assertEqual(html.count("<li><strong>"), 3)
         self.assertEqual(len([attrs for _, attrs in self.pages["guide/index.html"].elements
                               if "data-tour" in attrs]), 1)
-        for phrase in ("千里目首页", "远程控制，", "近在手边", "在线体验", "体验 PC 客户端", "体验手机 App"):
+        for phrase in ("千里目首页", "远程控制，", "近在手边", "在线体验", "下载客户端", "体验 PC 客户端", "体验手机 App"):
             self.assertIn(phrase, html)
+        self.assertNotIn("下载体验版", html)
+        self.assertNotIn("关于本演示", html)
+        self.assertNotIn("这个原型", html)
         self.assertNotIn("伴星", html)
         self.assertIn(("img", "/orbit-island.webp"), home.refs)
         self.assertIn(("img", "/orbit-sky.webp"), home.refs)
@@ -268,8 +271,14 @@ class SiteChecks(unittest.TestCase):
         for key in ("installer", "portable", "android", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
             self.assertIn(packages[key]["sha256"], page.active)
         self.assertIn("无法覆盖", page.active)
+        self.assertIn("macOS 和 Linux", page.active)
+        self.assertIn("Linux DEB 安装包未签名", self.pages["terms/index.html"].active)
+        self.assertIn("macOS 电脑", self.pages["guide/index.html"].active)
+        self.assertIn("Linux 电脑", self.pages["guide/index.html"].active)
         for key in ("source", "legacy_source"):
             self.assertIn(packages[key]["sha256"], self.pages["open-source/index.html"].active)
+        self.assertIn("TAR.GZ", self.pages["open-source/index.html"].active)
+        self.assertNotIn("· ZIP ·", self.pages["open-source/index.html"].active)
         with patch.dict(packages["android"], {"name": "../index.html"}):
             with self.assertRaises(ValueError):
                 site.render()

@@ -32,7 +32,7 @@ EXPERIENCE_ART = ("orbit-island.webp", "orbit-peak.webp", "orbit-sky.webp",
 EXPERIENCE_FILES = ("orbit.js", "orbit.css", "orbit-license.txt", "orbit-manrope.woff2")
 PAGES = {
     "home": ("产品介绍", "千里目远程桌面 · QianLiMu",
-             "用电脑或 Android 手机连接已获授权的 Windows 桌面。在线体验千里目，下载客户端或访问账号中心。"),
+             "用手机或电脑连接已获授权的设备。下载 Windows、Android、macOS 和 Linux 客户端，或先在线体验千里目。"),
     "download": ("下载中心", "下载中心", "下载千里目 Windows、Android、macOS 和 Linux 客户端，核对 SHA-256 或获取对应源码。"),
     "guide": ("使用教程", "使用教程", "从局域网首次连接开始，了解跨网络协助、QQ 邮箱登录、设备授权与常见问题。"),
     "support": ("服务支持", "服务支持", "联系千里目项目组，反馈问题、投诉举报、申请删除数据或自助注销账号。"),
