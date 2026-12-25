@@ -113,6 +113,8 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Use patched MiniRTC
+        uses: ./.github/actions/minirtc-fork
       - name: Select corresponding source tag
         shell: bash
         run: |
