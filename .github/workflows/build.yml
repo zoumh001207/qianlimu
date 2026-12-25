@@ -134,6 +134,8 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Use patched MiniRTC
+        uses: ./.github/actions/minirtc-fork
       - name: Generate RTC preset
         uses: ./.github/actions/rtc-profile
       - name: Ensure minimum Xmake version
@@ -303,6 +305,8 @@ jobs:
       - name: Initialize submodules
         run: git submodule update --init --recursive
 
+      - name: Use patched MiniRTC
+        uses: ./.github/actions/minirtc-fork
       - name: Generate RTC preset
         uses: ./.github/actions/rtc-profile
       - name: Ensure minimum Xmake version
@@ -465,6 +469,8 @@ jobs:
       - name: Initialize submodules
         run: git submodule update --init --recursive
 
+      - name: Use patched MiniRTC
+        uses: ./.github/actions/minirtc-fork
       - name: Generate RTC preset
         uses: ./.github/actions/rtc-profile
       - name: Ensure minimum Xmake version
