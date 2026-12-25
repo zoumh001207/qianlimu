@@ -63,7 +63,10 @@ signal_server_port={PORT}
 def generate(output):
     host, port = preset()
     target = output.resolve()
-    check(target.is_relative_to((ROOT / "build").resolve()), "输出必须在当前项目的 build 内")
+    try:
+        target.relative_to((ROOT / "build").resolve())
+    except ValueError:
+        check(False, "输出必须在当前项目的 build 内")
     target.mkdir(parents=True, exist_ok=True)
     adapted = adapt(SOURCE.read_text(encoding="utf8"))
     save(target, "qianlimu_rtc_profile.h", f"""#pragma once
