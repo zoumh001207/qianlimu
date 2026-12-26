@@ -168,7 +168,7 @@ def other_pages(current, content):
         f'<template data-path="{path_for(key)}" data-section="{key}" '
         f'data-title="{escape(title_for(key))}" data-description="{escape(PAGES[key][2])}">'
         f'{content[key]}</template>'
-        for key in content if key != current
+        for key in content if key != current and key != "open-source"
     )
 
 
