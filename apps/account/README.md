@@ -31,6 +31,12 @@ java -jar apps/account/target/qianlimu-account.jar --local-preview
 
 打开 [本机账号中心](http://127.0.0.1:18581/)。用 `demo@qianlimu.test` 等虚构邮箱获取验证码。六位验证码只显示在本次启动的终端。关闭终端或按 Ctrl+C，内存数据库和登录状态随进程结束而清除。下载过的账号资料由使用者自行保管。为避免将验证码写入日志，启动命令不接受输出重定向和其他命令行选项。
 
+### 1.7.12 预览版中的账号入口
+
+首页和在线体验通过同源的配置接口判断是否显示「账号中心」。这里只用会话提示来选择文案，实际登录及管理权限仍由账号服务校验。演示数据与真实设备列表分开，离线体验不会请求账号接口。
+
+iOS 和鸿蒙手机、平板可在设备页或「我的」页打开账号中心，输入 QQ 号或完整 QQ 邮箱，获取验证码并确认协议。登录后可查看电脑状态或进入网页管理账号。网页单独验证浏览器会话。两个移动端的账号目录不直接连接远程设备，连接仍需回到设备页选择目标并验证。
+
 ### 用同一账号连接自己的电脑
 
 1. 在目标 Windows 电脑登录后，选择“加入我的电脑”，核对名称并确认。只想从本机连接其他设备时，选“仅作控制端”。退出并重新登录后，先选择“恢复同步”再发布本机状态。
@@ -74,6 +80,8 @@ java -jar apps/account/target/qianlimu-account.jar --local-preview
 | [tests](tests) | 浏览器、模拟微信、离线预览、部署工具及 MySQL 联测 |
 | [桌面账号模块](../desktop/src/account) | Windows 邮箱登录、设备码、电脑目录和令牌生命周期 |
 | [Android 客户端](../android/app/src/main/java/cn/crossdesk/mobile/MobileAccountClient.java) | HTTPS 请求和响应检查，配合账号页管理前后台状态 |
+| [iOS 账号会话](../ios/CrossDeskMobile/AccountSession.swift) | 邮箱登录、登录确认、电脑状态与前后台切换 |
+| [鸿蒙移动账号模块](../harmony/entry/src/main/ets/mobile/AccountModel.ets) | 验证码、协议确认、电脑状态、会话停止和过期处理 |
 
 开发时先读[接口约定](API.md)。部署时参考[私有部署与正式接入](deploy/README.md)。准备真实登录前可用[只读配置检查](deploy/check_config.py)分别核对 QQ 邮箱与微信所需的站点设置。原始授权条款见仓库 [LICENSE](../../LICENSE)，隐私说明见 [PRIVACY.md](../../PRIVACY.md)。
 
