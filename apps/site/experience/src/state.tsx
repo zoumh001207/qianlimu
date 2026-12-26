@@ -1,4 +1,5 @@
 import type { OS } from './art'
+import { useAccountEntry } from './account-entry'
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import {
   type Client,
@@ -81,6 +82,7 @@ const emptyDrafts: Record<Client, Draft> = {
 }
 type Change = Partial<Store> | ((s: Store) => Store)
 function useOrbitState() {
+  const hasSessionHint = useAccountEntry()
   const [state, update] = useState<Store>(restore)
   const [route, setRoute] = useState<Route>(routeFromHash)
   const [modal, setModal] = useState<DialogState | null>(null)
@@ -365,6 +367,7 @@ function useOrbitState() {
     }
   }
   return {
+    hasSessionHint,
     draft,
     updateDraft,
     pairFromMobile,

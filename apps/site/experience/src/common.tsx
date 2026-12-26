@@ -272,18 +272,20 @@ export function ModeSelect({ inline = false }: { inline?: boolean }) {
   )
 }
 export function AccountEntry({ compact = false }: { compact?: boolean }) {
+  const { hasSessionHint } = useOrbit()
+  const title = hasSessionHint ? '账号中心' : '登录账号'
   return (
     <a
       className={compact ? 'mobile-account' : 'profile-chip'}
-      aria-label={compact ? '登录账号（新窗口打开官网）' : '登录账号 官网账号中心（新窗口打开）'}
+      aria-label={title + '（新窗口打开官网）'}
       href="/account/"
       target="_blank"
       rel="noopener noreferrer"
     >
       {compact ? <UserRound size={18} /> : <Avatar />}
       <span>
-        <b>{compact ? '登录' : '登录账号'}</b>
-        {!compact && <small>官网账号中心</small>}
+        <b>{compact ? (hasSessionHint ? '账号' : '登录') : title}</b>
+        {!compact && <small>{hasSessionHint ? '管理登录设备' : '官网账号中心'}</small>}
       </span>
       {!compact && <ChevronRight size={16} />}
     </a>

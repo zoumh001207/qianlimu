@@ -274,13 +274,13 @@ function DeviceHome() {
   )
 }
 function AppProfile() {
-  const { setModal } = useOrbit()
+  const { setModal, hasSessionHint } = useOrbit()
   return (
     <>
       <div className="profile-banner">
         <Avatar />
         <div>
-          <b>{isWebsite ? '访客体验' : '离线体验'}</b>
+          <b>{isWebsite ? (hasSessionHint ? '在线体验' : '访客体验') : '离线体验'}</b>
           <small>仅使用演示数据</small>
         </div>
         {isWebsite ? (

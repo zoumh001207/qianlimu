@@ -51,7 +51,7 @@ const scenarios = [
   },
 ]
 export function Site() {
-  const { go, modal, setModal, request, primary, byID, route, enterDual } = useOrbit()
+  const { go, modal, setModal, request, primary, byID, route, enterDual, hasSessionHint } = useOrbit()
   const [active, setActive] = useState('home')
   const [menu, setMenu] = useState(false)
   const menuToggle = useRef<HTMLButtonElement>(null)
@@ -60,6 +60,7 @@ export function Site() {
   const [faq, setFAQ] = useState<number | null>(0)
   const [elevated, setElevated] = useState(false)
   const selected = scenarios[scene]
+  const accountLabel = hasSessionHint ? '账号中心' : '账号登录'
   const openSection = (id: string) => {
     if (menu) menuToggle.current?.focus({ preventScroll: true })
     setMenu(false)
@@ -168,9 +169,9 @@ export function Site() {
           </nav>
           <div className="site-h-actions">
             {isWebsite && (
-              <a className="header-account" href="/account/" aria-label="账号登录">
+              <a className="header-account" href="/account/" aria-label={accountLabel}>
                 <UserRound size={17} />
-                <span>账号登录</span>
+                <span>{accountLabel}</span>
               </a>
             )}
             <button

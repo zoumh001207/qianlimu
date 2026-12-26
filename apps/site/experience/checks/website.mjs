@@ -197,8 +197,54 @@ try {
     await capture('home-' + width)
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
+  // 官网只读会话提示，广播不能授予登录状态。在线演示仍然使用示例设备。
+  let hint = true
+  const requests = []
+  const config = url + 'api/v1/config'
+  const notify = () =>
+    p.evaluate(() => {
+      const channel = new BroadcastChannel('qianlimu-account-session')
+      channel.postMessage('changed')
+      channel.close()
+    })
+  await p.route('**/api/**', async (route) => {
+    const req = route.request()
+    requests.push([req.method(), req.url(), req.headers().referer])
+    await route.fulfill({ json: { signedIn: hint, privateValue: '不应出现在演示里的内容' } })
+  })
+  await p.reload()
+  await p.getByRole('link', { name: '账号中心', exact: true }).and(p.locator('header a')).waitFor()
+  await p.goto(url + '#pc')
+  await p.locator('.profile-chip').getByText('账号中心', { exact: true }).waitFor()
+  assert.equal(await p.locator('.profile-chip').getAttribute('href'), '/account/')
+  await p.goto(url + '#app/profile')
+  await p.locator('.mobile-account').getByText('账号', { exact: true }).waitFor()
+  assert(!(await p.locator('body').innerText()).includes('不应出现在演示里的内容'))
+  assert(!(await p.evaluate(() => JSON.stringify(localStorage))).includes('不应出现在演示里的内容'))
+  hint = false
+  await notify()
+  await p.locator('.mobile-account').getByText('登录', { exact: true }).waitFor()
+  await p.goto(url + '#home')
+  await p.locator('.header-account').getByText('账号登录', { exact: true }).waitFor()
+  await p.setViewportSize({ width: 320, height: 640 })
+  const headerLink = p.locator('.header-account')
+  assert.equal(await headerLink.locator('span').isVisible(), false)
+  assert.equal(await headerLink.getAttribute('aria-label'), '账号登录')
+  hint = 'true'
+  const wrongType = p.waitForResponse(config)
+  await notify()
+  await (await wrongType).finished()
+  assert.equal(await headerLink.getAttribute('aria-label'), '账号登录')
+  hint = true
+  await notify()
+  await p.getByRole('link', { name: '账号中心', exact: true }).and(headerLink).waitFor()
+  assert.equal(await headerLink.getAttribute('aria-label'), '账号中心')
+  await p.setViewportSize({ width: 1440, height: 900 })
+  assert(requests.length >= 4)
+  for (const r of requests) assert.deepEqual(r, ['GET', config, undefined])
+  await p.unroute('**/api/**')
   assert.deepEqual(failures, [])
-  console.log('官网本机预览、双屏同步、离线导出隔离、旧链接及资料页切换通过')
+  console.log('官网账号入口同步、本机预览、双屏同步、离线导出隔离、旧链接及资料页切换通过')
 } catch (e) {
   console.log(failures)
   throw e
