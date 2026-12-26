@@ -278,7 +278,7 @@ final class WorkspaceViews {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
         if (overPhoto) {
-            row.setBackground(ui.background(0x99082242, 14));
+            row.setBackground(ui.background(0xBD0A214C, 14));
             row.setPadding(dp(10), dp(5), dp(10), dp(5));
             row.setMinimumHeight(dp(27.6f));
         }
@@ -348,10 +348,13 @@ final class WorkspaceViews {
             caption.addView(monitor(photo), ui.size(46, 33));
         }
         LinearLayout text = ui.column();
-        text.setPadding(dp(featured ? 11 : 14), dp(7), 0, dp(7));
+        text.setPaddingRelative(dp(featured ? 11 : 14), dp(featured ? 2 : 7), 0, dp(featured ? 2 : 7));
         TextView name = label(title, 15, INK, true);
         text.addView(name, ui.size(-1, -2));
-        if (!featured) {
+        // 首张设备只补充系统和分组，避免把连接地址作为第二行展示。
+        if (featured && !subtitle.isEmpty() && !subtitle.equals(title)) {
+            text.addView(label(subtitle, 12, SECONDARY, false), ui.size(-1, -2));
+        } else if (!featured) {
             ui.gap(text, 4);
             LinearLayout details = ui.row();
             details.addView(presence(status, online, false));
@@ -378,6 +381,39 @@ final class WorkspaceViews {
         item.setOnLongClickListener(v -> { menu.run(); return true; });
         parent.addView(item, ui.size(-1, -2));
         return photo;
+    }
+
+    /** 整行都能切换筛选，读屏时同步报告复选框状态。 */
+    LinearLayout onlineFilter(boolean checked, Runnable change) {
+        LinearLayout filter = ui.row();
+        filter.setMinimumHeight(dp(48));
+        filter.setPaddingRelative(dp(8), 0, dp(2), 0);
+        filter.setBackground(ripple(Color.TRANSPARENT, 10));
+        FrameLayout box = new FrameLayout(context);
+        GradientDrawable border = ui.background(checked ? BLUE : SURFACE, 5);
+        box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        border.setStroke(Math.max(1, dp(1)), checked ? BLUE : SECONDARY);
+        box.setBackground(border);
+        if (checked) box.addView(ui.icon("tick", Color.WHITE),
+                new FrameLayout.LayoutParams(dp(13), dp(13), Gravity.CENTER));
+        filter.addView(box, ui.size(17, 17));
+        String name = L10n.tr("只看在线");
+        TextView only = label(name, 13, checked ? BLUE : SECONDARY, checked);
+        only.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        only.setPaddingRelative(dp(6), 0, 0, 0);
+        filter.addView(only);
+        filter.setFocusable(true);
+        filter.setContentDescription(name);
+        filter.setOnClickListener(v -> change.run());
+        filter.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName("android.widget.CheckBox");
+                info.setCheckable(true);
+                info.setChecked(checked);
+            }
+        });
+        return filter;
     }
 
     /** 同一组页签用于传输和记录，右边保留当前页面的主操作。 */

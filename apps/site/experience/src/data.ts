@@ -205,7 +205,7 @@ export const topics = [
   },
   {
     q: '下载后为什么要核对校验值？',
-    a: '当前安装包尚未做代码签名或公证。下载后请把文件的 SHA-256 与官网校验清单核对。校验值一致只说明文件完整，不能代替发布者签名。',
+    a: 'Android 安装包已正式签名。Windows、macOS 和 Linux 安装包未签名，macOS 版也未公证。请把文件的 SHA-256 与官网校验清单核对。校验值一致只说明文件完整，不能代替发布者签名。',
   },
   {
     q: '对方能在什么情况下操作我的电脑？',
@@ -222,7 +222,7 @@ declare global {
   }
 }
 export const isWebsite = typeof window === 'undefined' || !window.orbitArt
-declare const __QLM_DOWNLOADS__: Record<string, { label: string; file: string }[]>
-export const clientDownloads: Record<string, { label: string; file: string }[]> =
-  typeof __QLM_DOWNLOADS__ !== 'undefined' ? __QLM_DOWNLOADS__ : {}
+type Downloads = Record<string, { label: string; file: string; size: string }[]>
+declare const __QLM_DOWNLOADS__: Downloads
+export const clientDownloads: Downloads = typeof __QLM_DOWNLOADS__ !== 'undefined' ? __QLM_DOWNLOADS__ : {}
 export const art = (typeof window !== 'undefined' && window.orbitArt) || publicArt

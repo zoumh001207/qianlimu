@@ -302,6 +302,12 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       if (!Check(main->get_remote_id_input() == "123456780" && !connected,
                  "选择最近的设备只能回填地址")) return false;
       main->set_remote_id_input("");
+      main->set_library_query("Mac");
+      screen.Click(996, 400);
+      if (!Check(main->get_work_page() == 1 && main->get_library_filter() == 2 &&
+                     main->get_library_query().empty() && !connected,
+                 "首页收藏入口应清除旧搜索并打开收藏设备，不发起连接")) return false;
+      main->set_library_filter(0);
     }
     devices[0].favorite = true;
     main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>(devices));
@@ -505,13 +511,14 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       writable = true;
       screen.Click(1065, 272);
       if (!Check(!main->get_play_remote_audio() && main->get_mute_local_audio(), "远程声音与本机扬声器设置独立")) return false;
-      screen.Click(1065, 460);
-      if (!Check(preference == "lock" && main->get_lock_on_disconnect_enabled(), "锁屏开关写入独立配置")) return false;
+      screen.Click(1065, 537);
+      if (!Check(preference == "lock" && main->get_lock_on_disconnect_enabled() &&
+                     main->get_require_full_srtp(), "锁屏开关写入独立配置且不改变全程加密")) return false;
       screen.Click(1065, 385);
       if (!Check(main->get_trusted_devices_open(), "本机访问应进入可信设备管理")) return false;
       main->set_trusted_devices_open(false);
       screen.Settle();
-      screen.Click(1065, 655);
+      screen.Click(1065, 726);
       if (!Check(main->get_settings_open(), "高级设置保留原配置弹窗")) return false;
       main->set_settings_open(false);
     }
@@ -727,17 +734,19 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   };
   choose_menu_item(0);
   if (!Check(main->get_settings_open(), "Application menu must open settings on click")) return false;
-  const float settings_y = (height - 446) / 2;
-  screen.Click(width / 2 + 87, settings_y + 76, 4);
+  // 高级设置占满工作区，分页和设置分组以内容区顶部为原点。
+  if (!SaveWorkspace(screen, "advanced-settings")) return false;
+  screen.Click(width / 2 + 87, 76, 4);
   if (!Check(main->get_settings_tab() == 1, "Settings tabs must switch without pointer movement")) return false;
-  screen.Click(width / 2 - 87, settings_y + 76, 4);
+  screen.Click(width / 2 - 87, 76, 4);
   if (!Check(main->get_settings_tab() == 0, "Settings tabs must switch back immediately")) return false;
   // The first row uses the same CompactComboBox as codec/capture settings.
-  const int combo_x = int(width / 2 + 100);
-  const int combo_y = int(settings_y + 150);
-  const int popup_y = int(settings_y + 164);
+  const int combo_x = int(width - 96);
+  const int combo_y = 110 + 52 + 6 + 41;
+  const int popup_y = combo_y + 17 + 4;
   const auto combo_closed = screen.Region(combo_x - 35, popup_y + 2, 60, 60);
   screen.Click(combo_x, combo_y);
+  if (!SaveWorkspace(screen, "languages")) return false;
   if (!Check(screen.Region(combo_x - 35, popup_y + 2, 60, 60) != combo_closed,
              "Settings dropdown must animate open without pointer movement")) return false;
   screen.Key(slint::platform::key_codes::Escape);
@@ -748,15 +757,23 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   if (!Check(main->get_language_index() == 1, "Settings dropdown must apply a selected row")) return false;
   // A session starting while a codec menu is open disables the setting.
   // Existing popup rows must not remain actionable after that transition.
-  const int codec_y = int(settings_y + 224);
+  // 滚过常规设置的标题、内边距、六行选项及组间距，让编码器位于第一行。
+  const float general_height = 52 + 12 + 6 * 82 + 14;
+  main->window().dispatch_pointer_scroll_event(slint::LogicalPosition({width / 2, 260}), 0, -general_height);
+  screen.Settle();
+  if (!SaveWorkspace(screen, "codec")) return false;
+  const int codec_y = combo_y;
+  const auto codec_closed = screen.Region(combo_x - 35, popup_y + 2, 60, 60);
   screen.Click(combo_x, codec_y);
+  if (!Check(screen.Region(combo_x - 35, popup_y + 2, 60, 60) != codec_closed,
+             "开始会话前应能打开编码器列表")) return false;
   main->set_settings_session_active(true);
   screen.Settle();
   screen.Click(combo_x, codec_y + 48, 4);
   if (!Check(main->get_codec_index() == 0,
              "A disabled codec dropdown must close and reject its stale options")) return false;
   main->set_settings_session_active(false);
-  screen.Click(width / 2 + 32, settings_y + 412);
+  screen.Click(width - 168, height - 34);
   if (!Check(!main->get_settings_open(), "Settings Cancel must close the dialog immediately")) return false;
   choose_menu_item(1);
   if (!Check(main->get_messages_open(), "Messages must open directly from the application menu")) return false;
@@ -782,10 +799,8 @@ bool VerifyAutostartSettings(RenderTestPlatform& platform) {
   main->on_refresh_autostart_status([&] { ++refreshes; });
   main->show(); main->set_settings_open(true); screen.Settle();
   if (!Check(refreshes == 1, "Opening managed autostart settings must query the system")) return false;
-  const float top = (height - 446) / 2;
-  main->window().dispatch_pointer_scroll_event(slint::LogicalPosition({width / 2, top + 260}), 0, -1200);
-  screen.Settle();
-  const float toggle_x = width / 2 + 144, toggle_y = top + 322;
+  // 启动项在常规设置的第二行，最小窗口直接可见。
+  const float toggle_x = width - 64, toggle_y = 110 + 52 + 6 + 82 + 41;
   const auto toggle_pixels = [&] {
     return screen.Region(int(toggle_x - 18), int(toggle_y - 10), 36, 20);
   };
@@ -842,8 +857,6 @@ bool VerifyAutostartSettings(RenderTestPlatform& platform) {
   if (!Check(!main->get_autostart_guide_open(), "Closing settings must also dismiss its guide")) return false;
   main->set_autostart_system_managed(false);
   main->set_settings_open(true); screen.Settle();
-  main->window().dispatch_pointer_scroll_event(slint::LogicalPosition({width / 2, top + 260}), 0, -1200);
-  screen.Settle();
   screen.Click(toggle_x, toggle_y);
   return Check(refreshes == 2 && !main->get_autostart_enabled() && !main->get_autostart_guide_open(),
                "Other platforms toggle their autostart preference directly without querying Harmony or opening guidance");

@@ -204,12 +204,13 @@ export function DeviceCard({ device: d, large = false }: { device: Device; large
           </span>
         </span>
       </button>
+      <Favorite device={d} />
       <div className="card-bottom">
         <button className="device-caption" onClick={() => request(d)}>
           <OSIcon os={d.os} size={21} />
           <span>
             <b className="ellipsis">{d.name}</b>
-            <small>{d.model}</small>
+            <small className="ellipsis">{d.model}</small>
           </span>
         </button>
         <More device={d} />

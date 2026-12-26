@@ -2319,7 +2319,8 @@ export component MainWindow inherits Window {
                         x: 12px; y: root.displaying-invite ? 2px : 0px;
                         width: password-divider.x - self.x - 4px; height: root.displaying-invite ? 21px : parent.height;
                         text: root.displaying-invite ? (root.invite-code != "" ? root.invite-code : "••••-••••") : root.active-password == "" ? "—" : root.active-password-visible ? root.active-password : "••••••";
-                        font-size: root.displaying-invite ? 17px : root.active-password-visible ? 20px : 24px; font-weight: 600; letter-spacing: root.displaying-invite ? 1px : 1.5px; overflow: elide;
+                        font-size: root.displaying-invite ? 17px : root.active-password-visible || !root.spacious-workspace ? 20px : 24px;
+                        font-weight: 600; letter-spacing: root.displaying-invite ? 1px : 1.5px; overflow: elide;
                         color: white; vertical-alignment: center;
                     }
                     invite-detail := Text {
@@ -2355,7 +2356,8 @@ export component MainWindow inherits Window {
                     password-toolbar := HorizontalLayout {
                         visible: !root.displaying-invite;
                         private property <length> item-width: root.full-workspace ? 32px : 28px;
-                        x: min(parent.width - self.width, max(root.spacious-workspace ? 125px : 85px, password-value.preferred-width + 12px));
+                        // 为文字左右边距和分隔线留出空间，窄窗口下也显示完整的密码掩码。
+                        x: min(parent.width - self.width, max(root.spacious-workspace ? 125px : 85px, password-value.preferred-width + 20px));
                         y: (parent.height - self.height) / 2;
                         width: 4 * self.item-width; height: 30px;
                         BlueCardButton {
@@ -2382,7 +2384,6 @@ export component MainWindow inherits Window {
                         BlueCardButton {
                             width: password-toolbar.item-width; height: parent.height;
                             icon-image: @image-url("icons/pen.svg");
-                            opacity: !root.integrated-title || self.hovered || self.has-focus || root.active-password-visible ? 1 : 0;
                             tooltip: GalleryStrings.texts[82];
                             enabled: root.lan-mode ? !root.lan-password-pending : !root.password-change-pending;
                             clicked => { root.reset-password-open = true; }
@@ -2393,7 +2394,8 @@ export component MainWindow inherits Window {
             remote-card := WorkbenchCard {
                 x: parent.width - self.width; y: 0px;
                 width: local-card.width; height: parent.height;
-                outline-color: #dbe5f6; border-radius: local-card.border-radius;
+                outline-color: remote-id-editor.has-focus ? #9cbcff : #dbe5f6;
+                border-radius: local-card.border-radius;
                 Text {
                     x: root.card-inset; y: local-heading.y; height: local-heading.height;
                     width: parent.width - 2 * self.x;
@@ -2439,10 +2441,10 @@ export component MainWindow inherits Window {
                     if root.remote-id-input == "": Text {
                         x: 14px; width: parent.width - 48px; height: parent.height;
                         text: root.lan-mode ? "192.168.1.100:52888" : WorkspaceStrings.enter-code;
-                        font-size: root.full-workspace ? 14px : 13px; color: #7586a2; vertical-alignment: center; overflow: elide;
+                        font-size: root.full-workspace ? 14px : 13px; color: #566985; vertical-alignment: center; overflow: elide;
                     }
                     remote-id-editor := TextInput {
-                        x: 14px; width: parent.width - 51px; height: parent.height;
+                        x: 14px; width: parent.width - 56px; height: parent.height;
                         text <=> root.remote-id-input; font-size: root.lan-mode ? (root.spacious-workspace ? 18px : 15px) : (root.spacious-workspace ? 23px : 20px); font-weight: 600; letter-spacing: root.lan-mode ? 0px : 1px;
                         input-type: root.lan-mode ? InputType.text : InputType.number; color: WorkbenchStyle.text;
                         accessible-label: root.lan-mode ? GalleryStrings.texts[234] : UiStrings.remote-id;
@@ -2463,7 +2465,7 @@ export component MainWindow inherits Window {
                     DevicePicker {
                         visible: root.remote-id-input == "";
                         x: parent.width - self.width - 6px; y: (parent.height - self.height) / 2;
-                        width: 30px; height: 30px; panel-width: parent.width;
+                        width: 36px; height: 36px; panel-width: parent.width;
                         enabled: remote-id-editor.enabled;
                         devices: root.recent-incoming ? [] : root.recent-connections;
                         picked(address) => {
@@ -2475,7 +2477,7 @@ export component MainWindow inherits Window {
                     clear-endpoint := WorkbenchButton {
                         visible: root.remote-id-input != "";
                         enabled: remote-id-editor.enabled;
-                        x: parent.width - self.width - 6px; y: (parent.height - self.height) / 2; width: 30px; height: 30px;
+                        x: parent.width - self.width - 6px; y: (parent.height - self.height) / 2; width: 36px; height: 36px;
                         quiet: true; icon-image: @image-url("icons/home-clear.svg");
                         tooltip: UiStrings.clear-address;
                         clicked => {
@@ -2499,7 +2501,8 @@ export component MainWindow inherits Window {
                     width: remote-field.width; height: root.full-workspace ? 46px : 42px;
                     primary: true; border-radius: 11px;
                     text-size: root.full-workspace ? 15px : 14px;
-                    text: root.connection-pending || root.lan-connecting ? GalleryStrings.texts[56] : WorkspaceStrings.start-link;
+                    text: root.connection-pending || root.lan-connecting ? GalleryStrings.texts[56]
+                        : root.connect-view-only ? WorkspaceStrings.start-link + " · " + UiStrings.view-only : WorkspaceStrings.start-link;
                     enabled: !root.connection-pending && !root.lan-connecting;
                     clicked => { root.submit-connection(); }
                 }
@@ -2594,7 +2597,21 @@ export component MainWindow inherits Window {
                 current-index <=> root.recent-group-index;
                 selected(index) => { root.recent-group-selected(index); }
             }
-            if !history-switch.visible && !recent-group-filter.visible: WorkbenchButton {
+            // 从首页打开收藏时只切换设备库筛选，不改变最近记录或发起连接。
+            if all-devices-link.visible && root.recent-connections.length > 0: WorkbenchButton {
+                private property <length> space: all-devices-link.x - recent-heading.x - recent-heading.width - 20px;
+                visible: self.space >= 34px;
+                x: all-devices-link.x - self.width - 10px; y: 0px;
+                width: clamp(self.space, 0px, self.content-width + 4px); height: 32px;
+                text: self.space >= 86px ? WorkspaceStrings.favorites : "";
+                tooltip: WorkspaceStrings.only-favorites;
+                text-size: 13px; text-color: #40577a; label-padding: 6px; quiet: true;
+                icon-image: @image-url("icons/recent-star-outline.svg");
+                icon-color: #40577a; icon-size: 16px; icon-gap: 5px;
+                clicked => { root.directory-account = false; root.library-filter = 2; root.library-query = ""; root.work-page = 1; }
+            }
+            all-devices-link := WorkbenchButton {
+                visible: !history-switch.visible && !recent-group-filter.visible;
                 x: parent.width - root.gutter - self.width; y: 0px; width: self.content-width + 12px; height: 32px;
                 text: WorkspaceStrings.all-devices; text-size: 13px; text-color: #40577a;
                 label-padding: 4px; align-start: true; quiet: true;
@@ -2796,7 +2813,7 @@ export component MainWindow inherits Window {
                                 if !connection.incoming: Rectangle {
                                     x: root.full-workspace ? 12px : 8px; y: self.x;
                                     width: presence-label.preferred-width + 32px; height: root.full-workspace ? 25px : 22px;
-                                    background: #0a214c85; border-radius: self.height / 2;
+                                    background: #0a214cbd; border-radius: self.height / 2;
                                     Rectangle {
                                         x: 10px; y: (parent.height - self.height) / 2;
                                         width: 6px; height: 6px; border-radius: self.height / 2;
@@ -2855,7 +2872,7 @@ export component MainWindow inherits Window {
                             changed mouse-y => { if self.over-details { self.update-details(); } }
                             if !connection.incoming: FavoriteButton {
                                 x: parent.width - self.width - 10px; y: 10px; width: 26px; height: 26px;
-                                opacity: connection-card.hovered || self.has-focus ? 1 : 0;
+                                opacity: connection.favorite || connection-card.hovered || self.has-focus ? 1 : 0;
                                 marked: connection.favorite; device: connection.display-name;
                                 enabled: !root.gallery-mode;
                                 clicked => {
@@ -4427,7 +4444,12 @@ export component MainWindow inherits Window {
                             title: UiStrings.group-general; description: UiStrings.group-general-desc;
                             SettingsRow {
                                 label: UiStrings.language; hint: UiStrings.hint-language; label-reserve: 224px;
-                                SettingsSelect { x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 180px; model: root.language-options; current-index <=> root.language-index; }
+                                SettingsSelect {
+                                    x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;
+                                    width: 180px; model: root.language-options; current-index <=> root.language-index;
+                                    // 小窗口下让长语言列表在下方滚动，避免弹层被挤到选择框上方并遮住当前选项。
+                                    maximum-popup-height: max(100px, root.height - self.absolute-position.y - self.height - 20px);
+                                }
                             }
                             if !root.autostart-system-managed: SettingsToggleRow { label: UiStrings.autostart; hint: UiStrings.hint-autostart; checked <=> root.autostart-enabled; enabled: root.autostart-available && !root.settings-session-active; }
                             if root.autostart-system-managed: SettingsToggleRow {

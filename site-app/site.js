@@ -54,16 +54,33 @@
 
   // 正文节点会复用，表单模板和演示只在第一次展示时绑定事件。
   function activate(root) {
-    // 只在用户点击后写入固定的公开邮箱或模板。权限不足时展示原文供手动复制。
-    for (const action of root.querySelectorAll('[data-template], [data-address]')) {
+    const toggle = root.querySelector('.contents-toggle');
+    if (toggle) {
+      const contents = root.querySelector('.contents');
+      toggle.hidden = false;
+      const expand = open => toggle.setAttribute('aria-expanded', String(open));
+      toggle.addEventListener('click', () => expand(toggle.getAttribute('aria-expanded') !== 'true'));
+      contents.addEventListener('click', event => {
+        if (event.target.closest('a')) expand(false);
+      });
+      contents.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && compact.matches) {
+          expand(false);
+          toggle.focus();
+        }
+      });
+    }
+    // 仅复制当前按钮对应的公开数据。权限不足时选中原文，便于手动复制。
+    for (const action of root.querySelectorAll('[data-template], [data-address], [data-digest]')) {
       action.hidden = false;
       action.addEventListener('click', async () => {
         const draft = action.closest('.draft');
-        const target = draft ? draft.querySelector('.letter') : action.parentElement.querySelector('a');
-        const text = draft ? target.textContent : action.dataset.address;
+        const digest = action.dataset?.digest !== undefined;
+        const target = draft ? draft.querySelector('.letter') : action.parentElement.querySelector(digest ? 'code' : 'a');
+        const text = draft || digest ? target.textContent : action.dataset.address;
         try {
           await navigator.clipboard.writeText(text);
-          tell(draft ? '邮件模板已复制，请在邮箱中核对后发送' : '客服邮箱已复制');
+          tell(digest ? 'SHA-256 已复制' : draft ? '邮件模板已复制，请在邮箱中核对后发送' : '客服邮箱已复制');
         } catch {
           if (draft) draft.querySelector('details').open = true;
           const selection = window.getSelection();

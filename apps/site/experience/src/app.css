@@ -215,7 +215,7 @@
 }
 .mobile-top .icon-btn {
   color: var(--ink);
-  width: 42px;
+  width: 44px;
   height: 44px;
 }
 .mobile-top .icon-btn svg {
@@ -238,6 +238,10 @@
 .search-top .search input {
   font-size: 16px;
 }
+.search-top .link {
+  min-width: 44px;
+  min-height: 44px;
+}
 .app-quick {
   position: relative;
   isolation: isolate;
@@ -245,7 +249,7 @@
   border-radius: 20px;
   overflow: hidden;
   box-shadow: 0 8px 17px -7px #1754e948;
-  padding: 10px 17px 17px;
+  padding: 8px 17px 17px;
   color: white;
 }
 .app-quick > .plane {
@@ -271,7 +275,7 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 0 4px;
 }
 .quick-field {
@@ -295,6 +299,7 @@
   outline: none !important;
 }
 .quick-field input::placeholder {
+  color: var(--mid);
   font-size: 14px;
   letter-spacing: 0.01em;
   font-weight: 450;
@@ -303,8 +308,8 @@
   box-shadow: 0 0 0 3px #a7d5ff88;
 }
 .quick-field .icon-btn {
-  width: 30px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
 }
 .quick-go {
   width: 47px;
@@ -350,7 +355,7 @@
   gap: 3px;
   font-size: 12px;
   color: #5c6c83;
-  height: 42px;
+  height: 44px;
 }
 .app-section button:hover,
 .app-section button[aria-pressed='true'] {
@@ -376,11 +381,11 @@
   left: 13px;
   line-height: 1.3;
   padding: 6px 10px;
-  background: #08224299;
 }
 .mobile-app .device-caption {
-  padding: 12px 0;
+  padding: 6px 0;
   gap: 11px;
+  min-height: 59px;
 }
 .mobile-app .device-caption > svg {
   display: block;
@@ -392,16 +397,10 @@
   font-size: 15px;
   font-weight: 650;
 }
-.mobile-app .device-caption small {
-  display: none;
-}
 .mobile-app .icon-btn,
 .phone-glass .popup .icon-btn {
-  min-width: 40px;
+  min-width: 44px;
   height: 44px;
-}
-.mobile-app .device-caption {
-  min-height: 59px;
 }
 .mobile-app .card-bottom .icon-btn,
 .device-row .icon-btn {
@@ -421,7 +420,7 @@
   width: 14px;
   height: 14px;
   border-radius: 5px;
-  border: 1px solid #a6b5c9;
+  border: 1px solid #7e90ac;
   background: white;
 }
 .filter-online[aria-pressed='true'] i {
@@ -733,7 +732,7 @@
     min-height: 51px;
   }
   .app-quick {
-    padding: 6px 15px 14px;
+    padding: 4px 15px 14px;
   }
   .mobile-app .card-image {
     height: 105px;
@@ -842,11 +841,8 @@
   .mobile-top h1 {
     font-size: 25px;
   }
-  .app-quick {
-    padding-top: 10px;
-  }
   .mobile-app .hub-tools .btn.small {
-    min-height: 42px;
+    min-height: 44px;
   }
 }
 @media (max-width: 365px) {

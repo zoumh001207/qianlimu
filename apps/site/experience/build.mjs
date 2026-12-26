@@ -11,7 +11,10 @@ const encode = async (path, mime) => 'data:' + mime + ';base64,' + (await readFi
 await mkdir('bundle', { recursive: true })
 await mkdir('demo', { recursive: true })
 const releases = JSON.parse(await read('../releases.json'))
-const dl = (key, label) => ({ label, file: releases.files[key].name })
+const dl = (key, label) => {
+  const { name, bytes } = releases.files[key]
+  return { label, file: name, size: (bytes / 1048576).toFixed(1) + ' MiB' }
+}
 const downloads = {
   Windows: [dl('portable', '便携版'), dl('installer', '安装版')],
   macOS: [dl('mac_arm', 'Apple 芯片'), dl('mac_intel', 'Intel')],

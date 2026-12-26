@@ -149,17 +149,31 @@ function About() {
     </div>
   )
 }
+// 只预选系统，不替用户猜测处理器架构，也不因窗口变窄切换安装包。
+function currentSystem(): OS {
+  const ua = navigator.userAgent
+  if (/Android/i.test(ua)) return 'Android'
+  if (/iPad|iPhone|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iOS'
+  if (/Macintosh|Mac OS X/i.test(ua)) return 'macOS'
+  if (/Linux/i.test(ua)) return 'Linux'
+  return 'Windows'
+}
+const packageInfo: Record<OS, string> = {
+  Windows: 'Windows 10 及以上，x64。便携版解压后即可运行。安装包未签名，请核对 SHA-256。',
+  macOS: '在“关于本机”查看芯片类型。安装包未签名、未公证，请先核对来源与 SHA-256。',
+  Linux: '适用于 Debian、Ubuntu 等系统。按处理器架构选择 DEB 包，安装前请核对 SHA-256。',
+  Android: 'Android 8.0 及以上，ARM64。已正式签名。旧测试签名版需先卸载，卸载会清除应用数据。',
+  iOS: 'iOS 版尚未发布。可以先在浏览器里体验手机远控。',
+}
 function DownloadDemo({ initial }: { initial?: OS }) {
-  const { go } = useOrbit()
-  const [os, choose] = useState<OS>(
-    initial || (matchMedia('(max-width:700px)').matches ? 'Android' : 'Windows'),
-  )
+  const { primary, request } = useOrbit()
+  const [os, choose] = useState<OS>(() => initial ?? currentSystem())
   const phone = os === 'iOS' || os === 'Android'
   const key = phone ? 'app' : 'pc'
   const files = isWebsite ? clientDownloads[os] || [] : []
   return (
     <>
-      <div className="choose-os">
+      <div className="choose-os" role="group" aria-label="选择系统">
         {systems.map((o) => (
           <button aria-pressed={o === os} key={o} onClick={() => choose(o)}>
             <OSIcon os={o} size={25} />
@@ -167,24 +181,41 @@ function DownloadDemo({ initial }: { initial?: OS }) {
           </button>
         ))}
       </div>
-      <div className="dialog-actions">
-        {files.map((f, i) => (
-          <a
-            className={'btn ' + (i === 0 ? 'primary' : 'secondary')}
-            href={'/dl/' + f.file}
-            download
-            key={f.file}
-          >
-            <Download size={17} />
-            {os === 'Android' ? f.label : '下载' + f.label}
+      <p className="dialog-desc" aria-live="polite">
+        {isWebsite ? packageInfo[os] : '离线演示仅使用虚拟设备。请在千里目官网下载客户端。'}
+      </p>
+      {files.length > 0 && (
+        <div className="dialog-actions">
+          {files.map((f, i) => (
+            <a
+              className={'btn ' + (i === 0 ? 'primary' : 'secondary')}
+              href={'/dl/' + f.file}
+              download
+              key={f.file}
+            >
+              <Download size={17} />
+              <span>
+                {os === 'Android' ? f.label : '下载' + f.label}
+                <small>{f.size}</small>
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+      <div className="package-links">
+        {isWebsite && files.length > 0 && (
+          <a className="link" href={'/download/#' + os.toLowerCase()}>
+            安装说明与校验值
           </a>
-        ))}
-        <button className="btn secondary" onClick={() => go(key)}>
+        )}
+        <button
+          className={files.length ? 'link' : 'btn primary full'}
+          onClick={() => request(primary, 'control', false, key)}
+        >
           在线体验
           <ArrowRight size={17} />
         </button>
       </div>
-      {isWebsite && files.length === 0 && <p className="helper">iOS 版尚未发布，可先在线体验。</p>}
     </>
   )
 }
@@ -803,6 +834,7 @@ export function Overlays({ embedded = false }: { embedded?: boolean }) {
       document.body.style.paddingRight = innerWidth - document.documentElement.clientWidth + 'px'
     document.body.style.overflow = 'hidden'
     function trap(e: KeyboardEvent) {
+      if (e.isComposing || e.defaultPrevented) return
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
@@ -826,9 +858,10 @@ export function Overlays({ embedded = false }: { embedded?: boolean }) {
         controls[e.shiftKey ? controls.length - 1 : 0].focus()
       }
     }
-    document.addEventListener('keydown', trap, true)
+    // 先让弹窗内的选择器处理 Esc，避免一次按键关闭两层界面。
+    document.addEventListener('keydown', trap)
     return () => {
-      document.removeEventListener('keydown', trap, true)
+      document.removeEventListener('keydown', trap)
       document.body.style.overflow = previous
       document.body.style.paddingRight = oldPadding
       if (origin instanceof HTMLElement && origin.isConnected) origin.focus({ preventScroll: true })

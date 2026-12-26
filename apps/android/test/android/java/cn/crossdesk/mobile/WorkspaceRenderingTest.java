@@ -95,6 +95,17 @@ public class WorkspaceRenderingTest {
         return y - location[1];
     }
 
+    private static void checkOnlineFilter(MainActivity activity, boolean checked) {
+        View filter = find(root(activity), L10n.tr("只看在线"), true);
+        assertNotNull(filter);
+        var info = filter.createAccessibilityNodeInfo();
+        assertEquals("android.widget.CheckBox", info.getClassName().toString());
+        assertTrue(info.isCheckable());
+        assertEquals(checked, info.isChecked());
+        assertTrue("在线筛选应提供完整点击区域",
+                filter.getMinimumHeight() >= Math.round(48 * filter.getResources().getDisplayMetrics().density));
+    }
+
     // 对照独立手机预览测量安全区内的控件，在大字号下保留系统的无障碍缩放。
     private static void checkHomeSize(MainActivity activity) {
         var page = (android.view.ViewGroup) root(activity);
@@ -263,15 +274,21 @@ public class WorkspaceRenderingTest {
                 assertEquals("home", field(activity, "page"));
                 assertNotNull(find(root(activity), names[0], false));
                 assertNotNull(find(root(activity), names[2], false));
-                assertTrue(((EditText) field(activity, "remote")).getText().toString().isEmpty());
+                EditText remote = (EditText) field(activity, "remote");
+                assertTrue(remote.getText().toString().isEmpty());
+                assertEquals(L10n.tr("设备 ID、IP 或域名"), remote.getHint().toString());
+                assertEquals(remote.getHint().toString(), remote.getContentDescription().toString());
             });
             capture("devices");
             scene.onActivity(activity -> {
                 checkHomeSize(activity);
+                checkOnlineFilter(activity, false);
                 click(root(activity), "只看在线");
+                checkOnlineFilter(activity, true);
                 assertNull(find(root(activity), names[2], false));
                 assertNotNull(find(root(activity), names[1], false));
                 click(root(activity), "只看在线");
+                checkOnlineFilter(activity, false);
                 click(root(activity), "搜索设备");
                 var search = (EditText) field(field(activity, "workspace"), "search");
                 search.setText("318 472");

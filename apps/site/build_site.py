@@ -34,7 +34,7 @@ PAGES = {
     "home": ("产品介绍", "千里目远程桌面 · QianLiMu",
              "用手机或电脑连接已获授权的设备。下载 Windows、Android、macOS 和 Linux 客户端，或先在线体验千里目。"),
     "download": ("下载中心", "下载中心", "下载千里目 Windows、Android、macOS 和 Linux 客户端，核对 SHA-256 或获取对应源码。"),
-    "guide": ("使用教程", "使用教程", "从局域网首次连接开始，了解跨网络协助、QQ 邮箱登录、设备授权与常见问题。"),
+    "guide": ("使用教程", "使用教程", "准备好两台设备，按步骤完成第一次远程协助。"),
     "support": ("服务支持", "服务支持", "联系千里目项目组，反馈问题、投诉举报、申请删除数据或自助注销账号。"),
     "open-source": ("开源许可", "开源许可与源码", "查看千里目远程桌面的 GPL-3.0-only 许可证、上游版权声明和对应版本源码获取方式。"),
     "terms": ("用户协议", "用户协议", "了解千里目远程桌面的服务范围、授权边界、账号管理、使用约定与争议处理。"),
@@ -80,6 +80,11 @@ def download_parts():
         raise ValueError("下载文件与校验清单不符")
     result = {"batch": batch, "sums": f'{ORIGIN}/dl/{RELEASE["manifest"]}'}
     for key, item in PACKAGES.items():
+        result[key + "_digest"] = (
+            f'<code>{item["name"]}</code><div class="digest-value"><code>{item["sha256"]}</code>'
+            f'<button type="button" hidden class="copy" data-digest aria-label="复制 {item["name"]} 的 SHA-256">'
+            f'{icon("copy")}复制</button></div>'
+        )
         for field, value in (("url", ORIGIN + "/dl/" + item["name"]),
                              ("size", f'{item["bytes"] / 1_048_576:.1f} MiB'),
                              ("sha", item["sha256"]), ("name", item["name"])):
@@ -138,7 +143,12 @@ def article(page, body):
     return f"""<div class="page-head"><div class="wrap"><h1>{label}</h1>
       <p>{PAGES[page][2]}</p></div></div>
       <div class="wrap reading">
-        <aside><nav class="contents" aria-label="{label}目录"><strong>本页目录</strong>{toc}</nav></aside>
+        <aside>
+          <button class="contents-toggle" hidden type="button" aria-controls="page-contents" aria-expanded="false">
+            本页目录{icon("arrow")}
+          </button>
+          <nav id="page-contents" class="contents" aria-label="{label}目录"><strong>本页目录</strong>{toc}</nav>
+        </aside>
         <article>{body}</article>
       </div>"""
 

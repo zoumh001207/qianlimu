@@ -1,40 +1,43 @@
-<div class="page-head"><div class="wrap"><h1>下载中心</h1><p>Windows、Android、macOS、Linux，直接下载，无需登录。</p></div></div>
+<div class="page-head"><div class="wrap">
+  <h1>下载中心</h1>
+  <p><span>千里目 $version 内测版（$batch）</span><span>无需登录即可下载</span></p>
+</div></div>
 <div class="wrap downloads">
   <nav class="platform-jump" aria-label="选择平台">
     <a href="#windows">Windows</a><a href="#android">Android</a><a href="#macos">macOS</a><a href="#linux">Linux</a>
   </nav>
   <div class="editions">
     <section id="windows">
-      <div class="edition-name"><span class="mark">$device</span><div><h2>Windows</h2><p>Windows 10 及以上 · x64 · $batch</p></div></div>
-      <p class="edition-role">支持控制和被控。初次使用建议下载便携版，完整解压到新文件夹后运行 <code>QianLiMu.exe</code>。</p>
-      <div class="advisory">$info <span>当前安装包未做代码签名。下载后请核对 SHA-256，并保持系统安全保护开启。</span></div>
+      <div class="edition-name"><span class="mark">$window</span><div><h2>Windows</h2><p>Windows 10 及以上 · x64</p></div></div>
+      <p class="edition-role">可控制其他设备，也可接受协助。首次使用推荐便携版，完整解压到新文件夹后运行 <code>QianLiMu.exe</code>。</p>
+      <div class="advisory">$info <span>两个版本均未签名。请核对 SHA-256，并保持系统安全保护开启。</span></div>
       <div class="release-actions">
         <a class="btn solid" href="$portable_url" download>$download 便携版 <small>$portable_size</small></a>
         <a class="btn secondary-file" href="$installer_url" download>$download 安装版 <small>$installer_size</small></a>
       </div>
       <details class="release-digest">
         <summary>文件名与 SHA-256</summary>
-        <code>$portable_name</code><code>$portable_sha</code>
-        <code>$installer_name</code><code>$installer_sha</code>
+        $portable_digest
+        $installer_digest
       </details>
     </section>
     <section id="android">
-      <div class="edition-name"><span class="mark">$phone</span><div><h2>Android</h2><p>Android 8.0 及以上 · ARM64 · $batch</p></div></div>
-      <p class="edition-role">用手机或平板连接已授权的电脑。这一版只作为控制端，不能让他人远程操作手机。</p>
-      <div class="advisory">$info <span>本包已使用正式签名，与此前测试签名版本不兼容：如已安装旧版，请先卸载旧版再安装本版（应用内数据会清除）。此后版本可直接覆盖升级。</span></div>
+      <div class="edition-name"><span class="mark">$phone</span><div><h2>Android</h2><p>Android 8.0 及以上 · ARM64</p></div></div>
+      <p class="edition-role">从手机或平板连接已授权的电脑。仅支持控制端，其他人无法通过千里目操控你的手机。</p>
+      <div class="advisory">$info <span>已使用正式签名。如已安装测试签名版，请先备份数据。换用正式版需先卸载旧版，卸载会清除应用数据。</span></div>
       <div class="release-actions">
         <a class="btn solid" href="$android_url" download>$download 下载 APK <small>$android_size</small></a>
       </div>
       <details class="release-digest">
         <summary>文件名与 SHA-256</summary>
-        <code>$android_name</code><code>$android_sha</code>
+        $android_digest
       </details>
     </section>
   </div>
   <div class="editions editions-secondary">
     <section id="macos">
-      <div class="edition-name"><span class="mark">$device</span><div><h2>macOS</h2><p>1.7.10 · $batch · 新版界面</p></div></div>
-      <p class="edition-role">按 Mac 的芯片选择安装包。Apple 芯片和 Intel 不能混用。</p>
+      <div class="edition-name"><span class="mark">$device</span><div><h2>macOS</h2><p>Apple 芯片或 Intel · PKG 安装包</p></div></div>
+      <p class="edition-role">在苹果菜单中打开「关于本机」，按显示的芯片或处理器选择对应版本。</p>
       <div class="advisory">$info <span>此版本未签名、未公证。打开前请核对来源和校验值。</span></div>
       <div class="release-actions">
         <a class="btn secondary-file" href="$mac_arm_url" download>$download Apple 芯片 <small>$mac_arm_size</small></a>
@@ -42,13 +45,13 @@
       </div>
       <details class="release-digest">
         <summary>文件名与 SHA-256</summary>
-        <code>$mac_arm_name</code><code>$mac_arm_sha</code>
-        <code>$mac_intel_name</code><code>$mac_intel_sha</code>
+        $mac_arm_digest
+        $mac_intel_digest
       </details>
     </section>
     <section id="linux">
-      <div class="edition-name"><span class="mark">$device</span><div><h2>Linux</h2><p>1.7.10 · $batch · DEB 安装包</p></div></div>
-      <p class="edition-role">适用于 Debian、Ubuntu 等发行版。按 CPU 架构选择安装包，可用软件中心打开，或在终端执行 <code>sudo apt install ./文件名.deb</code>。</p>
+      <div class="edition-name"><span class="mark">$code</span><div><h2>Linux</h2><p>Debian、Ubuntu · DEB 安装包</p></div></div>
+      <p class="edition-role">用 <code>uname -m</code> 查看处理器架构。结果为 <code>x86_64</code> 选择 x86_64，<code>aarch64</code> 选择 ARM64。</p>
       <div class="advisory">$info <span>当前 DEB 安装包未签名。安装前请核对 SHA-256。</span></div>
       <div class="release-actions">
         <a class="btn secondary-file" href="$linux_amd64_url" download>$download x86_64 <small>$linux_amd64_size</small></a>
@@ -56,13 +59,14 @@
       </div>
       <details class="release-digest">
         <summary>文件名与 SHA-256</summary>
-        <code>$linux_amd64_name</code><code>$linux_amd64_sha</code>
-        <code>$linux_arm64_name</code><code>$linux_arm64_sha</code>
+        $linux_amd64_digest
+        $linux_arm64_digest
       </details>
     </section>
   </div>
   <div class="release-tools">
     <a class="next" href="$sums" download>$check SHA-256 校验清单</a>
     <a class="next" href="/guide/#install">安装与使用教程 $right</a>
+    <a class="next" href="/open-source/">$code Windows、Android、macOS 和 Linux 源码</a>
   </div>
 </div>

@@ -21,6 +21,7 @@ import {
   Search,
   Settings,
   Square,
+  Star,
   X,
 } from 'lucide-react'
 import {
@@ -134,6 +135,7 @@ export function LocalInfo() {
         <h2>本机信息</h2>
         <button
           className="allow-state"
+          aria-pressed={prefs.allow}
           onClick={() => {
             setPrefs({ allow: !prefs.allow })
             toast(prefs.allow ? '已关闭本机连接' : '本机已允许连接')
@@ -179,20 +181,41 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const choices = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    if (!open) return
     const outside = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false)
     }
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
     window.addEventListener('pointerdown', outside)
-    window.addEventListener('keydown', esc)
-    return () => {
-      window.removeEventListener('pointerdown', outside)
-      window.removeEventListener('keydown', esc)
+    return () => window.removeEventListener('pointerdown', outside)
+  }, [open])
+  function navigate(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.nativeEvent.isComposing) return
+    if (e.key === 'Escape' && open) {
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+      input.current?.focus()
+      return
     }
-  }, [])
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const down = e.key === 'ArrowDown'
+    setOpen(true)
+    requestAnimationFrame(() => {
+      const buttons = choices.current?.querySelectorAll('button')
+      if (!buttons?.length) return
+      const index = Array.from(buttons).findIndex((item) => item === document.activeElement)
+      const next =
+        index < 0
+          ? down
+            ? 0
+            : buttons.length - 1
+          : (index + (down ? 1 : -1) + buttons.length) % buttons.length
+      buttons[next].focus()
+    })
+  }
   const validate = (s: string) => validateID(s, client)
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -215,7 +238,14 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
   return (
     <form className="connect-form" onSubmit={submit} noValidate>
       {!phone && <h2>连接远程设备</h2>}
-      <div className="device-input-wrap" ref={box}>
+      <div
+        className="device-input-wrap"
+        ref={box}
+        onKeyDown={navigate}
+        onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+        }}
+      >
         <div className={'device-input ' + (err ? 'error' : '')}>
           <input
             aria-label="远程设备码"
@@ -223,7 +253,7 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
             inputMode="numeric"
             maxLength={15}
             ref={input}
-            placeholder="请输入对方的设备码"
+            placeholder="输入或选择 9 位设备码"
             value={val}
             onChange={(e) => {
               const v = e.target.value
@@ -249,7 +279,9 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
           <button
             type="button"
             aria-label="选择演示设备码"
+            title="选择演示设备码"
             aria-expanded={open}
+            aria-controls={open ? field + '-choices' : undefined}
             className="icon-btn device-menu-toggle"
             onClick={() => setOpen(!open)}
           >
@@ -262,7 +294,7 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
           </p>
         )}
         {open && (
-          <div className="recent-list">
+          <div className="recent-list" ref={choices} id={field + '-choices'} role="group" aria-label="演示设备">
             <span>选择一台演示设备</span>
             {devices.map((d) => (
               <button key={d.id} type="button" onClick={() => pick(d)}>
@@ -292,7 +324,7 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
         </div>
       )}
       <button className="btn primary full" type="submit">
-        {mode === 'send' ? '连接并传输' : '发起连接'}
+        {mode === 'send' ? '连接并传输' : mode === 'view' ? '发起连接 · 仅观看' : '发起连接'}
       </button>
     </form>
   )
@@ -309,6 +341,10 @@ function ControlPanel() {
       </div>
       <div className="section-title">
         <h2>最近连接</h2>
+        <button className="plain-action favorites-link" onClick={() => go('pc/devices/favorites')}>
+          <Star size={15} />
+          收藏
+        </button>
         <button className="plain-action" onClick={() => go('pc/devices')}>
           全部设备
           <ChevronRight size={16} />
@@ -330,25 +366,29 @@ function ControlPanel() {
     </div>
   )
 }
+const filters = [
+  { label: '全部设备', key: undefined, match: () => true },
+  { label: '在线', key: 'online', match: (d: Device) => d.online },
+  { label: '收藏', key: 'favorites', match: (d: Device) => d.favorite },
+]
 export function DeviceLibrary() {
-  const { devices, request, setModal } = useOrbit()
-  const [filter, setFilter] = useState(0)
+  const { devices, request, setModal, route, go } = useOrbit()
+  const filter = filters.find((item) => item.key === route.deviceFilter) ?? filters[0]
   const [query, setQuery] = useState('')
   const [grid, setGrid] = useState(false)
-  const show = devices.filter(
-    (d) =>
-      (filter === 0 || (filter === 1 && d.online) || (filter === 2 && d.favorite)) && matchesDevice(d, query),
-  )
+  const show = devices.filter((d) => filter.match(d) && matchesDevice(d, query))
+  const emptyFavorites = !query && filter.key === 'favorites'
   return (
     <section className="device-library">
       <div className="hub-tools device-filter">
         <div className="hub-tabs" role="group" aria-label="筛选设备">
-          {['全部设备', '在线', '收藏'].map((label, i) => (
-            <button key={label} aria-pressed={filter === i} onClick={() => setFilter(i)}>
-              {label}{' '}
-              <span>
-                {devices.filter((d) => i === 0 || (i === 1 && d.online) || (i === 2 && d.favorite)).length}
-              </span>
+          {filters.map(({ label, key, match }) => (
+            <button
+              key={label}
+              aria-pressed={filter.key === key}
+              onClick={() => go(key ? 'pc/devices/' + key : 'pc/devices')}
+            >
+              {label} <span>{devices.filter(match).length}</span>
             </button>
           ))}
         </div>
@@ -407,11 +447,15 @@ export function DeviceLibrary() {
         )
       ) : (
         <NoResults
-          title="没有找到设备"
-          desc="检查输入的名称或设备码，也可以更改筛选条件。"
+          title={emptyFavorites ? '还没有收藏的设备' : '没有找到设备'}
+          desc={
+            emptyFavorites
+              ? '点击设备上的星标，就能在这里快速找到它。'
+              : '检查输入的名称或设备码，也可以更改筛选条件。'
+          }
           onClear={() => {
             setQuery('')
-            setFilter(0)
+            go('pc/devices')
           }}
         />
       )}

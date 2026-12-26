@@ -1131,7 +1131,7 @@ function revokeSession(id,deviceId) {
 }
 function revoke(id,title,startedAt,deviceId) {
   const prompt = id === 'others' ? '其他浏览器和客户端将退出，待领取的设备授权也会取消。' :
-    deviceId ? '只退出这次账号登录，保留设备登记和电脑名称。该会话将停止同步。局域网直连不受影响。' :
+    deviceId ? '只退出本次登录并停止同步，保留设备名称、登记记录和电脑名称。局域网直连不受影响。' :
     '请核对登录设备和时间。退出后，该会话需要重新登录。';
   confirmAction(id === 'others' ? '退出其他会话？' : '退出此会话？',prompt,'确认退出',
     () => revokeSession(id,deviceId));

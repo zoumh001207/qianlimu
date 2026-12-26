@@ -32,7 +32,14 @@ export type DialogState =
   | { type: 'feature'; index: number }
   | { type: 'preview'; host: string; file: RemoteFile }
   | { type: 'removeTransfer'; id: string }
-export type Route = { platform: Platform; tab: string; host?: string; mode?: Mode; dual?: boolean }
+export type Route = {
+  platform: Platform
+  tab: string
+  host?: string
+  mode?: Mode
+  dual?: boolean
+  deviceFilter?: 'online' | 'favorites'
+}
 const knownPC = ['control', 'devices', 'transfers', 'history', 'settings', 'remote']
 const knownApp = ['devices', 'transfers', 'history', 'profile', 'remote']
 function routeFromHash(): Route {
@@ -45,6 +52,12 @@ function routeFromHash(): Route {
   if (key === 'pc' || key === 'app') {
     const pages = key === 'pc' ? knownPC : knownApp
     const target = pages.includes(tab) ? tab : pages[0]
+    if (key === 'pc' && target === 'devices')
+      return {
+        platform: key,
+        tab: target,
+        deviceFilter: host === 'favorites' || host === 'online' ? host : undefined,
+      }
     return { platform: key, tab: target, host, mode: rawMode === 'view' ? 'view' : 'control' }
   }
   return { platform: 'home', tab: platform || 'home' }

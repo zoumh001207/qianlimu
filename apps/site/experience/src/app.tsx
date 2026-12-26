@@ -120,8 +120,9 @@ function AppQuick() {
             if (err) setErr(validateID(e.target.value, 'app'))
           }}
           inputMode="numeric"
+          autoComplete="off"
           maxLength={15}
-          placeholder="输入 9 位设备码"
+          placeholder="输入 9 位演示设备码"
           aria-invalid={!!err}
           aria-describedby={err ? 'mobile-error' : undefined}
         />
@@ -154,7 +155,7 @@ function DeviceHome() {
   const [searching, setSearching] = useState(false)
   const [filter, setFilter] = useState(false)
   const [keyword, setKeyword] = useState('')
-  const input = useRef<HTMLInputElement>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
   const first =
     devices.find((d) => d.id === state.events[0]?.host && d.online) ||
     devices.find((d) => d.favorite && d.online) ||
@@ -164,7 +165,11 @@ function DeviceHome() {
     .filter((d) => !filter || d.online)
   function openSearch() {
     setSearching(true)
-    setTimeout(() => input.current?.focus(), 120)
+  }
+  function closeSearch() {
+    setSearching(false)
+    setKeyword('')
+    requestAnimationFrame(() => searchButton.current?.focus())
   }
   return (
     <>
@@ -173,30 +178,36 @@ function DeviceHome() {
           <div className="search">
             <Search size={18} />
             <input
-              ref={input}
+              autoFocus
               type="search"
               value={keyword}
               placeholder="搜索设备名或设备码"
               aria-label="搜索设备"
               onChange={(e) => setKeyword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                if (keyword) setKeyword('')
+                else closeSearch()
+              }}
             />
           </div>
-          <button
-            className="link"
-            onClick={() => {
-              setSearching(false)
-              setKeyword('')
-            }}
-          >
+          <button className="link" onClick={closeSearch}>
             取消
           </button>
         </div>
       ) : (
         <div className="mobile-top">
           <h1>我的设备</h1>
-          <Tool label="搜索设备" onClick={openSearch}>
+          <button
+            ref={searchButton}
+            className="icon-btn"
+            aria-label="搜索设备"
+            title="搜索设备"
+            onClick={openSearch}
+          >
             <Search size={22} />
-          </Tool>
+          </button>
           <Tool label="添加设备" onClick={() => setModal({ type: 'add' })}>
             <Plus size={26} />
           </Tool>
@@ -232,8 +243,14 @@ function DeviceHome() {
         </div>
       ) : (
         <NoResults
-          title="没有匹配的设备"
-          desc="修改设备名、设备码或筛选条件"
+          title={keyword ? '没有匹配的设备' : filter ? '暂无其他在线设备' : '暂无其他设备'}
+          desc={
+            keyword
+              ? '检查设备名或设备码，或者重置筛选。'
+              : filter
+                ? '关闭“只看在线”即可查看离线设备。'
+                : '点击右上角的加号添加设备。'
+          }
           onClear={() => {
             setKeyword('')
             setFilter(false)

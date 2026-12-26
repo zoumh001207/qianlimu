@@ -1,13 +1,6 @@
-import { useEffect, useState } from 'react'
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Download,
-  Menu,
-  Plus,
-  X,
-} from 'lucide-react'
-import { Brand, features, FeatureArt, HeroArt, type OS, Plane } from './art'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, ArrowUpRight, Download, Menu, Monitor, Plus, Smartphone, UserRound, X } from 'lucide-react'
+import { Brand, features, FeatureArt, HeroArt, type OS, OSIcon, Plane } from './art'
 import { useOrbit } from './state'
 import { art, topics, homeID, isWebsite } from './data'
 
@@ -46,14 +39,17 @@ const scenarios = [
   },
 ]
 export function Site() {
-  const { go, setModal, request, primary, byID, route, enterDual } = useOrbit()
+  const { go, modal, setModal, request, primary, byID, route, enterDual } = useOrbit()
   const [active, setActive] = useState('home')
   const [menu, setMenu] = useState(false)
+  const menuToggle = useRef<HTMLButtonElement>(null)
+  const navigation = useRef<HTMLElement>(null)
   const [scene, setScene] = useState(0)
   const [faq, setFAQ] = useState<number | null>(0)
   const [elevated, setElevated] = useState(false)
   const selected = scenarios[scene]
   const openSection = (id: string) => {
+    if (menu) menuToggle.current?.focus({ preventScroll: true })
     setMenu(false)
     if (id === 'download') {
       setModal({ type: 'download' })
@@ -86,7 +82,10 @@ export function Site() {
       setActive(id)
     }
     const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenu(false)
+      if (e.key === 'Escape' && menuToggle.current?.getAttribute('aria-expanded') === 'true') {
+        setMenu(false)
+        menuToggle.current.focus()
+      }
     }
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('keydown', esc)
@@ -100,13 +99,21 @@ export function Site() {
       window.removeEventListener('keydown', esc)
     }
   }, [route])
+  useEffect(() => {
+    if (!menu) return
+    const wide = matchMedia('(min-width: 851px)')
+    const collapse = () => setMenu(false)
+    navigation.current?.querySelector('button')?.focus({ preventScroll: true })
+    wide.addEventListener('change', collapse)
+    return () => wide.removeEventListener('change', collapse)
+  }, [menu])
   function startScene() {
     if (scene === 0) request(primary, 'control', false, 'pc')
     if (scene === 1) request(byID(homeID)!, 'control', true, 'pc')
     if (scene === 2) setModal({ type: 'transfer', device: primary, from: 'app', select: 'deck' })
   }
   return (
-    <div className="site">
+    <div className="site" inert={!!modal} aria-hidden={modal ? true : undefined}>
       <a
         href="#workspace"
         className="skip-link"
@@ -117,10 +124,20 @@ export function Site() {
       >
         跳到主要内容
       </a>
-      <header className={'site-header' + (elevated ? ' shadow-header' : '')}>
+      <header
+        className={'site-header' + (elevated ? ' shadow-header' : '')}
+        onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setMenu(false)
+        }}
+      >
         <div className="web-wrap site-h-inner">
           <Brand />
-          <nav className={menu ? 'site-nav shown' : 'site-nav'} aria-label="官网导航">
+          <nav
+            ref={navigation}
+            id="site-navigation"
+            className={menu ? 'site-nav shown' : 'site-nav'}
+            aria-label="官网导航"
+          >
             {nav.map(([id, name]) => (
               <button
                 key={id}
@@ -131,8 +148,19 @@ export function Site() {
                 {name}
               </button>
             ))}
+            {isWebsite && (
+              <a className="nav-account" href="/account/">
+                账号中心
+              </a>
+            )}
           </nav>
           <div className="site-h-actions">
+            {isWebsite && (
+              <a className="header-account" href="/account/">
+                <UserRound size={17} />
+                账号中心
+              </a>
+            )}
             <button
               className="btn primary try-btn"
               onClick={() => {
@@ -145,7 +173,9 @@ export function Site() {
               <ArrowUpRight size={17} strokeWidth={2.4} />
             </button>
             <button
+              ref={menuToggle}
               className="mobile-toggle icon-btn"
+              aria-controls="site-navigation"
               aria-expanded={menu}
               aria-label={menu ? '收起导航' : '展开导航'}
               onClick={() => setMenu(!menu)}
@@ -155,7 +185,7 @@ export function Site() {
           </div>
         </div>
       </header>
-      {menu && <button aria-label="关闭导航" className="nav-mask" onClick={() => setMenu(false)} />}
+      {menu && <div className="nav-mask" aria-hidden="true" onClick={() => setMenu(false)} />}
       <main id="workspace" tabIndex={-1}>
         <section id="web-home" className="hero">
           <div className="hero-sky">
@@ -169,21 +199,37 @@ export function Site() {
                 近在手边<span className="final-stop">。</span>
               </h1>
               <p>
-                用手机或电脑，随时连接另一台设备。
+                用手机或电脑，连接已授权的远程桌面。
                 <br />
-                远程办公、协助家人、传输文件，轻松搞定。
+                在路上取文件，在异地帮家人解决问题。
               </p>
               <div className="hero-actions">
                 <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
                   <Download size={18} />
                   下载客户端
                 </button>
-                <button
-                  className="btn secondary"
-                  onClick={() => go(matchMedia('(max-width:700px)').matches ? 'app' : 'pc')}
-                >
-                  在线体验
+                <button className="btn secondary try-pc" onClick={() => go('pc')}>
+                  <Monitor size={18} />
+                  体验 PC 客户端
                 </button>
+                <button className="btn secondary try-mobile" onClick={() => go('app')}>
+                  <Smartphone size={18} />
+                  体验手机 App
+                </button>
+              </div>
+              <div className="os-line" role="group" aria-label="选择客户端平台">
+                {systems
+                  .filter((os) => os !== 'iOS')
+                  .map((os) => (
+                    <button
+                      key={os}
+                      aria-label={`选择 ${os} 客户端`}
+                      onClick={() => setModal({ type: 'download', os })}
+                    >
+                      <OSIcon os={os} size={17} />
+                      {os}
+                    </button>
+                  ))}
               </div>
             </div>
             <HeroArt />
@@ -202,7 +248,7 @@ export function Site() {
         </section>
         <section id="web-scenes" className="scenes">
           <div className="web-wrap">
-            <h2>不在电脑前，也能从容应对</h2>
+            <h2>换个地方，接着用你的电脑</h2>
             <div className="scene-tabs" role="group" aria-label="选择应用场景">
               {scenarios.map((s, i) => (
                 <button aria-pressed={scene === i} onClick={() => setScene(i)} key={s.tab}>
@@ -288,6 +334,7 @@ export function Site() {
           <a href="/download/">下载中心</a>
           <a href="/guide/">使用教程</a>
           <a href="/support/">服务支持</a>
+          <a href="/open-source/">开源许可与源码</a>
           <a href="/privacy/">隐私政策</a>
           <a href="/terms/">用户协议</a>
         </nav>

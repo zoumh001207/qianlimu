@@ -43,6 +43,28 @@ const suites = {
     await p.waitForSelector('.hero')
     await click('体验 PC 客户端')
     await p.waitForSelector('.pc-window')
+    await click('收藏家里的电脑')
+    await click('收藏')
+    await p.waitForSelector('.library-device')
+    test(
+      (await p.locator('.library-device').count()) === 2 &&
+        (await p.locator('.hub-tabs button').nth(2).getAttribute('aria-pressed')) === 'true',
+      '首页星标不发起连接，收藏入口只展示已收藏的设备',
+    )
+    await click('取消收藏家里的电脑')
+    await p
+      .getByRole('navigation', { name: '电脑客户端菜单' })
+      .getByRole('button', { name: '远程控制' })
+      .click()
+    await p.getByLabel('远程设备码').press('ArrowDown')
+    await p.locator('.recent-list button:first-of-type:focus').waitFor()
+    await p.keyboard.press('ArrowDown')
+    await p.locator('.recent-list button:nth-of-type(2):focus').waitFor()
+    await p.keyboard.press('Escape')
+    test(
+      (await hidden('.recent-list')) && (await p.locator('.device-input input:focus').isVisible()),
+      '键盘收起设备列表并返回输入框',
+    )
     await click('发起连接')
     await expectText('请输入 9 位数字设备码')
     await fill('远程设备码', '862 459 731')
@@ -59,7 +81,7 @@ const suites = {
       '可从列表选择设备码',
     )
     await click('仅观看')
-    await click('发起连接')
+    await click('发起连接 · 仅观看')
     await click('填入演示验证码 681429')
     await click('确认连接')
     await p.waitForSelector('.read-only')
@@ -157,6 +179,7 @@ const suites = {
     await expectText('第一天')
     await click('关闭对话框')
     await click('连接记录')
+    await p.waitForSelector('.event-row')
     test((await p.locator('.event-row').count()) >= 5, '会话记录包含刚才的会话')
     await click('手机 App')
     await click('连接工作室的 Mac')
@@ -174,6 +197,7 @@ const suites = {
     await click('收藏家里的电脑')
     await click('清空搜索')
     await p.locator('.hub-tabs button').nth(2).click()
+    await p.locator('.hub-tabs button:nth-child(3)[aria-pressed="true"]').waitFor()
     test((await p.locator('.library-device').count()) === 2, '收藏设备和筛选')
     await click('家里的电脑的更多选项')
     await click('重命名')
@@ -205,12 +229,25 @@ const suites = {
     await click('搜索设备')
     await fill('搜索设备', '旅行')
     test((await p.locator('.mobile-list .device-row').count()) === 1, '手机搜索')
+    await p.keyboard.press('Escape')
+    test((await p.getByLabel('搜索设备').inputValue()) === '', '按 Esc 先清空搜索词')
+    await p.keyboard.press('Escape')
+    await p.locator('.mobile-top button[aria-label="搜索设备"]:focus').waitFor()
+    await click('搜索设备')
+    await fill('搜索设备', '旅行')
     await click('只看在线')
     await expectText('没有匹配的设备')
     await click('重置筛选')
     await click('取消')
     await click('发起连接')
     await shot('mobile-quick')
+    await p.getByLabel('远程设备码').press('ArrowDown')
+    await p.locator('.recent-list button:first-of-type:focus').waitFor()
+    await p.keyboard.press('Escape')
+    test(
+      (await hidden('.recent-list')) && (await p.getByRole('dialog').isVisible()),
+      '收起设备列表时保留快速连接弹窗',
+    )
     await p.locator('.sample-pick button').first().click()
     await p.getByRole('dialog').getByRole('button', { name: '发起连接' }).click()
     await click('填入演示验证码 681429')
@@ -331,9 +368,10 @@ const suites = {
     await click('下载中心')
     await click('iOS')
     await shot('save-demo')
-    await click('在线体验')
-    test(await p.locator('.mobile-app').isVisible(), '在线体验默认进入手机端')
-    await p.waitForSelector('.session')
+    await p.getByRole('dialog', { name: '下载中心' }).getByRole('button', { name: '在线体验' }).click()
+    // 连接成功会用远程桌面替换设备列表，直接核对手机内的会话和当前设备。
+    await p.waitForSelector('.phone-body .session.handheld')
+    test(p.url().endsWith('#app/remote/526918370/control'), '从 iOS 入口进入手机端远程体验')
     await end()
     await expectText('远程控制')
   },

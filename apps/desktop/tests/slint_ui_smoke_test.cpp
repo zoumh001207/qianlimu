@@ -974,6 +974,9 @@ bool VerifyWorkbenchActions() {
     if (id == "987 654 321") ++connections;
   });
   click(185, kHomeCardsY + 103);
+  if (copies != 0) return failed("设备码为空时不可复制");
+  window->set_local_id("862 459 731");
+  click(345, kHomeCardsY + 103);
   click(246, kHomeCardsY + 177);
   click(302, kHomeCardsY + 177);
   click(330, kHomeCardsY + 177);
@@ -1004,14 +1007,14 @@ bool VerifyWorkbenchActions() {
   click(width - 38, 26);
   click(width - 78, 64);
   if (!window->get_settings_open()) return failed("设置入口");
-  // Both tabs must remain at the same position, including with a save error.
-  click(width / 2 + 87, kHomeHeight / 2 - 147);
+  // 两个分页位于工作区顶部，报错后也不能移动。
+  click(width / 2 + 87, 76);
   if (window->get_settings_tab() != 1) return failed("设置分页");
-  click(width / 2 - 87, kHomeHeight / 2 - 147);
+  click(width / 2 - 87, 76);
   if (window->get_settings_tab() != 0) return failed("常规分页");
-  click(width / 2 + 87, kHomeHeight / 2 - 147);
+  click(width / 2 + 87, 76);
   window->set_gallery_settings_error("Unable to save settings. Please try again.");
-  click(width / 2 - 87, kHomeHeight / 2 - 147);
+  click(width / 2 - 87, 76);
   if (window->get_settings_tab() != 0) return failed("保存失败");
   window->set_gallery_settings_error("");
   window->set_settings_open(false);

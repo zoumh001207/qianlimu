@@ -34,7 +34,23 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: clamp(16px, 2vw, 30px);
+}
+.header-account {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  min-height: 44px;
+  font-weight: 580;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.header-account:hover,
+.nav-account:hover {
+  color: var(--blue);
+}
+.nav-account {
+  display: none;
 }
 .site-nav {
   display: flex;
@@ -79,7 +95,7 @@
 }
 .site .try-btn {
   font-size: 15px;
-  min-height: 43px;
+  min-height: 44px;
   padding: 0 21px;
   gap: 7px;
   border-radius: 11px;
@@ -131,15 +147,15 @@
   z-index: 2;
   width: 42%;
   flex: none;
-  padding: 14px 0 0 0.4%;
+  padding: 14px 0 0;
 }
 .hero h1 {
   font-size: clamp(64px, 5.35vw, 82px);
   font-weight: 825;
   line-height: 1.2;
-  letter-spacing: -0.058em;
+  letter-spacing: -0.042em;
   color: #0b1933;
-  margin-left: -0.058em;
+  margin-left: -0.04em;
   white-space: nowrap;
 }
 .hero h1 .final-stop {
@@ -161,15 +177,11 @@
 }
 .hero-actions {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  margin: 35px 0 0;
+  gap: 14px;
+  margin: 32px 0 0;
 }
-.hero-try {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+.hero-actions .try-mobile {
+  display: none;
 }
 .hero-actions .btn {
   font-size: clamp(15px, 1.16vw, 18px);
@@ -209,39 +221,22 @@
 .os-line {
   display: flex;
   align-items: center;
-  gap: clamp(7px, 0.77vw, 14px);
-  margin: 19px 0 0 -4px;
-  color: #526680;
+  gap: clamp(12px, 1.25vw, 20px);
+  margin-top: 14px;
+  color: #3f5878;
 }
 .os-line > button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 29px;
-  height: 38px;
-}
-.os-line > button:not(.all-os):nth-child(2) svg {
-  margin-top: -2px;
-  width: 22px;
-  height: 22px;
-}
-.os-line > button:nth-child(4) svg {
-  width: 26px;
-  height: 24px;
-}
-.os-line > button:hover {
-  color: var(--blue);
-}
-.os-line > i {
-  width: 1px;
-  height: 15px;
-  background: #bccde1;
-  margin: 0 5px;
-}
-.os-line .all-os {
+  gap: 5px;
+  min-height: 44px;
   font-size: 14px;
-  font-weight: 510;
-  gap: 4px;
+  font-weight: 580;
+  border-radius: 5px;
+}
+.os-line > button:is(:hover, :focus-visible) {
+  color: var(--blue);
 }
 .hero-art {
   width: 60.3%;
@@ -273,7 +268,8 @@
   text-align: left;
   min-height: 78px;
   position: relative;
-  white-space: nowrap;
+  border-radius: 12px;
+  scroll-margin-top: calc(var(--nav) + 10px);
 }
 .feature:first-child {
   justify-content: flex-start;
@@ -302,7 +298,7 @@
 }
 .feature small {
   font-size: clamp(13px, 1vw, 15.5px);
-  color: #63728c;
+  color: #50617b;
   font-weight: 450;
 }
 .feature-art {
@@ -334,6 +330,7 @@
   line-height: 1.36;
   font-weight: 760;
   letter-spacing: -0.04em;
+  text-wrap: balance;
 }
 .scenes h2 {
   text-align: center;
@@ -399,6 +396,13 @@
 .scenario .link {
   font-size: 17px;
 }
+.site .link,
+.site-footer > :is(button, a),
+.official-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .help {
   display: grid;
   grid-template-columns: 33% 1fr;
@@ -426,11 +430,13 @@
   text-align: left;
   gap: 20px;
   padding: 24px 0;
+  scroll-margin-top: calc(var(--nav) + 10px);
 }
 .faq button[aria-expanded='true'] {
   color: var(--blue);
 }
 .faq button svg {
+  margin-inline-end: 6px;
   transition: transform 0.18s var(--smooth);
 }
 .faq button[aria-expanded='true'] svg {
@@ -526,10 +532,10 @@
     border-radius: 12px;
   }
   .os-line {
-    gap: 7px;
-    margin-top: 14px;
+    gap: 12px;
+    margin-top: 10px;
   }
-  .os-line .all-os {
+  .os-line > button {
     font-size: 13px;
   }
   .hero-art {
@@ -571,9 +577,11 @@
     font-size: 14px;
   }
   .site .try-btn {
-    min-height: 41px;
     font-size: 14px;
     padding: 0 15px;
+  }
+  .header-account {
+    font-size: 14px;
   }
   .hero-layout {
     min-height: 493px;
@@ -601,11 +609,15 @@
     gap: 9px;
   }
   .os-line {
+    gap: 10px;
+  }
+  .os-line > button {
+    font-size: 12px;
     gap: 4px;
   }
-  .os-line > button > svg {
-    width: 17px;
-    height: 17px;
+  .os-line > button svg {
+    width: 15px;
+    height: 15px;
   }
   .features {
     padding: 32px 0;
@@ -640,9 +652,22 @@
   }
   .mobile-toggle {
     display: inline-flex;
+    width: 44px;
+    height: 44px;
   }
   .site-h-actions {
     margin-right: -9px;
+    gap: 6px;
+  }
+  .header-account {
+    display: none;
+  }
+  .nav-account {
+    display: flex;
+    align-items: center;
+    min-height: 50px;
+    font-weight: 550;
+    color: #283953;
   }
   .site-nav {
     display: none;
@@ -656,6 +681,9 @@
     left: 0;
     right: 0;
     height: auto;
+    max-height: calc(100dvh - var(--nav));
+    overflow: auto;
+    overscroll-behavior: contain;
     z-index: 20;
     padding: 12px 5% 20px;
   }
@@ -684,8 +712,7 @@
     justify-content: center;
   }
   .hero-actions .btn {
-    font-size: 13px;
-    padding: 0 12px;
+    padding: 0 10px;
   }
   .hero-actions {
     gap: 8px;
@@ -694,7 +721,7 @@
     width: 45%;
   }
   .hero-copy > p {
-    font-size: 13px;
+    font-size: 14px;
   }
   .hero h1 {
     font-size: 48px;
@@ -733,10 +760,9 @@
     font-size: 20px;
   }
   .site .try-btn {
-    font-size: 13px;
+    font-size: 14px;
     padding: 0 13px;
     gap: 4px;
-    min-height: 37px;
     border-radius: 10px;
   }
   .site .try-btn svg {
@@ -754,8 +780,8 @@
   }
   .hero-layout {
     flex-direction: column;
-    gap: 19px;
-    padding: 43px 0 34px;
+    gap: 10px;
+    padding: 35px 0 30px;
     min-height: auto;
   }
   .hero-copy {
@@ -773,16 +799,21 @@
     line-height: 1.19;
   }
   .hero-copy > p {
-    font-size: clamp(13px, 3.45vw, 16px);
+    font-size: clamp(14px, 3.85vw, 16px);
     margin-top: 17px;
     line-height: 1.72;
   }
   .hero-actions {
-    margin-top: 23px;
+    margin-top: 21px;
     gap: 11px;
-    flex-direction: row;
     width: 100%;
     max-width: 420px;
+  }
+  .hero-actions .try-pc {
+    display: none;
+  }
+  .hero-actions .try-mobile {
+    display: inline-flex;
   }
   .hero-actions .btn {
     flex: 1 1 0;
@@ -795,23 +826,10 @@
     border-radius: 12px;
   }
   .os-line {
-    margin: 9px 0 0;
+    margin: 6px 0 0;
+    width: min(100%, 385px);
+    justify-content: space-between;
     gap: 6px;
-    max-width: 100%;
-  }
-  .os-line .all-os {
-    font-size: 12px;
-  }
-  .os-line > button {
-    height: 38px;
-  }
-  .os-line > button:not(.all-os):nth-child(2) svg {
-    width: 19px;
-    height: 19px;
-  }
-  .os-line > button:nth-child(4) svg {
-    width: 23px;
-    height: 23px;
   }
   .hero-art {
     width: 100%;
@@ -835,7 +853,7 @@
     width: 43px;
   }
   .feature small {
-    font-size: 11px;
+    font-size: 12px;
   }
   .feature strong {
     font-size: 15px;
@@ -844,7 +862,7 @@
     display: none;
   }
   .site h2 {
-    font-size: 26px;
+    font-size: clamp(21px, 6.6vw, 26px);
   }
   .scene-tabs {
     margin: 22px 0 29px;
@@ -852,7 +870,7 @@
   }
   .scene-tabs button {
     font-size: 14px;
-    padding: 7px 12px;
+    padding: 7px clamp(7px, 2.8vw, 12px);
   }
   .scenes {
     padding: 46px 0 53px;
@@ -944,56 +962,47 @@
   }
   .hero-copy > p {
     letter-spacing: 0;
-    font-size: 12.5px;
+    font-size: 14px;
+  }
+  .os-line > button {
+    flex-direction: column;
+    min-width: 56px;
+    min-height: 52px;
+    gap: 2px;
+  }
+  .os-line > button svg {
+    width: 18px;
+    height: 18px;
   }
   .feature {
-    gap: 5px;
-  }
-  .feature small {
-    font-size: 10px;
+    flex-direction: column;
+    text-align: center;
+    gap: 4px;
   }
   .feature-art {
     width: 39px;
-  }
-  .site h2 {
-    font-size: 23px;
   }
 }
 
 /* 官网保留真实的账号、内测与权利入口，下载的演示文件只显示离线功能。 */
 .official-links {
   border-top: 1px solid var(--stroke);
-  padding: 21px 0 30px;
+  padding: 14px 0 20px;
   display: flex;
-  gap: 12px 24px;
+  gap: 0 24px;
   flex-wrap: wrap;
   font-size: 13px;
   color: var(--mid);
 }
 .site .official-account,
-.official-links a,
-.package-channel {
+.official-links a {
   color: inherit;
   text-decoration: none;
 }
 .site .official-account:hover,
-.official-links a:hover,
-.package-channel:hover {
+.official-links a:hover {
   color: var(--blue);
   text-decoration: underline;
-}
-.package-channel {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  align-items: center;
-  color: var(--blue);
-  margin-top: 16px;
-  min-height: 46px;
-  border-radius: 12px;
-  background: #edf4ff;
-  font-size: 14px;
-  font-weight: 600;
 }
 .site .official-account {
   font-weight: 580;
@@ -1037,6 +1046,6 @@ body:has(.preview) .public-record {
     margin-left: auto;
   }
   .official-links {
-    gap: 15px 22px;
+    gap: 0 20px;
   }
 }

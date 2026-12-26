@@ -56,12 +56,67 @@ try {
   await p.locator('#orbit-notes').fill('只留在当前浏览器')
   assert.equal(await p.locator('#orbit-monitor-notes').inputValue(), '只留在当前浏览器')
   await p.goto(url + '#home')
+  for (const [os, count] of [
+    ['Windows', 2],
+    ['macOS', 2],
+    ['Linux', 2],
+    ['Android', 1],
+  ]) {
+    await button('选择 ' + os + ' 客户端').click()
+    const dialog = p.getByRole('dialog', { name: '下载中心' })
+    assert.equal(
+      await dialog.getByRole('button', { name: os, exact: true }).getAttribute('aria-pressed'),
+      'true',
+    )
+    assert.equal(await dialog.locator('a[download] small').count(), count)
+    assert.match(await dialog.locator('a[download] small').first().innerText(), /[\d.]+ MiB/)
+    assert.equal(
+      await dialog.getByText('安装说明与校验值').getAttribute('href'),
+      '/download/#' + os.toLowerCase(),
+    )
+    await p.keyboard.press('Escape')
+  }
   await button('下载中心').click()
-  assert.match(await p.getByRole('link', { name: /下载便携版/ }).getAttribute('href'), /^\/dl\/qianlimu-win-x64-portable-[\w.-]+\.zip$/)
+  await button('Windows').click()
+  assert.match(
+    await p.getByRole('link', { name: /下载便携版/ }).getAttribute('href'),
+    /^\/dl\/qianlimu-win-x64-portable-[\w.-]+\.zip$/,
+  )
   await button('Android').click()
-  assert.match(await p.getByRole('link', { name: /下载 APK/ }).getAttribute('href'), /^\/dl\/qianlimu-android-arm64-[\w.-]+\.apk$/)
-  await p.goto(url + 'download/')
+  assert.match(
+    await p.getByRole('link', { name: /下载 APK/ }).getAttribute('href'),
+    /^\/dl\/qianlimu-android-arm64-[\w.-]+\.apk$/,
+  )
+  await p.getByText('安装说明与校验值').click()
+  await p.waitForURL(url + 'download/#android')
+  await p.locator('#android summary').click()
+  assert.equal(await p.locator('[data-digest]').count(), 7)
+  const checksum = await p.locator('#android .digest-value code').innerText()
+  assert.match(checksum, /^[a-f0-9]{64}$/)
+  // 隔离系统剪贴板，分别验证复制成功和无权限时手动选择的内容。
+  await p.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value) => {
+          window.copiedValue = value
+        },
+      },
+    }),
+  )
+  await p.locator('#android [data-digest]').click()
+  assert.equal(await p.evaluate(() => window.copiedValue), checksum)
+  await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+  await p.locator('#android [data-digest]').click()
+  assert.equal(await p.evaluate(() => window.getSelection().toString()), checksum)
   await p.getByRole('navigation', { name: '主导航' }).getByText('使用教程').click()
+  await p.setViewportSize({ width: 375, height: 812 })
+  await p.locator('.contents-toggle').click()
+  await p.locator('.contents a[href="#remote"]').click()
+  await p.waitForURL(url + 'guide/#remote')
+  assert.equal(await p.locator('.contents-toggle').getAttribute('aria-expanded'), 'false')
+  assert.ok(await p.locator('#remote').evaluate((node) => node.getBoundingClientRect().top >= 0))
+  await p.setViewportSize({ width: 1440, height: 900 })
   await p.locator('.guide-tour summary').click()
   // 指示框应覆盖新版客户端的实际控件，桌面和手机教程共用同一张原图。
   for (const width of [1440, 390]) {

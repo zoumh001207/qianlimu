@@ -16,6 +16,11 @@
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-desktop" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+    <symbol id="i-devices" viewBox="0 0 24 24"><rect x="15" y="8" width="7" height="13" rx="1.5"/><path d="M19 5V4a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h9m-4 0v4m-3 0h7"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/></symbol>
   </svg>
 
   <header class="top">
@@ -28,19 +33,20 @@
 
   <section class="gate" id="gate" aria-live="polite">
     <div class="gate-card">
+      <svg class="icon gate-icon" aria-hidden="true"><use href="#i-lock"/></svg>
       <h1 id="gate-title">正在确认管理员身份</h1>
       <p id="gate-copy">请稍候。管理端使用账号中心的登录状态，不另设密码。</p>
       <a class="btn primary" id="gate-login" href="/account/" hidden>前往账号中心登录</a>
+      <button class="btn" id="retry" type="button" hidden>重新加载</button>
     </div>
   </section>
 
   <div class="shell" id="shell" hidden>
     <aside class="rail">
       <nav aria-label="管理栏目">
-        <button type="button" data-view="overview" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>概览</button>
-        <button type="button" data-view="users"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>用户</button>
+        <button type="button" data-view="overview" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>运营概览</button>
+        <button type="button" data-view="users"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>用户管理</button>
       </nav>
-      <p class="rail-note">停用、结束会话和删除都会立即生效。删除后不能恢复。</p>
     </aside>
 
     <main class="workspace">
@@ -50,17 +56,20 @@
         <div class="page-head">
           <div>
             <h1 id="overview-title">运营概览</h1>
-            <p>查看账号规模、登录设备和当前会话。数字来自当前账号库。</p>
+            <p id="updated" role="status">正在读取账号数据…</p>
           </div>
           <button class="btn" type="button" id="refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
         </div>
-        <section class="stat-group" aria-labelledby="account-stats-title">
-          <h2 id="account-stats-title">账号</h2>
-          <div class="stats" id="account-stats"></div>
+        <section class="panel account-panel" aria-labelledby="account-stats-title">
+          <div class="panel-title">
+            <h2 id="account-stats-title">账号分布</h2>
+            <button class="text-action" type="button" data-filter="">查看全部用户<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          </div>
+          <div id="account-stats"></div>
         </section>
         <section class="stat-group" aria-labelledby="device-stats-title">
           <h2 id="device-stats-title">设备与会话</h2>
-          <div class="stats stats-three" id="device-stats"></div>
+          <div class="panel stats" id="device-stats"></div>
         </section>
       </section>
 
@@ -68,13 +77,14 @@
         <div class="page-head">
           <div>
             <h1 id="users-title">用户管理</h1>
-            <p>按昵称、账号 ID 或邮箱查找。打开详情后可改名、停用、结束会话或删除。</p>
+            <p id="result-count" role="status"></p>
           </div>
+          <button class="btn" type="button" id="refresh-users"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
         </div>
         <form class="toolbar" id="filters">
           <label class="search">
             <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-            <input type="search" id="q" name="q" placeholder="搜索昵称、账号 ID 或邮箱" maxlength="96" autocomplete="off">
+            <input type="search" id="q" name="q" aria-label="搜索昵称、账号 ID 或邮箱" placeholder="搜索昵称、账号 ID 或邮箱" maxlength="96" autocomplete="off">
           </label>
           <label class="filter">状态
             <select id="status" name="status">
@@ -84,42 +94,42 @@
             </select>
           </label>
           <button class="btn primary" type="submit">搜索</button>
+          <button class="btn" type="reset">重置</button>
         </form>
         <div class="panel table-panel">
           <div class="table-wrap">
-            <table>
+            <table aria-labelledby="users-title">
               <thead>
                 <tr>
-                  <th>用户</th>
-                  <th>邮箱</th>
-                  <th>状态</th>
-                  <th>设备 / 电脑 / 会话</th>
-                  <th>注册时间</th>
-                  <th>操作</th>
+                  <th scope="col">昵称与账号 ID</th>
+                  <th scope="col">邮箱</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">设备 / 电脑 / 会话</th>
+                  <th scope="col">注册时间</th>
+                  <th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody id="rows"></tbody>
             </table>
           </div>
           <div class="pager">
-            <button class="btn" type="button" id="prev">上一页</button>
-            <span id="pageinfo"></span>
-            <button class="btn" type="button" id="next">下一页</button>
+            <button class="btn" type="button" id="prev" disabled>上一页</button>
+            <span id="pageinfo" aria-live="polite"></span>
+            <button class="btn" type="button" id="next" disabled>下一页</button>
           </div>
         </div>
       </section>
     </main>
   </div>
 
-  <div class="drawer-mask" id="mask" hidden></div>
-  <aside class="drawer" id="detail" hidden aria-labelledby="detail-title"></aside>
+  <dialog class="drawer" id="detail" aria-labelledby="detail-title"></dialog>
 
-  <dialog id="confirm">
+  <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
     <form method="dialog">
       <h2 id="confirm-title">确认操作</h2>
       <p id="confirm-copy"></p>
       <div class="dialog-actions">
-        <button class="btn" value="cancel">取消</button>
+        <button class="btn" value="cancel" autofocus>取消</button>
         <button class="btn primary" id="confirm-go" value="ok">确认</button>
       </div>
     </form>

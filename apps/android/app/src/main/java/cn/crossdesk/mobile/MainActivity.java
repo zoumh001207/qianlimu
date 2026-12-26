@@ -462,7 +462,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private String connectionHint() {
-        return host.isEmpty() ? L10n.tr("IP 或域名") : L10n.tr("输入 9 位设备码");
+        return host.isEmpty() ? L10n.tr("IP 或域名") : L10n.tr("设备 ID、IP 或域名");
     }
 
     private EditText endpointInput() {
@@ -470,7 +470,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         value.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO
                 | android.view.inputmethod.EditorInfo.IME_FLAG_FORCE_ASCII);
-        value.setContentDescription(L10n.tr(host.isEmpty() ? "IP 或域名" : "设备 ID、IP 或域名"));
         value.setBackground(null);
         value.setTextSize(15);
         value.setHintTextColor(SECONDARY);
@@ -494,8 +493,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         String initial = workspace.draft == null ? preferences.getString("lastRemote", "") : workspace.draft;
         editor.setText(formatId(initial));
         editor.setOnFocusChangeListener((view, focused) -> {
-            GradientDrawable shape = ui.background(SURFACE_SOFT, 12);
-            if (focused) shape.setStroke(dp(2), BLUE);
+            GradientDrawable shape = ui.background(focused ? SURFACE : SURFACE_SOFT, 12);
+            if (focused) shape.setStroke(dp(2), 0xFF99C5FF);
             entry.setBackground(shape);
         });
         editor.setOnEditorActionListener((view, action, event) -> {
@@ -550,7 +549,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         panel.addView(top);
         ui.gap(panel, 10);
         EditText value = endpointInput();
-        value.setHint(L10n.tr(host.isEmpty() ? "IP 或域名" : "设备 ID、IP 或域名"));
         if (!add) value.setText(remote.getText().toString());
         ui.accountInput(value);
         panel.addView(value, ui.size(-1, 52));
@@ -845,31 +843,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             } else {
                 String section = browsing ? recentGroupLabel(recentFilter) : L10n.tr("其他设备");
                 LinearLayout bar = views.section(recentGrid, section + "  " + visible.size());
-                LinearLayout filter = row();
-                filter.setMinimumHeight(dp(48));
-                FrameLayout box = new FrameLayout(this);
-                GradientDrawable border = ui.background(workspace.onlineOnly ? BLUE : SURFACE, 4);
-                border.setStroke(Math.max(1, dp(1)), workspace.onlineOnly ? BLUE : FIELD_LINE);
-                box.setBackground(border);
-                if (workspace.onlineOnly) box.addView(ui.icon("tick", Color.WHITE),
-                        new FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER));
-                filter.addView(box, ui.size(14, 14));
-                TextView only = views.label(L10n.tr("只看在线"), 12, workspace.onlineOnly ? BLUE : SECONDARY, false);
-                only.setPadding(dp(6), 0, 0, 0);
-                filter.addView(only);
-                filter.setSelected(workspace.onlineOnly);
-                WorkspaceViews.command(filter, L10n.tr("只看在线"), () -> {
+                bar.addView(views.onlineFilter(workspace.onlineOnly, () -> {
                     workspace.onlineOnly = !workspace.onlineOnly;
                     renderRecentConnections();
-                });
-                bar.addView(filter, ui.size(-2, -2));
+                }), ui.size(-2, -2));
             }
             if (visible.isEmpty()) {
                 if (historyPage && !hasHistory) {
                     views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("成功连接后，这里会显示最近的远程设备。"));
                 } else {
-                    String hint = !historyPage && workspace.onlineOnly ? L10n.tr("没有在线设备")
-                            : workspace.searching && !query.isEmpty() ? L10n.tr("没有匹配的电脑") : L10n.tr("该分组暂无近期连接");
+                    String hint = workspace.searching && !query.isEmpty() ? L10n.tr("没有匹配的电脑")
+                            : !historyPage && workspace.onlineOnly ? L10n.tr("没有在线设备") : L10n.tr("该分组暂无近期连接");
                     TextView empty = views.label(hint, 14, SECONDARY, false);
                     empty.setGravity(Gravity.CENTER);
                     empty.setBackground(ui.background(SURFACE, 18));
@@ -949,8 +933,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 : "linux".equals(platform) ? "Linux" : "android".equals(platform) ? "Android" : "";
         String identity = direct ? id : formatId(id);
         String groups = TextUtils.join(" · ", RecentConnections.groups(item));
-        String subtitle = details || os.isEmpty() ? identity : os;
-        if (!groups.isEmpty()) subtitle += " · " + groups;
+        String subtitle = !featured && (details || os.isEmpty()) ? identity : os;
+        if (!groups.isEmpty()) subtitle = subtitle.isEmpty() ? groups : subtitle + " · " + groups;
         String description = L10n.tr("连接 ") + title + "，" + identity
                 + (remembered ? L10n.tr("，已保存密码") : "") + "，" + status;
         Runnable open = () -> openRecent(id, connectViewOnly);

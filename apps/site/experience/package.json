@@ -6,7 +6,7 @@
     "build": "tsc --noEmit && node build.mjs",
     "test": "node checks/flows.mjs && node checks/linked.mjs && node checks/details.mjs",
     "verify": "npm run build && npm test && node checks/layout.mjs && node checks/audit.mjs && npm run test:website",
-    "test:website": "node checks/website.mjs",
+    "test:website": "node checks/website.mjs && node checks/admin.mjs",
     "format": "prettier --write src build.mjs checks/*.mjs"
   },
   "type": "commonjs",

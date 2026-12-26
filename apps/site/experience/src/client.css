@@ -419,6 +419,7 @@
 }
 .device-input input::placeholder {
   font-size: 14px;
+  color: var(--mid);
   font-weight: 440;
   letter-spacing: 0;
 }
@@ -426,8 +427,8 @@
   border-color: #ec7283;
 }
 .device-input .icon-btn {
-  width: 28px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
 }
 .field-error {
   color: #c6273e;
@@ -439,6 +440,9 @@
   position: absolute;
   z-index: 2;
   top: calc(100% + 7px);
+  max-height: min(280px, 46dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   left: 0;
   width: 100%;
   border-radius: 13px;
@@ -456,6 +460,7 @@
 }
 .recent-list button {
   width: 100%;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -473,7 +478,8 @@
   font-size: 12px;
   letter-spacing: 0.02em;
 }
-.recent-list button:hover {
+.recent-list button:hover,
+.recent-list button:focus-visible {
   background: var(--tint);
   color: var(--blue);
 }
@@ -497,7 +503,7 @@
   display: block;
   width: 15px;
   height: 15px;
-  border: 1px solid #a9b8ca;
+  border: 1px solid #7e90ac;
   border-radius: 50%;
 }
 .mode-select button.chosen {
@@ -516,8 +522,16 @@
   margin: clamp(21px, 3.35vh, 40px) 0 15px;
 }
 .section-title .plain-action {
-  gap: 3px;
-  color: #506582;
+  gap: 4px;
+  min-height: 32px;
+  color: var(--mid);
+}
+.section-title .favorites-link {
+  margin-left: auto;
+  padding: 0 6px;
+}
+.section-title .plain-action:hover {
+  color: var(--blue);
 }
 .device-cards {
   display: grid;
@@ -525,6 +539,7 @@
   gap: clamp(14px, 1.4vw, 22px);
 }
 .device-card {
+  position: relative;
   border-radius: 15px;
   box-shadow: 0 4px 13px #22375607;
   overflow: hidden;
@@ -537,6 +552,29 @@
 }
 .device-card:hover {
   box-shadow: 0 6px 20px #1d386314;
+}
+.device-card > .favorite {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border-radius: 50%;
+  color: #425671;
+}
+.device-card > .favorite svg {
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  background: #fffffff2;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px #13203f21;
+}
+.device-card > .favorite:hover svg,
+.device-card > .favorite.favorited svg {
+  background: #fff;
+  color: #b76a00;
 }
 .card-image {
   position: relative;
@@ -576,7 +614,7 @@
   top: 12px;
   left: 12px;
   z-index: 1;
-  background: #0a214c85;
+  background: #0a214cbd;
   color: white;
   font-size: 11.5px;
   padding: 4px 10px;
@@ -1379,6 +1417,11 @@
   .device-input input {
     height: 43px;
     font-size: 16px;
+  }
+  .device-input .icon-btn,
+  .section-title .plain-action {
+    min-width: 44px;
+    min-height: 44px;
   }
   .mode-select button {
     min-height: 32px;

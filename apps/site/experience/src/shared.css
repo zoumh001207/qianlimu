@@ -328,24 +328,30 @@
   background: #edf3ff;
   color: var(--blue);
 }
-.package-desc {
+.pop-download .dialog-actions .btn {
+  min-height: 60px;
+  padding: 8px;
+  text-align: left;
+}
+.pop-download .dialog-actions small {
+  display: block;
+  font-size: 12px;
+  font-weight: 520;
+  margin-top: 2px;
+}
+.package-links {
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 14px;
-  border-radius: 15px;
-  background: var(--faint);
-  padding: 16px;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  margin-top: 14px;
 }
-.package-desc span {
-  display: grid;
-  gap: 3px;
+.package-links .link {
+  min-height: 44px;
 }
-.package-desc b {
-  font-size: 15px;
-}
-.package-desc small {
-  font-size: 13px;
-  color: var(--mid);
+.pop-download:has(.package-links .link) {
+  padding-bottom: 12px;
 }
 .device-summary {
   display: flex;
@@ -836,7 +842,7 @@
     gap: 4px;
   }
   .choose-os button {
-    font-size: 11px;
+    font-size: 12px;
     min-height: 71px;
     border-radius: 10px;
   }
@@ -892,6 +898,11 @@
     padding-bottom: max(24px, env(safe-area-inset-bottom));
   }
 }
+@media (max-width: 380px) {
+  .pop-download {
+    padding-inline: 16px;
+  }
+}
 @media (max-width: 360px) {
   .popup {
     padding: 16px;
@@ -900,8 +911,15 @@
     padding: 0 5px;
     font-size: 13px;
   }
+  .choose-os {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
   .choose-os button {
-    font-size: 10px;
+    grid-column: span 2;
+    min-height: 64px;
+  }
+  .choose-os button:nth-last-child(-n + 2) {
+    grid-column: span 3;
   }
   .embedded .popup {
     padding: 16px;
