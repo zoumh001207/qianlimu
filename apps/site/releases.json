@@ -1,7 +1,8 @@
 {
+  "version": "1.7.11",
   "build": "20261226",
-  "manifest": "SHA256SUMS-1.7.10-20261226.txt",
-  "manifestSha256": "c0a5dd4854329e227a1fb6959d438f6124b3682d91f560c12114da54c8d31081",
+  "manifest": "SHA256SUMS-1.7.11-20261226.txt",
+  "manifestSha256": "640e5eab2080b22c1c29ea384299320cfcce967bb04b801555c154057088e8e4",
   "files": {
     "legacy_android": {
       "name": "qianlimu-android-arm64-v1.7.10-20261215-debug-ba9d542e.apk",
@@ -14,24 +15,24 @@
       "sha256": "ba9d542e79771d5eaf0a024c5175eca4b8d3aa916141eeb184a85d726b774b8a"
     },
     "mac_arm": {
-      "name": "qianlimu-macos-arm64-v1.7.10-20261226.pkg",
-      "bytes": 34224996,
-      "sha256": "27aed37fb4201a6f684341f5dc874efc88c03f1ec057e9ee2f6077c8ccec42f3"
+      "name": "qianlimu-macos-arm64-v1.7.11-20261226.pkg",
+      "bytes": 34232322,
+      "sha256": "4ee2f48289a1ecaf28e43769a9ef9fc307adfed12fccb8c2c7ab4fdf913084e3"
     },
     "mac_intel": {
-      "name": "qianlimu-macos-x64-v1.7.10-20261226.pkg",
-      "bytes": 37244239,
-      "sha256": "cc382cf9aeca5284ecc3793d05cd00a75880140580739f7238eac0e613153519"
+      "name": "qianlimu-macos-x64-v1.7.11-20261226.pkg",
+      "bytes": 37257069,
+      "sha256": "3d3929ca1b323426013ed42bff6b5250705b0398e19d99481091c8d43b22556d"
     },
     "linux_amd64": {
-      "name": "qianlimu-linux-amd64-v1.7.10-20261226.deb",
-      "bytes": 30949304,
-      "sha256": "fc1196e83bfe882a2936fefe78933db7d5ddc3402a6b71085fa2282219ead92f"
+      "name": "qianlimu-linux-amd64-v1.7.11-20261226.deb",
+      "bytes": 30950604,
+      "sha256": "d4592bbb9aaee4772cce5d80904e4448a3aae0c3020ab643f54a2de42faa944e"
     },
     "linux_arm64": {
-      "name": "qianlimu-linux-arm64-v1.7.10-20261226.deb",
-      "bytes": 28940616,
-      "sha256": "fcd1f7168e53c4d72e0c0b4a77b22dbc6cde9a0c51ac8c9f03eaeb8a296a2c38"
+      "name": "qianlimu-linux-arm64-v1.7.11-20261226.deb",
+      "bytes": 28942136,
+      "sha256": "b75b67cdbcac95b4f5b36bf9f49cefeb3c9257da32b3ffd3817023269f1fbcbf"
     },
     "legacy_source": {
       "name": "qianlimu-source-v1.7.10-20261215.tar.gz",
@@ -49,14 +50,14 @@
       "sha256": "4081a723e7ea0f690df2a95ddb4f4d9e36aa58ebe118f49305de851af8b9112f"
     },
     "installer": {
-      "name": "qianlimu-win-x64-v1.7.10-20261226.exe",
-      "bytes": 29187606,
-      "sha256": "d8b082b0e40848026c4cf722965c990e008762f9f025b300ada55f315c5d004d"
+      "name": "qianlimu-win-x64-v1.7.11-20261226.exe",
+      "bytes": 29186140,
+      "sha256": "49d83ebf819ce97b0cae8c088b26638fda124302ec275a636615f91c205f11fc"
     },
     "portable": {
-      "name": "qianlimu-win-x64-portable-v1.7.10-20261226.zip",
-      "bytes": 38836557,
-      "sha256": "596d38ed65e8a40c9731062feb5c4564168631a45f632f197af4c33c3a826fed"
+      "name": "qianlimu-win-x64-portable-v1.7.11-20261226.zip",
+      "bytes": 38842484,
+      "sha256": "5faa55b94e024fd14441730cec1dd3bd473f01d78ee48e077282da075d7468d2"
     },
     "android": {
       "name": "qianlimu-android-arm64-v1.7.10-20261226.apk",
@@ -64,6 +65,41 @@
       "sha256": "ff4b4478126496c2ac9de5ecc37f33c94937ac020ee6aed4af4e0751192fcbb3"
     },
     "source": {
+      "name": "qianlimu-source-v1.7.11-20261226.tar.gz",
+      "bytes": 42101832,
+      "sha256": "f0302da259f95e525d08df14dce2cd9e3e12931d904c6e7912a840bc71b1bc2f"
+    },
+    "previous_mac_arm": {
+      "name": "qianlimu-macos-arm64-v1.7.10-20261226.pkg",
+      "bytes": 34224996,
+      "sha256": "27aed37fb4201a6f684341f5dc874efc88c03f1ec057e9ee2f6077c8ccec42f3"
+    },
+    "previous_mac_intel": {
+      "name": "qianlimu-macos-x64-v1.7.10-20261226.pkg",
+      "bytes": 37244239,
+      "sha256": "cc382cf9aeca5284ecc3793d05cd00a75880140580739f7238eac0e613153519"
+    },
+    "previous_linux_amd64": {
+      "name": "qianlimu-linux-amd64-v1.7.10-20261226.deb",
+      "bytes": 30949304,
+      "sha256": "fc1196e83bfe882a2936fefe78933db7d5ddc3402a6b71085fa2282219ead92f"
+    },
+    "previous_linux_arm64": {
+      "name": "qianlimu-linux-arm64-v1.7.10-20261226.deb",
+      "bytes": 28940616,
+      "sha256": "fcd1f7168e53c4d72e0c0b4a77b22dbc6cde9a0c51ac8c9f03eaeb8a296a2c38"
+    },
+    "previous_installer": {
+      "name": "qianlimu-win-x64-v1.7.10-20261226.exe",
+      "bytes": 29187606,
+      "sha256": "d8b082b0e40848026c4cf722965c990e008762f9f025b300ada55f315c5d004d"
+    },
+    "previous_portable": {
+      "name": "qianlimu-win-x64-portable-v1.7.10-20261226.zip",
+      "bytes": 38836557,
+      "sha256": "596d38ed65e8a40c9731062feb5c4564168631a45f632f197af4c33c3a826fed"
+    },
+    "previous_source": {
       "name": "qianlimu-source-v1.7.10-20261226.tar.gz",
       "bytes": 38956344,
       "sha256": "3e27513b0b67bc37d2fb63a0449acdcebf3637d4b7d5f91f4c9a52456af28da7"

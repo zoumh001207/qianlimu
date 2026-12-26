@@ -15,10 +15,10 @@ BRAND = ROOT / "apps/desktop/resources/brand"
 ORIGIN = "https://qlm.zoumh.com"
 OPERATOR = "千里目项目组"
 CONTACT = "498735193@qq.com"
-VERSION = "1.7.10"
 ACCOUNT_AGREEMENT = "2026-12-15.1"
 # 下载文件与站点目录分别挂载。清单绑定每批次的构建号、文件名和哈希，保留仍可访问的旧版。
 RELEASE = json.loads((SITE / "releases.json").read_text("utf-8"))
+VERSION = RELEASE["version"]
 PACKAGES = RELEASE["files"]
 DOWNLOADS = frozenset({item["name"] for item in PACKAGES.values()} | {RELEASE["manifest"], "SHA256SUMS.txt"})
 # 公开资源逐项列出，原始画稿、工作文件和生成说明不进入部署目录。
@@ -42,7 +42,7 @@ PAGES = {
 }
 # 邮件仅在用户的邮件应用内起草。模板中没有用户输入或来自网址的参数。
 DRAFTS = {
-    "source": ("申请对应源码", f"对应版本源码申请 · {VERSION}",
+    "source": ("申请对应源码", "对应版本源码申请",
                "请提供下列千里目客户端对应的完整源码、构建说明及许可文件。\n"
                f"版本或构建号（如 {VERSION}）\n平台及文件名（如知道）\n文件 SHA-256（选填）"),
     "feedback": ("写反馈邮件", "客服与问题反馈", "平台与版本\n遇到的问题\n复现步骤（选填）\n希望获得的帮助"),
@@ -61,24 +61,65 @@ def icon(name, extra=""):
     return f'<svg class="ico {extra}" aria-hidden="true"><use href="#i-{name}"/></svg>'
 
 
+def source_links(parts):
+    # 同一天可能同时发布多个版本。按版本和构建日期找到 Android 对应源码，统一发版时合并入口。
+    android = f'qianlimu-source-v{parts["android_version"]}-{parts["android_build"]}.tar.gz'
+    sources = {item["name"]: key for key, item in PACKAGES.items()
+               if item["name"].startswith("qianlimu-source-") and item["name"].endswith(".tar.gz")}
+    if android not in sources:
+        raise ValueError("缺少 Android 对应版本的源码")
+    android_key = sources[android]
+    desktop = "Windows、macOS 和 Linux"
+    labels = {"source": desktop if android_key != "source" else "Windows、Android、macOS 和 Linux",
+              "legacy_source": "Windows、Android 和 macOS"}
+    if android_key != "source":
+        labels[android_key] = "Android"
+    links = []
+    for key in dict.fromkeys(("source", android_key, *sources.values())):
+        label = labels.get(key, "历史客户端")
+        description = f'{label} {parts[key + "_version"]}'
+        if key == android_key and key != "source":
+            description += "（含同版桌面端）"
+        links.append(f'<a class="next" href="{parts[key + "_url"]}" download>{icon("download")} '
+                     f'{description} · {parts[key + "_build"]} · TAR.GZ · {parts[key + "_size"]}</a>\n'
+                     f'<code>SHA-256 {parts[key + "_sha"]}</code>')
+    return "\n".join(links)
+
+
 def download_parts():
     # 只允许明确列出的文件名。任何重复、异常扩展名或摘要不匹配都阻止构建。
     batch = RELEASE["build"]
-    records = sorted(PACKAGES.values(), key=lambda item: item["name"])
-    if (not re.fullmatch(r"\d{8}", batch) or RELEASE["manifest"] != f"SHA256SUMS-{VERSION}-{batch}.txt"
-            or len(DOWNLOADS) != len(records) + 2):
+    if (not re.fullmatch(r"\d+\.\d+\.\d+", VERSION) or not re.fullmatch(r"\d{8}", batch)
+            or RELEASE["manifest"] != f"SHA256SUMS-{VERSION}-{batch}.txt"
+            or len(DOWNLOADS) != len(PACKAGES) + 2):
         raise ValueError("下载版本或文件名重复，请核对发布清单")
     sums = ""
-    for item in records:
+    result = {"batch": batch, "sums": f'{ORIGIN}/dl/{RELEASE["manifest"]}'}
+    for key, item in sorted(PACKAGES.items(), key=lambda pair: pair[1]["name"]):
         name = item["name"]
-        if (not re.fullmatch(r"qianlimu-[A-Za-z0-9_-]+-v\d+\.\d+\.\d+-\d{8}(?:-[a-z0-9-]+)?\.(?:exe|zip|apk|pkg|deb|tar\.gz)", name)
+        release = re.fullmatch(r"qianlimu-[A-Za-z0-9_-]+-v(\d+\.\d+\.\d+)-(\d{8})(?:-[a-z0-9-]+)?\.(?:exe|zip|apk|pkg|deb|tar\.gz)", name)
+        if (not release
                 or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
                 or type(item["bytes"]) is not int or item["bytes"] <= 0):
             raise ValueError("下载文件名、大小或 SHA-256 无效")
+        result[key + "_version"], result[key + "_build"] = release.groups()
         sums += f'{item["sha256"]}  {name}\n'
     if hashlib.sha256(sums.encode()).hexdigest() != RELEASE["manifestSha256"]:
         raise ValueError("下载文件与校验清单不符")
-    result = {"batch": batch, "sums": f'{ORIGIN}/dl/{RELEASE["manifest"]}'}
+    # 只允许同一批桌面包。Android 可独立保留上一版，主下载入口禁止测试签名和未签名的文件名。
+    desktop = {"installer": ("win-x64", "exe"), "portable": ("win-x64-portable", "zip"),
+               "mac_arm": ("macos-arm64", "pkg"), "mac_intel": ("macos-x64", "pkg"),
+               "linux_amd64": ("linux-amd64", "deb"), "linux_arm64": ("linux-arm64", "deb"),
+               "source": ("source", "tar.gz")}
+    for key, (platform, extension) in desktop.items():
+        if PACKAGES[key]["name"] != f"qianlimu-{platform}-v{VERSION}-{batch}.{extension}":
+            raise ValueError("桌面客户端与源码版本不一致")
+    if PACKAGES["android"]["name"] != f'qianlimu-android-arm64-v{result["android_version"]}-{result["android_build"]}.apk':
+        raise ValueError("Android 下载文件名与正式发布格式不符")
+    # 旧测试包还保留过一个不带 debug 后缀的别名，重命名不能使它成为正式签名包。
+    if any(item["sha256"] == PACKAGES["android"]["sha256"] for item in PACKAGES.values()
+           if item["name"].endswith(".apk") and "-debug-" in item["name"]):
+        raise ValueError("Android 主下载与已知测试签名包相同")
     for key, item in PACKAGES.items():
         result[key + "_digest"] = (
             f'<code>{item["name"]}</code><div class="digest-value"><code>{item["sha256"]}</code>'
@@ -89,7 +130,17 @@ def download_parts():
                              ("size", f'{item["bytes"] / 1_048_576:.1f} MiB'),
                              ("sha", item["sha256"]), ("name", item["name"])):
             result[key + "_" + field] = value
+    result["source_links"] = source_links(result)
     return result
+
+
+def verify_home_downloads(script):
+    # 首页弹窗来自单独编译的脚本。过期脚本会让首页与下载中心指向不同版本。
+    names = {PACKAGES[key]["name"] for key in (
+        "portable", "installer", "android", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64")}
+    embedded = set(re.findall(r"qianlimu-[a-zA-Z0-9_.-]+\.(?:exe|zip|apk|pkg|deb)\b", script.decode("utf-8")))
+    if names != embedded:
+        raise ValueError("首页下载与清单不一致，请在 apps/site/experience 重新运行 npm run build")
 
 
 def draft(key):
@@ -232,6 +283,7 @@ def render():
         "desktop.png": ROOT / "docs/images/qianlimu-workspace-lan.png", "GPL-3.0.txt": ROOT / "LICENSE",
     }.items():
         files[name] = source.read_bytes()
+    verify_home_downloads(files["orbit.js"])
     files["portal.css"] = (PORTAL / "portal.css").read_bytes() + b"\n" + (SITE / "account.css").read_bytes()
     urls = "".join(f"<url><loc>{ORIGIN}{path_for(key)}</loc></url>\n" for key in PAGES)
     files["sitemap.xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n'

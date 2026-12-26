@@ -13,7 +13,11 @@ await mkdir('demo', { recursive: true })
 const releases = JSON.parse(await read('../releases.json'))
 const dl = (key, label) => {
   const { name, bytes } = releases.files[key]
-  return { label, file: name, size: (bytes / 1048576).toFixed(1) + ' MiB' }
+  const version = name.match(/-v(\d+\.\d+\.\d+)-\d{8}\.(?:exe|zip|apk|pkg|deb)$/)?.[1]
+  if (!version || (key !== 'android' && version !== releases.version)) {
+    throw new Error('请核对客户端下载版本 ' + name)
+  }
+  return { label, file: name, version, size: (bytes / 1048576).toFixed(1) + ' MiB' }
 }
 const downloads = {
   Windows: [dl('portable', '便携版'), dl('installer', '安装版')],

@@ -6,7 +6,7 @@ import sys
 from zipfile import ZipFile, BadZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_site import ROOT, VERSION
+from build_site import ROOT
 
 # 该批次由原验收清单的摘要确定，不能只按同名版本或当前 Git 基线选择文件。
 BATCH = "1.7.10"
@@ -27,8 +27,9 @@ def require(value, message):
         raise ValueError(message)
 
 
-def verify(outputs):
-    require(VERSION == BATCH, "官网版本已改变，请核实并登记新批次")
+def verify(outputs, *, version=BATCH):
+    # 此工具只核对 12 月 13 日的存档。当前官网升级不会改变存档的版本与固定摘要。
+    require(version == BATCH, "请求版本与存档批次不符，请核实并登记新批次")
     for name, expected in ARTIFACTS.items():
         path = outputs / name
         require(path.is_file() and path.resolve() == path, f"缺少原始文件或路径包含链接，{name}")

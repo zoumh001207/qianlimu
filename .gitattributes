@@ -8,6 +8,8 @@ PRIVACY.md text eol=lf
 apps/account/** text eol=lf
 # 官网按文件字节核对发布版本，固定资源与许可原文的检出换行，避免不同平台生成不同摘要。
 apps/site/** text eol=lf
+# 官网预览镜像需要逐字节匹配构建目录，保留各自的许可、文本与二进制格式。
+site-app/** -text
 apps/desktop/resources/brand/qianlimu.svg text eol=lf
 LICENSE text eol=crlf
 # 官网和交互演示的字体都要逐字节保留，不能套用上面的文本换行规则。

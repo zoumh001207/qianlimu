@@ -1,6 +1,6 @@
 <div class="page-head"><div class="wrap">
   <h1>下载中心</h1>
-  <p><span>千里目 $version 内测版（$batch）</span><span>无需登录即可下载</span></p>
+  <p><span>千里目内测版（$batch）</span><span>无需登录即可下载</span></p>
 </div></div>
 <div class="wrap downloads">
   <nav class="platform-jump" aria-label="选择平台">
@@ -8,7 +8,7 @@
   </nav>
   <div class="editions">
     <section id="windows">
-      <div class="edition-name"><span class="mark">$window</span><div><h2>Windows</h2><p>Windows 10 及以上 · x64</p></div></div>
+      <div class="edition-name"><span class="mark">$window</span><div><h2>Windows</h2><p>v$portable_version · Windows 10 及以上 · x64</p></div></div>
       <p class="edition-role">可控制其他设备，也可接受协助。首次使用推荐便携版，完整解压到新文件夹后运行 <code>QianLiMu.exe</code>。</p>
       <div class="advisory">$info <span>两个版本均未签名。请核对 SHA-256，并保持系统安全保护开启。</span></div>
       <div class="release-actions">
@@ -22,7 +22,7 @@
       </details>
     </section>
     <section id="android">
-      <div class="edition-name"><span class="mark">$phone</span><div><h2>Android</h2><p>Android 8.0 及以上 · ARM64</p></div></div>
+      <div class="edition-name"><span class="mark">$phone</span><div><h2>Android</h2><p>v$android_version · Android 8.0 及以上 · ARM64</p></div></div>
       <p class="edition-role">从手机或平板连接已授权的电脑。仅支持控制端，其他人无法通过千里目操控你的手机。</p>
       <div class="advisory">$info <span>已使用正式签名。如已安装测试签名版，请先备份数据。换用正式版需先卸载旧版，卸载会清除应用数据。</span></div>
       <div class="release-actions">
@@ -36,7 +36,7 @@
   </div>
   <div class="editions editions-secondary">
     <section id="macos">
-      <div class="edition-name"><span class="mark">$device</span><div><h2>macOS</h2><p>Apple 芯片或 Intel · PKG 安装包</p></div></div>
+      <div class="edition-name"><span class="mark">$device</span><div><h2>macOS</h2><p>v$mac_arm_version · Apple 芯片或 Intel · PKG 安装包</p></div></div>
       <p class="edition-role">在苹果菜单中打开「关于本机」，按显示的芯片或处理器选择对应版本。</p>
       <div class="advisory">$info <span>此版本未签名、未公证。打开前请核对来源和校验值。</span></div>
       <div class="release-actions">
@@ -50,7 +50,7 @@
       </details>
     </section>
     <section id="linux">
-      <div class="edition-name"><span class="mark">$code</span><div><h2>Linux</h2><p>Debian、Ubuntu · DEB 安装包</p></div></div>
+      <div class="edition-name"><span class="mark">$code</span><div><h2>Linux</h2><p>v$linux_amd64_version · Debian、Ubuntu · DEB 安装包</p></div></div>
       <p class="edition-role">用 <code>uname -m</code> 查看处理器架构。结果为 <code>x86_64</code> 选择 x86_64，<code>aarch64</code> 选择 ARM64。</p>
       <div class="advisory">$info <span>当前 DEB 安装包未签名。安装前请核对 SHA-256。</span></div>
       <div class="release-actions">

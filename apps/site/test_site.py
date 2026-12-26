@@ -212,8 +212,8 @@ class SiteChecks(unittest.TestCase):
             target.write_bytes(b"unrelated release")
             with self.assertRaisesRegex(ValueError, "文件与验收批次不匹配"):
                 verify_beta.verify(base)
-            with patch.object(verify_beta, "VERSION", "unknown"), self.assertRaisesRegex(ValueError, "官网版本"):
-                verify_beta.verify(base)
+            with self.assertRaisesRegex(ValueError, "请求版本与存档批次不符"):
+                verify_beta.verify(base, version="unknown")
             self.assertEqual(target.read_bytes(), b"unrelated release")
 
     def test_public_pages_keep_consent_and_private_actions_out(self):
@@ -267,16 +267,27 @@ class SiteChecks(unittest.TestCase):
         current = {packages[k]["name"] for k in
                    ("installer", "portable", "android", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64")}
         self.assertSetEqual(actual, current | {site.RELEASE["manifest"]})
-        for key in ("installer", "portable", "android", "source", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
+        for key in ("installer", "portable", "source", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
             self.assertIn(f'-v{site.VERSION}-{site.RELEASE["build"]}', packages[key]["name"])
+        android = re.fullmatch(r"qianlimu-android-arm64-v(\d+\.\d+\.\d+)-(\d{8})\.apk", packages["android"]["name"])
+        self.assertIsNotNone(android)
+        for platform in ("Windows", "macOS", "Linux", "Android"):
+            version = android[1] if platform == "Android" else site.VERSION
+            self.assertIn(f'<h2>{platform}</h2><p>v{version} · ', page.active)
+        self.assertIn(f'当前桌面版为 {site.VERSION}，Android 版为 {android[1]}', self.pages["guide/index.html"].active)
         self.assertIn("正式签名", page.active)
         self.assertIn("先卸载旧版", page.active)
         self.assertIn("macOS 和 Linux", page.active)
         self.assertIn("Linux DEB 安装包未签名", self.pages["terms/index.html"].active)
         self.assertIn("macOS 电脑", self.pages["guide/index.html"].active)
         self.assertIn("Linux 电脑", self.pages["guide/index.html"].active)
-        for key in ("source", "legacy_source"):
-            self.assertIn(packages[key]["sha256"], self.pages["open-source/index.html"].active)
+        sources = self.pages["open-source/index.html"]
+        for item in packages.values():
+            if item["name"].startswith("qianlimu-source-"):
+                self.assertIn(("a", site.ORIGIN + "/dl/" + item["name"]), sources.refs)
+                self.assertIn(item["sha256"], sources.active)
+        self.assertIn("CrossDesk v1.7.10", sources.active)
+        self.assertIn(f'qianlimu-source-v{android[1]}-{android[2]}.tar.gz', sources.active)
         self.assertIn("TAR.GZ", self.pages["open-source/index.html"].active)
         self.assertNotIn("· ZIP ·", self.pages["open-source/index.html"].active)
         with patch.dict(packages["android"], {"name": "../index.html"}):
@@ -285,6 +296,41 @@ class SiteChecks(unittest.TestCase):
         with patch.dict(packages["source"], {"sha256": "0" * 64}):
             with self.assertRaises(ValueError):
                 site.render()
+
+    def test_downloads_match_sources_across_versions(self):
+        # 保持清单有效，独立检查同日多版本、统一版本、缺少源码和非正式 APK 的处理。
+        def with_android(name):
+            with patch.dict(site.PACKAGES["android"], {"name": name}):
+                sums = "".join(f'{item["sha256"]}  {item["name"]}\n' for item in
+                               sorted(site.PACKAGES.values(), key=lambda i: i["name"]))
+                with patch.dict(site.RELEASE, {"manifestSha256": sha256(sums.encode()).hexdigest()}):
+                    return site.download_parts()["source_links"]
+
+        batch = site.RELEASE["build"]
+        current = f'qianlimu-android-arm64-v{site.VERSION}-{batch}'
+        unified = with_android(current + ".apk")
+        self.assertIn(f"Windows、Android、macOS 和 Linux {site.VERSION}", unified)
+        self.assertEqual(unified.count(site.PACKAGES["source"]["name"]), 1)
+        previous = site.PACKAGES["previous_source"]["name"]
+        mixed = with_android(previous.replace("-source-", "-android-arm64-").replace(".tar.gz", ".apk"))
+        self.assertIn(f'Windows、macOS 和 Linux {site.VERSION}', mixed)
+        self.assertIn(f'{previous}" download>', mixed)
+        self.assertIn('Android ' + previous.split("-v")[1].split("-")[0], mixed)
+        with self.assertRaisesRegex(ValueError, "对应版本的源码"):
+            with_android(f'qianlimu-android-arm64-v0.0.0-{batch}.apk')
+        with self.assertRaisesRegex(ValueError, "正式发布格式"):
+            with_android(current + "-debug.apk")
+        with patch.dict(site.PACKAGES["android"], {"sha256": site.PACKAGES["legacy_android"]["sha256"]}):
+            with self.assertRaisesRegex(ValueError, "测试签名包"):
+                with_android(current + ".apk")
+
+    def test_home_rejects_stale_or_extra_downloads(self):
+        script = self.files["orbit.js"]
+        name = site.PACKAGES["installer"]["name"].encode()
+        stale = b"qianlimu-win-x64-v0.0.0-20000101.exe"
+        for wrong in (script.replace(name, stale), script + b" " + stale):
+            with self.assertRaisesRegex(ValueError, "首页下载与清单不一致"):
+                site.verify_home_downloads(wrong)
 
     def test_release_verifier_rejects_other_files_redirects_and_truncation(self):
         payload = b"verified-package"

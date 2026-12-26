@@ -70,6 +70,12 @@ try {
     )
     assert.equal(await dialog.locator('a[download] small').count(), count)
     assert.match(await dialog.locator('a[download] small').first().innerText(), /[\d.]+ MiB/)
+    const version = await dialog.locator('.dialog-desc strong').innerText()
+    for (const link of await dialog.locator('a[download]').all()) {
+      const file = await link.getAttribute('href')
+      const match = file.match(/-(v\d+\.\d+\.\d+)-\d{8}\./)
+      assert.ok(match && version.startsWith(match[1] + ' 内测版'), file)
+    }
     assert.equal(
       await dialog.getByText('安装说明与校验值').getAttribute('href'),
       '/download/#' + os.toLowerCase(),

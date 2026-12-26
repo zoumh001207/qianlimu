@@ -182,6 +182,7 @@ function DownloadDemo({ initial }: { initial?: OS }) {
         ))}
       </div>
       <p className="dialog-desc" aria-live="polite">
+        {files.length > 0 && <strong>v{files[0].version} 内测版 · </strong>}
         {isWebsite ? packageInfo[os] : '离线演示仅使用虚拟设备。请在千里目官网下载客户端。'}
       </p>
       {files.length > 0 && (
