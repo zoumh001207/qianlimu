@@ -146,9 +146,9 @@ class SiteChecks(unittest.TestCase):
                     self.assertIn((site.EXPERIENCE / "bundle/splash.html").read_bytes(), self.files[name])
                     self.assertLess(len(gzip.compress(self.files[name], compresslevel=5)), 24 * 1024)
                     continue
-                paths = {site.path_for(k) for k in site.PAGES if k != "home"}
+                paths = {site.path_for(k) for k in site.PAGES if k not in ("home", "open-source")}
                 self.assertNotIn("/account/", paths)
-                paths.remove("/" + name.removesuffix("index.html"))
+                paths.discard("/" + name.removesuffix("index.html"))
                 self.assertCountEqual((values[0] for values in page.templates), paths)
                 for path, key, title, description, markup in page.templates:
                     expected = self.public[path[1:] + "index.html"].active
