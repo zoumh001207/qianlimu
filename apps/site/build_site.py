@@ -168,7 +168,7 @@ def account_page(index):
     # 保留账号页原有协议、勾选及验证码流程。公网补充网站入口，本地部署不依赖官网。
     index = replace_once(index, "<title>千里目 · 账号中心</title>",
                          '<meta name="robots" content="noindex">\n  <title>千里目 · 账号中心</title>')
-    index = replace_once(index, 'aria-label="返回千里目账号中心"', 'aria-label="返回千里目官网"')
+    index = replace_once(index, 'aria-label="返回千里目账号中心"', 'aria-label="千里目账号中心，返回千里目官网"')
     index = replace_once(index, '<p id="login-note"',
                          '<p class="region">本站使用境外服务器。<a href="/privacy/#providers" class="link" '
                          'target="_blank" rel="noopener noreferrer">了解数据处理方式</a></p>\n        <p id="login-note"')

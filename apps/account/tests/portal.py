@@ -124,7 +124,12 @@ def run(browser):
         mail = next(OUTBOX.glob("qlm-*.mail")).read_text(encoding="utf-8")
         code = re.search(r"验证码为 ([0-9]{6})", mail)[1]
         assert code not in page.locator("body").inner_text()
-        page.locator("#code").fill(code)
+        page.locator("#code").fill(code + "9")
+        expect(page.locator("#code")).to_have_value(code + "9")
+        assert not page.locator("#code").evaluate("el => el.validity.valid")
+        fullwidth = "".join(chr(ord("０") + int(n)) for n in code)
+        page.locator("#code").fill(fullwidth[:3] + " " + fullwidth[3:])
+        expect(page.locator("#code")).to_have_value(code)
         page.locator("#login-go").click()
         expect(page.locator("#login")).to_be_visible()
         page.locator("#agreed").check()

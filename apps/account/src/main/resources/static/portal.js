@@ -491,22 +491,35 @@ function wireMailbox(input) {
 }
 function numericCode(input) {
   const digits = value => value.replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xff10));
-  input.addEventListener('input', () => {
-    input.value = digits(input.value);
+  // 部分浏览器会把分组验证码作为一次自动填充，而不会触发粘贴事件。
+  // 先读取完整值再校验，避免截断第七位后误把错误的前六位提交。
+  input.removeAttribute('maxlength');
+  input.pattern = '[0-9]{6}';
+  const complete = /^[0-9]{3}[\s-]?[0-9]{3}$/;
+  const normalized = text => text.replace(/[\s-]/g,'');
+  input.addEventListener('input', event => {
+    if (event.isComposing || input.disabled || input.readOnly) return;
+    const value = digits(input.value).trim();
+    if (value.length > 16) {
+      input.value = '';
+      input.setCustomValidity('请只填写邮件中的 6 位验证码');
+      input.reportValidity();
+      return;
+    }
+    input.value = complete.test(value) ? normalized(value) : value;
     input.setCustomValidity('');
   });
   input.addEventListener('paste', event => {
-    if (!event.clipboardData) return;
-    // 仅处理用户在当前输入框主动粘贴的内容，不能让 maxlength 截断多余字符后误用。
+    if (!event.clipboardData || input.disabled || input.readOnly) return;
     const text = digits(event.clipboardData.getData('text/plain').trim());
     event.preventDefault();
-    if (!/^[0-9]{3}[\s-]?[0-9]{3}$/.test(text)) {
+    if (!complete.test(text)) {
       input.value = '';
       input.setCustomValidity('请只粘贴邮件中的 6 位验证码');
       input.reportValidity();
       return;
     }
-    input.value = text.replace(/[\s-]/g,'');
+    input.value = normalized(text);
     input.dispatchEvent(new Event('input',{bubbles:true}));
   });
 }

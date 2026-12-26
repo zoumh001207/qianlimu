@@ -31,7 +31,7 @@
     </div>
   </header>
 
-  <section class="gate" id="gate" aria-live="polite">
+  <main class="gate" id="gate" aria-live="polite" aria-labelledby="gate-title">
     <div class="gate-card">
       <svg class="icon gate-icon" aria-hidden="true"><use href="#i-lock"/></svg>
       <h1 id="gate-title">正在确认管理员身份</h1>
@@ -39,7 +39,7 @@
       <a class="btn primary" id="gate-login" href="/account/" hidden>前往账号中心登录</a>
       <button class="btn" id="retry" type="button" hidden>重新加载</button>
     </div>
-  </section>
+  </main>
 
   <div class="shell" id="shell" hidden>
     <aside class="rail">
