@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("qlm")
 record AccountSettings(URI origin, String secret, String delivery, Path outbox, boolean qqOnly,
                        String smtpHost, int smtpPort, String smtpUser, String smtpPassword, String smtpFrom,
-                       String wechatId, String wechatSecret, String publicContact, String operator) {
+                       String wechatId, String wechatSecret, String publicContact, String operator, String adminEmails) {
     static final String AGREEMENT = "2026-12-15.1";
 
     AccountSettings {
@@ -60,6 +60,13 @@ record AccountSettings(URI origin, String secret, String delivery, Path outbox, 
     }
 
     boolean localQq() { return delivery.equals("local-qq"); }
+    boolean isAdminEmail(String email) {
+        if (email == null || adminEmails == null || adminEmails.isBlank()) return false;
+        for (String item : adminEmails.split(",")) {
+            if (item.trim().equalsIgnoreCase(email.trim())) return true;
+        }
+        return false;
+    }
     // 本机版的存储位置、可访问范围和登录方式独立，协议记录也与正式站点区分。
     String agreement() { return localQq() ? "2026-12-15.qq-local.1" : AGREEMENT; }
     boolean sendsMail() { return localQq() || delivery.equals("smtp"); }

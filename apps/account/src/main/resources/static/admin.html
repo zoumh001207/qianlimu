@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>千里目管理端</title>
+<style>
+:root{--blue:#1f5cff;--ink:#16263f;--muted:#63738c;--line:#dde6f2;--bg:#f4f8fd;--bad:#d92d20;--ok:#12805c}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#fff;border-bottom:1px solid var(--line);padding:14px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0}header .who{color:var(--muted);font-size:13px;margin-left:auto}
+main{max-width:1180px;margin:0 auto;padding:20px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:18px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+.stat b{font-size:26px;display:block}.stat span{color:var(--muted);font-size:13px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+input[type=search]{flex:1;min-width:200px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;font-size:15px}
+button{padding:9px 16px;border:1px solid var(--line);background:#fff;border-radius:10px;font-size:14px;cursor:pointer;min-height:42px}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+button.danger{color:var(--bad);border-color:#f3c6c2}
+button:disabled{opacity:.5}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--muted);font-weight:600;font-size:13px}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:#e7f6f0;color:var(--ok)}
+.badge.off{background:#fdecea;color:var(--bad)}
+.pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:14px;color:var(--muted);font-size:14px}
+.ops{display:flex;gap:6px;flex-wrap:wrap}.ops button{min-height:34px;padding:5px 11px;font-size:13px}
+#msg{margin:0 0 14px;color:var(--bad);min-height:20px}
+.detail{margin-top:18px;display:none}.detail.open{display:block}
+.detail h2{font-size:17px;margin:0 0 10px}.detail h3{font-size:14px;color:var(--muted);margin:16px 0 6px}
+.detail ul{margin:0;padding-left:18px;font-size:14px;line-height:1.9}
+@media(max-width:760px){.hide-m{display:none}main{padding:12px}th,td{padding:9px 5px}}
+</style>
+</head>
+<body>
+<header><h1>千里目管理端</h1><a href="/account/">账号中心</a><span class="who" id="who"></span></header>
+<main>
+<p id="msg"></p>
+<section class="stats" id="stats"></section>
+<section class="card">
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="搜索昵称 / 账号 ID / 邮箱">
+    <button class="primary" id="search">搜索</button>
+  </div>
+  <div style="overflow-x:auto"><table>
+    <thead><tr><th>用户</th><th class="hide-m">邮箱</th><th>状态</th><th class="hide-m">设备/电脑/会话</th><th class="hide-m">注册</th><th>操作</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="pager"><button id="prev">上一页</button><span id="pageinfo"></span><button id="next">下一页</button></div>
+</section>
+<section class="card detail" id="detail"></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let page=0,total=0;const size=20;
+const fmt=t=>t?new Date(t).toLocaleString('zh-CN',{hour12:false}):'-';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,opt){
+  const r=await fetch('/api/v1/admin'+path,{headers:{'Content-Type':'application/json'},...opt});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(data.message||('请求失败 '+r.status));
+  return data;
+}
+function fail(e){$('msg').textContent=e.message==='当前账号不是管理员'||/401|未登录/.test(e.message)
+  ?'请先用管理员邮箱在账号中心登录，再刷新本页。':e.message;}
+async function loadStats(){
+  const s=await api('/stats');
+  const items=[['总用户',s.users],['今日新增',s.usersToday],['近7天新增',s.usersWeek],['已停用',s.disabled],
+    ['登录设备',s.devices],['个人电脑',s.computers],['活跃会话',s.sessions]];
+  $('stats').innerHTML=items.map(([k,v])=>`<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+}
+async function loadUsers(){
+  const q=encodeURIComponent($('q').value.trim());
+  const d=await api(`/users?q=${q}&page=${page}&size=${size}`);
+  total=d.total;
+  $('rows').innerHTML=d.users.map(u=>`<tr>
+    <td><b>${esc(u.nickname)}</b><br><small>${esc(u.publicId)}</small></td>
+    <td class="hide-m">${esc(u.email||'-')}</td>
+    <td><span class="badge ${u.status==='active'?'':'off'}">${u.status==='active'?'正常':'已停用'}</span></td>
+    <td class="hide-m">${u.devices} / ${u.computers} / ${u.sessions}</td>
+    <td class="hide-m">${fmt(u.createdAt)}</td>
+    <td><div class="ops">
+      <button onclick="detail('${u.id}')">详情</button>
+      <button onclick="toggle('${u.id}','${u.status}')">${u.status==='active'?'停用':'启用'}</button>
+      <button onclick="revoke('${u.id}')">踢下线</button>
+      <button class="danger" onclick="del('${u.id}','${esc(u.nickname)}')">删除</button>
+    </div></td></tr>`).join('')||'<tr><td colspan="6">没有用户</td></tr>';
+  $('pageinfo').textContent=`共 ${total} 人 · 第 ${page+1} 页`;
+  $('prev').disabled=page===0;$('next').disabled=(page+1)*size>=total;
+}
+async function refresh(){try{$('msg').textContent='';await loadStats();await loadUsers();}catch(e){fail(e);}}
+window.detail=async id=>{
+  try{
+    const u=await api('/users/'+id);
+    $('detail').className='card detail open';
+    $('detail').innerHTML=`<h2>${esc(u.nickname)} <small>${esc(u.publicId)} · ${u.status==='active'?'正常':'已停用'} · 注册于 ${fmt(u.createdAt)}</small></h2>
+      <h3>登录身份</h3><ul>${u.identities.map(i=>`<li>${esc(i.provider)}：${esc(i.subject)}（${fmt(i.linkedAt)}）</li>`).join('')||'<li>无</li>'}</ul>
+      <h3>登录设备</h3><ul>${u.devices.map(d=>`<li>${esc(d.label)} · ${esc(d.platform)} · 最近 ${fmt(d.seenAt)}</li>`).join('')||'<li>无</li>'}</ul>
+      <h3>个人电脑</h3><ul>${u.computers.map(c=>`<li>${esc(c.label)} · ${esc(c.platform)} · 加入 ${fmt(c.createdAt)}</li>`).join('')||'<li>无</li>'}</ul>
+      <h3>最近活动</h3><ul>${u.events.map(e=>`<li>${esc(e.type)} · ${fmt(e.at)}</li>`).join('')||'<li>无</li>'}</ul>`;
+    $('detail').scrollIntoView({behavior:'smooth'});
+  }catch(e){fail(e);}
+};
+window.toggle=async(id,status)=>{
+  const next=status==='active'?'disabled':'active';
+  if(!confirm(next==='disabled'?'停用后该用户现有会话立即失效且不能登录，确认？':'确认启用该账号？'))return;
+  try{await api(`/users/${id}/status`,{method:'POST',body:JSON.stringify({status:next})});refresh();}catch(e){fail(e);}
+};
+window.revoke=async id=>{
+  if(!confirm('踢掉该用户全部登录会话？'))return;
+  try{await api(`/users/${id}/revoke-sessions`,{method:'POST'});refresh();}catch(e){fail(e);}
+};
+window.del=async(id,name)=>{
+  if(!confirm(`删除用户「${name}」？账号、设备、电脑记录全部清除，不可恢复。`))return;
+  try{await api('/users/'+id,{method:'DELETE'});$('detail').className='card detail';refresh();}catch(e){fail(e);}
+};
+$('search').onclick=()=>{page=0;refresh();};
+$('q').onkeydown=e=>{if(e.key==='Enter'){page=0;refresh();}};
+$('prev').onclick=()=>{if(page>0){page--;loadUsers().catch(fail);}};
+$('next').onclick=()=>{page++;loadUsers().catch(fail);};
+(async()=>{try{const me=await api('/me');$('who').textContent=me.email;}catch(e){fail(e);}refresh();})();
+</script>
+</body>
+</html>

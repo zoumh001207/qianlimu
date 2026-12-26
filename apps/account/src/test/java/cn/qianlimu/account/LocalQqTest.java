@@ -27,7 +27,7 @@ class LocalQqTest {
 
     private AccountSettings local(String origin, boolean qqOnly, String host, int port, String user, String from) {
         return new AccountSettings(URI.create(origin), KEY, "local-qq", Path.of("unused"), qqOnly,
-                host, port, user, PASSWORD, from, "", "", "仅供测试", "千里目");
+                host, port, user, PASSWORD, from, "", "", "仅供测试", "千里目", "");
     }
 
     private AccountSettings local() {
