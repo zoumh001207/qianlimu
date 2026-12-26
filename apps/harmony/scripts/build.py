@@ -63,12 +63,13 @@ def mobile_project():
     project.mkdir(exist_ok=True)
     for name in ['entry/src', 'entry/libs']:
         shutil.rmtree(project / name, ignore_errors=True)
-    for name in ['AppScope', 'hvigor', 'entry/src/main/cpp', 'entry/src/main/ets/mobile']:
+    # 移动工作区的封面、平台图标和文件夹图标也通过 app.media 引用。
+    for name in ['AppScope', 'hvigor', 'entry/src/main/cpp', 'entry/src/main/ets/mobile',
+                 'entry/src/main/resources/base/media']:
         shutil.copytree(APP / name, project / name, dirs_exist_ok=True)
-    for name in ['element/color.json', 'media/mobile_brand.png']:
-        target = project / 'entry/src/main/resources/base' / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(APP / 'entry/src/main/resources/base' / name, target)
+    colors = Path('entry/src/main/resources/base/element/color.json')
+    (project / colors).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(APP / colors, project / colors)
     catalog = json.loads((ROOT / 'localization/catalog.json').read_text())
     reasons = catalog['strings']['开启共享后，CrossDesk 会将此设备的麦克风声音传到当前连接的电脑。']
     locales = {'en': 'base', 'zh-Hans': 'zh_CN', 'zh-Hant': 'zh_TW', 'pt-BR': 'pt_BR'}

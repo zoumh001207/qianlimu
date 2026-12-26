@@ -11,6 +11,7 @@ file(GLOB COMMON CONFIGURE_DEPENDS "${DESKTOP}/common/*.cpp" "${DESKTOP}/thumbna
 list(REMOVE_ITEM COMMON "${DESKTOP}/common/desktop_automation.cpp")
 target_sources(slint_desktop PRIVATE ${RUNTIME} ${FEATURES} ${COMMON} ${LAN}
     "${CROSSDESK_ROOT}/libs/controller/src/file_browser.cpp"
+    "${DESKTOP}/account/account_client.cpp"
     "${DESKTOP}/gui/application/gui_application.cpp"
     "${DESKTOP}/gui/rendering/slint_video_presenter.cpp"
     "${DESKTOP}/platform/common/gui/service_status_runtime.cpp"
@@ -26,7 +27,7 @@ target_sources(slint_desktop PRIVATE ${RUNTIME} ${FEATURES} ${COMMON} ${LAN}
     "${HARMONY}/native/capture_surface.cpp")
 target_include_directories(slint_desktop PRIVATE "${CMAKE_CURRENT_LIST_DIR}/include"
     "${CMAKE_CURRENT_LIST_DIR}" "${HARMONY}/native" "${DESKTOP}" "${DESKTOP}/gui"
-    "${DESKTOP}/common" "${DESKTOP}/config_center" "${DESKTOP}/autostart"
+    "${DESKTOP}/account" "${DESKTOP}/common" "${DESKTOP}/config_center" "${DESKTOP}/autostart"
     "${DESKTOP}/path_manager" "${DESKTOP}/log" "${DESKTOP}/tools"
     "${DESKTOP}/thumbnail" "${DESKTOP}/version_checker" "${DESKTOP}/privacy"
     "${DESKTOP}/device_controller" "${DESKTOP}/speaker_capturer" "${DESKTOP}/screen_capturer"

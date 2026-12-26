@@ -49,6 +49,7 @@ class AdminConsoleTest {
         var page = mvc.perform(get("/admin").header("Host", "127.0.0.1:18581")).andReturn().getResponse();
         assertThat(page.getStatus()).isEqualTo(200);
         assertThat(page.getContentAsString()).contains("/admin.css", "/admin.js").doesNotContain("<style", "<script>");
+        assertThat(page.getHeader("Cache-Control")).contains("no-store", "no-transform");
         assertThat(page.getHeader("Content-Security-Policy")).contains("script-src 'self'");
 
         var css = mvc.perform(get("/admin.css").header("Host", "127.0.0.1:18581")).andReturn().getResponse();

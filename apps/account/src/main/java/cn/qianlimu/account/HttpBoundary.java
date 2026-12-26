@@ -28,7 +28,8 @@ class HttpBoundary extends OncePerRequestFilter {
 
     @Override protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain next)
             throws ServletException, IOException {
-        res.setHeader("Cache-Control", "no-store");
+        // 管理页与官网一样禁止代理插入统计脚本，接口沿用原来的缓存策略。
+        res.setHeader("Cache-Control", "/admin".equals(req.getRequestURI()) ? "no-store, no-transform" : "no-store");
         res.setHeader("Referrer-Policy", "no-referrer");
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("X-Frame-Options", "DENY");

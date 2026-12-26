@@ -14,7 +14,6 @@ class AdminPage {
     ResponseEntity<String> page() throws IOException {
         String html = new ClassPathResource("static/admin.html").getContentAsString(StandardCharsets.UTF_8);
         return ResponseEntity.ok()
-                .header("Cache-Control", "no-store")
                 .header("X-Content-Type-Options", "nosniff")
                 .header("X-Frame-Options", "DENY")
                 .body(html);
