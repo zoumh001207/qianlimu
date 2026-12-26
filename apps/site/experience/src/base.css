@@ -1,15 +1,15 @@
 :root {
   color-scheme: light;
-  --blue: #215bfa;
-  --deep: #1244de;
-  --ink: #101e39;
-  --mid: #50617b;
-  --muted: #65748c;
+  --blue: #205be2;
+  --deep: #1547c2;
+  --ink: #12233e;
+  --mid: #50627c;
+  --muted: #5b6b83;
   --stroke: #dfe6f1;
   --gray: #f2f5fa;
   --faint: #f5f8fd;
   --tint: #eaf1ff;
-  --green: #00845c;
+  --green: #08785f;
   --red: #ce3444;
   --soft: #f1f6ff;
   --family: 'Manrope', 'OrbitCN', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;

@@ -90,7 +90,7 @@ function Guide() {
       icon: Monitor,
       name: '体验远程控制',
       text: '点开“' + primary.name + '”，打开文件夹、切换照片，在便签里写两行字。',
-      action: () => request(primary),
+      action: () => request(primary, 'control'),
     },
     {
       icon: KeyRound,
@@ -162,7 +162,8 @@ const packageInfo: Record<OS, string> = {
   Windows: 'Windows 10 及以上，x64。便携版解压后即可运行。安装包未签名，请核对 SHA-256。',
   macOS: '在“关于本机”查看芯片类型。安装包未签名、未公证，请先核对来源与 SHA-256。',
   Linux: '适用于 Debian、Ubuntu 等系统。按处理器架构选择 DEB 包，安装前请核对 SHA-256。',
-  Android: 'Android 8.0 及以上，ARM64。已正式签名。官网正式签名版可直接升级。测试签名版请先备份再卸载，卸载会清除应用数据。',
+  Android:
+    'Android 8.0 及以上，ARM64。已正式签名。官网正式签名版可直接升级。测试签名版请先备份再卸载，卸载会清除应用数据。',
   iOS: 'iOS 版尚未发布。可以先在浏览器里体验手机远控。',
 }
 function DownloadDemo({ initial }: { initial?: OS }) {
@@ -224,7 +225,7 @@ function Feature({ index }: { index: number }) {
   const { go, request, primary, setModal } = useOrbit()
   const f = features[index]
   const action = [
-    () => request(primary),
+    () => request(primary, 'control'),
     () => go('app'),
     () => setModal({ type: 'transfer', device: primary, from: 'pc' }),
     () => go('pc/settings'),
@@ -290,7 +291,7 @@ function AddDevice() {
       return
     }
     const target = byID(code)!
-    request({ ...target, name: name.trim() || target.name }, 'control', true)
+    request({ ...target, name: name.trim() || target.name }, undefined, true)
   }
   return (
     <form className="form-stack" onSubmit={submit}>
@@ -441,7 +442,7 @@ function DeviceDetails({ device }: { device: Device }) {
         </>
       ) : (
         <div className="device-choices">
-          <button className="btn primary full" onClick={() => request(d)}>
+          <button className="btn primary full" onClick={() => request(d, 'control')}>
             <MonitorUp size={18} />
             {d.online ? '远程控制' : '唤醒设备'}
           </button>
@@ -467,7 +468,7 @@ function Authenticate({ device: d, mode, from }: { device: Device; mode: Mode; f
   const ref = useRef<HTMLInputElement>(null)
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (value.trim() !== d.code) {
+    if (cleanID(value) !== d.code) {
       setErr(!value ? '请输入演示验证码' : '验证码不正确，请使用下方的演示验证码')
       ref.current?.focus()
       return
@@ -490,7 +491,6 @@ function Authenticate({ device: d, mode, from }: { device: Device; mode: Mode; f
           inputMode="numeric"
           autoComplete="off"
           className="otp"
-          maxLength={6}
           aria-label="临时验证码"
           aria-invalid={!!err}
           placeholder="请输入 6 位验证码"
@@ -740,7 +740,7 @@ function ModalContent({ m }: { m: DialogState }) {
         <>
           <div className="helper-box">模拟被控电脑上的授权提示</div>
           <Confirm
-            text={'林知夏的手机请求以“' + modeLabels[mode] + '”方式连接' + m.device.name + '。'}
+            text={'演示手机请求以“' + modeLabels[mode] + '”方式连接' + m.device.name + '。'}
             danger={false}
             no="拒绝"
             onNo={() => {

@@ -104,6 +104,12 @@ try {
     await p.goto(origin + '/admin')
     await ready(access === 500 ? '#retry' : '#gate-login')
     assert.ok(await p.locator('#shell').isHidden())
+    if (access !== 500) {
+      assert.equal(
+        await p.locator('#gate-login').getAttribute('href'),
+        access === 401 ? '/account/#admin' : '/account/',
+      )
+    }
   }
   access = 200
   await click('#retry')
@@ -154,12 +160,37 @@ try {
   await p.locator('#q').fill('没有这个用户')
   await p.locator('#q').press('Enter')
   await ready('#rows .empty')
+  await click('#rows [data-clear]')
+  await ready('[data-detail="0"]')
+  assert.equal(await p.locator('#q').inputValue(), '')
   await click('button[data-view=overview]')
   await ready('#refresh:enabled')
   access = 401
   await click('#refresh')
   await ready('#gate-login')
   assert.ok(await p.locator('#shell').isHidden())
+  for (const selector of ['#who', '#rows', '#account-stats', '#device-stats', '#detail', '#confirm-copy']) {
+    assert.equal(await p.locator(selector).textContent(), '')
+  }
+  access = 200
+  const change = () =>
+    p.evaluate(() => {
+      const ch = new BroadcastChannel('qianlimu-account-session')
+      ch.postMessage('changed')
+      ch.close()
+    })
+  await change()
+  await ready('#account-stats b')
+  await click('button[data-view=users]')
+  await click('[data-detail="0"]')
+  await ready('#nickname')
+  access = 403
+  await change()
+  await ready('#gate-login')
+  assert.equal(await p.locator('#gate-login').getAttribute('href'), '/account/')
+  assert.ok(await p.locator('#detail').isHidden())
+  assert.equal(await p.locator('#rows').textContent(), '')
+  assert.equal(await p.locator('#detail').textContent(), '')
   assert.deepEqual(errors, [])
   console.log('管理端登录、权限、筛选翻页、窄屏信息、失败恢复、本人限制、二次确认和过期会话检查通过')
 } finally {

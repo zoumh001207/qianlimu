@@ -81,6 +81,13 @@ const suites = {
       '可从列表选择设备码',
     )
     await click('仅观看')
+    await p.locator('.transfer-link').click()
+    await p.locator('.pc-sidebar').getByRole('button', { name: '远程控制' }).click()
+    test(
+      (await p.getByLabel('远程设备码').inputValue()).replaceAll(' ', '') === '526918370',
+      '切换到传输后保留未提交的设备码',
+    )
+    test((await p.locator('.mode-select [aria-pressed=true]').innerText()) === '仅观看', '保留权限选择')
     await click('发起连接 · 仅观看')
     await click('填入演示验证码 681429')
     await click('确认连接')
@@ -91,6 +98,11 @@ const suites = {
       '仅观看不能操控或传输文件',
     )
     await end()
+    await click('连接工作室的 Mac')
+    await p.waitForSelector('.read-only')
+    test(true, '最近连接沿用已选的仅观看模式')
+    await end()
+    await p.locator('.mode-select button').first().click()
     await click('连接工作室的 Mac')
     await p.waitForSelector('.workstation')
     await click('选择画质')
@@ -239,6 +251,27 @@ const suites = {
     await expectText('没有匹配的设备')
     await click('重置筛选')
     await click('取消')
+    await p.locator('.app-quick').getByRole('button', { name: '仅观看' }).click()
+    await click('发起连接 · 仅观看')
+    const modal = p.getByRole('dialog')
+    test(
+      (await modal.locator('.mode-select [aria-pressed=true]').innerText()) === '仅观看',
+      '手机输入框与设备选择弹窗共享连接权限',
+    )
+    await fill('远程设备码', '５２６-９１８ ３７０')
+    await p.keyboard.press('Escape')
+    await click('发起连接 · 仅观看')
+    test((await modal.locator('.auth-type').innerText()).includes('仅观看'), '快速连接不能将仅观看改为控制')
+    await fill('临时验证码', '6814299')
+    await click('确认连接')
+    await expectText('验证码不正确')
+    await fill('临时验证码', '６８１ ４２９')
+    await click('确认连接')
+    await p.waitForSelector('.handheld.read-only')
+    test(true, '手机接受全角分组输入，超长验证码不会被截断提交')
+    await end()
+    await p.locator('.app-quick').getByRole('button', { name: '远程控制' }).click()
+    await click('清空设备码')
     await click('发起连接')
     await shot('mobile-quick')
     await p.getByLabel('远程设备码').press('ArrowDown')

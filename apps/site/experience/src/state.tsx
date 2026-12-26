@@ -10,6 +10,7 @@ import {
   type RemoteFile,
   type Transfer,
   cleanID,
+  formatID,
   extraID,
   mainID,
   selfID,
@@ -71,6 +72,13 @@ function restore() {
   } catch {}
   return initialStore()
 }
+// 输入内容和选中的权限仅保留在当前页面，电脑与手机各自维护草稿。
+export type ConnectionMode = Exclude<Mode, 'send'>
+type Draft = { value: string; mode: ConnectionMode }
+const emptyDrafts: Record<Client, Draft> = {
+  app: { value: '', mode: 'control' },
+  pc: { value: '', mode: 'control' },
+}
 type Change = Partial<Store> | ((s: Store) => Store)
 function useOrbitState() {
   const [state, update] = useState<Store>(restore)
@@ -80,7 +88,7 @@ function useOrbitState() {
   const [wide, setWide] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [returnPath, setReturnPath] = useState('')
-  const [prefill, setPrefill] = useState('')
+  const [drafts, setDrafts] = useState(emptyDrafts)
   const [active, setActive] = useState<{ host: string; mode: Mode; start: number; from: Client } | null>(null)
   const toastRef = useRef<number>(0)
   // 浏览器本地只共享演示数据，路由、弹窗与光标留在各自窗口。
@@ -192,6 +200,10 @@ function useOrbitState() {
       window.matchMedia('(max-width:700px)').matches)
       ? 'app'
       : 'pc'
+  const draft = drafts[client]
+  function updateDraft(change: Partial<Draft>, target: Client = client) {
+    setDrafts((old) => ({ ...old, [target]: { ...old[target], ...change } }))
+  }
   const self = state.devices.find((d) => d.id === selfID)!
   const primary = state.devices.find((d) => d.id === mainID)!
   const devices = state.devices.filter((d) => client === 'app' || !d.local)
@@ -245,7 +257,7 @@ function useOrbitState() {
     if (id === selfID && !state.prefs.allow) return '这台电脑已关闭“允许连接本机”，请先在 PC 设置中开启'
     return ''
   }
-  function request(device: Device, mode: Mode = 'control', verify = false, from: Client = client) {
+  function request(device: Device, mode: Mode = draft.mode, verify = false, from: Client = client) {
     if (!device.online) {
       setModal({ type: 'sleep', device, mode, from, validated: !verify })
       return
@@ -295,7 +307,7 @@ function useOrbitState() {
     window.setTimeout(() => toast('已断开远程连接'), 160)
   }
   function pairFromMobile() {
-    setPrefill(selfID)
+    updateDraft({ value: formatID(selfID) }, 'app')
     go('app')
   }
   function enterDual() {
@@ -327,6 +339,7 @@ function useOrbitState() {
     setExpanded(false)
     setActive(null)
     setReturnPath('')
+    setDrafts(emptyDrafts)
     patch(initialStore())
     close()
     if (remote) go(client)
@@ -352,8 +365,8 @@ function useOrbitState() {
     }
   }
   return {
-    prefill,
-    setPrefill,
+    draft,
+    updateDraft,
     pairFromMobile,
     enterDual,
     state,

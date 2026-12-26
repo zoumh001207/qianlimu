@@ -19,6 +19,8 @@ let modalNumber = 0;
 let profileRequest = 0;
 let pairing = false;
 let signingIn = false;
+// 管理入口只接受约定的站内片段，目标地址不从参数或外部链接中读取。
+let returnToAdmin = location.pathname === '/account/' && location.hash === '#admin';
 const cooldown = new Map();
 
 // 标签页之间只通知“会话有变化”。账号信息和凭据只从本站重新获取。
@@ -184,6 +186,82 @@ function openModal(title) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
+const loginFields = ['email','code','agreed'];
+function fieldFeedback(input, text='') {
+  const feedback = $(input.id + '-error');
+  if (!feedback) return;
+  if (text) input.setAttribute('aria-invalid','true');
+  else input.removeAttribute('aria-invalid');
+  feedback.textContent = text;
+  feedback.hidden = !text;
+}
+function setDeliveryHelp(open) {
+  $('delivery-help').setAttribute('aria-expanded',String(open));
+  $('delivery-tips').hidden = !open;
+}
+function showLoginIntent() {
+  const device = state.loginForDevice;
+  $('login-title').textContent = device ? '登录并确认设备' : '登录千里目';
+  $('login-intent').hidden = !(device || returnToAdmin);
+  $('intent-copy').textContent = device ?
+    '先登录账号，下一步再输入客户端显示的 8 位设备码。请只确认自己的设备。' :
+    (returnToAdmin ? '登录后将返回管理端，由服务端核对管理权限。' : '');
+}
+function continueToAdmin() {
+  if (!state.me || state.loginForDevice || !returnToAdmin || location.pathname !== '/account/') return false;
+  returnToAdmin = false;
+  location.replace('/admin');
+  return true;
+}
+function wireLoginForm() {
+  const form = $('login-form');
+  let focusScheduled = false;
+  // 同步展示各字段的问题，键盘焦点只移动到第一个错误，避免浏览器逐条弹出气泡。
+  form.addEventListener('invalid', event => {
+    const input = event.target;
+    if (!loginFields.includes(input.id)) return;
+    event.preventDefault();
+    const hint = input.validity.customError ? input.validationMessage :
+      input.id === 'email' ? (state.config?.testMailbox ? '请输入完整的测试邮箱地址。' :
+        state.config?.qqOnly ? '请填写 QQ 号或以 @qq.com 结尾的邮箱。' : '请输入完整的邮箱地址。') :
+      input.id === 'code' ? '请输入邮件中的 6 位数字验证码。' : '请先阅读并同意用户协议和隐私政策。';
+    fieldFeedback(input, hint);
+    if (!focusScheduled) {
+      focusScheduled = true;
+      requestAnimationFrame(() => {
+        focusScheduled = false;
+        if (!state.me && !dialog.open && !input.validity.valid) input.focus();
+      });
+    }
+  },true);
+  for (const id of loginFields) {
+    $(id).addEventListener('input',() => {
+      fieldFeedback($(id));
+      if (id === 'email') fieldFeedback($('code'));
+    });
+  }
+  form.addEventListener('reset',() => {
+    for (const id of loginFields) {
+      fieldFeedback($(id));
+      $(id).setCustomValidity('');
+    }
+    setDeliveryHelp(false);
+  });
+  $('delivery-help').onclick = () => setDeliveryHelp($('delivery-tips').hidden);
+  $('login-only').onclick = () => {
+    returnToAdmin = state.loginForDevice = false;
+    history.replaceState(null,'',location.pathname);
+    showLoginIntent();
+    (state.config?.email ? $('email') : $('wx-go')).focus();
+  };
+  // 回车在填写邮箱时只移至下一步，不能在用户未点发送时自动发信。
+  $('email').addEventListener('keydown',event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    if (!$('email').reportValidity()) return;
+    ($('send-code').disabled || $('code').value ? $('code') : $('send-code')).focus();
+  });
+}
 function errorText(err) {
   if (err === superseded) return;
   if (state.me && err.status === 403 && err.message === 'reauth') {
@@ -196,7 +274,21 @@ function errorText(err) {
   }
   const text = err.publicMessage || '服务连接失败，请稍后重试';
   if (dialog.open) dialogNote(text);
-  else message(text);
+  else {
+    if (!state.me && !$('login').hidden && state.config?.email) {
+      const field = ['invalid_email','test_only','qq_only'].includes(err.message) ? $('email') :
+        ['invalid_code','mail_failed','slow_down'].includes(err.message) ? $('code') : null;
+      if (field && err.message !== 'slow_down' && err.message !== 'mail_failed') {
+        fieldFeedback(field, text);
+        field.focus();
+        if (field === $('code')) field.select();
+      } else if (field) {
+        $('code-error').textContent = text;
+        $('code-error').hidden = false;
+      }
+    }
+    message(text);
+  }
 }
 // 回环主机的 Cookie 会跨端口发送。浏览器还须出示仅本账号中心所在端口能读取的随机值。
 // 仅保存随机值，不在网页存储中写入邮箱、验证码或会话令牌。
@@ -273,6 +365,7 @@ async function busy(el, task) {
   } finally {
     el.removeAttribute('aria-busy');
     if (!el.dataset.cooldown) el.disabled = false;
+    if (el.dataset.mailAction) mailButtons.get(el)?.();
   }
 }
 function field(form, title, id, placeholder, type='text', max=64) {
@@ -443,7 +536,7 @@ function wireCode(el, email, code, purpose) {
   info.id = code.id + '-hint';
   info.hidden = true;
   info.setAttribute('role','timer');
-  code.setAttribute('aria-describedby',info.id);
+  code.setAttribute('aria-describedby',[code.getAttribute('aria-describedby'),info.id].filter(Boolean).join(' '));
   code.parentElement.after(info);
   el.dataset.mailAction = purpose;
   let timer, receipt;
@@ -459,10 +552,11 @@ function wireCode(el, email, code, purpose) {
       el.textContent = remaining <= 60 ? remaining + ' 秒后重发' : mailTime(remaining) + ' 后重发';
     } else {
       delete el.dataset.cooldown;
-      el.textContent = '获取验证码';
+      el.textContent = el.hasAttribute('aria-busy') ? '发送中…' : '获取验证码';
     }
     if (label) el.setAttribute('aria-label',remaining ? label + '，' + el.textContent : label);
-    el.disabled = remaining > 0 || el.hasAttribute('aria-busy') || code.disabled || !state.config?.email;
+    el.disabled = remaining > 0 || el.hasAttribute('aria-busy') || code.disabled || !state.config?.email ||
+      (purpose === 'login' && signingIn);
     // 只提示本表单刚申请的验证码。允许输入用户在别处取得的新码，最终由服务端判断。
     const lifetime = receipt ? Math.ceil(receipt()/1000) : 0;
     const expired = !!receipt && lifetime <= 0;
@@ -491,6 +585,11 @@ function wireCode(el, email, code, purpose) {
   el.addEventListener('click', () => busy(el,async () => {
     if (el.form?.querySelector('button[type=submit][aria-busy]') || $('verify-wx')?.hasAttribute('aria-busy')) return;
     if (email && !email.reportValidity()) return;
+    if (purpose === 'login') {
+      fieldFeedback($('email'));
+      fieldFeedback(code);
+    }
+    sync();
     const key = keyOf();
     const recipient = target();
     const start = clockSample();
@@ -537,7 +636,12 @@ function wireCode(el, email, code, purpose) {
     uncertainDelivery = false;
     receipt = countdown(result.expiresIn * 1000,0,start,300000);
     sync();
-    const note = state.config.testMailbox ? '验证码已写入测试信箱，请查看预览窗口。' : '验证码已发送，5 分钟内有效。';
+    if (purpose === 'login') {
+      fieldFeedback(code);
+      setDeliveryHelp(false);
+    }
+    const note = state.config.testMailbox ? '验证码已写入测试信箱，请查看预览窗口。' :
+      (result.expiresIn === 300 ? '验证码已发送，5 分钟内有效。' : '验证码已发送，请查收最新邮件。');
     if (dialog.open) {
       const recipientLabel = original ? '原邮箱' : purpose === 'change_new' ? '新邮箱' : '';
       dialogNote(recipientLabel + note,true);
@@ -572,9 +676,10 @@ function showLogin() {
   $('login-form').reset();
   $('dashboard').hidden = true;
   $('signout').hidden = true;
-  $('profile-link').hidden = $('page-caption').hidden = true;
-  $('brand-context').textContent = '账号中心';
-  $('page-caption').textContent = $('top-name').textContent = '';
+  $('profile-link').hidden = true;
+  $('top-name').textContent = '';
+  $('overview-attention').hidden = true;
+  $('pending-copy').textContent = '';
   clearTimeout(computerTimer);
   clearComputerSearch();
   for (const id of ['overview-events','overview-computers','computer-list','summary-online',
@@ -597,7 +702,10 @@ function showLogin() {
   $('nickname').textContent = $('avatar').textContent = $('user-no').textContent = '';
   document.title = '登录千里目 · 账号中心';
   const c = state.config;
-  $('login-title').textContent = state.loginForDevice ? '登录并确认设备' : '登录千里目';
+  showLoginIntent();
+  $('delivery-copy').textContent = c.testMailbox ?
+    '本地演示请查看测试信箱，邮件不会发到真实邮箱。请使用最新一封邮件中的验证码。' :
+    '核对邮箱地址，查看收件箱和垃圾邮件。倒计时结束后可以重发，请使用最新一封邮件中的验证码。';
   $('wechat-note').textContent = '';
   $('mail-label').textContent = c.testMailbox ? '测试邮箱' : (c.qqOnly ? 'QQ 邮箱' : '邮箱地址');
   $('email').placeholder = c.testMailbox ? '例如 demo@qianlimu.test' : (c.qqOnly ? '输入 QQ 号或 QQ 邮箱' : '请输入邮箱地址');
@@ -616,7 +724,7 @@ function showLogin() {
   if (!$('send-code').dataset.cooldown) $('send-code').disabled = !c.email;
   $('intro').textContent = c.email && c.wechat ?
     '首次登录会自动注册。已有账号请用原方式登录，再到「账号安全」绑定另一种方式。' :
-    c.email ? '新邮箱验证通过后将自动注册' :
+    c.email ? '首次使用的邮箱验证通过后将自动注册。' :
     (c.wechat ? '首次使用微信授权后，将自动创建千里目账号。' : '账号服务暂未开放注册和登录。');
   if (c.email && window.innerWidth > 740) $('email').focus({preventScroll:true});
 }
@@ -636,8 +744,7 @@ function showSection(route) {
   }
   history.replaceState(null, '', '#' + (pairing ? 'activate' : state.route));
   const selected = document.querySelector('nav [aria-current=page]');
-  $('page-caption').textContent = selected.textContent;
-  document.title = selected.textContent + ' · 千里目管理平台';
+  document.title = selected.textContent + ' · 千里目账号中心';
 }
 // 修改操作最多发一次。回包丢失时只读取当前资料，不能用同名设备推断旧设备仍在。
 async function updateProfile(path,data,describe) {
@@ -847,13 +954,24 @@ function renderComputers(me) {
   $('summary-devices').textContent = me.devices.length;
   $('first-computer').hidden = !!rows.length;
   const summary = $('overview-computers');
+  const focused = summary.contains(document.activeElement) ? document.activeElement.dataset.pc : null;
+  let returnFocus;
   summary.replaceChildren();
   for (const pc of rows.slice().sort((a,b) => Number(computerState(b)==='online') -
       Number(computerState(a)==='online') || b.reportedAt-a.reportedAt).slice(0,4)) {
-    const item = tag('div',undefined,'pc-preview');
-    item.append(computerName(pc),statusBadge(pc));
+    const item = button('', 'pc-preview', () => {
+      // 使用名字筛选并展示所有同名电脑，进入列表后由用户核对平台和状态。
+      clearComputerSearch();
+      $('computer-search').value = pc.label;
+      filterComputers();
+      navigate('computers');
+    });
+    item.append(computerName(pc),statusBadge(pc),icon('right'));
+    item.dataset.pc = pc.id;
+    if (focused && focused === String(pc.id)) returnFocus = item;
     summary.append(item);
   }
+  if (focused && !dialog.open) (returnFocus || $('overview').querySelector('[data-go="computers"]')).focus({preventScroll:true});
   filterComputers();
 }
 function renderRecentEvents(me) {
@@ -887,7 +1005,11 @@ function navigate(route, force = false) {
   if (!state.me || hideExpiredSession() || !routes.includes(route)) return;
   const previous = state.route;
   showSection(route);
-  if (previous !== route) window.scrollTo(0,0);
+  if (previous !== route) {
+    clearTimeout(toastTimer);
+    $('toast').hidden = true;
+    window.scrollTo(0,0);
+  }
   // 切换栏目立即使用已核对的数据，刷新在后台完成，不锁住菜单。
   if (force || !$('profile-warning').hidden || state.profileAge() > 4000) refresh().catch(errorText);
 }
@@ -921,6 +1043,13 @@ function cancelApproval(approval) {
 function renderApprovals(me) {
   $('pending-list').replaceChildren();
   $('pending').hidden = !me.approvals.length;
+  // 授权已确认和客户端已领取是同一次登录的两个阶段，分开展示，避免重复计数。
+  const notice = me.approvals.length
+    ? '有 ' + me.approvals.length + ' 项登录授权等待客户端领取。若非本人操作，请及时撤销。'
+    : me.sessions.some(session => session.pendingReceipt)
+      ? '有设备尚未完成登录，请返回对应客户端确认。' : '';
+  $('overview-attention').hidden = !notice;
+  if ($('pending-copy').textContent !== notice) $('pending-copy').textContent = notice;
   for (const entry of me.approvals) {
     const until = new Date(entry.expiresAt).toLocaleTimeString('zh-CN',{hour12:false});
     const line = record('key',entry.label,devices[entry.platform]+' · '+until+' 到期');
@@ -939,7 +1068,7 @@ function renderApprovals(me) {
     (pending ? '，其中 ' + pending + ' 个待领取' : '');
   $('device-help').textContent = full
     ? '名额已满，已登记设备仍可重新登录。添加新设备前，请' + (pending ? '撤销待领取的授权或' : '') + '移除不用的设备。'
-    : '这里列出登录过账号的客户端。只有主动加入的电脑才会出现在「我的电脑」中。';
+    : '在这里管理登录过此账号的客户端。只有主动加入的电脑，才会在「我的电脑」中显示在线状态。';
 }
 function deviceGlyph(platform) {
   return ['android','ios','harmony'].includes(platform) ? 'phone' : 'device';
@@ -1323,8 +1452,7 @@ async function refresh(reauthenticated = false) {
   if (!state.me) throw superseded;
   $('nickname').textContent = me.nickname;
   $('top-name').textContent = me.nickname;
-  $('brand-context').textContent = '管理平台';
-  $('profile-link').hidden = $('page-caption').hidden = false;
+  $('profile-link').hidden = false;
   // 两字中文名整体显示，避免“一”等单字看起来像操作符号。
   const shortName = /^\p{Script=Han}{2}$/u.test(me.nickname);
   $('avatar').classList.toggle('short-name', shortName);
@@ -1685,12 +1813,27 @@ function addDevice() {
 async function signIn(source, task) {
   if (signingIn || source.disabled || state.me || !$('agreed').reportValidity()) return;
   signingIn = true;
+  // 邮箱登录提交后锁住本次输入，等待登录结果。微信跳转仍允许主动撤回同意。
+  const byEmail = source === $('login-go');
+  if (byEmail) {
+    $('email').readOnly = $('code').readOnly = true;
+    $('agreed').disabled = $('send-code').disabled = true;
+    $('login-label').textContent = '正在登录…';
+    $('login-form').setAttribute('aria-busy','true');
+  }
   const other = source === $('wx-go') ? $('login-go') : $('wx-go');
   other.disabled = true;
   try {
     await busy(source, task);
   } finally {
     signingIn = false;
+    if (byEmail) {
+      $('email').readOnly = $('code').readOnly = false;
+      $('agreed').disabled = false;
+      $('login-label').textContent = '登录';
+      $('login-form').removeAttribute('aria-busy');
+      syncMailButtons();
+    }
     other.disabled = !(other === $('wx-go') ? state.config.wechat : state.config.email);
   }
 }
@@ -1712,7 +1855,7 @@ async function beginWechat(purpose) {
   try {
     // 只记录本标签页的入口和返回意图。授权码、微信状态及账号标识均不写入浏览器存储。
     sessionStorage.setItem('qlm-wechat', JSON.stringify({
-      purpose, activate:state.loginForDevice || pairing, started:Date.now()
+      purpose, activate:state.loginForDevice || pairing, admin:purpose === 'login' && returnToAdmin, started:Date.now()
     }));
   } catch {
     // 禁止会话存储时仍可登录，返回后可在“登录设备”手动发起确认。
@@ -1829,6 +1972,7 @@ $('login-form').addEventListener('submit',event => {
       readyError('邮箱验证已完成，暂时无法加载资料。请恢复网络后重新加载，避免重复使用验证码。');
       return;
     }
+    if (continueToAdmin()) return;
     if (state.loginForDevice) {
       state.loginForDevice = false;
       addDevice();
@@ -1869,6 +2013,7 @@ for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => {
     clearComputerSearch(el.dataset.filter);
     filterComputers();
   }
+  if (el.dataset.go === 'devices') clearDeviceFilter();
   navigate(el.dataset.go);
 };
 $('computer-state').onchange = $('computer-search').oninput = filterComputers;
@@ -1918,6 +2063,7 @@ $('close-account').onclick = () => { if (!needsVerification()) emailPrompt('clos
 for (const el of document.querySelectorAll('[data-section]')) el.onclick = () => navigate(el.dataset.section);
 for (const el of document.querySelectorAll('[data-doc]')) el.onclick = () => documentPage(el.dataset.doc);
 wireCode($('send-code'),$('email'),$('code'),'login');
+wireLoginForm();
 
 async function boot() {
   try {
@@ -1928,6 +2074,8 @@ async function boot() {
     const returning = route.startsWith('wechat-') && location.hash === '#' + route;
     const intent = returning ? takeWechatIntent() : null;
     if (returning) {
+      returnToAdmin = intent?.purpose === 'login' && intent.admin === true &&
+        location.pathname === '/account/' && !intent.activate;
       if (['wechat-bound','wechat-verified','wechat-bind-cancelled','wechat-verify-cancelled'].includes(route)
         || (['wechat-error','wechat-unavailable'].includes(route) && ['bind','verify'].includes(intent?.purpose))) state.route = 'security';
       state.loginForDevice = !!intent?.activate && (
@@ -1944,6 +2092,7 @@ async function boot() {
       showLogin();
     }
     if (returning && !state.config.localQq) wechatFeedback(route,intent);
+    if ((!returning || (route === 'wechat-ok' && state.me?.loginMethod === 'wechat')) && continueToAdmin()) return;
     if (state.me && state.loginForDevice) {
       state.loginForDevice = false;
       addDevice();
@@ -1962,7 +2111,8 @@ window.addEventListener('hashchange',() => {
     // 在首次加载配置或资料期间也接收跳转。用户返回时同步撤销意图。
     state.loginForDevice = activate;
     if (routes.includes(location.hash.slice(1))) state.route = location.hash.slice(1);
-    if (state.config) $('login-title').textContent = activate ? '登录并确认设备' : '登录千里目';
+    returnToAdmin = location.pathname === '/account/' && location.hash === '#admin';
+    if (state.config) showLoginIntent();
   } else if (activate) {
     if (!pairing) addDevice();
   } else if (pairing && dialog.open) {

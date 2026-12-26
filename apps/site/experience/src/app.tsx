@@ -19,9 +19,19 @@ import {
   Wifi,
   X,
 } from 'lucide-react'
-import { Avatar, Battery, Plane, SignalBars } from './art'
-import { DeviceCard, DeviceRow, HistoryPanel, NoResults, Preferences, Tool, TransferHub } from './common'
-import { cleanID, clockText, formatID, matchesDevice } from './data'
+import { Avatar, Battery, Scenery, SignalBars } from './art'
+import {
+  AccountEntry,
+  DeviceCard,
+  DeviceRow,
+  ModeSelect,
+  HistoryPanel,
+  NoResults,
+  Preferences,
+  Tool,
+  TransferHub,
+} from './common'
+import { cleanID, clockText, isWebsite, matchesDevice } from './data'
 import { useOrbit } from './state'
 import { Remote } from './remote'
 import { Overlays } from './overlays'
@@ -72,11 +82,9 @@ function AppNav() {
   )
 }
 function AppQuick() {
-  const { byID, request, validateID, setModal, prefill, setPrefill } = useOrbit()
-  const [value, setValue] = useState(() => formatID(prefill))
-  useEffect(() => {
-    if (prefill) setPrefill('')
-  }, [])
+  const { byID, request, validateID, setModal, draft, updateDraft } = useOrbit()
+  const { value, mode } = draft
+  const setValue = (value: string) => updateDraft({ value })
   const [err, setErr] = useState('')
   const ref = useRef<HTMLInputElement>(null)
   function submit(e: React.FormEvent) {
@@ -91,25 +99,25 @@ function AppQuick() {
       ref.current?.focus()
       return
     }
-    request(byID(cleanID(value))!, 'control', true, 'app')
+    request(byID(cleanID(value))!, mode, true, 'app')
   }
   return (
     <form className="app-quick" onSubmit={submit}>
-      <svg className="mobile-trail" viewBox="0 0 230 98" fill="none" aria-hidden="true">
-        <path
-          d="M10 72C111 49 119 2 89 21C55 46 169 76 189 9"
-          stroke="#fff"
-          opacity=".45"
-          strokeDasharray="3 5"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-        />
-      </svg>
-      <Plane white />
-      <button type="button" className="quick-title" onClick={() => setModal({ type: 'quick' })}>
-        快速连接
-        <ChevronRight size={16} />
-      </button>
+      <Scenery pic="peak" className="connection-art" />
+      <div className="quick-top">
+        <button
+          type="button"
+          className="quick-title"
+          onClick={() => {
+            setErr('')
+            setModal({ type: 'quick' })
+          }}
+        >
+          快速连接
+          <ChevronRight size={16} />
+        </button>
+        <ModeSelect inline />
+      </div>
       <div className="quick-field">
         <input
           aria-label="输入设备码"
@@ -121,7 +129,6 @@ function AppQuick() {
           }}
           inputMode="numeric"
           autoComplete="off"
-          maxLength={15}
           placeholder="输入 9 位演示设备码"
           aria-invalid={!!err}
           aria-describedby={err ? 'mobile-error' : undefined}
@@ -138,7 +145,11 @@ function AppQuick() {
             <X size={15} />
           </Tool>
         )}
-        <button aria-label="发起连接" className="quick-go" type="submit">
+        <button
+          aria-label={mode === 'view' ? '发起连接 · 仅观看' : '发起连接'}
+          className="quick-go"
+          type="submit"
+        >
           <ArrowRight size={21} />
         </button>
       </div>
@@ -151,7 +162,7 @@ function AppQuick() {
   )
 }
 function DeviceHome() {
-  const { devices, state, setModal } = useOrbit()
+  const { devices, state, setModal, draft } = useOrbit()
   const [searching, setSearching] = useState(false)
   const [filter, setFilter] = useState(false)
   const [keyword, setKeyword] = useState('')
@@ -199,6 +210,7 @@ function DeviceHome() {
       ) : (
         <div className="mobile-top">
           <h1>我的设备</h1>
+          {isWebsite && <AccountEntry compact />}
           <button
             ref={searchButton}
             className="icon-btn"
@@ -218,6 +230,7 @@ function DeviceHome() {
           <AppQuick />
           <div className="app-section">
             <h2>最近连接</h2>
+            {draft.mode === 'view' && <span className="view-indicator">仅观看</span>}
             <button onClick={openSearch}>
               全部设备
               <ChevronRight size={14} />
@@ -267,12 +280,16 @@ function AppProfile() {
       <div className="profile-banner">
         <Avatar />
         <div>
-          <b>林知夏</b>
-          <small>个人空间</small>
+          <b>{isWebsite ? '访客体验' : '离线体验'}</b>
+          <small>仅使用演示数据</small>
         </div>
-        <button className="btn soft small" onClick={() => setModal({ type: 'guide' })}>
-          体验指南
-        </button>
+        {isWebsite ? (
+          <AccountEntry compact />
+        ) : (
+          <button className="btn soft small" onClick={() => setModal({ type: 'guide' })}>
+            体验指南
+          </button>
+        )}
       </div>
       <Preferences phone />
       <p className="profile-foot">
@@ -319,7 +336,7 @@ function AppIntro() {
       icon: MonitorSmartphone,
       name: '远程控制',
       desc: '连接' + primary.name + '，试试触控板',
-      run: () => request(primary),
+      run: () => request(primary, 'control'),
     },
     {
       icon: KeyRound,

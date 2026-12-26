@@ -159,7 +159,7 @@ export function formatID(id: string) {
   return id.replace(/(\d{3})(?=\d)/g, '$1 ')
 }
 export function cleanID(value: string) {
-  return value.replace(/[\s-]/g, '')
+  return value.replace(/[０-９]/g, (v) => String.fromCharCode(v.charCodeAt(0) - 0xfee0)).replace(/[\s-]/g, '')
 }
 export function matchesDevice(device: Device, query: string) {
   const compact = (value: string) => cleanID(value).toLowerCase()

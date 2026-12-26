@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, ArrowUpRight, Download, Menu, Monitor, Plus, Smartphone, UserRound, X } from 'lucide-react'
-import { Brand, features, FeatureArt, HeroArt, type OS, OSIcon, Plane } from './art'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronRight,
+  Download,
+  Menu,
+  Monitor,
+  Plus,
+  Smartphone,
+  UserRound,
+  X,
+} from 'lucide-react'
+import { Brand, features, featureIcons, type OS, OSIcon } from './art'
+import { Showcase } from './showcase'
 import { useOrbit } from './state'
 import { art, topics, homeID, isWebsite } from './data'
 
@@ -149,16 +161,16 @@ export function Site() {
               </button>
             ))}
             {isWebsite && (
-              <a className="nav-account" href="/account/">
-                账号中心
+              <a className="nav-account" href="/guide/">
+                使用教程
               </a>
             )}
           </nav>
           <div className="site-h-actions">
             {isWebsite && (
-              <a className="header-account" href="/account/">
+              <a className="header-account" href="/account/" aria-label="账号登录">
                 <UserRound size={17} />
-                账号中心
+                <span>账号登录</span>
               </a>
             )}
             <button
@@ -188,20 +200,21 @@ export function Site() {
       {menu && <div className="nav-mask" aria-hidden="true" onClick={() => setMenu(false)} />}
       <main id="workspace" tabIndex={-1}>
         <section id="web-home" className="hero">
-          <div className="hero-sky">
-            <img alt="" src={art.sky} width="1536" height="1024" />
+          <div className="hero-sky" aria-hidden="true">
+            <img src={art.peak} alt="" width="1586" height="992" />
           </div>
           <div className="web-wrap hero-layout">
             <div className="hero-copy">
+              <div className="eyebrow">千里目远程桌面</div>
               <h1>
-                远程控制，
+                随时回到
                 <br />
-                近在手边<span className="final-stop">。</span>
+                你的电脑
               </h1>
               <p>
-                用手机或电脑，连接已授权的远程桌面。
+                用手机或电脑访问远程桌面，
                 <br />
-                在路上取文件，在异地帮家人解决问题。
+                接着工作、取回文件，或帮家人解决问题。
               </p>
               <div className="hero-actions">
                 <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
@@ -232,37 +245,44 @@ export function Site() {
                   ))}
               </div>
             </div>
-            <HeroArt />
+            <Showcase />
           </div>
         </section>
         <section id="web-features" className="features web-wrap" aria-label="产品功能">
-          {features.map((f, i) => (
-            <button onClick={() => setModal({ type: 'feature', index: i })} className="feature" key={i}>
-              <FeatureArt index={i} />
-              <span>
-                <strong>{f.name}</strong>
-                <small>{f.desc}</small>
-              </span>
-            </button>
-          ))}
+          {features.map((f, i) => {
+            const Icon = featureIcons[i]
+            return (
+              <button onClick={() => setModal({ type: 'feature', index: i })} className="feature" key={i}>
+                <Icon className="feature-icon" aria-hidden="true" size={28} />
+                <span>
+                  <strong>{f.name}</strong>
+                  <small>{f.desc}</small>
+                </span>
+                <ChevronRight className="more-icon" size={17} />
+              </button>
+            )
+          })}
         </section>
         <section id="web-scenes" className="scenes">
           <div className="web-wrap">
-            <h2>换个地方，接着用你的电脑</h2>
-            <div className="scene-tabs" role="group" aria-label="选择应用场景">
-              {scenarios.map((s, i) => (
-                <button aria-pressed={scene === i} onClick={() => setScene(i)} key={s.tab}>
-                  {s.tab}
-                </button>
-              ))}
+            <div className="scene-head">
+              <h2>换个地方，继续手头的事</h2>
+              <div className="scene-tabs" role="group" aria-label="选择应用场景">
+                {scenarios.map((s, i) => (
+                  <button aria-pressed={scene === i} onClick={() => setScene(i)} key={s.tab}>
+                    {s.tab}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="scenario" key={scene}>
+            <div className="scenario" key={scene} aria-live="polite">
               <img src={art[selected.image]} loading="lazy" width="1536" height="1024" alt={selected.alt} />
               <div className="scenario-copy">
+                <div className="eyebrow">{selected.tab}</div>
                 <h3>{selected.title}</h3>
                 <p>{selected.desc}</p>
                 <button className="link" onClick={startScene}>
-                  {scene === 0 ? '连接' + primary.name : selected.action}
+                  {scene === 0 ? '体验远程办公' : selected.action}
                   <ArrowRight size={19} />
                 </button>
               </div>
@@ -307,10 +327,15 @@ export function Site() {
         <section className="download-strip">
           <div className="web-wrap">
             <div>
-              <h2>让你的电脑，随时在手边</h2>
-              <p>选择一台设备，开始第一次远程连接。</p>
+              <h2>开始第一次连接</h2>
+              <p>在两台设备上打开千里目，按提示完成授权。</p>
             </div>
-            <Plane />
+            {isWebsite && (
+              <a href="/guide/" className="quick-start link">
+                阅读使用教程
+                <ArrowUpRight size={18} />
+              </a>
+            )}
             <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
               <Download size={20} />
               下载客户端

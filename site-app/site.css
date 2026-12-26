@@ -10,8 +10,8 @@
   --ink: #101e39;
   --text: #384f6c;
   --muted: #516982;
-  --blue: #215bfa;
-  --deep: #1244de;
+  --blue: #205be2;
+  --deep: #1749bd;
   --mist: #eef5ff;
   --line: #dce6f1;
   --paper: #ffffff;
@@ -20,7 +20,7 @@
   --serif: "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
   --wrap: 1250px;
   --gap: clamp(30px, 6.4vw, 110px);
-  --bar: 78px;
+  --bar: 74px;
   font-family: Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -52,7 +52,7 @@ img { display: block; max-width: 100%; height: auto; }
 .skip { position: fixed; z-index: 10; left: 20px; top: 12px; padding: 12px 18px; background: white; transform: translateY(-160%); }
 .skip:focus { transform: none; }
 
-/* 顶部导航和首屏合用一幅画，窄屏无脚本时导航仍在正常文档流中。 */
+/* 与首页共享品牌、登录和体验入口，窄屏无脚本时保留文档流导航。 */
 .mast { position: sticky; top: 0; z-index: 3; margin-bottom: calc(-1 * var(--bar)); background: #fff; border-bottom: 1px solid var(--line); }
 .bar, .wordmark, #navigation, .login, .actions, .btn, .next, .contact, .contact a, .copy, .up, .footer-mail { display: flex; align-items: center; }
 .bar { min-height: var(--bar); justify-content: space-between; gap: 24px; }
@@ -62,8 +62,13 @@ img { display: block; max-width: 100%; height: auto; }
 #navigation a[aria-current], #navigation a:hover { color: var(--blue); }
 #navigation a[aria-current] { font-weight: 650; }
 #navigation a[aria-current]::after { content: ''; position: absolute; bottom: 0; height: 2px; width: 24px; left: calc(50% - 12px); background: currentColor; border-radius: 2px; }
-.login { gap: 8px; order: 3; padding: 7px 18px; border: 1px solid #94b9ee; color: var(--deep); background: #f6faffdf; min-height: 44px; border-radius: 8px; font-size: .94rem; font-weight: 600; white-space: nowrap; }
-.login:hover { border-color: var(--blue); background: #e5f0ff; }
+.mast-actions { display: flex; align-items: center; gap: clamp(14px, 2vw, 30px); order: 3; }
+.login, .try-now { display: inline-flex; gap: 7px; align-items: center; min-height: 44px; font-size: .94rem; font-weight: 650; white-space: nowrap; }
+.login { color: var(--ink); }
+.login:hover { color: var(--blue); }
+.try-now { padding: 8px 18px; color: white; background: var(--blue); border-radius: 9px; }
+.try-now:hover { background: var(--deep); color: white; }
+.try-now .ico { width: 16px; height: 16px; transform: rotate(-45deg); }
 .nav-button { width: 44px; height: 44px; position: relative; }
 .nav-button span, .nav-button::before, .nav-button::after { position: absolute; content: ''; width: 22px; height: 2px; border-radius: 2px; background: var(--ink); top: 50%; left: 50%; transform: translate(-50%, -50%); }
 .nav-button::before { margin-top: -7px; }
@@ -90,7 +95,7 @@ img { display: block; max-width: 100%; height: auto; }
 
 
 /* 电脑和手机是同一张透明产品图，与后面的远山分别缩放。 */
-.hero, .page-head {
+.hero {
   background: linear-gradient(180deg, #f5fafff5, #eff8ff8a 29%, #e7f4ff32 70%, #e0f2ff54),
     linear-gradient(95deg, #eaf6ffeb, #e7f4ff9e 32%, #eaf6ff17 72%),
     #e7f4fe url('/orbit-sky.webp') 92% center / cover no-repeat;
@@ -205,14 +210,23 @@ figcaption { text-align: center; font-size: .87rem; color: var(--muted); margin-
 
 /* 内测平台、邮件模板和长文目录 */
 .page-head {
-  background-image: linear-gradient(180deg, #f2f8fff2, transparent 55%),
-    linear-gradient(90deg, #e9f6ffed, #e5f3ffa3 42%, transparent 76%), url('/orbit-sky.webp');
-  background-position: center, center, center 51%;
+  padding-top: var(--bar);
+  background: linear-gradient(99deg, #0a1d38 2%, #0b2344e8 32%, #0d2c50a8 66%, #1328415e),
+    linear-gradient(0deg,#0d2446ab, transparent), #0b2343 url('/orbit-peak.webp') 60% 46%/cover no-repeat;
 }
-.page-head .wrap { padding-block: clamp(28px, 2.6vw, 42px); }
-.page-head h1 { font-size: clamp(32px, 2.8vw, 44px); line-height: 1.3; letter-spacing: -.035em; }
-.page-head p { font-size: 1rem; color: var(--text); margin-top: 10px; width: 65%; max-width: 690px; text-wrap: balance; }
-.download .page-head p { display: flex; flex-wrap: wrap; column-gap: 8px; }
+.page-head .wrap { padding-block: clamp(32px, 3.05vw, 50px); }
+.page-head h1 { color: #fff; font-size: clamp(32px, 2.8vw, 44px); line-height: 1.3; letter-spacing: -.025em; }
+.page-head p { font-size: 1rem; color: #e1eeff; margin-top: 10px; width: 65%; max-width: 690px; text-wrap: balance; }
+.download .page-head .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.download .page-head p { display: flex; flex-wrap: wrap; column-gap: 16px; width: auto; }
+.platform-suggestion {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 50px;
+  padding: 10px 18px; border-radius: 10px; color: #123967; font-weight: 650;
+  background: white; box-shadow: 0 8px 18px #0e1c3022;
+}
+.platform-suggestion:hover { color: var(--deep); background: #edf4ff; }
+.platform-suggestion:focus-visible { outline-color: white; }
+.platform-suggestion .ico:last-child { width: 17px; }
 .downloads { padding-block: 26px 56px; }
 .editions, .inbox { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
 .editions section { display: flex; flex-direction: column; background: #fff; border-radius: 16px; padding: clamp(22px, 2vw, 32px); border: 1px solid var(--line); }
@@ -370,7 +384,9 @@ article section > details p a { position: relative; }
   .bar { flex-wrap: wrap; gap: 0 12px; }
   .wordmark { font-size: 1.35rem; gap: 9px; }
   .wordmark img { width: 33px; height: 33px; }
-  .login { margin-left: auto; order: 0; padding: 8px 14px; min-height: 44px; }
+  .mast-actions { margin-left: auto; order: 0; }
+  .try-now { display: none; }
+  .login { color: var(--deep); }
   .nav-button { margin-right: -10px; }
   #navigation { width: 100%; flex-wrap: wrap; padding-block: 8px 14px; gap: 4px 20px; }
   #navigation a { min-height: 44px; }
@@ -456,13 +472,16 @@ article section > details p a { position: relative; }
   .help-line p { font-size: .95rem; }
   .help-line .btn { margin-top: 18px; }
   .page-head {
-    background-image: linear-gradient(95deg, #edf7ffeb, #eaf6ffcc 53%, #edf7ff2e), url('/orbit-sky.webp');
-    background-position: center, 65% 58%;
+    background-image: linear-gradient(95deg, #0c2346fa, #12305fc2 65%, #102e54a6), url('/orbit-peak.webp');
+    background-position: center, 65% 46%;
     background-size: cover, cover;
   }
+  .download .page-head .wrap { align-items: flex-start; flex-direction: column; }
+  .download .page-head p { gap: 0 8px; font-size: .87rem; }
+  .platform-suggestion { min-height: 44px; padding: 7px 14px; font-size: .93rem; }
   .page-head .wrap { padding-block: 22px 24px; }
   .page-head h1 { font-size: 1.98rem; }
-  .page-head p { width: 94%; font-size: .93rem; color: #203e61; margin-top: 10px; line-height: 1.8; }
+  .page-head p { width: 100%; font-size: .93rem; color: #ebf3ff; margin-top: 10px; line-height: 1.8; }
   .editions, .inbox { grid-template-columns: 1fr; }
   .editions section { padding: 22px; }
   .editions .advisory { margin-block: 15px 20px; }
@@ -564,21 +583,17 @@ html { scroll-behavior: auto; }
   figure, .callout { break-inside: avoid; }
 }
 
-/* 教程、下载和协议页沿用首页的导航与按钮层级。 */
-.login { background: var(--blue); color: #fff; border-color: var(--blue); border-radius: 11px; }
-.login:hover { background: var(--deep); color: #fff; }
-#navigation a[aria-current]::after { bottom: 0; }
-.btn.solid { border-radius: 12px; }
+.btn.solid { border-radius: 10px; }
 
 /* 官网安装包与交互演示分开，下载前即可查看签名提醒和文件摘要。 */
 /* 平台快速跳转：移动端卡片纵向堆叠时先选平台，不必一路滑。 */
 .platform-jump { display: flex; gap: 8px; margin-bottom: 20px; }
-.platform-jump a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px; font-weight: 650; color: var(--text); background: #f3f6fb; border-radius: 10px; }
+.platform-jump a { display: inline-flex; gap: 8px; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px; font-weight: 650; color: var(--text); background: #f3f6fb; border-radius: 10px; }
 .platform-jump a:hover, .downloads:has(#windows:target) a[href="#windows"], .downloads:has(#android:target) a[href="#android"],
 .downloads:has(#macos:target) a[href="#macos"], .downloads:has(#linux:target) a[href="#linux"] { color: var(--deep); background: #e6efff; }
 .downloads .editions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .downloads .editions-secondary { margin-top: 24px; }
-.downloads .editions section { min-width: 0; }
+.downloads .editions section { min-width: 0; border-color: #d9e3f1; box-shadow: 0 5px 20px #0a234704; }
 .downloads .editions section:target { border-color: #6b98ff; box-shadow: 0 0 0 3px #e1ecff; }
 .downloads #android .mark { color: #007855; background: #e4f8f0; }
 .downloads #macos .mark { color: #3a506e; background: #eff3f8; }
@@ -594,6 +609,32 @@ html { scroll-behavior: auto; }
 .secondary-file { background: #edf4ff; color: var(--deep); border-radius: 12px; }
 .secondary-file:hover { background: #dfebff; }
 .release-tools { margin-top: 20px; column-gap: 28px; row-gap: 2px; }
+.after-download {
+  display: flex; align-items: center; gap: 10px 26px; flex-wrap: wrap;
+  margin-top: 24px; padding: 22px 26px; background: #f2f6fc; border-radius: 14px;
+}
+.after-download > div { margin-right: auto; }
+.after-download h2 { font-size: 1.17rem; }
+.after-download p { color: var(--text); font-size: .94rem; margin-top: 4px; }
+.account-codes {
+  margin: 24px 0 18px; padding: 22px 26px 14px; border: 1px solid var(--line);
+  border-radius: 14px; background: #f7faff;
+}
+.account-codes h3 { margin: 0; font-size: 1.16rem; }
+.account-codes dl { margin: 6px 0 0; }
+.account-codes dl > div {
+  display: grid; grid-template-columns: 150px 1fr; gap: 10px;
+  border-bottom: 1px solid #dfe8f6; padding-block: 14px;
+}
+.account-codes dt { color: #1d467a; font-weight: 650; }
+.account-codes dd { margin:0; }
+.account-codes .actions { margin: 8px 0 0; gap: 4px 24px; }
+@media (max-width: 700px) {
+  .after-download, .account-codes { padding: 18px 16px 12px; }
+  .after-download .next, .account-codes .next { gap: 5px; font-size: .9rem; }
+  .after-download { gap: 4px 14px; }
+  .account-codes dl > div { grid-template-columns: minmax(0,1fr); gap: 4px; }
+}
 /* 源码/校验/教程是全平台共用入口，独立成条，不再夹在平台卡片之间。 */
 .downloads > .release-tools { margin-top: 30px; padding-block: 4px; border-block: 1px solid var(--line); }
 .release-tools .next { font-size: .94rem; }
@@ -618,6 +659,7 @@ html { scroll-behavior: auto; }
 }
 @media (max-width: 810px) {
   .platform-jump { display: grid; grid-template-columns: 1.2fr 1.1fr 1fr .86fr; gap: 5px; margin-bottom: 16px; }
+  .platform-jump .ico { display: none; }
   .platform-jump a { padding-inline: 2px; font-size: clamp(.78rem, 3.5vw, .94rem); }
   .downloads .editions { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .downloads .editions-secondary { margin-top: 18px; }

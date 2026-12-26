@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>使用教程 · 千里目远程桌面</title>
   <meta name="description" content="准备好两台设备，按步骤完成第一次远程协助。">
-  <meta name="theme-color" content="#edf7ff">
+  <meta name="theme-color" content="#102744">
   <link rel="canonical" href="https://qlm.zoumh.com/guide/">
   <link rel="icon" type="image/svg+xml" href="/qianlimu.svg">
   <link rel="stylesheet" href="/site.css">
   <link rel="preload" href="/orbit-manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/orbit-sky.webp" as="image" type="image/webp">
+  <link rel="preload" href="/orbit-peak.webp" as="image" type="image/webp">
   <script src="/site.js" defer></script>
 </head>
 <body id="top" class="guide">
@@ -41,9 +41,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 <header class="mast">
   <div class="wrap bar">
     <a href="/" class="wordmark" aria-label="千里目首页"><img src="/qianlimu.svg" alt="" width="38" height="38">千里目</a>
-    <a class="login" href="/account/"><svg class="ico " aria-hidden="true"><use href="#i-user"/></svg> 账号中心</a>
+    <div class="mast-actions">
+      <a class="login" href="/account/"><svg class="ico " aria-hidden="true"><use href="#i-user"/></svg> 账号登录</a>
+      <a class="try-now" href="/#pc">在线体验 <svg class="ico " aria-hidden="true"><use href="#i-right"/></svg></a>
+    </div>
     <button class="nav-button" hidden type="button" aria-controls="navigation" aria-expanded="false" aria-label="打开导航"><span></span></button>
-    <nav id="navigation" aria-label="主导航"><a href="/">产品介绍</a><a href="/download/">下载中心</a><a href="/guide/" aria-current="page">使用教程</a><a href="/support/">服务支持</a></nav>
+    <nav id="navigation" aria-label="主导航"><a href="/">首页</a><a href="/download/">下载中心</a><a href="/guide/" aria-current="page">使用教程</a><a href="/support/">服务支持</a></nav>
   </div>
 </header>
 <main id="main" tabindex="-1">
@@ -105,7 +108,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       </ol>
       <figure class="screen">
         <a class="screen-view" href="/desktop.png" aria-label="查看 Windows 客户端原图"><img src="/desktop.png" width="1156" height="746" alt="千里目本机信息和连接设备位置示意" loading="lazy"></a>
-        <figcaption><span class="demo-status" aria-live="polite" aria-atomic="true">示例画面</span>
+        <figcaption><span class="demo-status" aria-live="polite" aria-atomic="true">演示设备与地址仅供参考</span>
           <button class="next" type="button" data-advance hidden><span>下一步</span><svg class="ico " aria-hidden="true"><use href="#i-right"/></svg></button></figcaption>
       </figure>
     </div>
@@ -119,7 +122,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <li>在 Windows 打开「设置 → 高级设置」，选择「ID/IP 双模式」并保存。若两个 ID 选项呈灰色，先按下面顺序打开信令：
       <ol>
         <li>保持「仅 IP 直连」，点「自托管配置」旁的「编辑」。</li>
-        <li>地址为空时，填入主机 <code>189.24.71.159</code> 和端口 <code>19099</code>。已有自建服务器的用户请核对自己的地址，避免覆盖原设置。</li>
+        <li>地址为空时，填入主机 <code>rtc.zoumh.com</code> 和端口 <code>19099</code>。已有自建服务器的用户请核对自己的地址，避免覆盖原设置。</li>
         <li>确定后打开「编辑」右侧的开关，点「保存」，再回到高级设置选择双模式。</li>
       </ol>
     </li>
@@ -141,7 +144,19 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <li>只显示局域网状态时，可用 IP 直连。需要跨网时按<a href="#remote">上面的步骤</a>启用千里目信令。电脑退出后，重新登录并选择「恢复同步」。若状态暂时无法确认，请核对两端联网设置并刷新。</li>
   </ol>
   <p>「我的电脑」里的上次更新时间表示设备最近一次报告状态的时间。在 Windows 的「连接记录」里，可以查看上次使用时间，点星标收藏常用的主控记录。收藏保存在本机，不会把临时协助过的设备加入账号。</p>
-  <p><strong>旧版或使用设备码。</strong> 在客户端的「设备码登录与服务设置」或「账号中心」申请设备码。若旧版要求服务地址，填写 <code>https://qlm.zoumh.com</code>。打开<a href="/account/#activate">登录并确认设备</a>，仅输入刚才在本人设备申请的设备码，核对名称和平台后确认。设备码登录只完成账号授权。</p>
+  <div class="account-codes">
+    <h3>分清三种号码</h3>
+    <dl>
+      <div><dt>6 位邮箱验证码</dt><dd>用来验证 QQ 邮箱。只在自己发起的登录或身份验证界面填写。</dd></div>
+      <div><dt>8 位设备登录码</dt><dd>在客户端申请，用于网页确认账号登录。先核对设备名称和平台，再确认授权。</dd></div>
+      <div><dt>远程设备 ID</dt><dd>用于找到要连接的电脑。连接时仍要按对方设置完成验证。</dd></div>
+    </dl>
+    <div class="actions">
+      <a class="next" href="/account/"><svg class="ico " aria-hidden="true"><use href="#i-user"/></svg> 登录账号中心 <svg class="ico " aria-hidden="true"><use href="#i-right"/></svg></a>
+      <a class="next" href="/account/#activate"><svg class="ico " aria-hidden="true"><use href="#i-devices"/></svg> 登录并确认设备 <svg class="ico " aria-hidden="true"><use href="#i-right"/></svg></a>
+    </div>
+  </div>
+  <p>如果使用设备码登录，请在客户端的「设备码登录与服务设置」或「账号中心」中申请。旧版要求服务地址时，填写 <code>https://qlm.zoumh.com</code>。仅确认本人申请的设备码。</p>
   <p>网页的<a href="/account/#computers">我的电脑</a>管理已加入的电脑及备注。移除后，同账号客户端将无法再从列表选择这台电脑。<a href="/account/#devices">登录设备</a>管理客户端的账号登记，移除会同时撤销该设备的登录并清理关联的电脑记录。<a href="/account/#security">账号安全</a>可以退出其他会话和下载资料。</p>
 </section>
 <section>
@@ -184,17 +199,20 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 <div class="notice" role="status" aria-live="polite"></div>
 <template data-path="/download/" data-section="download" data-title="下载中心 · 千里目远程桌面" data-description="下载千里目 Windows、Android、macOS 和 Linux 客户端，核对 SHA-256 或获取对应源码。"><main id="main" tabindex="-1">
 <div class="page-head"><div class="wrap">
-  <h1>下载中心</h1>
-  <p><span>千里目内测版（20261226）</span><span>无需登录即可下载</span></p>
+  <div>
+    <h1>下载中心</h1>
+    <p><span>千里目内测版 · 20261226</span><span>无需登录即可下载</span></p>
+  </div>
+  <a class="platform-suggestion" hidden><svg class="ico " aria-hidden="true"><use href="#i-download"/></svg> <span></span><svg class="ico " aria-hidden="true"><use href="#i-right"/></svg></a>
 </div></div>
 <div class="wrap downloads">
   <nav class="platform-jump" aria-label="选择平台">
-    <a href="#windows">Windows</a><a href="#android">Android</a><a href="#macos">macOS</a><a href="#linux">Linux</a>
+    <a href="#windows"><svg class="ico " aria-hidden="true"><use href="#i-window"/></svg> Windows</a><a href="#android"><svg class="ico " aria-hidden="true"><use href="#i-phone"/></svg> Android</a><a href="#macos"><svg class="ico " aria-hidden="true"><use href="#i-device"/></svg> macOS</a><a href="#linux"><svg class="ico " aria-hidden="true"><use href="#i-code"/></svg> Linux</a>
   </nav>
   <div class="editions">
     <section id="windows">
       <div class="edition-name"><span class="mark"><svg class="ico " aria-hidden="true"><use href="#i-window"/></svg></span><div><h2>Windows</h2><p>v1.7.11 · Windows 10 及以上 · x64</p></div></div>
-      <p class="edition-role">可控制其他设备，也可接受协助。首次使用推荐便携版，完整解压到新文件夹后运行 <code>QianLiMu.exe</code>。</p>
+      <p class="edition-role">发起远控或接受协助。首次使用推荐便携版，完整解压后运行 <code>QianLiMu.exe</code>。</p>
       <div class="advisory"><svg class="ico " aria-hidden="true"><use href="#i-info"/></svg> <span>两个版本均未签名。请核对 SHA-256，并保持系统安全保护开启。</span></div>
       <div class="release-actions">
         <a class="btn solid" href="https://qlm.zoumh.com/dl/qianlimu-win-x64-portable-v1.7.11-20261226.zip" download><svg class="ico " aria-hidden="true"><use href="#i-download"/></svg> 便携版 <small>37.0 MiB</small></a>
@@ -208,8 +226,8 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     </section>
     <section id="android">
       <div class="edition-name"><span class="mark"><svg class="ico " aria-hidden="true"><use href="#i-phone"/></svg></span><div><h2>Android</h2><p>v1.7.11 · Android 8.0 及以上 · ARM64</p></div></div>
-      <p class="edition-role">从手机或平板连接已授权的电脑。仅支持控制端，其他人无法通过千里目操控你的手机。</p>
-      <div class="advisory"><svg class="ico " aria-hidden="true"><use href="#i-info"/></svg> <span>已使用正式签名。官网正式签名版可直接覆盖升级。测试签名版需先卸载旧版，卸载会清除应用数据，请先备份。</span></div>
+      <p class="edition-role">用手机或平板连接已授权的电脑。此版本只用于控制其他设备，手机不能作为被控端。</p>
+      <div class="advisory"><svg class="ico " aria-hidden="true"><use href="#i-info"/></svg> <span>官网正式签名版可直接覆盖升级。测试签名版需先卸载旧版，卸载会清除数据，请提前备份。</span></div>
       <div class="release-actions">
         <a class="btn solid" href="https://qlm.zoumh.com/dl/qianlimu-android-arm64-v1.7.11-20261226.apk" download><svg class="ico " aria-hidden="true"><use href="#i-download"/></svg> 下载 APK <small>30.7 MiB</small></a>
       </div>
@@ -248,6 +266,11 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
         <code>qianlimu-linux-arm64-v1.7.11-20261226.deb</code><div class="digest-value"><code>b75b67cdbcac95b4f5b36bf9f49cefeb3c9257da32b3ffd3817023269f1fbcbf</code><button type="button" hidden class="copy" data-digest aria-label="复制 qianlimu-linux-arm64-v1.7.11-20261226.deb 的 SHA-256"><svg class="ico " aria-hidden="true"><use href="#i-copy"/></svg>复制</button></div>
       </details>
     </section>
+  </div>
+  <div class="after-download">
+    <div><h2>安装后怎样连接？</h2><p>同一网络用 IP 直连。连接自己的电脑，也可以先登录同一账号。</p></div>
+    <a class="next" href="/guide/#lan">局域网直连 <svg class="ico " aria-hidden="true"><use href="#i-right"/></svg></a>
+    <a class="next" href="/guide/#account">账号与设备 <svg class="ico " aria-hidden="true"><use href="#i-right"/></svg></a>
   </div>
   <div class="release-tools">
     <a class="next" href="https://qlm.zoumh.com/dl/SHA256SUMS-1.7.11-20261226.txt" download><svg class="ico " aria-hidden="true"><use href="#i-check"/></svg> SHA-256 校验清单</a>

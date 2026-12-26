@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  AccountEntry,
   DeviceCard,
   DemoHint,
   Favorite,
@@ -38,8 +39,8 @@ import {
   Tool,
   TransferHub,
 } from './common'
-import { DeviceThumb, Mark, OSIcon, Plane } from './art'
-import { cleanID, formatID, matchesDevice, type Mode, type Device } from './data'
+import { DeviceThumb, Mark, OSIcon, Scenery } from './art'
+import { cleanID, formatID, isWebsite, matchesDevice, type Device } from './data'
 import { useOrbit } from './state'
 import { Remote } from './remote'
 
@@ -111,26 +112,7 @@ export function LocalInfo() {
   }
   return (
     <div className="local-info">
-      <svg
-        className="orbit-lines"
-        viewBox="0 0 440 280"
-        fill="none"
-        preserveAspectRatio="xMaxYMid slice"
-        aria-hidden="true"
-      >
-        <circle cx="450" cy="285" r="232" stroke="white" opacity=".18" />
-        <circle cx="450" cy="285" r="177" stroke="white" opacity=".1" />
-        <circle cx="450" cy="285" r="128" fill="white" opacity=".06" />
-        <path
-          d="M117 259C301 244 400 86 330 99c-59 12-30 84 139-51"
-          stroke="white"
-          strokeWidth="1.6"
-          opacity=".49"
-          strokeDasharray="6 7"
-          strokeLinecap="round"
-        />
-      </svg>
-      <Plane white />
+      <Scenery pic="peak" className="connection-art" />
       <div className="local-heading">
         <h2>本机信息</h2>
         <button
@@ -174,9 +156,9 @@ export function LocalInfo() {
   )
 }
 export function ConnectForm({ phone = false }: { phone?: boolean }) {
-  const { devices, request, validateID, byID, client, self } = useOrbit()
-  const [val, setVal] = useState('')
-  const [mode, setMode] = useState<Mode>('control')
+  const { devices, request, validateID, byID, client, self, draft, updateDraft } = useOrbit()
+  const { value: val, mode } = draft
+  const setVal = (value: string) => updateDraft({ value })
   const [err, setErr] = useState('')
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -251,7 +233,6 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
             aria-label="远程设备码"
             autoComplete="off"
             inputMode="numeric"
-            maxLength={15}
             ref={input}
             placeholder="输入或选择 9 位设备码"
             value={val}
@@ -261,7 +242,7 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
               setOpen(false)
               if (err) setErr(validate(v))
             }}
-            aria-describedby={err ? field : undefined}
+            aria-describedby={err || !phone ? field : undefined}
             aria-invalid={!!err}
           />
           {val && (
@@ -288,10 +269,16 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
             {open ? <ChevronUp size={19} /> : <ChevronDown size={19} />}
           </button>
         </div>
-        {err && (
+        {err ? (
           <p className="field-error" role="alert" id={field}>
             {err}
           </p>
+        ) : (
+          !phone && (
+            <p className="connect-tip" id={field}>
+              下拉选择演示设备，无需输入真实设备码
+            </p>
+          )
         )}
         {open && (
           <div className="recent-list" ref={choices} id={field + '-choices'} role="group" aria-label="演示设备">
@@ -306,7 +293,7 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
           </div>
         )}
       </div>
-      <ModeSelect mode={mode} choose={setMode} />
+      <ModeSelect />
       {phone && (
         <div className="sample-pick">
           <span>试用设备码</span>
@@ -324,13 +311,13 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
         </div>
       )}
       <button className="btn primary full" type="submit">
-        {mode === 'send' ? '连接并传输' : mode === 'view' ? '发起连接 · 仅观看' : '发起连接'}
+        {mode === 'view' ? '发起连接 · 仅观看' : '发起连接'}
       </button>
     </form>
   )
 }
 function ControlPanel() {
-  const { go, state, devices, pairFromMobile } = useOrbit()
+  const { go, state, devices, pairFromMobile, draft } = useOrbit()
   const recent = (d: Device) => state.events.find((e) => e.host === d.id)?.start ?? 0
   const sorted = [...devices].sort((a, b) => recent(b) - recent(a))
   return (
@@ -341,6 +328,7 @@ function ControlPanel() {
       </div>
       <div className="section-title">
         <h2>最近连接</h2>
+        {draft.mode === 'view' && <span className="view-indicator">仅观看</span>}
         <button className="plain-action favorites-link" onClick={() => go('pc/devices/favorites')}>
           <Star size={15} />
           收藏
@@ -492,6 +480,7 @@ export function PcClient() {
           <main className="pc-body">
             <div className="pc-titlebar">
               <h1>{title}</h1>
+              {isWebsite && <AccountEntry compact />}
               <div className="window-tools">
                 <Tool
                   label="最小化"

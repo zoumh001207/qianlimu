@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>$title</title>
   <meta name="description" content="$description">
-  <meta name="theme-color" content="#edf7ff">
+  <meta name="theme-color" content="#102744">
   <link rel="canonical" href="$origin$path">
   <link rel="icon" type="image/svg+xml" href="/qianlimu.svg">
   <link rel="stylesheet" href="/site.css">
   <link rel="preload" href="/orbit-manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/orbit-sky.webp" as="image" type="image/webp">
+  <link rel="preload" href="/orbit-peak.webp" as="image" type="image/webp">
   <script src="/site.js" defer></script>
 </head>
 <body id="top" class="$section">
@@ -19,7 +19,10 @@ $symbols
 <header class="mast">
   <div class="wrap bar">
     <a href="/" class="wordmark" aria-label="千里目首页"><img src="/qianlimu.svg" alt="" width="38" height="38">千里目</a>
-    <a class="login" href="/account/">$user 账号中心</a>
+    <div class="mast-actions">
+      <a class="login" href="/account/">$user 账号登录</a>
+      <a class="try-now" href="/#pc">在线体验 $right</a>
+    </div>
     <button class="nav-button" hidden type="button" aria-controls="navigation" aria-expanded="false" aria-label="打开导航"><span></span></button>
     <nav id="navigation" aria-label="主导航">$navigation</nav>
   </div>

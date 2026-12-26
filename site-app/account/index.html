@@ -58,8 +58,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </svg>
   <header>
     <div class="bar">
-      <a class="brand" href="/" aria-label="返回千里目官网"><img src="/qianlimu.svg" width="34" height="34" alt="">千里目<span id="brand-context">账号中心</span></a>
-      <strong id="page-caption" hidden></strong>
+      <a class="brand" href="/" aria-label="返回千里目官网"><img src="/qianlimu.svg" width="34" height="34" alt="">千里目<span>账号中心</span></a>
       <div class="row">
         <span class="tag demo" id="demo" hidden>本地演示</span>
         <button class="subtle" id="help"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg>使用帮助</button>
@@ -76,40 +75,73 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <div class="login-shell">
       <section class="scenic" aria-label="千里目远程桌面">
         <div class="scenic-copy">
-          <div class="slogan">千里之外<br><span>近在眼前</span></div>
-          <p>在千里目账号中心管理你的登录设备</p>
+          <div class="scene-label">千里目远程桌面</div>
+          <div class="scene-title">管理你的设备</div>
+          <p>查找在线电脑，核对登录记录，<br>随时移除不再使用的设备。</p>
         </div>
-        <div class="scene-note"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>局域网直连无需登录</div>
+        <div class="device-link" aria-hidden="true">
+          <svg class="link-art" viewBox="0 0 360 200" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M87 106H279" stroke-dasharray="3 6" opacity=".75"/>
+            <circle cx="186" cy="106" r="69" opacity=".17"/>
+            <circle cx="186" cy="106" r="94" opacity=".12"/>
+            <rect x="6" y="64" width="106" height="73" rx="8" fill="#193963"/>
+            <rect x="12" y="70" width="94" height="60" rx="4" fill="#234f89" stroke="none"/>
+            <path d="M45 151h28M59 137v14M36 89h46M36 101h34" />
+            <rect x="275" y="58" width="53" height="96" rx="10" fill="#193963"/>
+            <rect x="280" y="64" width="43" height="84" rx="6" fill="#234f89" stroke="none"/>
+            <path d="M296 68h11M295 144h13"/>
+            <circle cx="243" cy="106" r="3.6" fill="#b7dcff" stroke="none"/>
+            <circle cx="140" cy="106" r="3.6" fill="#b7dcff" stroke="none"/>
+            <circle cx="186" cy="106" r="24" fill="#215be2" stroke="#7badff"/>
+            <path d="M186 93c3 3 7 5 11 5v8c0 6-5 10-11 13-6-3-11-7-11-13v-8c4 0 8-2 11-5Z" stroke="white"/>
+            <path d="m181 106 3 3 6-7" stroke="white" stroke-width="2"/>
+          </svg>
+        </div>
+        <div class="scene-note"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg><span>登录不会自动授权远控。局域网直连无需登录。</span></div>
       </section>
       <section class="login-content" aria-labelledby="login-title">
         <div class="login-heading">
           <h1 id="login-title">登录千里目</h1>
-          <p id="intro" class="muted">新邮箱验证通过后将自动注册</p>
+          <p id="intro" class="muted">首次使用的邮箱验证通过后将自动注册。</p>
         </div>
-        <p class="region">本站使用境外服务器。<a href="/privacy/#providers" class="link" target="_blank" rel="noopener noreferrer">了解数据处理方式</a></p>
+        <div id="login-intent" hidden>
+          <p id="intent-copy"></p>
+          <button type="button" class="link" id="login-only">只登录账号</button>
+        </div>
         <p id="wechat-note" role="status"></p>
         <form id="login-form">
           <div id="mail-inputs">
             <label for="email" id="mail-label">QQ 邮箱</label>
             <div class="field">
               <svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>
-              <input id="email" type="email" name="email" required maxlength="254" autocomplete="email" placeholder="请输入 QQ 邮箱" spellcheck="false" autocapitalize="none">
+              <input id="email" type="email" name="email" aria-describedby="email-error" enterkeyhint="next" required maxlength="254" autocomplete="email" placeholder="请输入 QQ 邮箱" spellcheck="false" autocapitalize="none">
             </div>
-            <label for="code">邮箱验证码</label>
+            <p class="field-error" id="email-error" hidden></p>
+            <div class="code-caption">
+              <label for="code">邮箱验证码</label>
+              <button type="button" id="delivery-help" class="link" aria-expanded="false" aria-controls="delivery-tips">收不到验证码？</button>
+            </div>
             <div class="field">
               <svg class="icon" aria-hidden="true"><use href="#i-secure"/></svg>
-              <input id="code" required type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码">
+              <input id="code" required type="text" aria-describedby="code-error" enterkeyhint="go" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码">
               <button type="button" class="inline" id="send-code" aria-controls="code">获取验证码</button>
+            </div>
+            <p class="field-error" id="code-error" hidden></p>
+            <div class="delivery-tips" id="delivery-tips" hidden>
+              <p id="delivery-copy">核对邮箱地址，再查看收件箱和垃圾邮件。倒计时结束后可以重发，请使用最新一封邮件中的验证码。</p>
+              <p>邮箱验证码只用于登录。请勿填入远控验证码或设备码。</p>
             </div>
           </div>
           <div class="consent">
-            <input type="checkbox" required id="agreed">
+            <input type="checkbox" required id="agreed" aria-describedby="agreed-error">
             <div><label for="agreed">我已阅读并同意</label><button type="button" class="link" data-doc="terms">《用户协议》</button>和<button type="button" class="link" data-doc="privacy">《隐私政策》</button></div>
           </div>
-          <button class="primary full" type="submit" id="login-go">注册 / 登录<svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+          <p class="field-error" id="agreed-error" hidden></p>
+          <button class="primary full" type="submit" id="login-go"><span id="login-label">登录</span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
         </form>
         <div class="or" id="other-methods" hidden>其他登录方式</div>
         <button class="secondary full wx" id="wx-go" hidden disabled><svg class="icon" aria-hidden="true"><use href="#i-wechat"/></svg>微信扫码登录</button>
+        <p class="region">本站使用境外服务器。<a href="/privacy/#providers" class="link" target="_blank" rel="noopener noreferrer">了解数据处理方式</a></p>
         <p id="login-note" class="note" role="status"></p>
         <button class="secondary full" id="check-availability" hidden>重新检查</button>
       </section>
@@ -118,10 +150,10 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   <main id="dashboard" hidden>
     <aside>
       <nav aria-label="个人管理">
-        <button data-section="overview"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>首页</button>
+        <button data-section="overview"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>账号首页</button>
         <button data-section="computers"><svg class="icon" aria-hidden="true"><use href="#i-device"/></svg>我的电脑</button>
         <button data-section="devices"><svg class="icon" aria-hidden="true"><use href="#i-devices"/></svg>登录设备</button>
-        <button data-section="activity"><svg class="icon" aria-hidden="true"><use href="#i-log"/></svg>审计日志</button>
+        <button data-section="activity"><svg class="icon" aria-hidden="true"><use href="#i-activity"/></svg>账号活动</button>
         <button data-section="security"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>账号安全</button>
       </nav>
       <div id="profile-status">
@@ -143,12 +175,17 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
             <button data-go="devices"><span>登录设备</span><strong id="summary-devices">0</strong></button>
           </div>
         </div>
+        <div id="overview-attention" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
+          <p id="pending-copy" role="status"></p>
+          <button class="link" data-go="devices">核对设备<svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </div>
         <h2 class="area-title">常用操作</h2>
         <div class="shortcuts">
-          <button data-enroll><span class="shortcut-art"><svg class="icon" aria-hidden="true"><use href="#i-device"/></svg></span><span><strong>添加电脑</strong><small>在电脑端确认加入</small></span></button>
-          <button id="shortcut-pair"><span class="shortcut-art"><svg class="icon" aria-hidden="true"><use href="#i-secure"/></svg></span><span><strong>设备码登录</strong><small>确认客户端的登录请求</small></span></button>
-          <button data-go="security"><span class="shortcut-art"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg></span><span><strong>账号安全</strong><small>管理邮箱与会话</small></span></button>
-          <button data-doc="help"><span class="shortcut-art"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg></span><span><strong>使用帮助</strong><small>了解连接与授权</small></span></button>
+          <button data-enroll><span class="shortcut-art"><svg class="icon" aria-hidden="true"><use href="#i-device"/></svg></span><span><strong>添加电脑</strong><small>在电脑端加入账号</small></span></button>
+          <button id="shortcut-pair"><span class="shortcut-art"><svg class="icon" aria-hidden="true"><use href="#i-secure"/></svg></span><span><strong>设备码登录</strong><small>输入 8 位登录码</small></span></button>
+          <button data-go="security"><span class="shortcut-art"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg></span><span><strong>账号安全</strong><small>管理邮箱与登录会话</small></span></button>
+          <button data-doc="help"><span class="shortcut-art"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg></span><span><strong>使用帮助</strong><small>了解远控与授权</small></span></button>
         </div>
         <div class="overview-lists">
           <section class="panel" aria-labelledby="overview-computers-title">
@@ -157,12 +194,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
             <div id="first-computer" hidden>
               <svg class="icon" aria-hidden="true"><use href="#i-devices"/></svg>
               <h3>添加第一台电脑</h3>
-              <p>在目标电脑上登录千里目，选择「加入我的电脑」。</p>
+              <p>在电脑端登录同一账号，选择「加入我的电脑」。</p>
               <button class="secondary small" data-enroll>查看步骤</button>
             </div>
           </section>
           <section class="panel" aria-labelledby="overview-events-title">
-            <div class="heading"><h2 id="overview-events-title">最近活动</h2><button class="link" data-go="activity">审计日志<svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button></div>
+            <div class="heading"><h2 id="overview-events-title">最近活动</h2><button class="link" data-go="activity">全部活动<svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button></div>
             <ol id="overview-events"></ol>
           </section>
         </div>
@@ -209,7 +246,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
           <h1>登录设备 <span class="count" id="device-count"></span></h1>
           <button id="add" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg>设备码登录</button>
         </div>
-        <p class="muted" id="device-help">这里列出登录过账号的客户端。只有主动加入的电脑才会出现在「我的电脑」中。</p>
+        <p class="muted" id="device-help">在这里管理登录过此账号的客户端。只有主动加入的电脑，才会在「我的电脑」中显示在线状态。</p>
         <div id="device-quota" hidden>
           <meter id="quota-meter" min="0" max="30" value="0" aria-label="已使用的设备名额"></meter>
           <span id="quota-info" role="status"></span>
@@ -246,7 +283,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
             <svg class="empty-phone"><use href="#i-phone"/></svg>
           </div>
           <h2>还没有登录设备</h2>
-          <p>打开千里目客户端，使用同一 QQ 邮箱登录。<br>也可以在客户端获取设备码，回到此处确认登录。</p>
+          <p>打开千里目客户端，使用同一 QQ 邮箱登录。<br>也可以在客户端获取 8 位登录码，在这里核对设备。</p>
           <button id="empty-add" class="secondary">输入设备码</button>
         </div>
       </section>
@@ -267,8 +304,8 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
         </div>
       </section>
       <section id="activity" hidden>
-        <div class="heading"><h1>审计日志</h1><button class="secondary small" id="refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button></div>
-        <p class="muted">展示近 30 天的账号与设备管理记录，仅你本人可见。</p>
+        <div class="heading"><h1>账号活动</h1><button class="secondary small" id="refresh"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button></div>
+        <p class="muted">查看近 30 天的登录、设备管理和账号变更记录。</p>
         <div class="event-filters" role="group" aria-label="活动分类">
           <button type="button" data-events="all" aria-controls="events" aria-pressed="true">全部</button>
           <button type="button" data-events="login" aria-controls="events" aria-pressed="false">登录验证</button>

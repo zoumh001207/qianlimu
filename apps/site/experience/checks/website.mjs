@@ -44,12 +44,27 @@ try {
   }
   await p.goto(url)
   await capture('home')
+  const accountLink = p.getByRole('link', { name: /^登录账号.*新窗口打开/ })
+  await p.locator('.demo-modes').getByRole('button', { name: '仅观看' }).click()
+  await p.locator('.demo-screen').click()
+  await p.waitForSelector('.session.read-only')
+  assert.ok(p.url().endsWith('#pc/remote/526918370/view'))
+  await p.locator('.end-session').click()
+  await p.getByRole('dialog').getByRole('button', { name: '断开连接' }).click()
+  await p.locator('.demo-modes').getByRole('button', { name: '文件传输' }).click()
+  await p.locator('.demo-screen').click()
+  await p.waitForSelector('.file-picks')
+  await p.keyboard.press('Escape')
   await button('体验 PC 客户端').click()
   await p.waitForSelector('.pc-window')
   await capture('pc')
+  assert.equal(await accountLink.getAttribute('href'), '/account/')
+  assert.equal(await accountLink.getAttribute('target'), '_blank')
   await button('手机 App').click()
   await p.waitForSelector('.mobile-app')
   await capture('app')
+  assert.equal(await accountLink.getAttribute('href'), '/account/')
+  assert.ok(!(await p.locator('body').innerText()).includes('林知夏'))
   await button('双屏联动').click()
   await p.waitForSelector('.dual-display')
   await capture('duo')
@@ -85,13 +100,24 @@ try {
   }
   await button('下载中心').click()
   await button('Windows').click()
-  assert.equal(await p.getByRole('link', { name: /下载便携版/ }).getAttribute('href'), '/dl/' + files.portable.name)
+  assert.equal(
+    await p.getByRole('link', { name: /下载便携版/ }).getAttribute('href'),
+    '/dl/' + files.portable.name,
+  )
   await button('Android').click()
   // 首页弹窗和下载详情都必须指向清单中的同一份正式安装包。
   const androidPath = '/dl/' + files.android.name
   assert.equal(await p.getByRole('link', { name: /下载 APK/ }).getAttribute('href'), androidPath)
   await p.getByText('安装说明与校验值').click()
   await p.waitForURL(url + 'download/#android')
+  assert.equal(await p.locator('.mast-actions .login').getAttribute('href'), '/account/')
+  assert.equal(await p.locator('.mast-actions .try-now').getAttribute('href'), '/#pc')
+  const ua = await p.evaluate(() => navigator.userAgent)
+  if (/Windows|Macintosh|Linux/.test(ua)) {
+    const expected = /Windows/.test(ua) ? '#windows' : /Macintosh/.test(ua) ? '#macos' : '#linux'
+    assert.equal(await p.locator('.platform-suggestion').getAttribute('href'), expected)
+    assert.ok(p.url().endsWith('#android'), '系统推荐不会覆盖用户选择的平台')
+  }
   const apk = await p.locator('#android a[download]').getAttribute('href')
   assert.equal(new URL(apk, p.url()).pathname, androidPath)
   await p.locator('#android summary').click()
@@ -155,7 +181,7 @@ try {
     assert.equal(await p.locator('[data-tour]').getAttribute('data-step'), '1')
   }
   await p.setViewportSize({ width: 1440, height: 900 })
-  await p.getByRole('navigation', { name: '主导航' }).getByText('产品介绍').click()
+  await p.getByRole('navigation', { name: '主导航' }).getByText('首页').click()
   await p.waitForSelector('.hero-copy')
   await p.goto(url + '#activate')
   await p.waitForURL(url + 'account/#activate')

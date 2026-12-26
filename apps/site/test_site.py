@@ -88,19 +88,19 @@ class SiteChecks(unittest.TestCase):
         self.assertEqual(html.count("<li><strong>"), 3)
         self.assertEqual(len([attrs for _, attrs in self.pages["guide/index.html"].elements
                               if "data-tour" in attrs]), 1)
-        for phrase in ("千里目首页", "远程控制，", "近在手边", "在线体验", "下载客户端", "在线体验"):
+        for phrase in ("千里目首页", "随时回到", "你的电脑", "在线体验", "下载客户端", "账号登录"):
             self.assertIn(phrase, html)
         self.assertNotIn("下载体验版", html)
         self.assertNotIn("关于本演示", html)
         self.assertNotIn("这个原型", html)
         self.assertNotIn("伴星", html)
         self.assertIn(("img", "/orbit-island.webp"), home.refs)
-        self.assertIn(("img", "/orbit-sky.webp"), home.refs)
+        self.assertIn(("img", "/orbit-peak.webp"), home.refs)
         self.assertIn(("script", "/orbit.js"), home.refs)
         self.assertIn(("link", "/orbit.css"), home.refs)
-        # 同一份岛屿素材在两台设备中复用，场景配图延迟加载。
+        # 首页仅预加载窗口壁纸和背景，场景配图延迟加载。
         eager = {attrs["src"] for tag, attrs in home.elements if tag=="img" and attrs.get("loading")!="lazy"}
-        self.assertEqual(eager, {"/qianlimu.svg", "/orbit-island.webp", "/orbit-peak.webp", "/orbit-sky.webp"})
+        self.assertEqual(eager, {"/qianlimu.svg", "/orbit-island.webp", "/orbit-peak.webp"})
         self.assertLess(sum(len(self.files[n[1:]]) for n in eager), 680 * 1024)
         for name in site.EXPERIENCE_ART:
             if name.endswith(".webp"):
@@ -115,7 +115,7 @@ class SiteChecks(unittest.TestCase):
             if name == "index.html":
                 self.assertEqual(preloads, {"/orbit-manrope.woff2", "/orbit-island.webp"})
             else:
-                self.assertIn("/orbit-sky.webp", preloads)
+                self.assertIn("/orbit-peak.webp", preloads)
             for tag, attr in page.elements:
                 if attr.get("as") == "font":
                     self.assertIn("crossorigin", attr)
@@ -183,6 +183,9 @@ class SiteChecks(unittest.TestCase):
                     target = url.path[1:] + ("index.html" if url.path.endswith("/") else "")
                     self.assertIn(target, self.files, ref)
                     if url.fragment:
+                        if target == "index.html" and url.fragment in {"pc", "app"}:
+                            # 这两个片段进入交互体验路由，浏览器用例另行验证。
+                            continue
                         if target == "account/index.html" and url.fragment in old_routes:
                             continue
                         self.assertIn(url.fragment, self.pages[target].ids, ref)
@@ -278,6 +281,9 @@ class SiteChecks(unittest.TestCase):
         self.assertIn("官网正式签名版可直接覆盖升级", page.active)
         self.assertIn("官网正式签名版可直接覆盖升级", self.pages["guide/index.html"].active)
         self.assertIn("先卸载旧版", page.active)
+        guide = self.pages["guide/index.html"].active
+        self.assertIn("rtc.zoumh.com", guide)
+        self.assertNotIn("189.24.71.159", guide)
         self.assertIn("macOS 和 Linux", page.active)
         self.assertIn("Linux DEB 安装包未签名", self.pages["terms/index.html"].active)
         self.assertIn("macOS 电脑", self.pages["guide/index.html"].active)

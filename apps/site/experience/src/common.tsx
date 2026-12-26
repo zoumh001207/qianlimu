@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   ChevronRight,
+  UserRound,
   CircleHelp,
   Clock3,
   FolderOpen,
@@ -27,7 +28,7 @@ import {
 import { Avatar, Brand, DeviceThumb, FileGlyph, FolderArt, OSIcon, Scenery } from './art'
 import {
   type Device,
-  type Mode,
+  isWebsite,
   type Quality,
   type SessionEvent,
   type Transfer,
@@ -184,7 +185,8 @@ export function More({ device: d }: { device: Device }) {
   )
 }
 export function DeviceCard({ device: d, large = false }: { device: Device; large?: boolean }) {
-  const { request, state } = useOrbit()
+  const { request, state, draft } = useOrbit()
+  const connectLabel = draft.mode === 'view' ? '仅观看' : '立即连接'
   const status = d.local && !state.prefs.allow ? '已关闭连接' : d.online ? '在线' : '离线'
   return (
     <article className={'device-card ' + (large ? 'large-device' : '') + (d.online ? '' : ' offline')}>
@@ -192,14 +194,14 @@ export function DeviceCard({ device: d, large = false }: { device: Device; large
         className="card-image"
         onClick={() => request(d)}
         aria-label={
-          (d.online ? '连接' : '唤醒') + d.name + '，' + status + ' ' + (d.online ? '立即连接' : '唤醒设备')
+          (d.online ? '连接' : '唤醒') + d.name + '，' + status + ' ' + (d.online ? connectLabel : '唤醒设备')
         }
       >
         <Scenery pic={d.pic} />
         <Online device={d} />
         <span className="connect-hover">
           <span>
-            {d.online ? '立即连接' : '唤醒设备'}
+            {d.online ? connectLabel : '唤醒设备'}
             <ArrowUpRight size={16} />
           </span>
         </span>
@@ -242,22 +244,49 @@ export function DeviceRow({ device: d, onPick }: { device: Device; onPick?: (d: 
     </div>
   )
 }
-export function ModeSelect({ mode, choose }: { mode: Mode; choose: (m: Mode) => void }) {
-  return (
+export function ModeSelect({ inline = false }: { inline?: boolean }) {
+  const { draft, updateDraft, go, client } = useOrbit()
+  const modes = (
     <div className="mode-select" role="group" aria-label="连接方式">
-      {(['control', 'view', 'send'] as Mode[]).map((k) => (
+      {(['control', 'view'] as const).map((mode) => (
         <button
           type="button"
-          aria-pressed={mode === k}
-          className={mode === k ? 'chosen' : ''}
-          onClick={() => choose(k)}
-          key={k}
+          aria-pressed={draft.mode === mode}
+          onClick={() => updateDraft({ mode })}
+          key={mode}
         >
-          <i />
-          {modeLabels[k]}
+          {modeLabels[mode]}
         </button>
       ))}
     </div>
+  )
+  if (inline) return modes
+  return (
+    <div className="connect-modes">
+      {modes}
+      <button type="button" className="transfer-link" onClick={() => go(client + '/transfers')}>
+        <ArrowLeftRight size={16} />
+        文件传输
+      </button>
+    </div>
+  )
+}
+export function AccountEntry({ compact = false }: { compact?: boolean }) {
+  return (
+    <a
+      className={compact ? 'mobile-account' : 'profile-chip'}
+      aria-label={compact ? '登录账号（新窗口打开官网）' : '登录账号 官网账号中心（新窗口打开）'}
+      href="/account/"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {compact ? <UserRound size={18} /> : <Avatar />}
+      <span>
+        <b>{compact ? '登录' : '登录账号'}</b>
+        {!compact && <small>官网账号中心</small>}
+      </span>
+      {!compact && <ChevronRight size={16} />}
+    </a>
   )
 }
 export function NoResults({ title, desc, onClear }: { title: string; desc: string; onClear?: () => void }) {
@@ -278,12 +307,13 @@ export function NoResults({ title, desc, onClear }: { title: string; desc: strin
 }
 export function ProfileChip() {
   const { setModal } = useOrbit()
+  if (isWebsite) return <AccountEntry />
   return (
-    <button className="profile-chip" onClick={() => setModal({ type: 'mine' })}>
+    <button className="profile-chip" aria-label="本机信息 离线体验" onClick={() => setModal({ type: 'mine' })}>
       <Avatar />
       <span>
-        <b>林知夏</b>
-        <small>个人空间</small>
+        <b>本机信息</b>
+        <small>离线体验</small>
       </span>
       <ChevronRight size={16} />
     </button>

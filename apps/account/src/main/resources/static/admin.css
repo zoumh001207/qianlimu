@@ -3,12 +3,12 @@
   --muted: #50617b;
   --line: #dfe6f1;
   --soft: #eaf1ff;
-  --blue: #1c54ec;
+  --blue: #205be2;
   --deep: #1244ce;
   --green: #007152;
   --red: #b62538;
   --bg: #f5f8fd;
-  --bar: 72px;
+  --bar: 66px;
   font: 15px/1.6 "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   color: var(--ink);
   background: var(--bg);
@@ -46,12 +46,19 @@ a, button, input, select { transition: background-color .16s, color .16s, border
 .text-link:hover { color: var(--blue); }
 .who { max-width: 35vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .who::before { content: ""; display: inline-block; margin-right: 20px; vertical-align: middle; height: 18px; border-left: 1px solid var(--line); }
-.gate { min-height: calc(100dvh - var(--bar)); display: grid; place-items: center; padding: 24px; }
-.gate-card { width: min(440px, 100%); padding: clamp(24px, 4vw, 44px); background: white; border: 1px solid var(--line); border-radius: 20px; text-align: center; }
+.gate {
+  min-height: calc(100dvh - var(--bar)); display: grid; place-items: center; padding: 24px 16px;
+  background: radial-gradient(ellipse at 50% 0%, #e5edfc, #f5f8fd 62%);
+}
+.gate-card {
+  width: min(448px, 100%); padding: clamp(26px, 4vw, 44px);
+  background: white; border: 1px solid var(--line); border-radius: 18px; text-align: center;
+  box-shadow: 0 16px 48px #18385d0a;
+}
 .gate-icon { width: 52px; height: 52px; padding: 13px; background: var(--soft); color: var(--blue); border-radius: 16px; }
 .gate-card h1 { font-size: 1.42rem; margin-block: 14px 8px; }
 .gate-card p, .page-head p, .stat span, .distribution > span, .meta, .risk p, td small, .drawer small { color: var(--muted); }
-.gate-card .btn { margin: 24px auto 0; }
+.gate-card .btn { width: 100%; min-height: 48px; margin: 24px auto 0; }
 .btn, .text-action { display: inline-flex; justify-content: center; min-height: 44px; gap: 7px; font-weight: 600; white-space: nowrap; }
 .btn { padding: 8px 16px; border: 1px solid #d4dfed; border-radius: 10px; background: white; }
 .text-action { color: var(--blue); font-size: .93rem; }
@@ -70,6 +77,15 @@ a, button, input, select { transition: background-color .16s, color .16s, border
 .rail button[aria-current] { color: var(--blue); background: var(--soft); }
 .workspace { width: 100%; max-width: 1400px; margin-inline: auto; min-width: 0; padding: 32px clamp(24px, 3.4vw, 56px) 48px; }
 .page-head { margin-bottom: 24px; }
+#view-overview .page-head {
+  background: radial-gradient(ellipse at 84% 0%, #31598a, transparent 58%), linear-gradient(105deg,#0d2241,#173b66);
+  color: white; border-radius: 16px; padding: clamp(18px,2.2vw,32px);
+}
+#view-overview .page-head h1 { color: white; }
+#view-overview .page-head p { color: #dbe9ff; }
+#view-overview .page-head button { background: #ffffff12; color: white; border-color: #ffffff55; }
+#view-overview .page-head button:hover { background: #ffffff24; border-color: #ffffff96; }
+#view-overview .page-head button:focus-visible { outline-color: white; }
 .page-head h1 { font-size: clamp(1.5rem, 2vw, 2rem); letter-spacing: -.03em; }
 .page-head p { margin-top: 4px; font-size: .93rem; }
 .banner { margin-bottom: 16px; border-radius: 10px; padding: 12px 14px; color: var(--red); background: #fff0f1; overflow-wrap: anywhere; }
@@ -127,6 +143,8 @@ tbody tr:hover { background: #f8faff; }
 .badge::before { width: 6px; height: 6px; background: currentColor; }
 .badge.off { background: #fff0f1; color: var(--red); }
 .ops .btn { color: var(--blue); min-height: 38px; padding: 5px 12px; font-size: .9rem; }
+tbody tr:hover { background: #f7faff; }
+.empty .text-action { display: inline-flex; margin-inline-start: 4px; }
 .empty { text-align: center; padding: 54px 20px; color: var(--muted); }
 .pager { justify-content: flex-end; gap: 16px; padding: 14px 18px; color: var(--muted); font-size: .93rem; }
 body:has(dialog[open]) { overflow: hidden; }

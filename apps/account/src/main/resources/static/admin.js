@@ -1,5 +1,8 @@
 const $ = (id) => document.getElementById(id);
 const state = { page: 0, size: 20, query: "", status: "", email: "", selected: null };
+// 会话改变后作废旧请求，避免上一位管理员的数据回填到新页面。
+let identityRevision = 0;
+const obsolete = Symbol("旧的管理会话");
 const labels = {
   admin_disabled: "管理员停用了账号",
   admin_active: "管理员启用了账号",
@@ -20,8 +23,9 @@ function showBanner(text, ok) {
 }
 
 async function api(path, body) {
+  const revision = identityRevision;
   const controller = new AbortController();
-  const options = { credentials: "same-origin", cache: "no-store", headers: {}, signal: controller.signal };
+  const options = { credentials: "same-origin", redirect: "error", cache: "no-store", headers: {}, signal: controller.signal };
   if (body !== undefined) {
     options.method = "POST";
     options.headers["Content-Type"] = "application/json";
@@ -32,6 +36,7 @@ async function api(path, body) {
   try {
     const response = await fetch("/api/v1/admin" + path, options);
     const data = await response.json().catch(() => null);
+    if (revision !== identityRevision) throw obsolete;
     if (!response.ok) {
       const error = new Error(data?.message || ("请求失败 " + response.status));
       error.status = response.status;
@@ -40,6 +45,7 @@ async function api(path, body) {
     if (!data) throw new Error("暂时无法读取数据，请刷新重试");
     return data;
   } catch (error) {
+    if (revision !== identityRevision) throw obsolete;
     if (error.status) throw error;
     if (body !== undefined) throw new Error("未能确认操作结果，请刷新核对后再操作。");
     if (controller.signal.aborted) throw new Error("请求超时，请稍后重试");
@@ -51,8 +57,19 @@ async function api(path, body) {
 }
 
 function showGate(title, copy, login) {
+  ++identityRevision;
+  ++listRequest;
+  ++detailRequest;
   $("confirm").close("cancel");
   $("detail").close();
+  state.email = state.query = state.status = "";
+  state.selected = null;
+  state.page = 0;
+  $("q").value = $("status").value = "";
+  for (const id of ["who", "account-stats", "device-stats", "rows", "result-count", "pageinfo",
+                    "msg", "detail", "confirm-copy", "updated"]) $(id).replaceChildren();
+  $("rows").removeAttribute("aria-busy");
+  $("refresh").disabled = $("refresh-users").disabled = false;
   $("who").hidden = true;
   $("shell").hidden = true;
   $("gate").hidden = false;
@@ -63,10 +80,15 @@ function showGate(title, copy, login) {
 }
 
 function report(error) {
+  if (error === obsolete) return;
   if (error.status === 401) {
-    showGate("请先登录", "用管理员邮箱登录账号中心，再回到本页。", true);
+    $("gate-login").href = "/account/#admin";
+    $("gate-login").textContent = "登录管理端";
+    showGate("登录千里目管理端", "使用管理员邮箱登录，验证通过后自动返回此处。", true);
   } else if (error.status === 403) {
-    showGate("当前账号没有管理权限", "请换用管理员邮箱登录。普通账号可以继续使用账号中心。", true);
+    $("gate-login").href = "/account/";
+    $("gate-login").textContent = "前往账号中心";
+    showGate("当前账号没有管理权限", "请在账号中心退出当前账号，再用管理员邮箱登录。", true);
   } else if ($("detail").open) {
     detailMessage(error.message);
   } else if ($("shell").hidden) {
@@ -96,6 +118,7 @@ function stat(label, value, symbol) {
 
 async function loadStats() {
   if ($("refresh").disabled) return;
+  const revision = identityRevision;
   $("refresh").disabled = true;
   $("updated").textContent = "正在读取账号数据…";
   try {
@@ -117,10 +140,11 @@ async function loadStats() {
       + stat("个人电脑", stats.computers, "desktop") + stat("有效会话", stats.sessions, "activity");
     $("updated").textContent = "更新于 " + fmt(Date.now());
   } catch (error) {
+    if (error === obsolete) return;
     $("updated").textContent = "未能更新，请重试";
     report(error);
   } finally {
-    $("refresh").disabled = false;
+    if (revision === identityRevision) $("refresh").disabled = false;
   }
 }
 
@@ -160,7 +184,9 @@ async function loadUsers(page = state.page) {
     if (page > last) return loadUsers(last);
     state.page = page;
     $("rows").innerHTML = data.users.map(userRow).join("") ||
-      `<tr><td class="empty" colspan="6">${state.query || state.status ? "没有符合条件的用户，请修改搜索内容或重置筛选。" : "暂无用户"}</td></tr>`;
+      `<tr><td class="empty" colspan="6">${state.query || state.status
+        ? '未找到匹配的用户。<button type="button" class="text-action" data-clear>清除筛选</button>'
+        : "暂无用户"}</td></tr>`;
     $("result-count").textContent = `共 ${number(data.total)} 位用户`;
     $("pageinfo").textContent = `第 ${page + 1} / ${last + 1} 页`;
     $("prev").disabled = page === 0;
@@ -291,6 +317,8 @@ async function runUserAction(kind) {
     if (kind === "status") body = { status: next };
   }
 
+  if (user !== state.selected || !detail.open || $("shell").hidden) return;
+  const revision = identityRevision;
   saving = true;
   const path = "/users/" + encodeURIComponent(user.id);
   const controls = [...detail.querySelectorAll("button:enabled, input:enabled")];
@@ -309,12 +337,13 @@ async function runUserAction(kind) {
       detail.querySelector("[data-close]").focus({ preventScroll: true });
     }
   } catch (error) {
+    if (error === obsolete) return;
     if (submitted) error.message = "操作已生效，详情刷新失败。请关闭后重新打开。";
     report(error);
   } finally {
     saving = false;
     controls.forEach(control => { control.disabled = submitted && !control.hasAttribute("data-close"); });
-    if (submitted && !$("shell").hidden) await loadUsers();
+    if (submitted && revision === identityRevision && !$("shell").hidden) await loadUsers();
   }
 }
 
@@ -356,6 +385,10 @@ $("status").addEventListener("change", () => search());
 $("prev").addEventListener("click", () => loadUsers(state.page - 1));
 $("next").addEventListener("click", () => loadUsers(state.page + 1));
 $("rows").addEventListener("click", (event) => {
+  if (event.target.closest("[data-clear]")) {
+    $("filters").reset();
+    return;
+  }
   const button = event.target.closest("[data-detail]");
   if (button && !$("rows").hasAttribute("aria-busy")) openDetail(button.dataset.detail);
 });
@@ -395,5 +428,19 @@ async function init() {
     $("retry").disabled = false;
   }
 }
+// 账号中心只广播状态变化。返回历史缓存或切换账号时，重新向服务端核实权限。
+function recheckIdentity() {
+  showGate("正在核对管理权限", "账号登录状态已变化，请稍候。", false);
+  init();
+}
+try {
+  const channel = new BroadcastChannel("qianlimu-account-session");
+  channel.onmessage = (event) => {
+    if (event.data === "changed") recheckIdentity();
+  };
+} catch {
+  // 禁用跨标签页通信时仍由服务端校验每一次管理请求。
+}
+window.addEventListener("pageshow", (event) => { if (event.persisted) recheckIdentity(); });
 $("retry").addEventListener("click", init);
 init();

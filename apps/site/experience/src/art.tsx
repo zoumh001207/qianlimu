@@ -1,32 +1,23 @@
 import { useId } from 'react'
 import { faApple, faAndroid, faLinux, faWindows, faAppStoreIos } from '@fortawesome/free-brands-svg-icons'
 import {
-  ArrowDown,
   ArrowLeftRight,
-  ArrowUpRight,
   AudioLines,
-  ChevronRight,
   Compass,
   FileSpreadsheet,
   FileText,
   Folder,
   Image as ImageIcon,
-  Keyboard,
   LayoutGrid,
   Mail,
   Monitor,
   MonitorSmartphone,
+  UserRound,
   Music2,
-  PhoneOff,
   Play,
-  Plus,
   Presentation,
-  Search,
   Settings,
   ShieldCheck,
-  Signal,
-  Volume2,
-  Wifi,
 } from 'lucide-react'
 import { art, type Device, type Picture, type RemoteFile } from './data'
 import { useOrbit } from './state'
@@ -92,28 +83,6 @@ export function SignalBars() {
     </svg>
   )
 }
-export function Plane({ white = false }: { white?: boolean }) {
-  const id = useId()
-  return (
-    <svg aria-hidden="true" viewBox="0 0 110 98" className="plane" fill="none">
-      <defs>
-        <linearGradient id={id + '1'} x1="0" y1="36" x2="103" y2="5" gradientUnits="userSpaceOnUse">
-          <stop stopColor={white ? '#f5ffff' : '#7ccaff'} />
-          <stop offset="1" stopColor={white ? '#d6f0ff' : '#4389ff'} />
-        </linearGradient>
-        <linearGradient id={id + '2'} x1="46" y1="22" x2="82" y2="72" gradientUnits="userSpaceOnUse">
-          <stop stopColor={white ? '#e2f5ff' : '#4093ff'} />
-          <stop offset="1" stopColor={white ? '#fff' : '#1c56fb'} />
-        </linearGradient>
-      </defs>
-      <path d="m34 52 11 37 55-79-56 18z" fill={white ? '#83c6ff' : '#1446cd'} />
-      <path d="m45 89 10-34 44-44z" fill={white ? '#bddfff' : '#5093f8'} />
-      <path d="M4 36.5 102 6c2-.7 3 .1.8 2L34 52 3.8 40c-2-1-1.7-2.6.2-3.5Z" fill={'url(#' + id + '1)'} />
-      <path d="m47 58.5 55-52c.8-.5 2-.3 1.6 1.2L82.8 74c-.5 2-2.1 2-3.4 1.3Z" fill={'url(#' + id + '2)'} />
-      <path d="M4 38.4 34 50l65-41-65 43zM47 58.5l55-52L49.6 58l32 17Z" fill="#fff" opacity=".44" />
-    </svg>
-  )
-}
 export function Scenery({ pic, className = '' }: { pic: Picture; className?: string }) {
   if (pic === 'wave')
     return (
@@ -138,8 +107,7 @@ export function Scenery({ pic, className = '' }: { pic: Picture; className?: str
 export function Avatar() {
   return (
     <span className="avatar" aria-hidden="true">
-      <Scenery pic="island" />
-      <span />
+      <UserRound size={22} />
     </span>
   )
 }
@@ -237,195 +205,31 @@ export function AppGlyph({ id }: { id: string }) {
   )
 }
 export const dockItems = ['files', 'browser', 'mail', 'photos', 'notes', 'music', 'settings', 'orbit']
-export function PreviewDock() {
-  return (
-    <span className="mock-dock">
-      {dockItems.map((id) => (
-        <AppGlyph key={id} id={id} />
-      ))}
-    </span>
-  )
-}
-export function PreviewPhone() {
-  const { primary, devices } = useOrbit()
-  return (
-    <span className="phone-preview" aria-hidden="true">
-      <span className="mock-status">
-        <b>9:41</b>
-        <i />
-        <span>
-          <SignalBars />
-          <Wifi strokeWidth={3} />
-          <Battery />
-        </span>
-      </span>
-      <span className="mock-title">
-        <b>我的设备</b>
-        <Search />
-        <Plus />
-      </span>
-      <span className="mock-connect">
-        <span>快速连接</span>
-        <Plane white />
-        <span className="mock-field">
-          输入设备码 <ArrowUpRight />
-        </span>
-      </span>
-      <span className="mock-sub">最近连接</span>
-      <span className="mock-recent">
-        <span className="mock-photo">
-          <Scenery pic="island" />
-          <span>
-            <i /> 在线
-          </span>
-        </span>
-        <span className="mock-row">
-          <OSIcon os="macOS" />
-          <b>{primary.name}</b>
-          <ChevronRight />
-        </span>
-      </span>
-      {devices[1] && (
-        <span className="mock-row extra">
-          <DeviceThumb d={devices[1]} />
-          <b>{devices[1].name}</b>
-          <ChevronRight />
-        </span>
-      )}
-      <span className="mock-nav">
-        <Monitor />
-        <ArrowLeftRight />
-        <Signal />
-        <span className="mock-person" />
-      </span>
-      <span className="mock-homebar" />
-    </span>
-  )
-}
-export function HeroArt() {
-  const { go, setModal, primary } = useOrbit()
-  return (
-    <div className="hero-art">
-      <svg className="flight-path" viewBox="0 0 920 600" fill="none" aria-hidden="true">
-        <path
-          d="M-44 395C49 345 106 160 8 214C-70 267 100 375 420 166S837 82 896 147"
-          stroke="#539cff"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeDasharray="6 9"
-        />
-        <path
-          d="M460 488C677 607 967 537 887 344 867 296 818 302 830 343c12 39 114-4 183-88"
-          stroke="#75aefa"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeDasharray="6 9"
-        />
-      </svg>
-      <span className="fly-plane">
-        <Plane />
-      </span>
-      <div className="device-shadow" />
-      <div className="phone-shadow" />
-      <div className="hero-laptop">
-        <span className="display-frame" aria-hidden="true">
-          <span className="laptop-desktop">
-            <Scenery pic="island" />
-            <span className="cam" />
-            <span className="mock-menu">
-              <OSIcon os="macOS" />
-              <b>访达</b>
-              <span>文件</span>
-              <span>编辑</span>
-              <span>显示</span>
-              <i />
-              <Wifi />
-              <Battery /> 10:24
-            </span>
-            <span className="mock-toolbar">
-              <span>
-                <SignalBars />
-                16 ms
-              </span>
-              <i />
-              <Monitor />
-              <Keyboard />
-              <Folder />
-              <Volume2 />
-              <i />
-              <PhoneOff className="hang" />
-            </span>
-            <span className="mock-pointer">
-              <Pointer />
-              <b>我的手机</b>
-            </span>
-            <span className="mock-files">
-              <FolderArt />
-              <span>项目资料</span>
-            </span>
-            <PreviewDock />
-          </span>
-        </span>
-        <span className="hinge" />
-        <span className="laptop-base">
-          <span />
-        </span>
-        <span className="laptop-edge" />
-        <button className="mock-target" aria-label="打开 PC 客户端" onClick={() => go('pc')} />
-      </div>
-      <div className="hero-phone">
-        <PreviewPhone />
-        <button className="mock-target" aria-label="打开手机 App" onClick={() => go('app')} />
-      </div>
-      <button
-        className="transfer-float"
-        aria-label="文件传输中 76%，体验双向文件传输"
-        onClick={() => setModal({ type: 'transfer', device: primary, from: 'pc' })}
-      >
-        <span className="fly-folder">
-          <FolderArt />
-          <span>
-            <ArrowDown strokeWidth={3} />
-          </span>
-        </span>
-        <span className="float-copy">
-          <span>
-            <b>文件传输中</b>
-            <strong>76%</strong>
-          </span>
-          <span className="float-progress">
-            <i />
-          </span>
-        </span>
-      </button>
-    </div>
-  )
-}
 export const featureIcons = [Monitor, MonitorSmartphone, Folder, ShieldCheck]
 export const features = [
   {
-    name: '高清流畅',
-    desc: '低延迟，操作跟手',
+    name: '远程控制',
+    desc: '根据网络切换画质',
     detail: '进入远程桌面，随时在自动、流畅、高清和超清之间切换。网络条件变化时，也可以优先保证操作流畅。',
     action: '试试远程桌面',
   },
   {
-    name: '跨端互联',
-    desc: '手机、电脑随心切换',
+    name: '跨设备访问',
+    desc: '用手机操作电脑',
     detail:
       '用手机掌控桌面。轻点打开文件，滑动触控板移动光标，横屏查看细节。在同一个演示里，PC 和手机共用一份设备列表。',
     action: '打开手机 App',
   },
   {
     name: '双向传输',
-    desc: '大文件也能轻松传',
+    desc: '在两端收发文件',
     detail:
       '在本机和远端之间选取示例文件，查看实时进度，随时暂停或继续。传输完成后，可从记录里打开示例文件进行预览。',
     action: '试试传文件',
   },
   {
-    name: '安全授权',
-    desc: '每一次连接由你决定',
+    name: '连接授权',
+    desc: '选择观看或控制',
     detail:
       '可关闭本机连接、刷新临时验证码，或在收到连接请求时逐次确认。邀请别人查看画面时，还可以选择“仅观看”。',
     action: '查看连接设置',

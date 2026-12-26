@@ -220,6 +220,9 @@
   align-items: center;
   flex: none;
 }
+.pc-titlebar .mobile-account {
+  display: none;
+}
 .pc-titlebar h1,
 .mobile-top h1 {
   font-size: 25px;
@@ -274,30 +277,33 @@
   justify-content: space-between;
   padding: clamp(20px, 1.85vw, 28px) clamp(20px, 2.06vw, 31px);
   min-height: clamp(228px, 29dvh, 290px);
-  gap: 16px;
+  gap: 10px;
 }
 .local-info {
-  background: linear-gradient(119deg, #1753f1 8%, #2368ff 60%, #5aa4ff);
-  color: white;
+  background: #102a50;
+  color: #fff;
   isolation: isolate;
   overflow: hidden;
 }
-.local-info .orbit-lines {
+.local-info .connection-art,
+.app-quick .connection-art {
   position: absolute;
+  z-index: -2;
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: -1;
+  object-fit: cover;
+  object-position: 40% 47%;
 }
-.local-info .plane {
+.local-info::before,
+.app-quick::before {
+  content: '';
   position: absolute;
-  width: 29%;
-  right: 1.9%;
-  bottom: 7%;
+  inset: 0;
   z-index: -1;
-  opacity: 0.91;
-  transform: rotate(13deg);
-  filter: drop-shadow(0 11px 13px #0047d95c);
+  background:
+    linear-gradient(105deg, #0a2143 2%, #112f56da 54%, #15396364),
+    linear-gradient(180deg, #091c3550 20%, #0b2e58b3);
 }
 .local-heading,
 .section-title {
@@ -316,7 +322,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: #1346c346;
+  background: #0b3748c4;
   border-radius: 20px;
   padding: 5px 10px;
   font-size: 12px;
@@ -325,7 +331,10 @@
   font-weight: 550;
 }
 .allow-state:hover {
-  background: #1c44b77a;
+  background: #16415a;
+}
+.allow-state[aria-pressed='false'] {
+  background: #0b224090;
 }
 .allow-state .dot:not(.off) {
   background: #69ffce;
@@ -343,8 +352,13 @@
 .identity-block > div {
   display: flex;
   align-items: center;
-  gap: 3px;
-  height: 38px;
+  gap: 2px;
+  height: 43px;
+  padding: 0 5px 0 10px;
+  margin-inline: -10px;
+  background: #d0e4ff12;
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
 }
 .identity-block strong {
   font-size: clamp(26px, 2.32vw, 34px);
@@ -352,20 +366,20 @@
   letter-spacing: 0.036em;
   white-space: nowrap;
   line-height: 1.2;
-  margin-right: 6px;
+  margin-right: auto;
   user-select: all;
   font-variant-numeric: tabular-nums;
 }
 .identity-block .icon-btn {
-  height: 31px;
-  width: 30px;
-  color: white;
+  height: 38px;
+  width: 37px;
+  color: #ecf4ff;
 }
 .identity-block .icon-btn:hover {
   background: #ffffff27;
 }
 .code-block {
-  gap: 1px;
+  gap: 4px;
 }
 .code-block strong {
   font-size: 24px;
@@ -397,6 +411,10 @@
   border: 1px solid #e2e9f3;
   border-radius: 11px;
   padding: 0 7px 0 15px;
+}
+.device-input {
+  background: #fff;
+  border-color: #c7d3e6;
 }
 .device-input:focus-within,
 .search:focus-within {
@@ -483,35 +501,76 @@
   background: var(--tint);
   color: var(--blue);
 }
+.connect-tip {
+  color: var(--mid);
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.connect-modes {
+  display: flex;
+  align-items: center;
+  gap: clamp(9px, 1.2vw, 20px);
+}
 .mode-select {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: #f1f4f9;
 }
-.mode-select button {
+.mode-select button,
+.transfer-link {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-height: 26px;
+  justify-content: center;
+  gap: 5px;
+  color: #485875;
   font-size: 13px;
-  font-weight: 510;
-  color: #455672;
+  font-weight: 560;
+  min-height: 34px;
+  border-radius: 7px;
   white-space: nowrap;
 }
-.mode-select button i {
-  display: block;
-  width: 15px;
-  height: 15px;
-  border: 1px solid #7e90ac;
-  border-radius: 50%;
+.mode-select button {
+  flex: 1;
 }
-.mode-select button.chosen {
-  color: var(--blue);
+.mode-select button:hover {
+  background: #e9eef8;
+}
+.mode-select button[aria-pressed='true'] {
+  background: #fff;
+  color: #124ac6;
+  box-shadow:
+    0 1px 4px #20386616,
+    0 0 0 1px #dfe7f4;
+  font-weight: 700;
+}
+.transfer-link {
+  color: #1d54ce;
+  padding-inline: 4px;
+  min-height: 40px;
+}
+.transfer-link:hover {
+  background: #eef4ff;
+}
+.view-indicator {
+  font-size: 12px;
+  color: #164cb6;
   font-weight: 620;
+  background: #edf3ff;
+  padding: 3px 8px;
+  border-radius: 7px;
 }
-.mode-select button.chosen i {
-  border: 4.5px solid var(--blue);
+.app-section .view-indicator {
+  margin-right: auto;
+  margin-left: 9px;
+}
+.profile-chip:hover,
+.mobile-account:hover {
+  color: #1d55d3;
 }
 .pc-window .connect-form .btn {
   font-size: 15px;
@@ -1169,9 +1228,6 @@
   .code-block strong {
     font-size: 21px;
   }
-  .local-info .plane {
-    width: 24%;
-  }
   .preview-bar {
     padding: 0 25px;
   }
@@ -1213,16 +1269,10 @@
     padding: 17px 15px;
     min-height: 230px;
   }
+  .transfer-link,
   .mode-select button {
     gap: 4px;
     font-size: 12px;
-  }
-  .mode-select button i {
-    width: 13px;
-    height: 13px;
-  }
-  .local-info .plane {
-    width: 23%;
   }
   .identity-block strong {
     font-size: 23px;
@@ -1257,21 +1307,21 @@
     height: max(600px, calc(100dvh - 105px));
   }
   .pc-titlebar {
-    padding-top: 26px;
-    padding-bottom: 20px;
+    padding-top: 21px;
+    padding-bottom: 16px;
   }
   .pc-content {
-    padding-bottom: 18px;
+    padding-bottom: 14px;
   }
   .pc-window .connect-form,
   .local-info {
     min-height: 230px;
-    gap: 12px;
-    padding-top: 20px;
-    padding-bottom: 20px;
+    gap: 8px;
+    padding-top: 17px;
+    padding-bottom: 17px;
   }
   .section-title {
-    margin: 22px 0 13px;
+    margin: 18px 0 12px;
   }
   .card-image {
     height: clamp(98px, 14vh, 125px);
@@ -1368,6 +1418,10 @@
   .pc-titlebar h1 {
     font-size: 20px;
   }
+  .pc-titlebar .mobile-account {
+    display: inline-flex;
+    margin: -8px 0 -8px 8px;
+  }
   .pc-titlebar {
     padding: 17px var(--pad) 14px;
   }
@@ -1389,15 +1443,11 @@
     padding: 18px;
     gap: 14px;
   }
-  .local-info .plane {
-    width: 25%;
-    bottom: 3%;
-  }
   .identity-block {
     gap: 1px;
   }
   .identity-block > div {
-    height: 30px;
+    height: 44px;
   }
   .identity-block strong {
     font-size: 24px;
@@ -1407,8 +1457,9 @@
     font-size: 20px;
     min-width: 90px;
   }
-  .code-block .icon-btn {
-    width: 32px;
+  .identity-block .icon-btn {
+    width: 44px;
+    height: 44px;
   }
   .pc-body h2,
   .section-title h2 {
@@ -1423,8 +1474,9 @@
     min-width: 44px;
     min-height: 44px;
   }
-  .mode-select button {
-    min-height: 32px;
+  .mode-select button,
+  .transfer-link {
+    min-height: 44px;
     font-size: 12px;
     gap: 6px;
   }
@@ -1553,11 +1605,14 @@
   .pc-window .connect-form {
     padding: 14px;
   }
+  .pc-titlebar .mobile-account svg {
+    display: none;
+  }
   .mode-select button {
     font-size: 11px;
   }
-  .code-block .icon-btn {
-    width: 27px;
+  .transfer-link {
+    font-size: 12px;
   }
   .event-row .device-thumb {
     display: none;

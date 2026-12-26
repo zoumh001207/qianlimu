@@ -54,6 +54,22 @@
 
   // 正文节点会复用，表单模板和演示只在第一次展示时绑定事件。
   function activate(root) {
+    // 只识别系统系列，不猜芯片架构、不代选安装包、不改变用户已选择的目标。
+    const suggestion = root.querySelector('.platform-suggestion');
+    if (suggestion) {
+      const ua = navigator.userAgent;
+      const phone = /iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+      const family = phone ? 'iOS' : /HarmonyOS|OpenHarmony/i.test(ua) ? 'HarmonyOS' :
+        /Android/i.test(ua) ? 'Android' : /Windows/i.test(ua) ? 'Windows' :
+        /Macintosh|Mac OS X/i.test(ua) ? 'macOS' : /Linux/i.test(ua) ? 'Linux' : '';
+      if (family) {
+        const demo = family === 'iOS' || family === 'HarmonyOS';
+        suggestion.href = demo ? '/#app' : '#' + family.toLowerCase();
+        suggestion.querySelector('span').textContent = demo ? '在线体验手机端' : '查看 ' + family + ' 版本';
+        if (demo) suggestion.querySelector('svg').remove();
+        suggestion.hidden = false;
+      }
+    }
     const toggle = root.querySelector('.contents-toggle');
     if (toggle) {
       const contents = root.querySelector('.contents');

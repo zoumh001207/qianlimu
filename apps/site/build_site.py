@@ -31,7 +31,7 @@ EXPERIENCE_ART = ("orbit-island.webp", "orbit-peak.webp", "orbit-sky.webp",
                   *(f"orbit-cn-{n}.woff2" for n in range(1, 19)))
 EXPERIENCE_FILES = ("orbit.js", "orbit.css", "orbit-license.txt", "orbit-manrope.woff2")
 PAGES = {
-    "home": ("产品介绍", "千里目远程桌面 · QianLiMu",
+    "home": ("首页", "千里目远程桌面 · QianLiMu",
              "用手机或电脑连接已获授权的设备。下载 Windows、Android、macOS 和 Linux 客户端，或先在线体验千里目。"),
     "download": ("下载中心", "下载中心", "下载千里目 Windows、Android、macOS 和 Linux 客户端，核对 SHA-256 或获取对应源码。"),
     "guide": ("使用教程", "使用教程", "准备好两台设备，按步骤完成第一次远程协助。"),
@@ -169,10 +169,9 @@ def account_page(index):
     index = replace_once(index, "<title>千里目 · 账号中心</title>",
                          '<meta name="robots" content="noindex">\n  <title>千里目 · 账号中心</title>')
     index = replace_once(index, 'aria-label="返回千里目账号中心"', 'aria-label="返回千里目官网"')
-    index = replace_once(index, '千里之外，<br>近在眼前。', '千里之外<br><span>近在眼前</span>')
-    index = replace_once(index, '<p id="wechat-note"',
+    index = replace_once(index, '<p id="login-note"',
                          '<p class="region">本站使用境外服务器。<a href="/privacy/#providers" class="link" '
-                         'target="_blank" rel="noopener noreferrer">了解数据处理方式</a></p>\n        <p id="wechat-note"')
+                         'target="_blank" rel="noopener noreferrer">了解数据处理方式</a></p>\n        <p id="login-note"')
     index = replace_once(index, "<span>千里目远程桌面</span>",
                          '<a class="subtle" href="/">返回千里目官网</a>')
     for key in ("terms", "privacy"):

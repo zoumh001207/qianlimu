@@ -242,48 +242,75 @@
   min-width: 44px;
   min-height: 44px;
 }
+.mobile-account {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: #184ec5;
+  gap: 5px;
+  font-size: 14px;
+  padding: 0 7px;
+}
 .app-quick {
   position: relative;
   isolation: isolate;
-  background: linear-gradient(118deg, #1b54ec 10%, #296bff 61%, #76adff);
-  border-radius: 20px;
+  background: #102a50;
+  border-radius: 18px;
   overflow: hidden;
-  box-shadow: 0 8px 17px -7px #1754e948;
-  padding: 8px 17px 17px;
+  box-shadow: 0 7px 18px -10px #0a284650;
+  padding: 9px 15px 15px;
   color: white;
 }
-.app-quick > .plane {
-  position: absolute;
-  width: 56px;
-  right: 16px;
-  top: 0;
-  transform: rotate(10deg);
-  filter: drop-shadow(0 6px 6px #094bcb5c);
-  z-index: -1;
+.app-quick::before {
+  background: linear-gradient(100deg, #0c2347f5, #0e2d55b8 74%, #0a254d95);
 }
-.app-quick .mobile-trail {
-  width: 65%;
-  height: auto;
-  position: absolute;
-  right: 14%;
-  top: 12px;
-  z-index: -1;
-}
-.quick-title {
-  font-size: 17px;
-  font-weight: 670;
+.quick-top {
   display: flex;
   align-items: center;
-  gap: 3px;
-  min-height: 44px;
-  padding: 0 0 4px;
+  justify-content: space-between;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.app-quick .mode-select {
+  background: #091d379c;
+  padding: 2px;
+  flex: 0 1 162px;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+}
+.app-quick .mode-select button {
+  min-height: 40px;
+  color: #f2f7ff;
+  font-size: 12px;
+  font-weight: 550;
+  border-radius: 9px;
+}
+.app-quick .mode-select button:hover {
+  background: #ffffff22;
+}
+.app-quick .mode-select button[aria-pressed='true'] {
+  color: #103f9c;
+  font-weight: 710;
+  background: #f6faff;
+  box-shadow: none;
+}
+.quick-title {
+  white-space: nowrap;
+  flex: none;
+  font-size: 16px;
+  font-weight: 660;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 46px;
 }
 .quick-field {
   background: #fffffff5;
   border-radius: 12px;
   color: var(--ink);
   width: 100%;
-  height: 47px;
+  height: 52px;
   display: flex;
   align-items: center;
   padding: 0 3px 0 13px;
@@ -312,18 +339,19 @@
   height: 44px;
 }
 .quick-go {
-  width: 47px;
+  width: 46px;
   height: 44px;
   display: grid;
   place-items: center;
   border-radius: 10px;
-  color: var(--blue);
+  color: #fff;
+  background: var(--blue);
 }
 .quick-go svg {
   stroke-width: 2.35;
 }
 .quick-go:hover {
-  background: #e5efff;
+  background: #194abd;
 }
 .app-error {
   font-size: 12px;
@@ -730,9 +758,6 @@
   }
   .app-section {
     min-height: 51px;
-  }
-  .app-quick {
-    padding: 4px 15px 14px;
   }
   .mobile-app .card-image {
     height: 105px;

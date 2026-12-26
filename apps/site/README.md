@@ -4,8 +4,8 @@
 
 | 入口 | 内容 |
 | --- | --- |
-| [产品介绍](https://qlm.zoumh.com/) | 官网、PC 与手机交互体验、双屏联动、使用场景和内测入口 |
-| [下载中心](https://qlm.zoumh.com/download/) | Windows、Android、macOS、Linux 下载，签名状态、文件大小和 SHA-256 |
+| [产品介绍](https://qlm.zoumh.com/) | 官网、桌面与手机交互体验、双屏联动、账号登录和内测入口 |
+| [下载中心](https://qlm.zoumh.com/download/) | 按系统提示 Windows、Android、macOS 或 Linux 版本，由用户核对架构、签名状态、文件大小和 SHA-256 |
 | [使用教程](https://qlm.zoumh.com/guide/) | 校验、安装、网络模式、登录、设备确认、故障排查 |
 | [服务支持](https://qlm.zoumh.com/support/) | 客服、反馈、投诉、资料导出、注销、删除请求与人工协助 |
 | [用户协议](https://qlm.zoumh.com/terms/) · [隐私政策](https://qlm.zoumh.com/privacy/) | 官网内测说明、权利渠道、留存与境外处理提示 |

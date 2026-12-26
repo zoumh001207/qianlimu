@@ -1,15 +1,18 @@
 <div class="page-head"><div class="wrap">
-  <h1>下载中心</h1>
-  <p><span>千里目内测版（$batch）</span><span>无需登录即可下载</span></p>
+  <div>
+    <h1>下载中心</h1>
+    <p><span>千里目内测版 · $batch</span><span>无需登录即可下载</span></p>
+  </div>
+  <a class="platform-suggestion" hidden>$download <span></span>$right</a>
 </div></div>
 <div class="wrap downloads">
   <nav class="platform-jump" aria-label="选择平台">
-    <a href="#windows">Windows</a><a href="#android">Android</a><a href="#macos">macOS</a><a href="#linux">Linux</a>
+    <a href="#windows">$window Windows</a><a href="#android">$phone Android</a><a href="#macos">$device macOS</a><a href="#linux">$code Linux</a>
   </nav>
   <div class="editions">
     <section id="windows">
       <div class="edition-name"><span class="mark">$window</span><div><h2>Windows</h2><p>v$portable_version · Windows 10 及以上 · x64</p></div></div>
-      <p class="edition-role">可控制其他设备，也可接受协助。首次使用推荐便携版，完整解压到新文件夹后运行 <code>QianLiMu.exe</code>。</p>
+      <p class="edition-role">发起远控或接受协助。首次使用推荐便携版，完整解压后运行 <code>QianLiMu.exe</code>。</p>
       <div class="advisory">$info <span>两个版本均未签名。请核对 SHA-256，并保持系统安全保护开启。</span></div>
       <div class="release-actions">
         <a class="btn solid" href="$portable_url" download>$download 便携版 <small>$portable_size</small></a>
@@ -23,8 +26,8 @@
     </section>
     <section id="android">
       <div class="edition-name"><span class="mark">$phone</span><div><h2>Android</h2><p>v$android_version · Android 8.0 及以上 · ARM64</p></div></div>
-      <p class="edition-role">从手机或平板连接已授权的电脑。仅支持控制端，其他人无法通过千里目操控你的手机。</p>
-      <div class="advisory">$info <span>已使用正式签名。官网正式签名版可直接覆盖升级。测试签名版需先卸载旧版，卸载会清除应用数据，请先备份。</span></div>
+      <p class="edition-role">用手机或平板连接已授权的电脑。此版本只用于控制其他设备，手机不能作为被控端。</p>
+      <div class="advisory">$info <span>官网正式签名版可直接覆盖升级。测试签名版需先卸载旧版，卸载会清除数据，请提前备份。</span></div>
       <div class="release-actions">
         <a class="btn solid" href="$android_url" download>$download 下载 APK <small>$android_size</small></a>
       </div>
@@ -63,6 +66,11 @@
         $linux_arm64_digest
       </details>
     </section>
+  </div>
+  <div class="after-download">
+    <div><h2>安装后怎样连接？</h2><p>同一网络用 IP 直连。连接自己的电脑，也可以先登录同一账号。</p></div>
+    <a class="next" href="/guide/#lan">局域网直连 $right</a>
+    <a class="next" href="/guide/#account">账号与设备 $right</a>
   </div>
   <div class="release-tools">
     <a class="next" href="$sums" download>$check SHA-256 校验清单</a>
