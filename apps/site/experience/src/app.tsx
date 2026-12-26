@@ -302,7 +302,7 @@ function AppProfile() {
 function AppScreen() {
   const { route, setModal } = useOrbit()
   return (
-    <main className="mobile-app">
+    <div className="mobile-app">
       <StatusBar />
       <div className="mobile-scroll" key={route.tab}>
         {route.tab === 'devices' ? (
@@ -326,7 +326,7 @@ function AppScreen() {
         )}
       </div>
       <AppNav />
-    </main>
+    </div>
   )
 }
 function AppIntro() {
@@ -353,11 +353,11 @@ function AppIntro() {
   ]
   return (
     <aside className="app-intro">
-      <h1>
+      <div className="intro-title">
         手机在手，
         <br />
         电脑随行<span>。</span>
-      </h1>
+      </div>
       <div className="app-shortcuts">
         {shortcuts.map(({ icon: Icon, name, desc, run }) => (
           <button key={name} onClick={run}>
@@ -379,7 +379,7 @@ function RemoteIntro() {
   const { current, route, setModal } = useOrbit()
   return (
     <aside className="app-intro tips-intro">
-      <h1>{route.mode === 'view' ? '仅观看' : '触控远程桌面'}</h1>
+      <div className="intro-title">{route.mode === 'view' ? '仅观看' : '触控远程桌面'}</div>
       <p>
         已连接到{current?.name}。{route.mode === 'view' ? '当前只能查看画面。' : '点图标即可打开。'}
       </p>
@@ -429,14 +429,19 @@ function LinkedMonitor({ setScreen }: { setScreen: (el: HTMLDivElement | null) =
   )
 }
 export function MobileClient() {
-  const { remote, wide, route } = useOrbit()
+  const { remote, wide, route, current } = useOrbit()
   const [screen, setScreen] = useState<HTMLDivElement | null>(null)
   return (
-    <div
+    <main
       className={'app-stage' + (wide ? ' app-wide' : '') + (remote ? ' mobile-session' : '')}
       tabIndex={-1}
       id="workspace"
     >
+      {remote && (
+        <h1 className="sr-heading">
+          {route.dual ? '双屏联动' : route.mode === 'view' ? '仅观看' : '触控远程桌面'} · {current?.name}
+        </h1>
+      )}
       {!wide &&
         (route.dual ? <LinkedMonitor setScreen={setScreen} /> : remote ? <RemoteIntro /> : <AppIntro />)}
       <section className="phone-body" aria-label="千里目手机 App">
@@ -450,6 +455,6 @@ export function MobileClient() {
           <Overlays embedded />
         </div>
       </section>
-    </div>
+    </main>
   )
 }

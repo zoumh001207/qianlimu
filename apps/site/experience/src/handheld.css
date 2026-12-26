@@ -292,6 +292,10 @@ button.trackpad:active {
     gap: 2cqw;
     padding: 0 3cqw;
   }
+  /* 按桌面容器宽度处理遮挡。旋转或改变双屏布局时，键盘焦点不会落在窗口后面。 */
+  .desk-icons.behind-window {
+    display: none;
+  }
   .desk-icons {
     left: 2.4%;
     gap: 1.4cqw;
@@ -363,7 +367,7 @@ button.trackpad:active {
     height: 34px;
     padding: 0 83px 0 91px;
   }
-  .desk-top > span {
+  .desk-top > h2 {
     font-size: 12px;
   }
   .desk-dots {

@@ -44,9 +44,16 @@ try {
     (await right.locator('.gallery-photo img').getAttribute('alt')) === '雪山日落.webp',
     '手机开相册，电脑切到下一张，双方同步',
   )
+  test(await right.locator('.desk-icons').isHidden(), '手机窗口遮住桌面后不再保留可点的背景图标')
+  test(await left.locator('.desk-icons').isVisible(), '电脑仍可以操作窗口之外的桌面图标')
+  await select(left, '放大远程窗口')
+  test(!(await p.locator('.desk-icons:visible').count()), '放大后隐藏所有被遮住的图标')
+  await select(right, '还原远程窗口')
+  test(await left.locator('.desk-icons').isVisible(), '还原窗口后恢复电脑桌面图标')
   await shot('paired-photo')
   await select(left, '最小化远程窗口')
   test((await p.locator('.desk-window').count()) === 0, '两侧窗口可以同时最小化')
+  test(await right.locator('.desk-icons').isVisible(), '最小化后手机桌面可以再次操作')
   await select(right, '打开照片')
   await select(right, '关闭远程窗口')
   await select(left, '项目资料')

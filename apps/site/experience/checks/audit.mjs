@@ -16,12 +16,14 @@ try {
     : [
         'home',
         'duo',
+        'duo-notes',
         'pc',
         'pc/devices',
         'pc/transfers',
         'pc/history',
         'pc/settings',
         'pc/remote/526918370/control',
+        'tablet/remote/526918370/control',
         'app',
         'app/profile',
         'app/remote/526918370/control',
@@ -29,13 +31,25 @@ try {
         'mobile/remote/526918370/control',
       ]) {
     await page.setViewportSize(
-      name.startsWith('mobile') ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      name.startsWith('mobile')
+        ? { width: 390, height: 844 }
+        : name.startsWith('tablet')
+          ? { width: 960, height: 740 }
+          : { width: 1440, height: 900 },
     )
-    await page.evaluate((hash) => (location.hash = hash), name.replace('mobile', 'app'))
+    const route = name === 'duo-notes' ? 'duo' : name.replace('mobile', 'app').replace('tablet', 'pc')
+    await page.evaluate((hash) => (location.hash = hash), route)
+    if (name === 'duo-notes') {
+      await page.locator('.handheld').getByRole('button', { name: '出发清单', exact: true }).click()
+      await page.locator('#orbit-notes').fill('双屏便签')
+    }
     await page.waitForTimeout(285)
     const result = await page.evaluate(async () => {
       const report = await window.axe.run(document, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+        runOnly: {
+          type: 'tag',
+          values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'],
+        },
       })
       return report.violations.map((v) => ({
         id: v.id,

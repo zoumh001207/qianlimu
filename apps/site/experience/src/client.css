@@ -998,7 +998,7 @@
 .empty-block .big-folder {
   background: none;
 }
-.empty-block h3 {
+.empty-block h2 {
   font-size: 17px;
   font-weight: 650;
 }
@@ -1065,12 +1065,12 @@
   border-radius: 16px;
   padding: 0 22px;
 }
-.preferences h3 {
+.preferences h2 {
   font-size: 15px;
   font-weight: 650;
   margin: 28px 0 13px;
 }
-.preferences h3:first-child {
+.preferences h2:first-child {
   margin-top: 0;
 }
 .setting-row {

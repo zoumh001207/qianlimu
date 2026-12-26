@@ -111,7 +111,11 @@ export function Switcher() {
           双屏联动
         </button>
       </nav>
-      <button className="plain-action preview-help" onClick={() => setModal({ type: 'guide' })}>
+      <button
+        className="plain-action preview-help"
+        aria-label="体验指南"
+        onClick={() => setModal({ type: 'guide' })}
+      >
         <CircleHelp size={18} />
         <span>体验指南</span>
       </button>
@@ -297,7 +301,7 @@ export function NoResults({ title, desc, onClear }: { title: string; desc: strin
       <span>
         <Search size={30} />
       </span>
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       <p>{desc}</p>
       {onClear && (
         <button className="link" onClick={onClear}>
@@ -330,7 +334,7 @@ export function Preferences({ phone = false }: { phone?: boolean }) {
   } = useOrbit()
   return (
     <div className="preferences">
-      <h3>画面与声音</h3>
+      <h2>画面与声音</h2>
       <div className="setting-group">
         <div className="setting-row">
           <div>
@@ -358,7 +362,7 @@ export function Preferences({ phone = false }: { phone?: boolean }) {
       </div>
       {!phone && (
         <>
-          <h3>本机访问</h3>
+          <h2>本机访问</h2>
           <div className="setting-group">
             <Toggle
               label="允许连接本机"
@@ -376,7 +380,7 @@ export function Preferences({ phone = false }: { phone?: boolean }) {
           </div>
         </>
       )}
-      <h3>关于与数据</h3>
+      <h2>关于与数据</h2>
       <div className="setting-group">
         <button className="setting-row" onClick={() => setModal({ type: 'about' })}>
           <b>关于千里目</b>
@@ -504,7 +508,7 @@ export function TransferHub() {
           <span className="big-folder">
             <FolderArt />
           </span>
-          <h3>{filter === 0 ? '还没有传输记录' : filter === 1 ? '目前没有传输任务' : '还没有已完成的文件'}</h3>
+          <h2>{filter === 0 ? '还没有传输记录' : filter === 1 ? '目前没有传输任务' : '还没有已完成的文件'}</h2>
           <p>在本机与远程电脑之间收发示例文件</p>
           <button className="btn soft" onClick={() => setModal({ type: 'chooseTransfer' })}>
             <ArrowLeftRight size={17} />
@@ -591,7 +595,7 @@ export function HistoryPanel() {
           <span>
             <History size={32} />
           </span>
-          <h3>暂无连接记录</h3>
+          <h2>暂无连接记录</h2>
           <p>结束远控后，可以在这里查看会话时长。</p>
         </div>
       )}

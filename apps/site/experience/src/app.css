@@ -12,7 +12,7 @@
   min-width: 320px;
   flex-shrink: 0;
 }
-.app-intro h1 {
+.app-intro .intro-title {
   font-size: clamp(48px, 4.7vw, 72px);
   line-height: 1.25;
   letter-spacing: -0.055em;
@@ -20,7 +20,7 @@
   margin-left: -0.06em;
   color: #0a1934;
 }
-.app-intro h1 span {
+.app-intro .intro-title span {
   color: var(--blue);
   margin-left: 0.06em;
 }
@@ -557,7 +557,7 @@
   padding: 0 14px;
   box-shadow: 0 3px 10px #14346d04;
 }
-.mobile-app .preferences h3 {
+.mobile-app .preferences h2 {
   margin: 19px 0 9px;
   font-size: 14px;
   color: var(--mid);
@@ -698,7 +698,7 @@
 .phone-glass .modal-layer.embedded {
   position: absolute;
 }
-.tips-intro h1 {
+.tips-intro .intro-title {
   font-size: clamp(38px, 3vw, 50px);
 }
 .tips-intro p {

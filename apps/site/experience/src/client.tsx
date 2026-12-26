@@ -451,16 +451,22 @@ export function DeviceLibrary() {
   )
 }
 export function PcClient() {
-  const { route, remote, expanded, setExpanded, go } = useOrbit()
+  const { route, remote, expanded, setExpanded, go, current } = useOrbit()
   const [min, setMin] = useState(false)
   useEffect(() => setMin(false), [route])
   const title = pcNav.find((n) => n.id === route.tab)?.name || '远程控制'
   return (
-    <div
+    <main
       className={'pc-stage' + (remote ? ' session-stage' : '') + (expanded ? ' window-max' : '')}
       id="workspace"
       tabIndex={-1}
     >
+      {remote && (
+        <h1 className="sr-heading">
+          {route.mode === 'view' ? '仅观看' : '远程控制'} · {current?.name}
+        </h1>
+      )}
+      {!remote && min && <h1 className="sr-heading">千里目已最小化</h1>}
       {remote ? (
         <div className="pc-window remote-shell">
           <Remote key={route.host + '-' + route.mode} />
@@ -477,7 +483,7 @@ export function PcClient() {
       ) : (
         <div className="pc-window">
           <Sidebar />
-          <main className="pc-body">
+          <div className="pc-body">
             <div className="pc-titlebar">
               <h1>{title}</h1>
               {isWebsite && <AccountEntry compact />}
@@ -519,9 +525,9 @@ export function PcClient() {
                 <ControlPanel />
               )}
             </div>
-          </main>
+          </div>
         </div>
       )}
-    </div>
+    </main>
   )
 }

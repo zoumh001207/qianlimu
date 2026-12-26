@@ -50,9 +50,9 @@ interface DeskProps {
   size: () => { w: number; h: number }
 }
 
-export function DesktopIcons({ open }: { open: (v: DeskApp) => void }) {
+export function DesktopIcons({ open, covered }: { open: (v: DeskApp) => void; covered: boolean }) {
   return (
-    <div className="desk-icons">
+    <div className={'desk-icons' + (covered ? ' behind-window' : '')}>
       <button onClick={() => open('files')}>
         <FolderArt />
         <span>项目资料</span>
@@ -420,7 +420,7 @@ export function DesktopApps({ device: d, app, open, workspace, mirror, onFile, p
   return (
     <>
       <SystemBar os={d.os} app={app} active={!minimized} />
-      <DesktopIcons open={launch} />
+      {(!visible || !maximized) && <DesktopIcons open={launch} covered={!!visible} />}
       {visible && (
         <div
           className={
@@ -461,7 +461,7 @@ export function DesktopApps({ device: d, app, open, workspace, mirror, onFile, p
                 <Maximize2 />
               </button>
             </div>
-            <span>{app === 'preview' ? preview?.name : names[app!]}</span>
+            <h2>{app === 'preview' ? preview?.name : names[app!]}</h2>
             {(app === 'preview' || app === 'photos' || app === 'notes') && (
               <button className="desk-back" aria-label="返回项目资料" onClick={() => launch('files')}>
                 <ChevronLeft size={16} />
