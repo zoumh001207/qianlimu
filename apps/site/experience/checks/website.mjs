@@ -243,6 +243,22 @@ try {
   assert(requests.length >= 4)
   for (const r of requests) assert.deepEqual(r, ['GET', config, undefined])
   await p.unroute('**/api/**')
+  // 同一个本机地址既能展示正式登录布局，也能挂接隔离信箱。只能在后者隐藏官网的托管提示。
+  await p.goto(url + 'account/')
+  await p.locator('#login').waitFor()
+  const region = p.locator('#login .region')
+  assert(await region.isVisible())
+  assert.equal(await region.locator('a').getAttribute('href'), '/privacy/#providers')
+  await p.route(config, async (route) => {
+    const original = await route.fetch()
+    await route.fulfill({ json: { ...(await original.json()), testMailbox: true, qqOnly: false } })
+  })
+  await p.reload()
+  await p.locator('#demo').waitFor()
+  await p.locator('#login').waitFor()
+  assert(await region.isHidden())
+  assert((await p.locator('#login-note').innerText()).includes('@qianlimu.test'))
+  await p.unroute(config)
   assert.deepEqual(failures, [])
   console.log('官网账号入口同步、本机预览、双屏同步、离线导出隔离、旧链接及资料页切换通过')
 } catch (e) {

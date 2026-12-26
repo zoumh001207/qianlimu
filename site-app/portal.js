@@ -716,6 +716,11 @@ function showLogin() {
   document.title = '登录千里目 · 账号中心';
   const c = state.config;
   showLoginIntent();
+  // 官网注入的托管说明仅在回环地址上的独立模拟信箱中隐藏。正式邮箱模式保留原说明和链接。
+  const region = document.querySelector('#login .region');
+  if (region) {
+    region.hidden = c.testMailbox === true && ['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+  }
   $('delivery-copy').textContent = c.testMailbox ?
     '本地演示请查看测试信箱，邮件不会发到真实邮箱。请使用最新一封邮件中的验证码。' :
     '核对邮箱地址，查看收件箱和垃圾邮件。倒计时结束后可以重发，请使用最新一封邮件中的验证码。';
