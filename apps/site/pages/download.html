@@ -6,57 +6,33 @@
   <div class="editions">
     <section id="windows">
       <div class="edition-name"><span class="mark">$device</span><div><h2>Windows</h2><p>Windows 10 及以上 · x64 · $batch</p></div></div>
-      <p>支持控制和被控。初次体验推荐便携版，完整解压到新的可写文件夹后，运行 <code>QianLiMu.exe</code>。</p>
-      <div class="advisory">$info <span>内测版未做代码签名。请核对文件校验值，保持系统安全保护开启。</span></div>
       <div class="release-actions">
         <a class="btn solid" href="$portable_url" download>$download 便携版 <small>$portable_size</small></a>
         <a class="btn secondary-file" href="$installer_url" download>$download 安装版 <small>$installer_size</small></a>
       </div>
-      <details class="release-digest">
-        <summary>文件名与 SHA-256</summary>
-        <code>$portable_name</code><code>$portable_sha</code>
-        <code>$installer_name</code><code>$installer_sha</code>
-      </details>
     </section>
     <section id="android">
       <div class="edition-name"><span class="mark">$phone</span><div><h2>Android</h2><p>Android 8.0 及以上 · ARM64 · $batch</p></div></div>
-      <p>用手机或平板连接已授权的 Windows 电脑。此版本仅用作控制端，不能让他人远程操作手机。</p>
       <div class="advisory">$info <span>本包已使用正式签名，与此前测试签名版本不兼容：如已安装旧版，请先卸载旧版再安装本版（应用内数据会清除）。此后版本可直接覆盖升级。</span></div>
       <div class="release-actions">
         <a class="btn solid" href="$android_url" download>$download 下载 APK <small>$android_size</small></a>
       </div>
-      <details class="release-digest">
-        <summary>文件名与 SHA-256</summary>
-        <code>$android_name</code><code>$android_sha</code>
-      </details>
     </section>
   </div>
   <div class="editions editions-secondary">
     <section id="macos">
       <div class="edition-name"><span class="mark">$device</span><div><h2>macOS</h2><p>1.7.10 · $batch · 新版界面</p></div></div>
-      <p>按 Mac 的芯片选择对应的安装包。此版本未签名、未公证，请先核对来源和校验值。</p>
       <div class="release-actions">
         <a class="btn secondary-file" href="$mac_arm_url" download>$download Apple 芯片 <small>$mac_arm_size</small></a>
         <a class="btn secondary-file" href="$mac_intel_url" download>$download Intel <small>$mac_intel_size</small></a>
       </div>
-      <details class="release-digest">
-        <summary>文件名与 SHA-256</summary>
-        <code>$mac_arm_name</code><code>$mac_arm_sha</code>
-        <code>$mac_intel_name</code><code>$mac_intel_sha</code>
-      </details>
     </section>
       <section id="linux">
       <div class="edition-name"><span class="mark">$device</span><div><h2>Linux</h2><p>1.7.10 · $batch · DEB 安装包</p></div></div>
-      <p>适用于 Debian、Ubuntu 等 DEB 系发行版。按 CPU 架构选择安装包，下载后用软件中心打开，或在终端执行 <code>sudo apt install ./文件名.deb</code>。</p>
       <div class="release-actions">
         <a class="btn secondary-file" href="$linux_amd64_url" download>$download x86_64 <small>$linux_amd64_size</small></a>
         <a class="btn secondary-file" href="$linux_arm64_url" download>$download ARM64 <small>$linux_arm64_size</small></a>
       </div>
-      <details class="release-digest">
-        <summary>文件名与 SHA-256</summary>
-        <code>$linux_amd64_name</code><code>$linux_amd64_sha</code>
-        <code>$linux_arm64_name</code><code>$linux_arm64_sha</code>
-      </details>
     </section>
   </div>
   <div class="release-tools">
