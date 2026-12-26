@@ -249,6 +249,9 @@ def exercise(browser, output, work, command, server, smtp):
             check(page.locator("#user-no").inner_text() == identity, "重启后账号变化")
             print("PASS 加密文件库、拒绝错误密钥、重启后恢复账号和浏览器会话", flush=True)
             if os.getenv("QLM_TEST_NATIVE") == "1":
+                # 重启后从首页恢复会话，先按用户路径进入登录设备，再核对并输入设备码。
+                page.locator("[data-section=devices]").click()
+                expect(page.locator("#empty")).to_be_visible()
                 native_flow(page, ORIGIN, work, local_qq=True)
             page.locator("#signout").click()
             expect(page.locator("#login")).to_be_visible()
