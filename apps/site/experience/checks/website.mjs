@@ -5,8 +5,9 @@ import { once } from 'node:events'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { strict as assert } from 'node:assert'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 
+const { files } = JSON.parse(await readFile(new URL('../../releases.json', import.meta.url), 'utf8'))
 const server = spawn(process.env.PYTHON || 'python', ['-I', '-B', '-u', '-X', 'utf8', '../preview.py'], {
   windowsHide: true,
   stdio: ['ignore', 'pipe', 'inherit'],
@@ -84,21 +85,19 @@ try {
   }
   await button('下载中心').click()
   await button('Windows').click()
-  assert.match(
-    await p.getByRole('link', { name: /下载便携版/ }).getAttribute('href'),
-    /^\/dl\/qianlimu-win-x64-portable-[\w.-]+\.zip$/,
-  )
+  assert.equal(await p.getByRole('link', { name: /下载便携版/ }).getAttribute('href'), '/dl/' + files.portable.name)
   await button('Android').click()
-  assert.match(
-    await p.getByRole('link', { name: /下载 APK/ }).getAttribute('href'),
-    /^\/dl\/qianlimu-android-arm64-[\w.-]+\.apk$/,
-  )
+  // 首页弹窗和下载详情都必须指向清单中的同一份正式安装包。
+  const androidPath = '/dl/' + files.android.name
+  assert.equal(await p.getByRole('link', { name: /下载 APK/ }).getAttribute('href'), androidPath)
   await p.getByText('安装说明与校验值').click()
   await p.waitForURL(url + 'download/#android')
+  const apk = await p.locator('#android a[download]').getAttribute('href')
+  assert.equal(new URL(apk, p.url()).pathname, androidPath)
   await p.locator('#android summary').click()
   assert.equal(await p.locator('[data-digest]').count(), 7)
   const checksum = await p.locator('#android .digest-value code').innerText()
-  assert.match(checksum, /^[a-f0-9]{64}$/)
+  assert.equal(checksum, files.android.sha256)
   // 隔离系统剪贴板，分别验证复制成功和无权限时手动选择的内容。
   await p.evaluate(() =>
     Object.defineProperty(navigator, 'clipboard', {

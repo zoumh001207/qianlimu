@@ -275,7 +275,8 @@ class SiteChecks(unittest.TestCase):
             version = android[1] if platform == "Android" else site.VERSION
             self.assertIn(f'<h2>{platform}</h2><p>v{version} · ', page.active)
         self.assertIn(f'当前桌面版为 {site.VERSION}，Android 版为 {android[1]}', self.pages["guide/index.html"].active)
-        self.assertIn("正式签名", page.active)
+        self.assertIn("官网正式签名版可直接覆盖升级", page.active)
+        self.assertIn("官网正式签名版可直接覆盖升级", self.pages["guide/index.html"].active)
         self.assertIn("先卸载旧版", page.active)
         self.assertIn("macOS 和 Linux", page.active)
         self.assertIn("Linux DEB 安装包未签名", self.pages["terms/index.html"].active)
@@ -300,7 +301,14 @@ class SiteChecks(unittest.TestCase):
     def test_downloads_match_sources_across_versions(self):
         # 保持清单有效，独立检查同日多版本、统一版本、缺少源码和非正式 APK 的处理。
         def with_android(name):
-            with patch.dict(site.PACKAGES["android"], {"name": name}):
+            # 模拟历史包作为主包时交换两个完整条目，避免清单出现两个同名 APK。
+            packages = site.PACKAGES.copy()
+            previous = next((k for k, item in packages.items() if item["name"] == name), None)
+            if previous is not None:
+                packages["android"], packages[previous] = packages[previous], packages["android"]
+            else:
+                packages["android"] = dict(packages["android"], name=name)
+            with patch.dict(site.PACKAGES, packages):
                 sums = "".join(f'{item["sha256"]}  {item["name"]}\n' for item in
                                sorted(site.PACKAGES.values(), key=lambda i: i["name"]))
                 with patch.dict(site.RELEASE, {"manifestSha256": sha256(sums.encode()).hexdigest()}):

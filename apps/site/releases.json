@@ -2,7 +2,7 @@
   "version": "1.7.11",
   "build": "20261226",
   "manifest": "SHA256SUMS-1.7.11-20261226.txt",
-  "manifestSha256": "640e5eab2080b22c1c29ea384299320cfcce967bb04b801555c154057088e8e4",
+  "manifestSha256": "056e9dbe35943606c4972f267bf2c6502153ed07c99f0d78ef2c6632a1d30803",
   "files": {
     "legacy_android": {
       "name": "qianlimu-android-arm64-v1.7.10-20261215-debug-ba9d542e.apk",
@@ -60,9 +60,9 @@
       "sha256": "5faa55b94e024fd14441730cec1dd3bd473f01d78ee48e077282da075d7468d2"
     },
     "android": {
-      "name": "qianlimu-android-arm64-v1.7.10-20261226.apk",
-      "bytes": 32236357,
-      "sha256": "ff4b4478126496c2ac9de5ecc37f33c94937ac020ee6aed4af4e0751192fcbb3"
+      "name": "qianlimu-android-arm64-v1.7.11-20261226.apk",
+      "bytes": 32223870,
+      "sha256": "a5331deeba6803c43ab45e607f2a870bca7ccf713dd3a0327f06122751278d3e"
     },
     "source": {
       "name": "qianlimu-source-v1.7.11-20261226.tar.gz",
@@ -103,6 +103,11 @@
       "name": "qianlimu-source-v1.7.10-20261226.tar.gz",
       "bytes": 38956344,
       "sha256": "3e27513b0b67bc37d2fb63a0449acdcebf3637d4b7d5f91f4c9a52456af28da7"
+    },
+    "previous_android": {
+      "name": "qianlimu-android-arm64-v1.7.10-20261226.apk",
+      "bytes": 32236357,
+      "sha256": "ff4b4478126496c2ac9de5ecc37f33c94937ac020ee6aed4af4e0751192fcbb3"
     }
   }
 }

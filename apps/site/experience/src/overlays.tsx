@@ -162,7 +162,7 @@ const packageInfo: Record<OS, string> = {
   Windows: 'Windows 10 及以上，x64。便携版解压后即可运行。安装包未签名，请核对 SHA-256。',
   macOS: '在“关于本机”查看芯片类型。安装包未签名、未公证，请先核对来源与 SHA-256。',
   Linux: '适用于 Debian、Ubuntu 等系统。按处理器架构选择 DEB 包，安装前请核对 SHA-256。',
-  Android: 'Android 8.0 及以上，ARM64。已正式签名。旧测试签名版需先卸载，卸载会清除应用数据。',
+  Android: 'Android 8.0 及以上，ARM64。已正式签名。官网正式签名版可直接升级。测试签名版请先备份再卸载，卸载会清除应用数据。',
   iOS: 'iOS 版尚未发布。可以先在浏览器里体验手机远控。',
 }
 function DownloadDemo({ initial }: { initial?: OS }) {
