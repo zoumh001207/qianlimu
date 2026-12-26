@@ -1,12 +1,12 @@
 # 千里目远程桌面隐私政策 · QianLiMu Privacy Policy
 
-Last updated: December 15, 2026
+Last updated: December 27, 2026
 
 [中文](#中文) | [English](#english)
 
 ## 中文
 
-更新日期：2026 年 12 月 15 日
+更新日期：2026 年 12 月 27 日
 
 千里目远程桌面提供局域网直连。使用直连无需注册或登录账号。本文介绍客户端和可选账号服务怎样处理信息，以及您可以怎样管理授权和数据。
 
@@ -66,7 +66,7 @@ iOS 使用系统钥匙串和文件保护机制保护相应本地数据。请核�
 
 **Windows 本机 QQ 邮箱模式。** 启用后，账号及设备记录存放在本机加密数据库中，不会自动同步到其他电脑。当前 Windows 用户的数据保护功能用于保存发信设置和数据库密钥。设置发信邮箱时会向 QQ 邮箱验证授权，申请验证码时会向指定的 QQ 邮箱投递邮件。浏览器会为本机账号中心保存一个随机值，与会话 Cookie 配对使用。清除该站点的浏览器数据后需重新登录。
 
-正式站点和 Android 账号客户端要求 HTTPS。本机 QQ 邮箱服务只允许通过 `http://127.0.0.1:18581` 访问。演示和用户主动建立的回环隧道也可在本机使用 HTTP。
+正式站点与移动客户端的账号请求均使用 HTTPS。iOS 和鸿蒙移动端的账号入口连接千里目官方服务，可查看同账号的电脑状态。安装时不会自动登录。本机 QQ 邮箱服务只允许通过 `http://127.0.0.1:18581` 访问。演示和用户主动建立的回环隧道也可在本机使用 HTTP。
 
 鸿蒙移动端使用系统 Asset Store 加密保存设备身份及您选择保存的访问密码，明确禁止凭据跨设备同步。设置和连接记录按服务器隔离。远程预览默认关闭，单独确认后从下一次连接起保存一张 640×360 预览；预览保存在应用私有缓存中，不上传，可随时清除，也可能被系统回收。关闭预览或撤回联网授权会清除预览。接收文件保存在应用私有目录，您可在会话中通过系统文件选择器导出。
 
@@ -74,7 +74,7 @@ iOS 使用系统钥匙串和文件保护机制保护相应本地数据。请核�
 
 **隐私授权。** iOS、Android 和鸿蒙移动端首次使用或从没有此选项的旧版升级时，需要您阅读、勾选并同意隐私政策后才能使用连接功能。拒绝后仍可查看设置、离线隐私政策和本地连接记录。未授权时，客户端可能在重新打开或返回前台时再次提示。
 
-**撤回同意。** 您可以在“设置 → 隐私 → 隐私与授权”中查看隐私政策、授权状态或撤回授权。撤回后客户端停止远程会话，关闭并清除本地画面预览。Android 还会清除当前客户端的账号登录状态。再次使用连接功能前需重新同意，重新同意不会自动开启画面预览保存。撤回不影响先前处理，也不会注销账号。您可从账号中心的其他已登录浏览器撤销会话。
+**撤回同意。** 您可以在“设置 → 隐私 → 隐私与授权”中查看隐私政策、授权状态或撤回授权。撤回后客户端停止远程会话，关闭并清除本地画面预览。Android、iOS 和鸿蒙移动端还会清除本机账号登录状态和安装标识。再次使用连接功能前需重新同意，重新同意不会自动开启画面预览保存。撤回不影响先前处理，也不会注销账号。您可从账号中心的其他已登录浏览器撤销会话。
 
 **系统权限与会话功能。** iOS 客户端作为控制端接收远程电脑的画面与音频，不采集本机屏幕或摄像头。局域网访问权限用于连接本地网络中的设备，您可在系统设置中管理。发送文件通过系统文件选择器选择，不要求开放整个文件库。当前 iOS 界面不读取或发送本机剪贴板文本；远端发送的剪贴板文本可在会话中写入本机剪贴板。
 
@@ -106,7 +106,7 @@ Android 远程会话优先使用系统画中画在切换应用后继续显示画
 
 ## English
 
-Updated: December 15, 2026
+Updated: December 27, 2026
 
 QianLiMu supports direct connections on a local network without an account. This notice describes the clients, the optional account service and your choices about consent and stored data.
 
@@ -166,7 +166,7 @@ iOS protects local data using the system Keychain and file protection. Verify se
 
 **Local QQ Mail mode on Windows.** Account and device records stay in an encrypted database on this computer and do not automatically sync to other computers. Windows protects the sender settings and database keys for the current user. Setup verifies the sender with QQ Mail. Requesting a code sends an email to the specified QQ mailbox. The browser stores a random value for the local site and uses it together with the session cookie. Clearing site data requires signing in again.
 
-Production sites and Android account clients require HTTPS. Local QQ Mail mode accepts requests only at `http://127.0.0.1:18581`. Local demos and user-established loopback tunnels may also use HTTP on the same computer.
+Production sites and mobile clients use HTTPS for account requests. The iOS and HarmonyOS mobile clients connect to the official QianLiMu account service and can show the status of computers linked to your account. Installing the app does not sign you in. Local QQ Mail mode accepts requests only at `http://127.0.0.1:18581`. Local demos and user-established loopback tunnels may also use HTTP on the same computer.
 
 HarmonyOS mobile uses the system Asset Store to encrypt device identities and saved access passwords, with cross-device credential synchronization disabled. Settings and connection records are scoped to the server. Remote previews are off by default. After separate confirmation, one 640×360 preview is saved per connection starting with the next connection. Previews remain in private app cache, are never uploaded, can be cleared and may be reclaimed by the system. Disabling previews or withdrawing network consent clears them. Received files remain in private app storage and can be exported through the system document picker during the session.
 
@@ -174,7 +174,7 @@ HarmonyOS mobile uses the system Asset Store to encrypt device identities and sa
 
 **Privacy authorization.** On first use or after upgrading from a version without this choice, iOS, Android and HarmonyOS require you to read and accept the notice before connecting. If you decline, settings, the offline policy and local records remain available. The app may ask again upon reopening or returning to the foreground.
 
-**Withdrawal.** In Settings → Privacy → Privacy and Authorization you can review the policy and withdraw consent. The app stops remote sessions, disables preview saving and clears local previews. Android also clears the local account sign-in. You must agree again to reconnect. Saving previews remains off. Withdrawal does not undo earlier processing or close your account. You can revoke sessions from another signed-in browser.
+**Withdrawal.** In Settings → Privacy → Privacy and Authorization you can review the policy and withdraw consent. The app stops remote sessions, disables preview saving and clears local previews. Android, iOS and HarmonyOS mobile clients also clear the local account session and installation identifier. You must agree again to reconnect. Saving previews remains off. Withdrawal does not undo earlier processing or close your account. You can revoke sessions from another signed-in browser.
 
 **System permissions and session features.** The iOS client receives remote computer screens and audio as a controller; it does not capture the local screen or camera. Local network access supports connections to devices on your network and can be managed in system settings. File sending uses the system document picker without requiring access to the entire file library. The current iOS interface does not read or send local clipboard text. Text sent by the remote device may be written to the local clipboard during a session.
 

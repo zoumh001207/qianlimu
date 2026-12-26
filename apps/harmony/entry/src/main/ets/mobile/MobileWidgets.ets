@@ -2,13 +2,13 @@ import { tr } from './Localization';
 import { LengthMetricsUnit } from '@kit.ArkUI';
 
 export class MobileTheme {
-  static readonly background: string = '#F5F8FE';
-  static readonly ink: string = '#10203B';
-  static readonly secondary: string = '#52698F';
-  static readonly line: string = '#E5EBF7';
-  static readonly blue: string = '#1E58FF';
+  static readonly background: string = '#F4F7FB';
+  static readonly ink: string = '#13243E';
+  static readonly secondary: string = '#4B5F7D';
+  static readonly line: string = '#DFE6F3';
+  static readonly blue: string = '#2059E0';
   static readonly red: string = '#FF3B30';
-  static readonly green: string = '#007F65';
+  static readonly green: string = '#007257';
 }
 // Vector geometry follows Android MobileUi.Icon; no font-dependent emoji glyphs.
 @Component

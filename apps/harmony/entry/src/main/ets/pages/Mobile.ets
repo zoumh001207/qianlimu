@@ -1,3 +1,5 @@
+import { accountOrigin } from '../mobile/AccountService';
+import { AccountComputer, AccountView, accountStatus } from '../mobile/AccountModel';
 import { tr, currentLanguage } from '../mobile/Localization';
 import { common } from '@kit.AbilityKit';
 import { MobileController, MobileState, RemoteDisplay } from '../mobile/MobileController';
@@ -22,6 +24,7 @@ interface SettingsRowOptions { label: string; detail: string; expanded: boolean;
 @Component
 struct Mobile {
   @State private state: MobileState = new MobileState();
+  @State private account: AccountView = new AccountView();
   @State private viewWidth: number = 400;
   @State private viewHeight: number = 720;
   @State private section: WorkspaceSection = WorkspaceSection.Devices;
@@ -58,6 +61,7 @@ struct Mobile {
     this.getUIContext().setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE);
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.controller = new MobileController(context); this.state = this.controller.state;
+    this.account = this.controller.account.view;
     try {
       const decoder = util.TextDecoder.create('utf-8');
       this.privacyText = decoder.decodeWithStream(context.resourceManager.getRawFileContentSync('PRIVACY.md'));
@@ -77,6 +81,7 @@ struct Mobile {
     this.back(); return true;
   }
   private navigate(page: string): void {
+    if (page === 'guide') { this.state.modal = 'workspaceHelp'; return; }
     if (page === 'settings') {
       this.editingProxy = this.state.signalingProxy;
       this.proxyRemoteSession = this.state.proxyRemoteSession;
@@ -95,6 +100,7 @@ struct Mobile {
   }
   private title(): string {
     switch (this.state.page) {
+      case 'account': return tr("账号中心");
       case 'settings': return tr("设置"); case 'privacy': return tr("隐私与授权");
       case 'about': return tr("关于 CrossDesk"); case 'licenses': return tr("开源组件"); case 'component': return this.component?.name ?? '';
       case 'source': return tr("源码与构建说明"); case 'announcements': return tr("通知公告"); case 'announcement': return tr("公告详情");
@@ -210,39 +216,65 @@ struct Mobile {
     this.controller?.requestConnection(this.state.remote);
   }
   @Builder
+  ConnectionHeading() {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 5 }) {
+        Text(tr("快速连接")).fontSize(16).fontWeight(700).fontColor(Color.White).maxLines(2)
+        MobileIcon({ name: 'chevron', color: '#C8DDFF', iconExtent: 14 })
+      }
+    }.padding(0).constraintSize({ minHeight: 48 }).backgroundColor(Color.Transparent)
+      .onClick(() => this.openTarget(false))
+  }
+  @Builder
+  ModeChoice(watch: boolean) {
+    Button({ type: ButtonType.Normal }) {
+      Text(tr(watch ? "仅观看" : "远程控制")).fontSize(13).fontWeight(600).maxLines(2)
+        .maxFontSize(13).minFontSize(11).textAlign(TextAlign.Center)
+        .fontColor(this.state.connectViewOnly === watch ? '#143767' : '#FFFFFF')
+    }.padding({ left: 5, right: 5 }).height(48).layoutWeight(1).borderRadius(9)
+      .backgroundColor(this.state.connectViewOnly === watch ? '#FBFDFF' : '#7D071326')
+      .accessibilityText(tr(watch ? "仅观看" : "远程控制")).accessibilitySelected(this.state.connectViewOnly === watch)
+      .onClick(() => this.state.connectViewOnly = watch)
+  }
+  @Builder
   ConnectionCard() {
-    Stack({ alignContent: Alignment.TopEnd }) {
-      Image($r('app.media.workspace_flight')).width(188).height(52).objectFit(ImageFit.Contain)
-        .margin({ right: 14 }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-      Column() {
-        Button({ type: ButtonType.Normal }) {
-          Row({ space: 3 }) {
-            Text(tr("快速连接") + (this.state.connectViewOnly ? ' · ' + tr("仅观看") : ''))
-              .fontSize(17).fontWeight(700).fontColor(Color.White).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-            MobileIcon({ name: 'chevron', color: '#FFFFFF', iconExtent: 14 })
-          }
-        }.padding(0).height(48).constraintSize({ maxWidth: '82%' }).backgroundColor(Color.Transparent)
-          .onClick(() => this.openTarget(false))
-        Row() {
-          TextInput({ text: workspaceFormattedId(this.state.remote),
-            placeholder: this.state.server ? tr("输入 9 位设备码") : tr("IP 或域名") })
-            .type(InputType.Normal).fontSize(15).fontWeight(500).fontColor(MobileTheme.ink)
-            .placeholderColor(MobileTheme.secondary).height(46).layoutWeight(1)
-            .backgroundColor(Color.Transparent).padding({ left: 14, right: 2 })
-            .onChange((value: string) => this.state.remote = workspaceDeviceId(value))
-            .onSubmit(() => this.controller?.requestConnection(this.state.remote))
-          if (this.state.remote) {
-            MobileIconButton({ icon: 'close', iconSize: 16, label: tr("清空输入"), buttonFill: '#00000000',
-              color: MobileTheme.secondary, action: () => this.state.remote = '' })
-          }
-          MobileIconButton({ icon: 'arrow', iconExtent: 48, label: tr("连接"), buttonFill: '#00000000',
-            color: MobileTheme.blue, action: () => this.controller?.requestConnection(this.state.remote) })
-        }.width('100%').height(48).borderRadius(12).backgroundColor('#F8FAFF')
-      }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 17,
-        right: 17, top: 4, bottom: 16 })
-    }.height(116).width('100%').borderRadius(20).linearGradient({ angle: 115,
-      colors: [['#184EF2', 0], ['#2A6BFF', 0.65], ['#75ABFF', 1]] })
-      .shadow({ radius: 12, color: '#311E58FF', offsetY: 4 })
+    Column({ space: 8 }) {
+      if (this.viewWidth < 365 || (currentLanguage() !== 0 && currentLanguage() !== 3)) {
+        this.ConnectionHeading()
+        Row({ space: 5 }) {
+          this.ModeChoice(false)
+          this.ModeChoice(true)
+         }.width('100%')
+      } else {
+        Row({ space: 5 }) {
+          this.ConnectionHeading()
+          Blank().width(6)
+          this.ModeChoice(false)
+          this.ModeChoice(true)
+        }.width('100%')
+      }
+      Row() {
+        TextInput({ text: workspaceFormattedId(this.state.remote),
+          placeholder: this.state.server ? tr("设备 ID、IP 或域名") : tr("IP 或域名") })
+          .type(InputType.Normal).fontSize(15).fontWeight(500).fontColor(MobileTheme.ink)
+          .placeholderColor(MobileTheme.secondary).height(50).layoutWeight(1)
+          .backgroundColor(Color.Transparent).padding({ left: 14, right: 2 })
+          .onChange((value: string) => this.state.remote = workspaceDeviceId(value))
+          .onSubmit(() => this.controller?.requestConnection(this.state.remote))
+        if (this.state.remote) {
+          MobileIconButton({ icon: 'close', iconSize: 16, iconExtent: 44, label: tr("清空输入"),
+            buttonFill: '#00000000', color: MobileTheme.secondary, action: () => this.state.remote = '' })
+        }
+        Button(tr("连接"), { type: ButtonType.Normal }).fontSize(15).fontWeight(600).fontColor(Color.White)
+          .height(48).padding({ left: 11, right: 11 }).constraintSize({ minWidth: 64, maxWidth: 96 })
+          .margin({ right: 2 }).backgroundColor(MobileTheme.blue).borderRadius(10)
+          .onClick(() => this.controller?.requestConnection(this.state.remote))
+      }.width('100%').height(52).borderRadius(12).backgroundColor(Color.White)
+    }.width('100%').alignItems(HorizontalAlign.Start)
+      .padding({ left: 15, right: 15, top: 8, bottom: 16 })
+      .linearGradient({ angle: 90, colors: [['#FA0A2042', 0], ['#E1123460', 0.64], ['#A4143B68', 1]] })
+      .backgroundImage($r('app.media.workspace_peak')).backgroundImageSize(ImageSize.Cover)
+      .backgroundImagePosition(Alignment.Center).borderRadius(16).clip(true)
   }
   @Builder
   TargetSheet() {
@@ -544,14 +576,12 @@ struct Mobile {
   }
   @Builder
   Placeholder(heading: string, detail: string) {
-    Column() {
-      Image($r('app.media.workspace_island')).width('100%').height(workspaceCoverHeight(this.viewWidth))
-        .objectFit(ImageFit.Cover).accessibilityLevel('no')
-      Column({ space: 7 }) {
-        Text(heading).fontSize(17).fontWeight(700).fontColor(MobileTheme.ink).width('100%')
-        Text(detail).fontSize(14).lineHeight(20).fontColor(MobileTheme.secondary).width('100%')
-      }.width('100%').padding(18)
-    }.width('100%').borderRadius(20).clip(true).backgroundColor(Color.White)
+    Column({ space: 9 }) {
+      Stack() { MobileIcon({ name: 'display', iconExtent: 25, color: MobileTheme.blue }) }
+        .width(48).height(48).backgroundColor('#EBF2FF').borderRadius(14)
+      Text(heading).fontSize(16).fontWeight(700).fontColor(MobileTheme.ink).textAlign(TextAlign.Center)
+      Text(detail).fontSize(14).lineHeight(21).fontColor(MobileTheme.secondary).textAlign(TextAlign.Center)
+    }.width('100%').padding({ top: 24, bottom: 24, left: 18, right: 18 }).borderRadius(15).backgroundColor(Color.White)
   }
   @Builder
   Recent() {
@@ -561,18 +591,20 @@ struct Mobile {
           Text(tr("最近连接")).fontSize(17).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
           Button({ type: ButtonType.Normal }) {
             Row({ space: 4 }) {
-              Text(tr("全部设备")).fontSize(12).fontColor(MobileTheme.secondary)
+              Text(tr(this.state.recent.length ? "全部设备" : "体验指南")).fontSize(13).fontColor(MobileTheme.secondary)
               MobileIcon({ name: 'chevron', iconExtent: 13, color: MobileTheme.secondary })
             }
           }.height(44).padding(0).backgroundColor(Color.Transparent).onClick(() => {
+            if (!this.state.recent.length) { this.state.modal = 'workspaceHelp'; return; }
             this.state.recentFilter = undefined;
-            this.selectSection(WorkspaceSection.History);
+            this.selectSection(WorkspaceSection.Devices);
+            this.searching = true;
           })
         }.width('100%').height(44).margin({ bottom: 5 })
         if (this.state.recent.length) {
           this.FeaturedDevice(this.state.recent[0])
         } else {
-          this.Placeholder(tr("还没有连接记录"), tr("成功连接后，这里会显示最近的远程设备。"))
+          this.Placeholder(tr("还没有连接记录"), tr("在电脑上打开千里目，输入电脑上显示的设备码或 IP 地址，再按提示完成验证。"))
         }
       }
       if (this.section === WorkspaceSection.History || this.searching || this.state.recent.length > 1) {
@@ -653,6 +685,14 @@ struct Mobile {
         Text(this.workspaceTitle()).fontSize(25).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.section === WorkspaceSection.Devices) {
+          if (this.viewWidth < 370 || (currentLanguage() !== 0 && currentLanguage() !== 3)) {
+            MobileIconButton({ icon: 'person', iconExtent: 44, label: tr(this.account.userId ? "账号中心" : "登录账号"),
+              color: MobileTheme.blue, buttonFill: '#00000000', action: () => this.navigate('account') })
+          } else {
+            Button(tr(this.account.userId ? "账号中心" : "登录账号"), { type: ButtonType.Normal })
+              .height(48).padding({ left: 7, right: 7 }).fontSize(14).fontWeight(600).fontColor(MobileTheme.blue)
+              .backgroundColor(Color.Transparent).onClick(() => this.navigate('account'))
+          }
           MobileIconButton({ icon: 'search', iconExtent: 44, label: tr("搜索设备"), buttonFill: '#00000000',
             action: () => { this.selectSection(WorkspaceSection.Devices); this.searching = true; } })
           MobileIconButton({ icon: 'plus', iconExtent: 44, iconSize: 24, label: tr("添加设备"), buttonFill: '#00000000',
@@ -712,18 +752,20 @@ struct Mobile {
   @Builder
   WorkspaceProfile() {
     Column() {
-      Row({ space: 14 }) {
-        Image($r('app.media.workspace_island')).width(52).height(52).objectFit(ImageFit.Cover)
-          .borderRadius(26).accessibilityLevel('no')
-        Column({ space: 5 }) {
-          Text(tr("千里目")).fontSize(18).fontWeight(700).fontColor(MobileTheme.ink).width('100%')
-          Text(tr("个人空间")).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
-        }.layoutWeight(1)
-        Button(tr("体验指南"), { type: ButtonType.Normal }).height(36).fontSize(12).fontWeight(600)
-          .fontColor(MobileTheme.blue).backgroundColor('#ECF2FF').borderRadius(9).padding({ left: 11, right: 11 })
-          .onClick(() => this.state.modal = 'workspaceHelp')
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: 14 }) {
+          Stack() { MobileIcon({ name: 'person', color: MobileTheme.blue, iconExtent: 24 }) }
+            .width(48).height(48).borderRadius(24).backgroundColor('#EAF1FF')
+          Column({ space: 5 }) {
+            Text(this.account.nickname || tr("登录账号")).fontSize(18).fontWeight(700)
+              .fontColor(MobileTheme.ink).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text(tr(this.account.userId ? "我的电脑" : "QQ 邮箱登录")).fontSize(14)
+              .fontColor(MobileTheme.secondary).width('100%')
+          }.layoutWeight(1)
+          MobileIcon({ name: 'chevron', iconExtent: 16, color: MobileTheme.secondary })
+        }.width('100%')
       }.width('100%').padding({ left: 15, right: 15 }).constraintSize({ minHeight: 92 })
-        .backgroundColor('#CCFFFFFF').borderRadius(20)
+        .backgroundColor(Color.White).borderRadius(15).onClick(() => this.navigate('account'))
       this.ProfileGroup(tr("画面与声音"))
       Column() {
         Row({ space: 8 }) {
@@ -746,6 +788,8 @@ struct Mobile {
       }.width('100%').padding({ left: 14, right: 14 }).borderRadius(18).backgroundColor(Color.White)
       this.ProfileGroup(tr("关于与数据"))
       Column() {
+        this.ProfileEntry('help', tr("体验指南"), 'guide', '')
+        Divider().color(MobileTheme.line).width('91%').strokeWidth(0.5)
         this.ProfileEntry('envelope', tr("通知公告"), 'announcements',
           this.state.unread > 0 ? this.state.unread > 99 ? '99+' : String(this.state.unread) : '')
         Divider().color(MobileTheme.line).width('91%').strokeWidth(0.5)
@@ -811,7 +855,7 @@ struct Mobile {
         }.width('100%').height(64).padding({ left: 8, right: 8 }).backgroundColor(Color.White)
           .border({ width: { top: 0.5 }, color: MobileTheme.line })
       }
-    }.width('100%').height('100%').linearGradient({ angle: 180, colors: [['#E7F1FF', 0], ['#F4F7FD', 0.55], ['#F5F8FE', 1]] })
+    }.width('100%').height('100%').backgroundColor(MobileTheme.background)
   }
   @Builder
   PreviewRow() {
@@ -1087,9 +1131,150 @@ struct Mobile {
       if (this.state.announcementTotal > this.state.announcements.length) { this.Action(tr("加载更多"), () => this.controller?.inbox.more()) }
     }.width('100%')
   }
+  private openAccountSite(path: string): void {
+    if (!this.state.consent || this.state.page !== 'account') return;
+    this.controller?.platform.openLink(accountOrigin + path);
+  }
+  private resendCaption(): string {
+    if (this.account.loading === 'sending') return tr("正在连接…");
+    if (this.account.resend > 0) return String(this.account.resend) + ' s';
+    return tr(this.account.remaining ? '重新发送' : '获取验证码');
+  }
+  private mailTime(): string {
+    return String(Math.floor(this.account.remaining / 60)).padStart(2, '0') + ':' +
+      String(this.account.remaining % 60).padStart(2, '0');
+  }
+  @Builder
+  AccountReminder() {
+    if (this.account.message) {
+      Text(tr(this.account.message)).fontSize(14).lineHeight(21).fontColor('#B62920').width('100%')
+    } else if (this.account.remaining > 0) {
+      Text(tr("有效时间") + '  ' + this.mailTime()).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+    }
+  }
+  @Builder
+  AccountAgreement() {
+    Row({ space: 7 }) {
+      Checkbox({ name: 'accountTerms' }).width(20).height(20).margin(0)
+        .select(this.account.agreed).selectedColor(MobileTheme.blue)
+        .accessibilityText(tr("我已阅读并同意"))
+        .onChange((checked: boolean) => this.controller?.account.agree(checked))
+      Text(tr("我已阅读并同意")).fontSize(13).fontColor(MobileTheme.secondary).constraintSize({ minHeight: 44 })
+        .onClick(() => this.controller?.account.agree(!this.account.agreed))
+    }.constraintSize({ minHeight: 48 })
+  }
+  @Builder
+  PolicyLinks() {
+    Row({ space: 10 }) {
+      Button(tr("用户协议"), { type: ButtonType.Normal }).fontSize(13).fontColor(MobileTheme.blue)
+        .padding(0).height(44).layoutWeight(1).backgroundColor(Color.Transparent)
+        .onClick(() => this.openAccountSite('/terms/'))
+      Button(tr("隐私政策"), { type: ButtonType.Normal }).fontSize(13).fontColor(MobileTheme.blue)
+        .padding(0).height(44).layoutWeight(1).backgroundColor(Color.Transparent)
+        .onClick(() => this.openAccountSite('/privacy/'))
+    }.width('100%')
+  }
+  @Builder
+  MailForm() {
+    Column({ space: 14 }) {
+      Row({ space: 13 }) {
+        Image($r('app.media.mobile_brand')).width(40).height(40).borderRadius(10).accessibilityLevel('no')
+        Text(tr("QQ 邮箱登录")).fontSize(24).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
+      }.width('100%').margin({ top: 6 })
+      Text(tr("首次登录自动注册。用同一账号查看电脑，局域网直连无需登录。")).width('100%')
+        .fontSize(14).lineHeight(23).fontColor(MobileTheme.secondary).margin({ bottom: 8 })
+      Column({ space: 8 }) {
+        Text(tr("QQ 邮箱")).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
+        TextInput({ text: this.account.email, placeholder: tr("QQ 号或 QQ 邮箱") })
+          .type(InputType.Email).fontSize(16).fontColor(MobileTheme.ink).placeholderColor(MobileTheme.secondary)
+          .height(52).width('100%').backgroundColor(Color.White).borderRadius(10)
+          .border({ width: 1, color: '#C3D4EB' }).enterKeyType(EnterKeyType.Next)
+          .accessibilityText(tr("QQ 邮箱")).onChange((email: string) => this.controller?.account.editEmail(email))
+      }.width('100%')
+      Column({ space: 8 }) {
+        Text(tr("邮箱验证码")).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
+        Row({ space: 10 }) {
+          TextInput({ text: this.account.code, placeholder: tr("6 位验证码") })
+            .type(InputType.Password).showPasswordIcon(false).enableAutoFill(false)
+            .fontSize(16).fontColor(MobileTheme.ink).placeholderColor(MobileTheme.secondary)
+            .height(52).layoutWeight(1).backgroundColor(Color.White).borderRadius(10)
+            .border({ width: 1, color: '#C3D4EB' }).accessibilityText(tr("邮箱验证码"))
+            .onChange((value: string) => { this.controller?.account.editCode(value); })
+            .onSubmit(() => this.controller?.account.signIn())
+          Button({ type: ButtonType.Normal }) {
+            Text(this.resendCaption()).fontWeight(600).fontSize(14).minFontSize(11).maxFontSize(14)
+              .maxLines(2).textAlign(TextAlign.Center)
+              .fontColor(this.account.resend ? MobileTheme.secondary : MobileTheme.blue)
+          }.enabled(!this.account.resend).width('36%').height(52).padding(6).backgroundColor('#E7EFFF')
+            .borderRadius(10).onClick(() => this.controller?.account.sendCode())
+        }.width('100%')
+        this.AccountReminder()
+      }.width('100%')
+      if (this.viewWidth <= 365 || (currentLanguage() !== 0 && currentLanguage() !== 3)) {
+        Column() {
+          this.AccountAgreement()
+          this.PolicyLinks()
+         }.width('100%').alignItems(HorizontalAlign.Start)
+      } else {
+        Row({ space: 12 }) {
+          this.AccountAgreement()
+          Column() { this.PolicyLinks() }.layoutWeight(1)
+        }.width('100%')
+      }
+      MobilePrimaryButton({ label: tr(this.account.loading === 'verifying' ? "正在确认登录…" : "登录 / 注册"),
+        available: !this.account.loading && !this.account.limited, buttonHeight: 52,
+        action: () => this.controller?.account.signIn() })
+    }.width('100%').enabled(!this.account.loading).constraintSize({ maxWidth: 540 })
+  }
+  @Builder
+  AccountDetail() {
+    Column({ space: 14 }) {
+      Row({ space: 14 }) {
+        Stack() { MobileIcon({ name: 'person', iconExtent: 24, color: MobileTheme.blue }) }
+          .width(48).height(48).backgroundColor('#E7EFFF').borderRadius(24)
+        Column({ space: 6 }) {
+          Text(this.account.nickname).fontSize(19).fontWeight(700).fontColor(MobileTheme.ink).width('100%')
+          Text('ID  ' + this.account.userId).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+        }.layoutWeight(1)
+      }.width('100%').padding({ top: 10 })
+      Text(tr("已登录千里目。账号登录不会授予远程控制权限。")).fontSize(14).lineHeight(22)
+        .fontColor(MobileTheme.secondary).width('100%')
+      this.AccountReminder()
+      Row() {
+        Text(tr("我的电脑")).fontSize(18).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
+        if (this.account.loading) { LoadingProgress().width(18).height(18) }
+        Button(tr("刷新"), { type: ButtonType.Normal }).height(46).fontSize(14).fontColor(MobileTheme.blue)
+          .backgroundColor(Color.Transparent).enabled(!this.account.loading && !this.account.limited)
+          .onClick(() => this.controller?.account.refresh())
+      }.width('100%')
+      if (this.account.checked && !this.account.devices.length) {
+        Text(tr("在目标电脑上用同一账号登录，选择「加入我的电脑」。")).fontSize(14).lineHeight(22)
+          .width('100%').padding(18).fontColor(MobileTheme.secondary).backgroundColor(Color.White).borderRadius(14)
+      }
+      ForEach(this.account.devices, (device: AccountComputer) => {
+        Row({ space: 12 }) {
+          MobileIcon({ name: 'display', iconExtent: 22, color: MobileTheme.blue })
+          Column({ space: 4 }) {
+            Text(device.label).fontSize(16).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
+            Text(device.platform).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+          }.layoutWeight(1)
+          Text(tr(accountStatus(device, this.state.networkTime))).fontSize(13)
+            .fontColor(accountStatus(device, this.state.networkTime) === '在线' ? MobileTheme.green : MobileTheme.secondary)
+        }.width('100%').padding(15).backgroundColor(Color.White).borderRadius(12)
+      }, (device: AccountComputer) => device.id + device.state + String(device.deadline) + device.label + device.platform)
+      Button(tr("在网页管理账号"), { type: ButtonType.Normal }).width('100%').height(48)
+        .fontSize(15).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent)
+        .onClick(() => this.openAccountSite('/account/#devices'))
+      Button(tr("退出登录"), { type: ButtonType.Normal }).fontSize(16).fontColor('#B62920').borderRadius(12)
+        .height(50).width('100%').backgroundColor(Color.White).onClick(() => this.controller?.account.signOut())
+    }.width('100%').constraintSize({ maxWidth: 540 })
+  }
   @Builder
   Content() {
-    if (this.state.page === 'settings') { this.Settings() }
+    if (this.state.page === 'account') {
+      if (this.account.userId) { this.AccountDetail() } else { this.MailForm() }
+    }
+    else if (this.state.page === 'settings') { this.Settings() }
     else if (this.state.page === 'privacy') { this.Privacy() }
     else if (this.state.page === 'about') { this.About() }
     else if (this.state.page === 'announcements') { this.Announcements() }
