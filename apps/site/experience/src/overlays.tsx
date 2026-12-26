@@ -1,4 +1,3 @@
-import { offlinePage } from './offline'
 import { isWebsite } from './data'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -151,34 +150,13 @@ function About() {
   )
 }
 function DownloadDemo({ initial }: { initial?: OS }) {
-  const { go, toast } = useOrbit()
+  const { go } = useOrbit()
   const [os, choose] = useState<OS>(
     initial || (matchMedia('(max-width:700px)').matches ? 'Android' : 'Windows'),
   )
   const phone = os === 'iOS' || os === 'Android'
   const key = phone ? 'app' : 'pc'
-  const title = phone ? '手机 App' : 'PC 客户端'
   const available = os === 'Windows' || os === 'macOS' || os === 'Linux' || os === 'Android'
-  const [saving, setSaving] = useState(false)
-  async function save() {
-    setSaving(true)
-    try {
-      const html = await offlinePage(key)
-      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
-      const a = document.createElement('a')
-      a.download = '千里目-' + title + '-体验版.html'
-      a.href = url
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 10000)
-      toast('已请求浏览器保存离线体验版')
-    } catch {
-      toast('体验文件暂时无法保存，请检查网络后重试。')
-    } finally {
-      setSaving(false)
-    }
-  }
   return (
     <>
       <p className="dialog-desc">选择平台，体验对应的界面。</p>
@@ -190,29 +168,21 @@ function DownloadDemo({ initial }: { initial?: OS }) {
           </button>
         ))}
       </div>
-      <div className="package-desc">
-        <Mark size={48} />
-        <span>
-          <b>{title}体验版</b>
-          <small>离线 HTML 文件 · 内含三端演示</small>
-        </span>
-      </div>
-      <p className="helper">使用浏览器打开即可。此版本仅供交互体验，不包含原生安装包。</p>
       <div className="dialog-actions">
-        <button className="btn secondary" disabled={saving} onClick={save}>
-          <Download size={17} />
-          {saving ? '正在打包…' : '保存体验版'}
-        </button>
-        <button className="btn primary" onClick={() => go(key)}>
-          直接体验
+        <button className="btn secondary" onClick={() => go(key)}>
+          在线体验
           <ArrowRight size={17} />
         </button>
+        {isWebsite && (
+          <a
+            className="btn primary"
+            href={available ? '/download/#' + os.toLowerCase() : '/download/'}
+          >
+            {available ? '下载 ' + os + ' 客户端' : '查看已发布的客户端'}
+            <ArrowUpRight size={16} />
+          </a>
+        )}
       </div>
-      {isWebsite && (
-        <a className="package-channel" href={available ? '/download/#' + os.toLowerCase() : '/download/'}>
-          {available ? '下载 ' + os + ' 客户端' : '查看已发布的客户端'} <ArrowUpRight size={16} />
-        </a>
-      )}
     </>
   )
 }
