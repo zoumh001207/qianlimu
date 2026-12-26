@@ -203,7 +203,7 @@ def render():
             continue
         links = []
         for link, (label, *_) in PAGES.items():
-            if link in ("privacy", "terms"):
+            if link in ("privacy", "terms", "open-source"):
                 continue
             current = ' aria-current="page"' if link == key else ""
             links.append(f'<a href="{path_for(link)}"{current}>{label}</a>')
