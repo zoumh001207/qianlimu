@@ -55,6 +55,7 @@ services:
       QLM_OPERATOR: ${QLM_OPERATOR:-}
       QLM_CONTACT: ${QLM_CONTACT:-}
       QLM_TRUSTED_PROXY: ${QLM_TRUSTED_PROXY:-}
+      QLM_ADMIN_EMAILS: ${QLM_ADMIN_EMAILS:-}
     depends_on:
       db:
         condition: service_healthy

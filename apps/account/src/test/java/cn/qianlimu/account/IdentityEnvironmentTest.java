@@ -32,7 +32,7 @@ class IdentityEnvironmentTest {
     private AccountSettings options(String origin, String mode, String secret, String app) {
         return new AccountSettings(URI.create(origin), secret, mode, Path.of("target", "mock"), true,
                 "localhost", 465, "no-user", "no-password", "sender@example.invalid",
-                app, app.isEmpty() ? "" : "wx-placeholder-secret", "contact@example.invalid", "本机测试");
+                app, app.isEmpty() ? "" : "wx-placeholder-secret", "contact@example.invalid", "本机测试", "");
     }
 
     private void verify(AccountSettings settings) {

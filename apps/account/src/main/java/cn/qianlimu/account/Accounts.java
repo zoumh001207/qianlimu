@@ -76,6 +76,8 @@ class Accounts {
         } else {
             user = existing.getFirst();
             lockUser(user);
+            if (!"active".equals(db.queryForObject("SELECT status FROM qlm_user WHERE id=?", String.class, user)))
+                throw new Problem(403, "disabled", "账号已被停用，请联系运营方");
             // 等待账号锁时身份可能已解绑，必须读取最新提交结果，不能沿用旧的事务快照。
             var linked = db.query("SELECT subject_key FROM qlm_identity WHERE user_id=? AND provider=? FOR UPDATE",
                     (r,i) -> r.getString(1), user, provider);
@@ -134,7 +136,8 @@ class Accounts {
 
     Session authorize(String token, boolean browser) {
         if (token == null || !token.matches("[a-zA-Z0-9_-]{43}")) throw Problem.unauthorized();
-        var rows = db.query("SELECT * FROM qlm_session WHERE token_hash=? AND expires_at>?",
+        var rows = db.query("SELECT s.* FROM qlm_session s JOIN qlm_user u ON u.id=s.user_id "
+                        + "WHERE s.token_hash=? AND s.expires_at>? AND u.status='active'",
                 Accounts::readSession, secrets.hash("session", token), now());
         if (rows.isEmpty()) throw Problem.unauthorized();
         Session s = rows.getFirst();

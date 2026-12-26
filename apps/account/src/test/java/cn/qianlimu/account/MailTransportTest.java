@@ -138,7 +138,7 @@ class MailTransportTest {
         var settings = new AccountSettings(URI.create("https://account.example.invalid"),
                 "mail-transport-unit-test-only-never-used-in-production", "smtp", directory, true,
                 "127.0.0.1", mode == Mode.IMPLICIT ? 465 : 587, "sender@example.invalid",
-                "synthetic-mail-password", "sender@example.invalid", "", "", "qa@example.invalid", "联测");
+                "synthetic-mail-password", "sender@example.invalid", "", "", "qa@example.invalid", "联测", "");
         var delivery = new MailDelivery(settings, java.time.Clock.systemUTC(), Optional.empty());
         var sender = (JavaMailSenderImpl) ReflectionTestUtils.getField(delivery, "sender");
         assertThat(sender).isNotNull();
