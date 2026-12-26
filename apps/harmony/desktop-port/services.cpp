@@ -102,6 +102,14 @@ SDL_DisplayID* SDL_GetDisplays(int* count) {
   if (ids) for (size_t i = 0; i < displays.size(); ++i) ids[i] = displays[i].SdlId();
   return ids;
 }
+bool SDL_GetDisplayBounds(SDL_DisplayID id, SDL_Rect* bounds) {
+  if (!bounds) return false;
+  // 工作区缩放需要完整屏幕尺寸，可用区域仍由下方接口单独返回。
+  for (const auto& d : ReadDisplays(Environment())) if (d.SdlId() == id) {
+    *bounds = {d.x, d.y, d.width, d.height}; return true;
+  }
+  return false;
+}
 bool SDL_GetDisplayUsableBounds(SDL_DisplayID id, SDL_Rect* bounds) {
   if (!bounds) return false;
   for (const auto& d : ReadDisplays(Environment())) if (d.SdlId() == id) {

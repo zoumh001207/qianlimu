@@ -47,7 +47,28 @@ bool SDL_EnableScreenSaver();
 bool SDL_DisableScreenSaver();
 SDL_DisplayID SDL_GetDisplayForPoint(const SDL_Point*);
 SDL_DisplayID* SDL_GetDisplays(int*);
+bool SDL_GetDisplayBounds(SDL_DisplayID, SDL_Rect*);
 bool SDL_GetDisplayUsableBounds(SDL_DisplayID, SDL_Rect*);
+// 设备卡片从结尾保留八个码点。退到字符起始字节，避免截断中文和表情。
+inline uint32_t SDL_StepBackUTF8(const char* start, const char** cursor) {
+  if (!start || !cursor || !*cursor || *cursor <= start) return 0;
+  const char* end = *cursor;
+  const char* p = end - 1;
+  while (p > start && end - p < 4 && (static_cast<uint8_t>(*p) & 0xc0) == 0x80) --p;
+  const auto lead = static_cast<uint8_t>(*p);
+  const int width = lead < 0x80 ? 1 : lead < 0xc2 ? 0 : lead < 0xe0 ? 2 :
+                    lead < 0xf0 ? 3 : lead < 0xf5 ? 4 : 0;
+  // 遇到损坏或不完整的序列只退一个字节，保留前一个有效字符。
+  *cursor = end - 1;
+  if (end - p != width) return 0xfffd;
+  if (width == 1) return lead;
+  uint32_t value = lead & (0x7f >> width);
+  for (int i = 1; i < width; ++i) value = (value << 6) | (p[i] & 0x3f);
+  if ((width == 3 && value < 0x800) || (width == 4 && value < 0x10000) ||
+      (value >= 0xd800 && value <= 0xdfff) || value > 0x10ffff) return 0xfffd;
+  *cursor = p;
+  return value;
+}
 uint32_t SDL_GetGlobalMouseState(float*, float*);
 bool SDL_OpenURL(const char*);
 uint32_t SDL_OpenAudioDevice(uint32_t, const SDL_AudioSpec*);

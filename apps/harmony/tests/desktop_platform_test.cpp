@@ -1,12 +1,25 @@
 #include "displays.h"
 #include "pointer.h"
 #include "window_mode.h"
+#include "include/SDL3/SDL.h"
 #include <cassert>
 #include <tuple>
 
 int main() {
   using namespace crossdesk::harmony::desktop;
   using Json = nlohmann::json;
+  const char name[] = "Aé目🌏";
+  const char* suffix = name + sizeof(name) - 1;
+  assert(SDL_StepBackUTF8(name, &suffix) == 0x1f30f && suffix == name + 6);
+  assert(SDL_StepBackUTF8(name, &suffix) == 0x76ee && suffix == name + 3);
+  assert(SDL_StepBackUTF8(name, &suffix) == 0xe9 && suffix == name + 1);
+  assert(SDL_StepBackUTF8(name, &suffix) == 'A' && suffix == name);
+  assert(SDL_StepBackUTF8(name, &suffix) == 0 && suffix == name);
+  for (const auto& broken : {"A\x80", "\xc0\xaf", "\xe2\x82", "\xed\xa0\x80", "\xf4\x90\x80\x80"}) {
+    const char* end = broken + std::char_traits<char>::length(broken);
+    suffix = end;
+    assert(SDL_StepBackUTF8(broken, &suffix) == 0xfffd && suffix == end - 1);
+  }
   const auto displays = ReadDisplays(Json::parse(R"({"displays":[
     {"id":42,"name":"Left","x":-2560,"y":-300,"width":2560,"height":1440},
     {"id":0,"name":"Main","primary":true,"width":1920,"height":1080,"usableY":30,"usableHeight":990},
