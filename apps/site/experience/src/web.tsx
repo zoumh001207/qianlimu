@@ -333,8 +333,6 @@ export function Site() {
           <a href="/support/#report">投诉与举报</a>
           <a href="/privacy/">隐私政策</a>
           <a href="/terms/">用户协议</a>
-          <a href="/open-source/">开源许可</a>
-          <a href="/open-source/#source">对应源码</a>
           <a href="/orbit-license.txt">界面资源许可</a>
         </nav>
       )}

@@ -230,7 +230,7 @@ class SiteChecks(unittest.TestCase):
                         self.assertIn(attrs.get("src"), scripts)
                 refs = {ref for tag, ref in page.refs if tag == "a"}
                 for link in ("/support/#close", "/support/#delete", "/support/#report", "/privacy/",
-                             "/terms/", "/open-source/#source", "/account/", "/download/", "/guide/"):
+                             "/terms/", "/account/", "/download/", "/guide/"):
                     self.assertIn(link, refs)
         scripts = self.files["site.js"].decode()
         for forbidden in ("fetch(", "sendBeacon", "localStorage", "XMLHttpRequest", "document.cookie", "innerHTML"):
