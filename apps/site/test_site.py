@@ -88,7 +88,7 @@ class SiteChecks(unittest.TestCase):
         self.assertEqual(html.count("<li><strong>"), 3)
         self.assertEqual(len([attrs for _, attrs in self.pages["guide/index.html"].elements
                               if "data-tour" in attrs]), 1)
-        for phrase in ("千里目首页", "远程控制，", "近在手边", "在线体验", "下载客户端", "体验 PC 客户端", "体验手机 App"):
+        for phrase in ("千里目首页", "远程控制，", "近在手边", "在线体验", "下载客户端", "在线体验"):
             self.assertIn(phrase, html)
         self.assertNotIn("下载体验版", html)
         self.assertNotIn("关于本演示", html)
@@ -229,8 +229,7 @@ class SiteChecks(unittest.TestCase):
                         scripts = {"/site.js", "/orbit.js"} if name == "index.html" else {"/site.js"}
                         self.assertIn(attrs.get("src"), scripts)
                 refs = {ref for tag, ref in page.refs if tag == "a"}
-                for link in ("/support/#close", "/support/#delete", "/support/#report", "/privacy/",
-                             "/terms/", "/account/", "/download/", "/guide/"):
+                for link in ("/privacy/", "/terms/", "/account/", "/download/", "/guide/"):
                     self.assertIn(link, refs)
         scripts = self.files["site.js"].decode()
         for forbidden in ("fetch(", "sendBeacon", "localStorage", "XMLHttpRequest", "document.cookie", "innerHTML"):
@@ -265,7 +264,9 @@ class SiteChecks(unittest.TestCase):
         links = [a for tag, a in page.elements if tag == "a" and a.get("href", "").startswith(site.ORIGIN + "/dl/")]
         actual = {a["href"].split("/dl/")[1] for a in links}
         self.assertTrue(all("download" in a for a in links))
-        self.assertSetEqual(actual, site.DOWNLOADS - {"SHA256SUMS.txt", packages["legacy_android_alias"]["name"]})
+        current = {packages[k]["name"] for k in
+                   ("installer", "portable", "android", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64")}
+        self.assertSetEqual(actual, current | {site.RELEASE["manifest"]})
         for key in ("installer", "portable", "android", "source", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
             self.assertIn(f'-v{site.VERSION}-{site.RELEASE["build"]}', packages[key]["name"])
         self.assertIn("正式签名", page.active)

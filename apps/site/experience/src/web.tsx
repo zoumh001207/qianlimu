@@ -2,15 +2,12 @@ import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   ArrowUpRight,
-  ChevronRight,
   Download,
   Menu,
-  Monitor,
   Plus,
-  Smartphone,
   X,
 } from 'lucide-react'
-import { Brand, features, FeatureArt, HeroArt, OSIcon, type OS, Plane } from './art'
+import { Brand, features, FeatureArt, HeroArt, type OS, Plane } from './art'
 import { useOrbit } from './state'
 import { art, topics, homeID, isWebsite } from './data'
 
@@ -177,45 +174,15 @@ export function Site() {
                 远程办公、协助家人、传输文件，轻松搞定。
               </p>
               <div className="hero-actions">
-                {isWebsite ? (
-                  <a className="btn primary" href="/download/">
-                    <Download size={18} />
-                    下载客户端
-                  </a>
-                ) : (
-                  <button className="btn primary" onClick={() => go('pc')}>
-                    <Monitor />
-                    体验 PC 客户端
-                  </button>
-                )}
-                <div className="hero-try">
-                  {isWebsite && (
-                    <button className="btn secondary" onClick={() => go('pc')}>
-                      <Monitor />
-                      体验 PC 客户端
-                    </button>
-                  )}
-                  <button className="btn secondary" onClick={() => go('app')}>
-                    <Smartphone />
-                    体验手机 App
-                  </button>
-                </div>
-              </div>
-              <div className="os-line">
-                {systems.map((os) => (
-                  <button
-                    onClick={() => setModal({ type: 'download', os })}
-                    aria-label={os + ' 体验版'}
-                    title={os}
-                    key={os}
-                  >
-                    <OSIcon os={os} size={20} />
-                  </button>
-                ))}
-                <i />
-                <button className="all-os" onClick={() => setModal({ type: 'download' })}>
-                  全部平台
-                  <ChevronRight size={15} />
+                <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
+                  <Download size={18} />
+                  下载客户端
+                </button>
+                <button
+                  className="btn secondary"
+                  onClick={() => go(matchMedia('(max-width:700px)').matches ? 'app' : 'pc')}
+                >
+                  在线体验
                 </button>
               </div>
             </div>
@@ -298,17 +265,10 @@ export function Site() {
               <p>选择一台设备，开始第一次远程连接。</p>
             </div>
             <Plane />
-            {isWebsite ? (
-              <a className="btn primary" href="/download/">
-                <Download size={20} />
-                下载客户端
-              </a>
-            ) : (
-              <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
-                <Download size={20} />
-                下载体验版
-              </button>
-            )}
+            <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
+              <Download size={20} />
+              下载客户端
+            </button>
           </div>
         </section>
       </main>
@@ -328,12 +288,8 @@ export function Site() {
           <a href="/download/">下载中心</a>
           <a href="/guide/">使用教程</a>
           <a href="/support/">服务支持</a>
-          <a href="/support/#close">账号注销</a>
-          <a href="/support/#delete">数据删除</a>
-          <a href="/support/#report">投诉与举报</a>
           <a href="/privacy/">隐私政策</a>
           <a href="/terms/">用户协议</a>
-          <a href="/orbit-license.txt">界面资源许可</a>
         </nav>
       )}
     </div>
