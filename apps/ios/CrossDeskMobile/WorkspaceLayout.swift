@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // 首页以逻辑点计算尺寸，屏幕安全区域由外层容器提供。
 enum MobileLayout {

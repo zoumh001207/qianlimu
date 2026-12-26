@@ -19,6 +19,9 @@ class WorkspaceLayoutTest(unittest.TestCase):
         harness = root / "main.swift"
         harness.write_text(r"""
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 switch CommandLine.arguments[1] {
 case "home":

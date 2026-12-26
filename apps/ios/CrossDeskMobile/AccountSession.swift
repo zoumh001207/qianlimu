@@ -203,7 +203,7 @@ final class AccountSession: ObservableObject {
         let started = now
         let attempt = start(.verifying)
         let revision = consentVersion
-        request = Task {
+        request = Task { [self] in
             var cleanup: String?
             defer {
                 if let cleanup, consentVersion == revision { revoke(cleanup) }
