@@ -1,13 +1,10 @@
 package cn.crossdesk.mobile;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.DashPathEffect;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
@@ -49,7 +46,7 @@ final class WorkspaceViews {
     }
 
     private RippleDrawable ripple(int fill, int radius) {
-        return new RippleDrawable(ColorStateList.valueOf(0x16215BFA),
+        return new RippleDrawable(ColorStateList.valueOf(0x16205BE2),
                 ui.background(fill, radius), ui.background(SURFACE, radius));
     }
 
@@ -75,7 +72,7 @@ final class WorkspaceViews {
         bar.setPadding(dp(18), dp(6), dp(9), 0);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setMinimumHeight(dp(66));
-        TextView heading = label(title, 25, INK, true);
+        TextView heading = label(title, 23, INK, true);
         heading.setMaxLines(2);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         bar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
@@ -111,7 +108,7 @@ final class WorkspaceViews {
                 button.addView(ui.icon(icons[i], color), ui.size(22, 22));
             }
             ui.gap(button, 4);
-            TextView caption = label(labels[i], 11, color, selected == i);
+            TextView caption = label(labels[i], 12, color, selected == i);
             caption.setGravity(Gravity.CENTER);
             button.addView(caption, ui.size(-1, -2));
             button.setSelected(i == selected);
@@ -123,9 +120,7 @@ final class WorkspaceViews {
     }
 
     void background(View canvas) {
-        canvas.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                DARK ? new int[]{0xFF101C33, 0xFF0C1424, 0xFF0C1424}
-                        : new int[]{0xFFE8F1FF, 0xFFF5F8FF, 0xFFF3F6FC}));
+        canvas.setBackgroundColor(BACKGROUND);
     }
 
     LinearLayout section(LinearLayout parent, String name) {
@@ -150,92 +145,89 @@ final class WorkspaceViews {
         return row;
     }
 
-    LinearLayout paperCard(LinearLayout parent, String title, Runnable expand) {
+    /** 入口始终显示当前权限。调整模式只影响随后发起的连接，不会自动提交目标。 */
+    LinearLayout connectPanel(LinearLayout parent, boolean watch, Runnable expand,
+                              java.util.function.Consumer<Boolean> change) {
         FrameLayout card = new FrameLayout(context);
-        GradientDrawable wash = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF1751F2, 0xFF296BFF, 0xFF76ACFF});
-        wash.setCornerRadius(dp(20));
-        card.setBackground(wash);
+        card.setBackground(ui.background(0xFF102744, 16));
         card.setClipToOutline(true);
-        card.setElevation(dp(5));
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            card.setOutlineAmbientShadowColor(0xFF255DFB);
-            card.setOutlineSpotShadowColor(0xFF285FFF);
-        }
-        card.addView(new Flight(context), new FrameLayout.LayoutParams(-1, dp(90), Gravity.TOP));
+        // 背景不参与测量，横屏或大字体时由真实控件决定面板高度。
+        ImageView peak = new ImageView(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                setMeasuredDimension(MeasureSpec.getSize(widthSpec), resolveSize(0, heightSpec));
+            }
+        };
+        peak.setImageResource(R.drawable.desk_peak);
+        peak.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        peak.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        card.addView(peak, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout form = ui.column();
-        form.setPadding(dp(17), dp(4), dp(17), dp(16));
+        form.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xFA0A2042, 0xE1123460, 0x91143B68}));
+        form.setPadding(dp(15), dp(8), dp(15), dp(16));
         LinearLayout heading = ui.row();
-        heading.setMinimumHeight(dp(48));
-        TextView text = label(title, 17, Color.WHITE, true);
-        text.setMaxWidth(dp(218));
-        heading.addView(text);
-        heading.addView(ui.icon("next", Color.WHITE), ui.size(16, 16));
-        command(heading, title, expand);
-        form.addView(heading, ui.size(-2, -2));
+        String title = L10n.tr("快速连接");
+        LinearLayout open = ui.row();
+        open.setMinimumHeight(dp(48));
+        TextView caption = label(title, 16, Color.WHITE, true);
+        caption.setMaxLines(2);
+        open.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
+        open.addView(ui.icon("next", 0xFFC8DDFF), ui.size(16, 16));
+        command(open, title, expand);
+        boolean stacked = context.getResources().getConfiguration().fontScale > 1.12f ||
+                context.getResources().getConfiguration().screenWidthDp < 340 || title.length() > 7;
+        if (stacked) form.addView(open, ui.size(-1, -2));
+        else heading.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout modes = ui.row();
+        modes.setPadding(dp(4), 0, 0, 0);
+        TextView[] options = new TextView[2];
+        java.util.function.Consumer<Boolean> select = value -> {
+            for (int index = 0; index < options.length; index++) {
+                boolean chosen = value == (index == 1);
+                TextView item = options[index];
+                item.setSelected(chosen);
+                item.setBackground(ripple(chosen ? 0xFFF8FBFF : 0x90091120, 8));
+                item.setTextColor(chosen ? 0xFF173D81 : Color.WHITE);
+            }
+        };
+        for (int i = 0; i < options.length; i++) {
+            boolean viewOnly = i == 1;
+            String text = L10n.tr(viewOnly ? "仅观看" : "远程控制");
+            TextView item = ui.action(text, Color.WHITE, () -> {
+                select.accept(viewOnly);
+                change.accept(viewOnly);
+            });
+            item.setTextSize(13);
+            item.setSingleLine(false);
+            item.setMaxLines(2);
+            item.setPadding(dp(4), dp(3), dp(4), dp(3));
+            item.setMinHeight(dp(48));
+            item.setContentDescription(text);
+            item.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName("android.widget.RadioButton");
+                    info.setCheckable(true);
+                    info.setChecked(host.isSelected());
+                }
+            });
+            options[i] = item;
+            var params = new LinearLayout.LayoutParams(0, -2, 1);
+            params.setMarginStart(dp(4));
+            modes.addView(item, params);
+        }
+        select.accept(watch);
+        heading.addView(modes, stacked ? ui.size(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1.86f));
+        form.addView(heading, ui.size(-1, -2));
+        ui.gap(form, 8);
         card.addView(form, new FrameLayout.LayoutParams(-1, -2));
         parent.addView(card, ui.size(-1, -2));
         return form;
     }
 
-    /** 沿用官网连接卡片的折纸插画，左侧文字与下方输入框独立布局。 */
-    @SuppressLint("ViewConstructor")
-    private final class Flight extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path trail = new Path();
-        private final Path[] facets = {new Path(), new Path(), new Path(), new Path()};
-        private final int[] colors = {0xFF86CAFF, 0xFFC0E3FF, 0xFFDCF5FF, 0xFFF3FAFF};
-        private final DashPathEffect dashes = new DashPathEffect(new float[]{3, 4}, 0);
-
-        Flight(Context context) {
-            super(context);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            trail.moveTo(3, 85);
-            trail.cubicTo(54, 56, 72, 20, 52, 29);
-            trail.cubicTo(24, 42, 65, 74, 126, 20);
-            trail.lineTo(129, 15);
-            float[][] coords = {{34,52,45,89,100,10,44,28}, {45,89,55,55,99,11},
-                    {4,37,103,6,34,52,4,40}, {47,59,103,6,82,76,79,75}};
-            for (int i = 0; i < coords.length; i++) {
-                float[] p = coords[i];
-                facets[i].moveTo(p[0], p[1]);
-                for (int j = 2; j < p.length; j += 2) facets[i].lineTo(p[j], p[j + 1]);
-                facets[i].close();
-            }
-        }
-
-        @Override protected void onDraw(Canvas c) {
-            c.save();
-            float scale = getResources().getDisplayMetrics().density;
-            c.scale(scale, scale);
-            c.translate(getWidth() / scale - 210, 0);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1);
-            paint.setColor(0x85FFFFFF);
-            paint.setPathEffect(dashes);
-            c.drawPath(trail, paint);
-            paint.setPathEffect(null);
-            paint.setStyle(Paint.Style.FILL);
-            c.translate(140, 3);
-            c.scale(.52f, .52f);
-            c.rotate(9, 55, 49);
-            for (int i = 0; i < facets.length; i++) {
-                paint.setColor(colors[i]);
-                c.drawPath(facets[i], paint);
-            }
-            c.restore();
-        }
-    }
-
     LinearLayout whitePanel() {
         LinearLayout panel = ui.column();
-        panel.setBackground(ui.background(SURFACE, 18));
-        panel.setClipToOutline(true);
-        panel.setElevation(dp(1));
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            panel.setOutlineSpotShadowColor(0xFF90A9CF);
-            panel.setOutlineAmbientShadowColor(0xFFA3B4CB);
-        }
+        ui.card(panel, 14);
         return panel;
     }
 
@@ -260,17 +252,22 @@ final class WorkspaceViews {
 
     void empty(LinearLayout parent, String title, String hint) {
         LinearLayout panel = whitePanel();
-        FrameLayout top = cover();
-        top.addView(scenery(R.drawable.desk_island), new FrameLayout.LayoutParams(-1, -1));
-        panel.addView(top, ui.size(-1, 126));
+        panel.setPadding(dp(18), dp(24), dp(18), dp(24));
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout symbol = new FrameLayout(context);
+        symbol.setBackground(ui.background(SOFT_BLUE, 15));
+        symbol.addView(ui.icon("display", BLUE), new FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER));
+        symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        panel.addView(symbol, ui.size(48, 48));
         TextView text = ui.text(title, 16, true);
-        text.setPadding(dp(18), dp(16), dp(18), dp(5));
+        text.setGravity(Gravity.CENTER);
+        text.setPadding(0, dp(14), 0, dp(5));
         panel.addView(text);
-        TextView detail = ui.text(hint, 13, false);
+        TextView detail = ui.text(hint, 14, false);
+        detail.setGravity(Gravity.CENTER);
         detail.setLineSpacing(dp(3), 1);
         detail.setTextColor(SECONDARY);
-        detail.setPadding(dp(18), 0, dp(18), dp(18));
-        panel.addView(detail);
+        panel.addView(detail, ui.size(-1, -2));
         parent.addView(panel, ui.size(-1, -2));
     }
 

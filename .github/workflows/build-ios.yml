@@ -168,6 +168,18 @@ jobs:
         if: hashFiles('scripts/version.py') != ''
         run: python3 scripts/version.py check client
 
+      - name: 验证账号登录、会话生命周期与工作区布局
+        if: hashFiles('apps/ios/tests/AccountSessionChecks.swift') != ''
+        shell: bash
+        run: |
+          xcrun swiftc -swift-version 5 -parse-as-library \
+            apps/ios/CrossDeskMobile/AccountService.swift \
+            apps/ios/CrossDeskMobile/AccountSession.swift \
+            apps/ios/tests/AccountSessionChecks.swift \
+            -o "$RUNNER_TEMP/account-checks"
+          "$RUNNER_TEMP/account-checks"
+          python3 apps/ios/tests/workspace_layout_test.py
+
       - name: Install Python build tools
         shell: bash
         run: |

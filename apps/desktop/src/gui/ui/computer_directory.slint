@@ -149,17 +149,21 @@ export component NavEntry inherits WorkbenchButton {
     tooltip: self.collapsed ? self.nav-title : "";
     icon-size: self.collapsed || self.width > 110px ? 20px : 16px;
     height: 49px;
-    border-radius: 12px;
+    border-radius: 9px;
     soft: true;
     label-padding: self.width > 110px ? 17px : 9px;
     icon-gap: self.width > 110px ? 13px : 7px;
     text-size: self.width > 110px ? 15px : 13px;
     label-weight: self.chosen ? 700 : 500;
-    normal-background: self.chosen ? #e1ebff : transparent;
+    normal-background: self.chosen ? #e2ecff : transparent;
     normal-outline-color: self.normal-background;
-    hover-background: self.chosen ? #d7e5ff : #e8f0fc;
-    pressed-background: #deebff;
-    text-color: self.chosen ? #174edf : #43546f;
+    hover-background: self.chosen ? #d8e7ff : #eaf0fa;
+    pressed-background: #d2e0f7;
+    text-color: self.chosen ? #1149c5 : #42546e;
+    if root.chosen && !root.collapsed: Rectangle {
+        x: 0px; y: 12px; height: parent.height - 24px;
+        width: 3px; border-radius: 2px; background: WorkbenchStyle.accent;
+    }
     icon-color: self.text-color;
     tooltip-align-left: true;
 }
@@ -177,22 +181,34 @@ export component EmailFields inherits Rectangle {
     in-out property <bool> agreed;
     in property <bool> busy;
     in property <bool> sent;
+    in property <int> stage;
     in property <int> wait-seconds;
     in property <string> origin;
     callback action(string);
-    Caption { x: 0px; y: 0px; height: 18px; text: WorkspaceStrings.qq-label; }
-    RoundedLineEdit {
-        x: 0px; y: 24px; width: parent.width; height: 38px;
+    // 成功收件后再聚焦验证码。切换邮箱时清空输入，并让客户端按收件人更新等待时间。
+    changed busy => {
+        if !root.busy && root.sent && root.stage == 15 { verification.focus(); }
+    }
+    changed stage => {
+        if root.stage == 16 { address.focus(); }
+        if root.stage == 17 && root.sent { verification.focus(); }
+        if root.stage == 18 { consent.focus(); }
+    }
+    Caption { x: 0px; y: 0px; height: 19px; color: WorkbenchStyle.text; font-weight: 600; text: WorkspaceStrings.qq-label; }
+    address := RoundedLineEdit {
+        x: 0px; y: 24px; width: parent.width; height: 42px;
+        normal-outline-color: root.stage == 16 ? #be3345 : #bfcde1;
         text <=> root.email;
         placeholder-text: WorkspaceStrings.mail-placeholder;
         enabled: !root.busy;
         font-size: 15px; tint-opacity: 0;
-        edited => { root.code = ""; }
-        accepted => { if root.sent { verification.focus(); } else { root.action("send-email"); } }
+        edited => { root.code = ""; root.action("edit-email"); }
+        accepted => { if root.sent || !send.enabled { verification.focus(); } else { send.focus(); } }
     }
-    Caption { x: 0px; y: 73px; height: 18px; text: WorkspaceStrings.mail-code; }
+    Caption { x: 0px; y: 77px; height: 19px; color: WorkbenchStyle.text; font-weight: 600; text: WorkspaceStrings.mail-code; }
     verification := RoundedLineEdit {
-        x: 0px; y: 97px; width: parent.width - send.width - 12px; height: 38px;
+        x: 0px; y: 101px; width: parent.width - send.width - 10px; height: 42px;
+        normal-outline-color: root.stage == 17 ? #be3345 : #bfcde1;
         text <=> root.code;
         placeholder-text: WorkspaceStrings.six-digits;
         input-type: InputType.password;
@@ -202,31 +218,33 @@ export component EmailFields inherits Rectangle {
     }
     send := WorkbenchButton {
         x: parent.width - self.width; y: verification.y; width: 124px; height: verification.height;
-        text: root.wait-seconds > 0 ? root.wait-seconds + " s" : root.sent ? WorkspaceStrings.resent : WorkspaceStrings.send;
-        text-color: WorkbenchStyle.accent; normal-background: #f0f5ff; normal-outline-color: #c5dafb;
+        text: root.wait-seconds > 0 ? root.wait-seconds + "s · " + WorkspaceStrings.resent : root.sent ? WorkspaceStrings.resent : WorkspaceStrings.send;
+        text-color: self.enabled ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
+        opacity: 1;
+        normal-background: self.enabled ? #eef4ff : #f4f7fc; normal-outline-color: self.enabled ? #c5dafb : #dae4f1;
         enabled: !root.busy && root.wait-seconds == 0;
         clicked => { root.action("send-email"); }
     }
-    agree := ImGuiCheckBox { x: 0px; y: 153px; checked <=> root.agreed; enabled: !root.busy; }
+    agree := ImGuiCheckBox { x: 0px; y: 159px; checked <=> root.agreed; enabled: !root.busy; }
     consent := WorkbenchButton {
-        x: 24px; y: 148px; height: 31px; width: min(142px, self.content-width);
+        x: 24px; y: 153px; height: 34px; width: min(142px, self.content-width);
         label-padding: 4px; text: WorkspaceStrings.agreement; text-size: 12px;
-        text-color: WorkbenchStyle.muted-text; quiet: true; enabled: !root.busy;
+        text-color: root.stage == 18 && !root.agreed ? #b32634 : WorkbenchStyle.muted-text; quiet: true; enabled: !root.busy;
         clicked => { root.agreed = !root.agreed; }
     }
     terms := WorkbenchButton {
-        x: consent.x + consent.width; y: 148px; height: 31px; width: min(116px, self.content-width);
+        x: consent.x + consent.width; y: 153px; height: 34px; width: min(116px, self.content-width);
         label-padding: 6px; quiet: true; text: WorkspaceStrings.terms; text-color: WorkbenchStyle.accent;
         text-size: 12px; clicked => { root.action("terms"); }
     }
     WorkbenchButton {
-        x: terms.x + terms.width; y: 148px; height: 31px; width: min(parent.width - self.x, self.content-width);
+        x: terms.x + terms.width; y: 153px; height: 34px; width: min(parent.width - self.x, self.content-width);
         label-padding: 6px; quiet: true; text: WorkspaceStrings.privacy; text-color: WorkbenchStyle.accent;
         text-size: 12px; clicked => { root.action("privacy"); }
     }
     Caption {
-        x: 0px; y: 187px; width: parent.width; height: 19px;
-        text: root.origin; font-size: 14px;
+        x: 0px; y: 193px; width: parent.width; height: 19px;
+        text: root.origin; font-size: 13px;
         color: root.origin == "https://qlm.zoumh.com" ? #526782 : #995013;
     }
 }

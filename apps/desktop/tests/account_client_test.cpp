@@ -31,7 +31,7 @@ struct Fixture {
   std::atomic_int cancellations{0};
   std::atomic_int logouts{0};
   std::atomic_int profiles{0};
-  std::atomic_int checks{0}, config{0};
+  std::atomic_int checks{0}, config{0}, mail_requests{0}, mail_logins{0};
   std::mutex lock;
   std::string installation, last_label;
   std::string origin;
@@ -59,6 +59,25 @@ struct Fixture {
       if (test == 10) { body["testMailbox"] = true; body["wechat"] = true; }
       if (test == 11) { body["testMailbox"] = true; body["email"] = false; }
       response.set_content(body.dump(),test == 15 ? "text/html" : "application/json");
+    });
+    server.Post("/api/v1/client/email/request", [&](const auto& request, auto& response) {
+      ++mail_requests;
+      auto body = nlohmann::json::parse(request.body);
+      assert(!body.contains("code") && !body.contains("agreement"));
+      if (body.at("email") == "limited@qq.com") {
+        response.status = 429;
+        response.set_header("Retry-After", "90");
+        return;
+      }
+      assert(body.at("email") == "12345678@qq.com" || body.at("email") == "studio@qq.com");
+      response.set_content(R"({"expiresIn":300,"retryAfter":60,"agreement":"2026.12"})", "application/json");
+    });
+    server.Post("/api/v1/client/email/login", [&](const auto& request, auto& response) {
+      ++mail_logins;
+      auto body = nlohmann::json::parse(request.body);
+      assert(body.at("email") == "12345678@qq.com" && body.at("code") == "456789" &&
+             body.at("agreement") == "2026.12");
+      response.status = 400;
     });
     server.Post("/api/v1/client/start", [&](const auto& request, auto& response) {
       assert(request.get_header_value("X-Qlm-Request") == "1");
@@ -702,5 +721,35 @@ int main(int argc, char** argv) {
   client.Logout();
   Wait(client,Stage::SignedOutLocally);
   assert(client.view().nickname.empty());
+  // 本地夹具模拟发信，不向外部邮箱投递，也不在测试输出中包含验证码。
+  Client mail(f.work, f.origin);
+  mail.SendEmail("１２３４５６７８");
+  Wait(mail, Stage::EmailSent);
+  mail.EditEmail("12345678@qq.com");
+  assert(mail.view().email_ready && mail.view().resend_after > 0);
+  mail.EditEmail("studio@qq.com");
+  assert(!mail.view().email_ready && mail.view().resend_after == 0);
+  mail.SignIn("studio@qq.com", "456789", true);
+  assert(mail.view().stage == Stage::InvalidMailCode && f.mail_logins == 0);
+  mail.SendEmail("studio@qq.com");
+  Wait(mail, Stage::EmailSent);
+  mail.EditEmail("12345678");
+  mail.SendEmail("12345678@QQ.com");
+  assert(mail.view().stage == Stage::EmailSent && mail.view().resend_after > 0 && f.mail_requests == 2);
+  mail.SignIn("12345678", "4567890", true);
+  assert(mail.view().stage == Stage::InvalidMailCode && f.mail_logins == 0);
+  mail.SignIn("12345678", "４５６-７８９", false);
+  assert(mail.view().stage == Stage::AgreementRequired && f.mail_logins == 0);
+  mail.SignIn("12345678", "４５６-７８９", true);
+  Wait(mail, Stage::InvalidMailCode);
+  assert(f.mail_logins == 1);
+  mail.SendEmail("limited@qq.com");
+  Wait(mail, Stage::RateLimited);
+  mail.EditEmail("next@qq.com");
+  mail.SendEmail("next@qq.com");
+  assert(mail.view().resend_after > 60 && f.mail_requests == 3);
+  mail.Cancel();
+  mail.EditEmail("12345678");
+  assert(!mail.view().email_ready && !mail.view().resend_after);
   std::cout << "账号客户端验证完成，未向外部服务器发出请求。\n";
 }

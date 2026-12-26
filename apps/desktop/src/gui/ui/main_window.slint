@@ -1841,7 +1841,7 @@ export component MainWindow inherits Window {
         // 账号始终可见。协助、电脑与本地记录在同一窗口即时切换。
         if !root.gallery-mode: Rectangle {
             x: 0px; y: 0px; width: root.rail-width; height: parent.height;
-            background: @linear-gradient(168deg, #f5f9ff 0%, #f1f5fd 65%, #f6f9fd 100%); z: 4;
+            background: WorkbenchStyle.canvas; z: 4;
             private property <length> inset: root.narrow-rail ? 15px : root.full-workspace && (!root.sized || root.display-width > 1160px) ? 16px : root.spacious-workspace ? 12px : 8px;
             private property <length> row-height: root.full-workspace ? 49px : root.spacious-workspace ? 44px : 40px;
             private property <length> step: self.row-height + (root.full-workspace ? 8px : 6px);
@@ -1895,30 +1895,40 @@ export component MainWindow inherits Window {
                 x: parent.inset; y: account-rule.y + 6px; width: control-link.width;
                 height: parent.height - self.y - 8px;
                 quiet: true; tooltip-above: true;
-                tooltip: root.account-stage == 3 ? root.account-nickname : WorkspaceStrings.qq-login;
-                accessible-label: root.account-stage == 3 ? root.account-nickname : WorkspaceStrings.account;
+                private property <bool> known: root.account-nickname != "" && (root.account-stage == 3 || root.account-stage == 9);
+                tooltip: self.known ? UiStrings.account-center : WorkspaceStrings.qq-login;
+                accessible-label: self.known ? root.account-nickname : WorkspaceStrings.account;
                 clicked => { root.account-open = true; }
                 avatar := Rectangle {
                     x: root.narrow-rail ? (parent.width - self.width) / 2 : root.spacious-workspace ? 8px : 2px; y: (parent.height - self.height) / 2;
                     width: root.full-workspace ? 42px : root.spacious-workspace ? 36px : 26px;
                     height: self.width; border-radius: self.width / 2; clip: true;
+                    background: account-button.known ? #dce8ff : #e3ebf7;
                     Image {
-                        width: parent.width; height: parent.height; image-fit: cover;
-                        source: @image-url("../../../resources/brand/desk-island.png");
+                        width: parent.width * 0.56; height: self.width;
+                        x: (parent.width - self.width) / 2; y: self.x;
+                        source: @image-url("icons/home-account.svg");
+                        colorize: account-button.known ? WorkbenchStyle.accent-deep : #47617e;
                         accessible-role: none;
+                    }
+                    if account-button.known: Rectangle {
+                        x: parent.width * 0.57; y: parent.height * 0.71;
+                        width: parent.width * 0.21; height: self.width; border-radius: self.width / 2;
+                        background: root.account-stage == 9 ? #a15d13 : WorkbenchStyle.success;
                     }
                 }
                 account-label := Text {
                     visible: !root.narrow-rail;
                     x: avatar.x + avatar.width + (root.spacious-workspace ? 10px : 5px);
-                    y: (parent.height - self.height) / 2 - (root.spacious-workspace ? 11px : 0px);
+                    y: (parent.height - self.height) / 2 - (root.spacious-workspace && account-button.known ? 11px : 0px);
                     width: max(0px, parent.width - self.x - (root.spacious-workspace ? 22px : 2px)); height: 22px;
                     text: account-button.accessible-label; font-size: root.spacious-workspace ? 14px : 12px;
                     color: WorkbenchStyle.text; font-weight: 600; vertical-alignment: center; overflow: elide;
                 }
-                if root.spacious-workspace && !root.narrow-rail: Text {
+                if root.spacious-workspace && !root.narrow-rail && account-button.known: Text {
                     x: account-label.x; y: account-label.y + 22px; width: account-label.width; height: 20px;
-                    text: WorkspaceStrings.profile; font-size: 14px; color: WorkbenchStyle.muted-text;
+                    text: root.account-stage == 9 ? UiStrings.offline : UiStrings.account-center;
+                    font-size: 13px; color: WorkbenchStyle.muted-text;
                     vertical-alignment: center; overflow: elide;
                 }
                 if root.spacious-workspace && !root.narrow-rail: Image {
@@ -2029,16 +2039,24 @@ export component MainWindow inherits Window {
             local-card := WorkbenchCard {
                 x: 0px; y: 0px; z: 2;
                 width: (parent.width - root.card-gap) / 2; height: parent.height;
-                outline-enabled: false; border-radius: root.full-workspace ? 18px : 14px;
-                background: @linear-gradient(119deg, #1753f1 8%, #2368ff 60%, #5aa4ff 100%);
+                outline-enabled: false; border-radius: root.full-workspace ? 15px : 12px;
+                background: #102747;
+                // 保持本机凭据区域的对比度，背景图不承载任何文字或连接状态。
                 Rectangle {
                     width: parent.width; height: parent.height; border-radius: parent.border-radius; clip: true;
                     Image {
-                        width: root.spacious-workspace ? parent.width : parent.width * 0.71;
-                        height: root.spacious-workspace ? parent.height : parent.height * 0.64;
-                        x: parent.width - self.width; y: parent.height - self.height;
-                        source: @image-url("../../../resources/brand/paper-flight.svg");
-                        image-fit: fill; accessible-role: none;
+                        width: parent.width; height: parent.height;
+                        source: @image-url("../../../resources/brand/desk-peak.png");
+                        image-fit: cover; accessible-role: none;
+                    }
+                    Rectangle {
+                        background: @linear-gradient(106deg, #091f41fd 0%, #102e58e8 48%, #134379a8 100%);
+                    }
+                    Rectangle {
+                        x: -parent.border-radius; y: self.x;
+                        width: parent.width + 2 * parent.border-radius; height: parent.height + 2 * parent.border-radius;
+                        border-radius: 2 * parent.border-radius; border-width: parent.border-radius;
+                        border-color: white;
                     }
                 }
                 local-heading := Text {
@@ -2050,14 +2068,14 @@ export component MainWindow inherits Window {
                 availability := Rectangle {
                     x: parent.width - self.width - root.card-inset; y: local-heading.y + 1px;
                     width: min(parent.width * 0.45, availability-label.preferred-width + 34px); height: 26px;
-                    background: #103da052; border-radius: 13px;
+                    background: self.online ? #0d4c50cc : #172842dd; border-radius: 8px;
                     private property <bool> online: root.lan-mode ? root.lan-listening
                         : (root.host-presence == HostPresence.unused ? root.signal-connected : root.host-presence == HostPresence.online)
                             && !root.signal-tls-error && !root.identity-rejected && !root.server-restarting;
                     Rectangle {
                         x: 10px; y: (parent.height - self.height) / 2;
                         width: 7px; height: 7px; border-radius: 4px;
-                        background: availability.online ? #69ffce : #d4dff3;
+                        background: availability.online ? #5cf1b4 : #d4dff3;
                     }
                     availability-label := Text {
                         x: 23px; width: parent.width - self.x - 6px; height: parent.height;
@@ -2134,7 +2152,7 @@ export component MainWindow inherits Window {
                     // Raise the whole field: a child's z cannot escape its
                     // parent's stacking order above the password actions and field.
                     z: 2;
-                    background: transparent; border-radius: UiRadius.control;
+                    background: #ffffff12; border-radius: 8px;
                     outline-enabled: root.lan-mode && (root.lan-endpoint-error != "" || lan-ip-picker.has-focus || root.lan-port-editing);
                     outline-color: root.lan-endpoint-error != "" ? #ffb6a7 : #ffffff99;
                     id-metrics := Text {
@@ -2155,7 +2173,7 @@ export component MainWindow inherits Window {
                         letter-spacing: root.local-id == "" ? 0px : self.font-size * 0.036; overflow: elide;
                         color: white; vertical-alignment: center;
                     }
-                    copy-separator := SurfaceSeparator { x: parent.width - copy-button.width - 2px; y: 10px; width: 1px; height: parent.height - 20px; vertical: true; outline-color: transparent; }
+                    copy-separator := SurfaceSeparator { x: parent.width - copy-button.width - 6px; y: 10px; width: 1px; height: parent.height - 20px; vertical: true; outline-color: #ffffff40; }
                     lan-ip-picker := GroupFilter {
                         visible: root.lan-mode;
                         x: 4px; y: 2px;
@@ -2244,8 +2262,7 @@ export component MainWindow inherits Window {
                         }
                     }
                     copy-button := CopyButton {
-                        x: min(parent.width - self.width, root.lan-mode ? lan-port-field.x + lan-port-field.width + 10px
-                            : id-metrics.preferred-width + 22px);
+                        x: parent.width - self.width - 3px;
                         y: (parent.height - self.height) / 2;
                         feedback: root.copy-target == CopyTarget.address ? root.copy-feedback : CopyFeedback.idle;
                         tooltip: root.lan-mode ? GalleryStrings.texts[76] : GalleryStrings.texts[77];
@@ -2314,7 +2331,7 @@ export component MainWindow inherits Window {
                 password-field := FlatSurface {
                     x: local-address-field.x; y: root.full-workspace ? 193px + root.actions-extra * 0.82 : parent.height - 64px;
                     width: local-address-field.width; height: 42px;
-                    background: transparent; outline-enabled: false;
+                    background: #ffffff12; border-radius: 8px; outline-enabled: false;
                     password-value := Text {
                         x: 12px; y: root.displaying-invite ? 2px : 0px;
                         width: password-divider.x - self.x - 4px; height: root.displaying-invite ? 21px : parent.height;
@@ -2357,7 +2374,7 @@ export component MainWindow inherits Window {
                         visible: !root.displaying-invite;
                         private property <length> item-width: root.full-workspace ? 32px : 28px;
                         // 为文字左右边距和分隔线留出空间，窄窗口下也显示完整的密码掩码。
-                        x: min(parent.width - self.width, max(root.spacious-workspace ? 125px : 85px, password-value.preferred-width + 20px));
+                        x: parent.width - self.width - 3px;
                         y: (parent.height - self.height) / 2;
                         width: 4 * self.item-width; height: 30px;
                         BlueCardButton {
@@ -2394,7 +2411,7 @@ export component MainWindow inherits Window {
             remote-card := WorkbenchCard {
                 x: parent.width - self.width; y: 0px;
                 width: local-card.width; height: parent.height;
-                outline-color: remote-id-editor.has-focus ? #9cbcff : #dbe5f6;
+                outline-color: remote-id-editor.has-focus ? #a2bff2 : #d6e0ed;
                 border-radius: local-card.border-radius;
                 Text {
                     x: root.card-inset; y: local-heading.y; height: local-heading.height;
@@ -2403,28 +2420,37 @@ export component MainWindow inherits Window {
                     color: WorkbenchStyle.text; vertical-alignment: center; overflow: elide;
                 }
                 choices := Rectangle {
-                    x: root.card-inset - 3px; width: parent.width - 2 * self.x;
+                    x: root.card-inset; width: parent.width - 2 * self.x;
                     y: (root.full-workspace ? 140px + root.actions-extra * 0.63 : parent.height * 0.51) + 6px;
-                    height: 30px;
-                    private property <length> item-limit: (self.width - 4px) / 3;
+                    height: root.full-workspace ? 34px : 30px;
+                    private property <length> option-width: (self.width * 0.66 - 4px) / 2;
                     private property <bool> ready: !root.connection-pending && !root.lan-connecting;
+                    Rectangle {
+                        x: 0px; width: parent.width * 0.66; height: parent.height;
+                        background: #f2f5fa; border-radius: 8px;
+                    }
                     control-option := ConnectionChoice {
-                        x: 0px; width: min(parent.item-limit, self.natural-width);
+                        x: 2px; y: 2px; width: parent.option-width; height: parent.height - 4px;
                         caption: WorkspaceStrings.assist; selected: !root.connect-view-only;
                         label-size: root.spacious-workspace ? 13px : 12px;
                         enabled: choices.ready;
                         clicked => { root.connect-view-only = false; }
                     }
                     view-option := ConnectionChoice {
-                        x: (parent.width - self.width) / 2; width: min(parent.item-limit, self.natural-width);
+                        x: control-option.x + control-option.width; y: 2px; width: parent.option-width; height: parent.height - 4px;
                         caption: UiStrings.view-only; selected: root.connect-view-only;
                         label-size: control-option.label-size;
                         enabled: choices.ready;
                         clicked => { root.connect-view-only = true; }
                     }
-                    ConnectionChoice {
-                        x: parent.width - self.width; width: min(parent.item-limit, self.natural-width);
-                        caption: WorkspaceStrings.files; label-size: control-option.label-size;
+                    // 文件传输进入独立目录，不改变远控模式，也不会发送连接请求。
+                    WorkbenchButton {
+                        width: parent.width * 0.32; height: parent.height;
+                        x: parent.width - self.width; y: 0px;
+                        quiet: true; text: WorkspaceStrings.files; text-size: control-option.label-size;
+                        icon-image: @image-url("icons/nav-transfer.svg");
+                        icon-color: WorkbenchStyle.accent; text-color: WorkbenchStyle.accent-deep;
+                        label-padding: 2px; icon-gap: 4px; icon-size: 15px;
                         enabled: choices.ready;
                         clicked => { root.work-page = 3; }
                     }
@@ -2433,8 +2459,8 @@ export component MainWindow inherits Window {
                     x: root.card-inset; y: root.full-workspace ? 73px + root.actions-extra * 0.41 : parent.height * 0.245;
                     width: parent.width - 2 * self.x;
                     height: root.full-workspace ? 51px : 44px;
-                    background: remote-id-editor.has-focus ? white : #f5f8fd;
-                    border-radius: 10px;
+                    background: white;
+                    border-radius: 8px;
                     outline-color: root.connection-input-error != "" ? UiSurface.error : remote-id-editor.has-focus ? UiSurface.focus : UiSurface.edge;
                     outline-focused: remote-id-editor.has-focus || root.connection-input-error != "";
                     animate outline-color { duration: 120ms; }
@@ -2499,7 +2525,8 @@ export component MainWindow inherits Window {
                 remote-connect := WorkbenchButton {
                     x: root.card-inset; y: parent.height - self.height - (root.full-workspace ? clamp(28px + root.actions-extra * 0.26, 20px, 30px) : 20px);
                     width: remote-field.width; height: root.full-workspace ? 46px : 42px;
-                    primary: true; border-radius: 11px;
+                    primary: true; border-radius: 8px;
+                    icon-image: @image-url("icons/arrow-right-white.svg");
                     text-size: root.full-workspace ? 15px : 14px;
                     text: root.connection-pending || root.lan-connecting ? GalleryStrings.texts[56]
                         : root.connect-view-only ? WorkspaceStrings.start-link + " · " + UiStrings.view-only : WorkspaceStrings.start-link;
@@ -2638,24 +2665,22 @@ export component MainWindow inherits Window {
                     x: 0px; y: 0px; width: parent.width; height: min(root.recent-card-height, parent.height);
                     outline-color: #dbe5f6;
                     clip: true;
+                    background: #f6f9fd;
+                    // 空状态不模拟真实桌面，提供能直接打开操作说明的入口。
                     Image {
-                        width: parent.width; height: parent.height;
-                        source: @image-url("../../../resources/brand/desk-island.png");
-                        image-fit: cover; accessible-role: none;
+                        x: 24px; y: (parent.height - self.height) / 2;
+                        width: 38px; height: 38px; source: @image-url("icons/nav-history.svg");
+                        colorize: #6b88b0; accessible-role: none;
                     }
-                    Rectangle {
-                        background: @linear-gradient(95deg, #f3f8ff 0%, #f3f8ffed 34%, #f3f8ff00 75%);
-                    }
-                    // 软件渲染按矩形裁切，在卡片四角覆盖工作区底色。
-                    Rectangle {
-                        x: -UiRadius.surface; y: -UiRadius.surface;
-                        width: parent.width + UiRadius.surface * 2; height: parent.height + UiRadius.surface * 2;
-                        border-radius: UiRadius.surface * 2;
-                        border-width: UiRadius.surface; border-color: white;
+                    empty-guide := WorkbenchButton {
+                        x: parent.width - self.width - 24px; y: (parent.height - self.height) / 2;
+                        width: min(parent.width * 0.26, max(96px, self.content-width + 4px)); height: 38px;
+                        text: WorkspaceStrings.help; text-color: WorkbenchStyle.accent-deep;
+                        clicked => { root.account-action("help"); }
                     }
                     empty-title := Text {
-                        x: 28px; y: (parent.height - 30px - empty-hint.height) / 2;
-                        width: parent.width / 2 - self.x; height: 24px;
+                        x: 80px; y: (parent.height - 30px - empty-hint.height) / 2;
+                        width: max(0px, empty-guide.x - self.x - 18px); height: 24px;
                         text: root.recent-incoming ? GalleryStrings.texts[246]
                             : root.recent-favorites-only ? WorkspaceStrings.no-favorites
                             : root.recent-group-index != 0 ? GalleryStrings.texts[90]
@@ -5079,38 +5104,29 @@ export component MainWindow inherits Window {
             private property <bool> problem: root.account-stage == 4 || root.account-stage == 5
                 || root.account-stage == 6 || root.account-stage == 7 || (root.account-stage >= 9 && root.account-stage != 10 && root.account-stage != 15);
             TouchArea { clicked => { focus-sink.focus(); } }
-            // 标题仅使用浅色留白区域，说明、输入框和设备码位于纯色区域。
-            Rectangle {
-                x: 9px; y: 9px; width: parent.width - 18px; height: 76px;
-                clip: true;
-                Image {
-                    width: parent.width; height: parent.height;
-                    source: @image-url("../../../resources/brand/panorama.png");
-                    image-fit: cover; accessible-role: none;
-                }
-                Rectangle {
-                    x: -10px; y: -10px; width: parent.width + 20px; height: parent.height + 20px;
-                    border-radius: 20px; border-width: 10px; border-color: #fff;
-                }
-            }
+            // 与工作台保持相同的图标和标题层级。登录、设备授权和网络错误使用独立状态提示。
             Image {
-                x: 24px; y: 29px; width: 36px; height: 36px;
-                source: @image-url("../../../resources/linux/crossdesk_128x128.png"); accessible-role: none;
+                x: 24px; y: 22px; width: 34px; height: 34px;
+                source: @image-url("../../../resources/brand/qianlimu.svg"); accessible-role: none;
             }
             Text {
-                x: 72px; y: 29px; height: 36px; width: parent.width - 136px;
-                text: parent.waiting ? UiStrings.account-code : parent.email ? WorkspaceStrings.qq-login : UiStrings.account-center; font-size: 18px; font-weight: 700;
+                x: 70px; y: 19px; height: 40px; width: parent.width - 134px;
+                text: parent.waiting ? UiStrings.account-code : parent.email ? WorkspaceStrings.qq-login : UiStrings.account-center;
+                font-size: 20px; font-weight: 700;
                 color: WorkbenchStyle.text; vertical-alignment: center; overflow: elide;
             }
             WorkbenchButton {
-                x: parent.width - 53px; y: 21px; width: 32px; height: 32px;
-                normal-background: #ffffffee; normal-outline-color: #e1eaf6;
-                icon: FontAwesomeIcons.xmark; tooltip: MessageStrings.close;
+                x: parent.width - 57px; y: 18px; width: 40px; height: 40px;
+                quiet: true; icon: FontAwesomeIcons.xmark; tooltip: MessageStrings.close;
                 clicked => { root.account-open = false; }
             }
+            Rectangle {
+                x: 24px; y: 73px; width: parent.width - 48px; height: 57px; border-radius: 8px;
+                background: parent.problem ? #fff2eb : root.account-stage == 15 ? #e8f8f0 : #f1f5fb;
+            }
             Text {
-                x: 24px; y: 87px; width: parent.width - 48px; height: 58px;
-                color: parent.problem ? #a24b14 : root.account-stage == 15 ? #087651 : WorkbenchStyle.muted-text;
+                x: 37px; y: 74px; width: parent.width - 74px; height: 55px;
+                color: parent.problem ? #963812 : root.account-stage == 15 ? #086447 : #405675;
                 text: parent.busy ? UiStrings.account-busy
                     : parent.waiting && root.account-slowed ? UiStrings.account-limit
                     : parent.waiting ? UiStrings.account-wait
@@ -5135,6 +5151,7 @@ export component MainWindow inherits Window {
                 x: 24px; y: 147px; width: parent.width - 48px; height: 213px;
                 email <=> root.account-email-input; code <=> root.account-mail-code;
                 agreed <=> root.account-agreed; origin: root.account-origin;
+                stage: root.account-stage;
                 busy: account-modal.busy; wait-seconds: root.account-resend-after; sent: root.account-email-ready;
                 action(code) => { root.account-action(code); }
             }
@@ -5255,8 +5272,11 @@ export component MainWindow inherits Window {
                     : root.account-methods == 7 || root.account-methods == 1 ? #a24b14 : #2356d8;
             }
             WorkbenchButton {
-                x: 24px; y: parent.height - 62px; height: 38px; width: (parent.width - 60px) / 2;
+                x: 24px; y: parent.height - 64px; height: 43px; width: (parent.width - 60px) * (parent.email ? 0.45 : 0.5);
                 enabled: !parent.busy;
+                quiet: parent.email;
+                text-color: parent.email ? WorkbenchStyle.accent-deep : WorkbenchStyle.text;
+                label-padding: 6px;
                 text: parent.signed ? UiStrings.account-logout : parent.waiting ? UiStrings.cancel
                     : parent.email ? WorkspaceStrings.advanced : WorkspaceStrings.back-mail;
                 clicked => {
@@ -5271,8 +5291,9 @@ export component MainWindow inherits Window {
                 }
             }
             WorkbenchButton {
-                x: parent.width - 24px - self.width; y: parent.height - 62px;
-                width: (parent.width - 60px) / 2; height: 38px; primary: true;
+                x: parent.width - 24px - self.width; y: parent.height - 64px;
+                width: (parent.width - 60px) * (parent.email ? 0.55 : 0.5);
+                height: 43px; primary: true; text-size: 14px;
                 enabled: !parent.busy;
                 text: parent.waiting ? UiStrings.account-auth : parent.signed ? UiStrings.account-browser
                     : parent.email ? WorkspaceStrings.start : UiStrings.account-get-code;

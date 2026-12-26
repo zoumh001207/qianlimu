@@ -7,26 +7,20 @@ export component ConnectionChoice inherits WorkbenchButton {
     in property <string> caption;
     in property <bool> selected;
     in property <length> label-size: 13px;
-    out property <length> natural-width: choice-text.preferred-width + 28px;
-    quiet: true;
-    height: 30px;
-    tooltip: choice-text.preferred-width > choice-text.width ? root.caption : "";
+    soft: true;
+    height: 32px;
+    border-radius: 7px;
+    text: root.caption;
+    text-size: root.label-size;
+    text-color: root.selected ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
+    label-weight: root.selected ? 650 : 500;
+    label-padding: 5px;
+    normal-background: root.selected ? #e4edff : transparent;
+    hover-background: root.selected ? #dae7ff : #eaf0fa;
+    pressed-background: #d3e2ff;
     accessible-role: radio-button;
     accessible-checked: root.selected;
     accessible-label: root.caption;
-    Rectangle {
-        x: 3px; y: (parent.height - self.height) / 2;
-        width: 15px; height: 15px; border-radius: 8px;
-        border-width: root.selected ? 4px : 1px;
-        border-color: root.selected ? WorkbenchStyle.accent : #7486a3;
-    }
-    choice-text := Text {
-        x: 25px; width: max(0px, parent.width - self.x - 3px); height: parent.height;
-        text: root.caption; font-size: root.label-size; font-weight: root.selected ? 600 : 400;
-        vertical-alignment: center; overflow: elide;
-        color: root.selected ? WorkbenchStyle.accent : #243854;
-        accessible-role: none;
-    }
 }
 
 export component BlueCardButton inherits WorkbenchButton {

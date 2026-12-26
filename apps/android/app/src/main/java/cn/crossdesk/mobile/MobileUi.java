@@ -12,15 +12,15 @@ final class MobileUi {
     // 调色板随系统深色模式切换；浅色值与原设计一致。Activity 未声明 uiMode
     // configChanges，切换深色时会重建并在此重新取值，静态引用读到的都是当前值。
     static boolean DARK;
-    static int BACKGROUND=0xFFF5F8FF, SURFACE=Color.WHITE, SURFACE_SOFT=0xFFF9FBFF,
-            INK=0xFF101E39, SECONDARY=0xFF50617B, LINE=0xFFE2EAFA,
-            BLUE=0xFF215BFA, RED=0xFFBC2A37, RED_BG=0xFFBC2A37, GREEN=0xFF007E61,
+    static int BACKGROUND=0xFFF4F7FB, SURFACE=Color.WHITE, SURFACE_SOFT=0xFFF9FBFF,
+            INK=0xFF12233E, SECONDARY=0xFF50627C, LINE=0xFFDFE6F0,
+            BLUE=0xFF205BE2, RED=0xFFBC2A37, RED_BG=0xFFBC2A37, GREEN=0xFF08785F,
             AMBER=0xFF9A5B00, SOFT_BLUE=0xFFEEF4FF, SOFT_AMBER=0xFFFFF4E3,
             SOFT_GREEN=0xFFE5F4E8, SOFT_RED=0xFFFFE8E6, SELECTED=0xFFD5E7FF,
             TRACK=0xFFE9E9EF, THUMB=Color.WHITE, FIELD_LINE=0xFFBDCCE0, CHEVRON=0xFFB7B7BD;
     // Match the iOS 26 Form sections and segmented Picker dimensions.
     // 分段控件是设置页主操作，高度由 32 提到 40 以接近 48dp 触控建议。
-    static final int SETTINGS_CARD_RADIUS=26, SEGMENT_HEIGHT=40, SEGMENT_INSET=2;
+    static final int SETTINGS_CARD_RADIUS=17, SEGMENT_HEIGHT=40, SEGMENT_INSET=2;
     final Context context;
     MobileUi(Context context) {
         this.context=context;
@@ -29,9 +29,9 @@ final class MobileUi {
                 ==android.content.res.Configuration.UI_MODE_NIGHT_YES;
         // 进程存活时切换深浅会重建 Activity，两个分支都要完整赋值，不能只设深色。
         if(!DARK){
-            BACKGROUND=0xFFF5F8FF;SURFACE=Color.WHITE;SURFACE_SOFT=0xFFF9FBFF;
-            INK=0xFF101E39;SECONDARY=0xFF50617B;LINE=0xFFE2EAFA;
-            BLUE=0xFF215BFA;RED=0xFFBC2A37;RED_BG=0xFFBC2A37;GREEN=0xFF007E61;
+            BACKGROUND=0xFFF4F7FB;SURFACE=Color.WHITE;SURFACE_SOFT=0xFFF9FBFF;
+            INK=0xFF12233E;SECONDARY=0xFF50627C;LINE=0xFFDFE6F0;
+            BLUE=0xFF205BE2;RED=0xFFBC2A37;RED_BG=0xFFBC2A37;GREEN=0xFF08785F;
             AMBER=0xFF9A5B00;SOFT_BLUE=0xFFEEF4FF;SOFT_AMBER=0xFFFFF4E3;
             SOFT_GREEN=0xFFE5F4E8;SOFT_RED=0xFFFFE8E6;SELECTED=0xFFD5E7FF;
             TRACK=0xFFE9E9EF;THUMB=Color.WHITE;FIELD_LINE=0xFFBDCCE0;CHEVRON=0xFFB7B7BD;
@@ -57,29 +57,6 @@ final class MobileUi {
         logo.setClipToOutline(true);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return logo;
-    }
-
-    // 山水图只作装饰，标题按实际字号撑开，避免大字体时被图片裁掉。
-    FrameLayout illustratedHeading(LinearLayout heading) {
-        FrameLayout frame = new FrameLayout(context);
-        frame.setMinimumHeight(dp(100));
-        ImageView art = new ImageView(context) {
-            @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                // 先由文字和最小高度决定标题区域，再把配图铺到实际可用范围。
-                setMeasuredDimension(MeasureSpec.getSize(widthSpec), resolveSize(0, heightSpec));
-            }
-        };
-        art.setImageResource(R.drawable.panorama);
-        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        frame.addView(art, new FrameLayout.LayoutParams(-1, -1));
-        GradientDrawable mist = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                DARK ? new int[]{0xF217233C, 0xB317233C, 0x1417233C}
-                        : new int[]{0xFFF1F8FF, 0xEBF2FAFF, 0x0BF2FAFF});
-        heading.setBackground(mist);
-        heading.setPadding(dp(18), dp(20), dp(18), dp(20));
-        frame.addView(heading, new FrameLayout.LayoutParams(-1, -1));
-        return frame;
     }
 
     // 以文字实际排版宽度决定是否换行，切换时保留原来的开关、焦点和选中状态。
@@ -224,7 +201,7 @@ final class MobileUi {
     TextView primary(String title,Runnable click) {
         TextView v=action(title,Color.WHITE,click);
         v.setSingleLine(false);v.setMaxLines(2);v.setEllipsize(android.text.TextUtils.TruncateAt.END);v.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        GradientDrawable shape = background(BLUE, 12);
+        GradientDrawable shape = background(DARK ? 0xFF2458CE : BLUE, 10);
         android.content.res.ColorStateList ripple = android.content.res.ColorStateList.valueOf(0x45FFFFFF);
         v.setBackground(new android.graphics.drawable.RippleDrawable(ripple, shape, null));
         return v;

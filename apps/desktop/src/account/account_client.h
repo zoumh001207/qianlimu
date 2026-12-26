@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <future>
+#include <map>
 #include <vector>
 #include <string>
 #include <string_view>
@@ -77,6 +78,7 @@ class Client {
   bool SetOrigin(std::string_view origin);
   void CheckService();
   void Start(std::string label = {});
+  void EditEmail(std::string email);
   void SendEmail(std::string email);
   void SignIn(std::string email, std::string code, bool agreed, std::string label = {});
   void SetHost(std::function<HostStatus()> host) { host_ = std::move(host); }
@@ -126,6 +128,13 @@ class Client {
   std::string ticket_;
   std::string token_;
   std::string payload_, email_, agreement_, context_, resolved_peer_;
+  // 只在本次登录面板保留投递回执，不缓存用户输入的验证码。
+  struct MailReceipt {
+    Clock::time_point retry, expires;
+    std::string agreement;
+  };
+  std::map<std::string, MailReceipt> receipts_;
+  Clock::time_point mail_limit_{};
   Clock::time_point retry_mail_{}, email_until_{}, next_directory_{}, next_beat_{}, directory_retry_{};
   std::function<HostStatus()> host_;
   bool directory_visible_ = false, want_resolve_ = false, publishing_ = false;

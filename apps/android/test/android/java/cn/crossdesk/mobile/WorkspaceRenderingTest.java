@@ -116,10 +116,11 @@ public class WorkspaceRenderingTest {
         View entry = (View) field(activity, "remote");
         View card = (View) entry.getParent().getParent().getParent();
         assertEquals("快速连接的顶部距安全区", 72f, relativeTop(card, page) / dp, 1.1f);
-        assertEquals("快速连接的高度", 116f, card.getHeight() / dp, 1.1f);
+        int stacked = page.getResources().getConfiguration().screenWidthDp < 340 ? 48 : 0;
+        assertEquals("快速连接的高度", 132f + stacked, card.getHeight() / dp, 1.1f);
         assertEquals("快速连接的左右边距", 18f, (page.getWidth() - card.getWidth()) / 2f / dp, .7f);
         View cover = ((android.view.ViewGroup) field(activity, "recentGrid")).getChildAt(2);
-        assertEquals("首个设备的位置", 247f, relativeTop(cover, page) / dp, 1.5f);
+        assertEquals("首个设备的位置", 263f + stacked, relativeTop(cover, page) / dp, 1.5f);
         assertEquals("封面与设备名总高度", Math.max(115, .34f * width) + 59, cover.getHeight() / dp, 1.5f);
         assertEquals("底部导航的高度", 64f, page.getChildAt(page.getChildCount() - 1).getHeight() / dp, .7f);
     }

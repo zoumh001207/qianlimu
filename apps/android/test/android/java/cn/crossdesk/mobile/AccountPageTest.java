@@ -219,13 +219,23 @@ public class AccountPageTest {
                 assertTrue(action(root(activity), "获取验证码").performClick());
                 assertNotNull(email.getError());
                 email.setText("12345678");
-                code.setText("123456");
+                code.setText("验证码 123456");
+                assertEquals("", code.getText().toString());
+                code.setText("１２３-４５６");
+                assertEquals("123456", code.getText().toString());
                 assertTrue(action(root(activity), "登录 / 注册").performClick());
                 assertNotNull(email.getError());
                 assign(page, "mailChallenge", new MobileAccountClient.MailChallenge("12345678@qq.com", "qa", 60, 300));
                 assign(page, "codeUntil", SystemClock.elapsedRealtime() + 10000);
                 assertTrue(action(root(activity), "登录 / 注册").performClick());
                 assertNotNull(agree.getError());
+                agree.setChecked(true);
+                assertNull(agree.getError());
+                assertEquals("", field(page, "mailError"));
+                email.setText("87654321");
+                assertEquals("", code.getText().toString());
+                assertFalse(agree.isChecked());
+                assertNull(field(page, "mailChallenge"));
                 assertNull(field(page, "api"));
                 assertFalse(activity.hasNetworkConsent());
                 showAdvanced(activity);
@@ -841,10 +851,33 @@ public class AccountPageTest {
                 // 只允许专用模拟器的空白首页进入预览，阻止历史地址或设备漏入交付包。
                 assertTrue(((EditText) field(activity, "remote")).getText().toString().isEmpty());
                 assertNotNull(action(root(activity), "还没有连接记录"));
+                assertNotNull(action(root(activity), "体验指南"));
             }
         });
         capture("home");
-        scenario.onActivity(activity -> invoke(activity, "settings"));
+        scenario.onActivity(activity -> {
+            View watch = command(root(activity), "仅观看");
+            View control = command(root(activity), "远程控制");
+            assertTrue(control.isSelected());
+            assertTrue(watch.performClick());
+            assertTrue(watch.isSelected());
+            assertFalse(control.isSelected());
+            assertEquals(true, field(activity, "connectViewOnly"));
+            var editor = (EditText) field(activity, "remote");
+            editor.setText("123456789");
+            View entry = command(root(activity), "登录账号");
+            if (entry == null) entry = action(root(activity), "登录账号");
+            assertTrue(entry.performClick());
+            assertEquals("account", field(activity, "page"));
+            assertFalse(activity.hasNetworkConsent());
+        });
+        capture("login");
+        scenario.onActivity(activity -> {
+            invoke(activity, "navigateBack");
+            assertTrue(command(root(activity), "仅观看").isSelected());
+            assertEquals("123 456 789", ((EditText) field(activity, "remote")).getText().toString());
+            invoke(activity, "settings");
+        });
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
         scenario.onActivity(activity -> {
             View item = (View) action(root(activity), "账号中心").getParent();

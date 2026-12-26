@@ -141,7 +141,7 @@ if rtc_profile and rtc_profile ~= "" and (build_desktop or build_cli or build_la
             set_languages("c++20")
             add_packages("openssl3")
             add_includedirs(rtc_profile, path.join(source_dir, "apps/rtc"))
-            add_files(path.join(source_dir, "apps/rtc/tests/pin_test.cpp"))
+            add_files(path.join(source_dir, "apps/rtc/tests/preset_test.cpp"))
             if is_plat("linux") then add_syslinks("pthread", "dl") end
         target_end()
         target("qianlimu_rtc_pair_test")

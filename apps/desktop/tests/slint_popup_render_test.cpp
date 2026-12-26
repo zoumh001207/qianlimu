@@ -302,6 +302,19 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       if (!Check(main->get_remote_id_input() == "123456780" && !connected,
                  "选择最近的设备只能回填地址")) return false;
       main->set_remote_id_input("");
+      // 控制和观看互斥。文件传输是独立入口，不得改变模式、覆盖输入或直接连接。
+      screen.Click(902, 255);
+      if (!Check(main->get_connect_view_only() && !connected, "仅观看模式只改变连接权限")) return false;
+      main->set_remote_id_input("123456780");
+      screen.Click(1028, 255);
+      if (!Check(main->get_work_page() == 3 && main->get_connect_view_only() &&
+                 main->get_remote_id_input() == "123456780" && !connected,
+                 "打开文件传输不应发起连接或丢失输入")) return false;
+      main->set_work_page(0);
+      screen.Settle();
+      screen.Click(782, 255);
+      if (!Check(!main->get_connect_view_only() && !connected, "切换回远程控制")) return false;
+      main->set_remote_id_input("");
       main->set_library_query("Mac");
       screen.Click(996, 400);
       if (!Check(main->get_work_page() == 1 && main->get_library_filter() == 2 &&
@@ -472,7 +485,7 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       screen.Click(1053, 112);
       if (!Check(main->get_work_page() == 0, "新建传输返回连接验证页")) return false;
     }
-    main->set_current_version("1.7.10");
+    main->set_current_version("1.7.12");
     main->set_mute_local_audio_available(true);
     main->set_lock_on_disconnect_available(true);
     main->set_pause_video_when_minimized(true);
@@ -541,6 +554,14 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>());
       screen.Settle();
       if (!SaveWorkspace(screen, key + "-empty")) return false;
+      main->set_account_origin("https://qlm.zoumh.com");
+      main->set_account_open(true);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-login")) return false;
+      main->set_account_stage(16);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-mail-error")) return false;
+      main->set_account_open(false);
     }
     main->hide();
   }

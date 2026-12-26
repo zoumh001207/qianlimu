@@ -26,6 +26,17 @@ android {
     sourceSets.androidTest.java.srcDirs = ['../test/android/java']
     sourceSets.androidTest.assets.srcDirs = ['../test/android/assets']
     buildTypes.release { minifyEnabled = false }
+    // 预览包与官网包并行安装。只在显式指定时创建，避免进入日常发布产物。
+    if (providers.gradleProperty('qianlimuPreview').orNull == 'true') {
+        buildTypes.create('preview') {
+            initWith buildTypes.release
+            applicationIdSuffix = '.preview'
+            versionNameSuffix = '-preview'
+            signingConfig = signingConfigs.debug
+            debuggable = false
+            matchingFallbacks = ['release']
+        }
+    }
     packaging.jniLibs.useLegacyPackaging = false
 }
 

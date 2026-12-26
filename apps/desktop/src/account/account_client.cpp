@@ -52,7 +52,26 @@ LoginMethods ReadMethods(const nlohmann::json& data) {
   return wechat ? LoginMethods::EmailWechat : LoginMethods::Email;
 }
 
+// 将中文输入法的全角数字转换为半角，其他字符交给对应字段的严格格式检查。
+void NormalizeDigits(std::string& value) {
+  size_t to = 0;
+  for (size_t from = 0; from < value.size(); ++from) {
+    if (from + 2 < value.size() && static_cast<unsigned char>(value[from]) == 0xef &&
+        static_cast<unsigned char>(value[from + 1]) == 0xbc &&
+        static_cast<unsigned char>(value[from + 2]) >= 0x90 &&
+        static_cast<unsigned char>(value[from + 2]) <= 0x99) {
+      value[to++] = static_cast<char>('0' + static_cast<unsigned char>(value[from + 2]) - 0x90);
+      from += 2;
+    } else {
+      value[to++] = value[from];
+    }
+  }
+  std::fill(value.begin() + to, value.end(), '\0');
+  value.resize(to);
+}
+
 std::string Mailbox(std::string value) {
+  NormalizeDigits(value);
   const auto first = value.find_first_not_of(' ');
   if (first == std::string::npos) return {};
   value = value.substr(first, value.find_last_not_of(' ') - first + 1);
@@ -262,6 +281,8 @@ void Client::ClearCredentials() {
   Erase(email_);
   Erase(payload_);
   agreement_.clear();
+  receipts_.clear();
+  mail_limit_ = {};
   email_until_ = retry_mail_ = {};
   ClearDirectory();
 }
@@ -311,20 +332,59 @@ void Client::RememberOrigin() {
   }
 }
 
+void Client::EditEmail(std::string email) {
+  if (origin_.empty() || view_.stage == Stage::InvalidOrigin || job_.valid() || !token_.empty() ||
+      !ticket_.empty()) return;
+  const auto now = Clock::now();
+  const auto address = Mailbox(std::move(email));
+  // 从成功投递的回执恢复该地址的计时。服务端的整体限流仍适用于全部收件人。
+  std::erase_if(receipts_, [now](const auto& item) {
+    return item.second.retry <= now && item.second.expires <= now;
+  });
+  Erase(email_);
+  agreement_.clear();
+  email_until_ = {};
+  retry_mail_ = mail_limit_;
+  if (const auto found = receipts_.find(address); found != receipts_.end()) {
+    const auto& receipt = found->second;
+    retry_mail_ = std::max(retry_mail_, receipt.retry);
+    if (receipt.expires > now) {
+      email_ = address;
+      agreement_ = receipt.agreement;
+      email_until_ = receipt.expires;
+    }
+  }
+  view_.resend_after = retry_mail_ > now ? static_cast<int>(std::chrono::ceil<std::chrono::seconds>(retry_mail_ - now).count()) : 0;
+  view_.email_ready = !email_.empty();
+  view_.stage = mail_limit_ > now ? Stage::RateLimited : view_.email_ready ? Stage::EmailSent : Stage::Idle;
+}
+
 void Client::SendEmail(std::string email) {
   if (origin_.empty() || view_.stage == Stage::InvalidOrigin || job_.valid() || !token_.empty() ||
-      !ticket_.empty() || Clock::now() < retry_mail_) return;
+      !ticket_.empty()) return;
   auto address = Mailbox(std::move(email));
+  EditEmail(address);
   if (address.empty()) { view_.stage = Stage::InvalidEmail; return; }
+  if (Clock::now() < retry_mail_) return;
+  // 重新发信会使该地址之前的验证码失效，其他账号的等待时间保持不变。
+  receipts_.erase(address);
+  auto receipts = std::move(receipts_);
   Reset(Stage::Starting);
+  receipts_ = std::move(receipts);
   email_ = std::move(address);
   Launch(Operation::SendEmail);
 }
 
 void Client::SignIn(std::string email, std::string code, bool agreed, std::string label) {
   if (job_.valid() || !token_.empty() || !ticket_.empty() || origin_.empty()) return;
-  if (email_.empty() || email_ != Mailbox(std::move(email)) || Clock::now() >= email_until_ ||
-      code.size() != 6 || code.find_first_not_of("0123456789") != std::string::npos) {
+  NormalizeDigits(code);
+  // 接受邮件中常见的三位分组。多余数字、地址和整段邮件都不能被截成有效验证码。
+  if (code.size() == 7 && (code[3] == ' ' || code[3] == '-')) code.erase(3, 1);
+  const auto address = Mailbox(std::move(email));
+  if (address.empty()) {
+    view_.stage = Stage::InvalidEmail;
+  } else if (email_.empty() || email_ != address || Clock::now() >= email_until_ ||
+             code.size() != 6 || code.find_first_not_of("0123456789") != std::string::npos) {
     view_.stage = Stage::InvalidMailCode;
   } else if (!agreed) {
     view_.stage = Stage::AgreementRequired;
@@ -341,7 +401,8 @@ void Client::SignIn(std::string email, std::string code, bool agreed, std::strin
 
 void Client::Cancel() {
   CancelResolve();
-  if (!job_.valid() && token_.empty() && ticket_.empty() && (!email_.empty() || view_.stage >= Stage::EmailSent)) {
+  if (!job_.valid() && token_.empty() && ticket_.empty() && (!email_.empty() || !receipts_.empty() ||
+      mail_limit_ != Clock::time_point{} || view_.stage >= Stage::EmailSent)) {
     Reset(Stage::Idle);
     return;
   }
@@ -724,7 +785,10 @@ void Client::Consume(Response response, Clock::time_point now) {
   if (op_ == Operation::SendEmail || op_ == Operation::SignIn) {
     if (cancel_ && (op_ == Operation::SendEmail || response.status != 200)) { Reset(Stage::Idle); return; }
     if (response.status != 200) {
-      if (response.status == 429) retry_mail_ = now + response.retry_after;
+      if (response.status == 429) {
+        mail_limit_ = now + response.retry_after;
+        retry_mail_ = std::max(retry_mail_, mail_limit_);
+      }
       view_.stage = response.status == 429 ? Stage::RateLimited :
           response.status == 409 ? Stage::DeviceLimit :
           response.status == 404 || response.status == 503 ? Stage::Unavailable :
@@ -747,6 +811,7 @@ void Client::Consume(Response response, Clock::time_point now) {
       agreement_ = std::move(revision);
       email_until_ = requested_ + std::chrono::seconds(expiry.get<int>());
       retry_mail_ = requested_ + std::chrono::seconds(wait.get<int>());
+      receipts_[email_] = {retry_mail_, email_until_, agreement_};
       view_.stage = Stage::EmailSent;
       view_.email_ready = true;
       return;
@@ -814,6 +879,8 @@ void Client::Consume(Response response, Clock::time_point now) {
     view_.slowed = false;
     Erase(email_);
     agreement_.clear();
+    receipts_.clear();
+    mail_limit_ = {};
     view_.email_ready = false;
     email_until_ = retry_mail_ = {};
     if (op_ == Operation::Poll && data.at("status") == "waiting") {

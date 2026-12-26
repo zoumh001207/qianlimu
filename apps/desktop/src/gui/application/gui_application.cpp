@@ -2554,6 +2554,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       main->set_account_advanced(false);
       main->set_account_agreed(false);
     }
+    if (action == "edit-email") account.EditEmail(std::string(main->get_account_email_input()));
     if (action == "send-email") {
       account.SendEmail(std::string(main->get_account_email_input()));
       main->set_account_mail_code({});

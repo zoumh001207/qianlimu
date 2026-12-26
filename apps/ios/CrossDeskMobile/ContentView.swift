@@ -28,6 +28,7 @@ enum HomeDestination: Hashable {
 
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var account = AccountSession()
     @ObservedObject var session: RemoteSessionModel
 
     var body: some View {
@@ -61,6 +62,11 @@ struct ContentView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: session.sessionVisible)
         .environmentObject(session.appUpdates)
+        .environmentObject(account)
+        .onAppear { account.setEnvironment(consent: session.hasNetworkConsent, active: scenePhase == .active) }
+        .onValueChange(of: session.hasNetworkConsent) { value in
+            account.setEnvironment(consent: value, active: scenePhase == .active)
+        }
         .preferredColorScheme(session.sessionVisible ? .dark : .light)
         .sheet(isPresented: Binding(
             get: { session.privacyNoticeVisible },
@@ -98,6 +104,7 @@ struct ContentView: View {
             }
         }
         .onValueChange(of: scenePhase) { phase in
+            account.setEnvironment(consent: session.hasNetworkConsent, active: phase == .active)
             if phase == .active {
                 session.applicationDidBecomeActive()
             } else if phase == .background {
@@ -240,48 +247,25 @@ private enum WorkspaceSection: Int, CaseIterable, Identifiable {
     }
 }
 
-private enum WorkspaceStyle {
-    static let ink = Color(red: 0.063, green: 0.125, blue: 0.23)
-    static let blue = Color(red: 0.118, green: 0.345, blue: 1)
-    static let secondary = Color(red: 0.32, green: 0.412, blue: 0.56)
-    static let separator = Color(red: 0.895, green: 0.922, blue: 0.97)
-}
-
-private struct FlightDecoration: View {
-    var body: some View {
-        Canvas { context, _ in
-            var trail = Path()
-            trail.move(to: CGPoint(x: 1, y: 68))
-            trail.addCurve(to: CGPoint(x: 37, y: 31), control1: CGPoint(x: 84, y: 72), control2: CGPoint(x: 85, y: 15))
-            trail.addCurve(to: CGPoint(x: 140, y: 13), control1: CGPoint(x: 10, y: 57), control2: CGPoint(x: 87, y: 72))
-            context.stroke(trail, with: .color(.white.opacity(0.56)),
-                           style: StrokeStyle(lineWidth: 1.2, dash: [3, 4]))
-            var wing = Path()
-            wing.move(to: CGPoint(x: 150, y: 17))
-            wing.addLine(to: CGPoint(x: 204, y: 10))
-            wing.addLine(to: CGPoint(x: 166, y: 28))
-            wing.closeSubpath()
-            context.fill(wing, with: .color(Color(red: 0.84, green: 0.94, blue: 1)))
-            var fold = Path()
-            fold.move(to: CGPoint(x: 166, y: 28))
-            fold.addLine(to: CGPoint(x: 204, y: 10))
-            fold.addLine(to: CGPoint(x: 168, y: 48))
-            fold.closeSubpath()
-            context.fill(fold, with: .color(Color(red: 0.51, green: 0.78, blue: 1)))
-            var tip = Path()
-            tip.move(to: CGPoint(x: 171, y: 32))
-            tip.addLine(to: CGPoint(x: 204, y: 10))
-            tip.addLine(to: CGPoint(x: 187, y: 44))
-            tip.closeSubpath()
-            context.fill(tip, with: .color(.white))
-        }
-        .frame(width: 220, height: 74)
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-    }
+enum WorkspaceStyle {
+    static let ink = Color(red: 0.075, green: 0.14, blue: 0.243)
+    static let blue = Color(red: 0.121, green: 0.341, blue: 0.88)
+    static let secondary = Color(red: 0.29, green: 0.37, blue: 0.49)
+    static let separator = Color(red: 0.84, green: 0.88, blue: 0.94)
+    static let surface = Color(red: 0.957, green: 0.968, blue: 0.986)
 }
 
 private struct ConnectionHomeView: View {
+    @EnvironmentObject private var account: AccountSession
+    @State private var accountPresented = false
+    @State private var entryHint = false
+    @State private var guideVisible = false
+
+    private func openAccount() {
+        remoteIDFocused = false
+        guard session.hasNetworkConsent else { session.showPrivacyNotice(); return }
+        accountPresented = true
+    }
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
     @FocusState private var remoteIDFocused: Bool
@@ -355,10 +339,7 @@ private struct ConnectionHomeView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.89, green: 0.94, blue: 1),
-                                    Color(red: 0.956, green: 0.973, blue: 1),
-                                    Color(red: 0.956, green: 0.964, blue: 0.988)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
+            WorkspaceStyle.surface.ignoresSafeArea()
             GeometryReader { proxy in
                 let width = min(proxy.size.width, MobileLayout.homeMaximumWidth)
                 let inset = MobileLayout.inset
@@ -393,6 +374,18 @@ private struct ConnectionHomeView: View {
             Button(NSLocalizedString("取消", comment: ""), role: .cancel) {}
         } message: { group in
             Text(verbatim: group.name + "\n" + NSLocalizedString("组内设备和连接记录将保留。", comment: ""))
+        }
+        .sheet(isPresented: $accountPresented) {
+            AccountCenter().presentationDragIndicator(.visible)
+        }
+        .onValueChange(of: session.hasNetworkConsent) { allowed in
+            if !allowed { accountPresented = false }
+        }
+        .onValueChange(of: session.remoteID) { _ in entryHint = false }
+        .alert(NSLocalizedString("体验指南", comment: ""), isPresented: $guideVisible) {
+            Button(NSLocalizedString("确定", comment: "")) {}
+        } message: {
+            Text(NSLocalizedString("在电脑上打开千里目，输入电脑上显示的设备码或 IP 地址，再按提示完成验证。", comment: ""))
         }
         .sheet(isPresented: $optionsVisible, onDismiss: finishOptions) {
             connectionOptions
@@ -532,6 +525,17 @@ private struct ConnectionHomeView: View {
                 Spacer(minLength: 6)
                 switch section {
                 case .devices:
+                    Button(action: openAccount) {
+                        ViewThatFits(in: .horizontal) {
+                            Text(NSLocalizedString(account.profile == nil ? "登录账号" : "账号中心", comment: ""))
+                                .font(.subheadline.bold()).fixedSize().padding(.horizontal, 6)
+                            Image(systemName: account.profile == nil ? "person" : "person.crop.circle.fill")
+                                .font(.system(size: 21))
+                        }
+                        .frame(minWidth: 44, maxWidth: 86, minHeight: 48)
+                        .foregroundStyle(WorkspaceStyle.blue)
+                    }
+                    .accessibilityLabel(NSLocalizedString(account.profile == nil ? "登录账号" : "账号中心", comment: ""))
                     Button(action: beginSearch) {
                         Image(systemName: "magnifyingglass").font(.system(size: 20)).frame(width: 46, height: 48)
                     }.accessibilityLabel(NSLocalizedString("搜索设备", comment: ""))
@@ -584,24 +588,25 @@ private struct ConnectionHomeView: View {
 
     private var profileContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 14) {
-                Image("WorkspaceIsland").resizable().scaledToFill()
-                    .frame(width: 52, height: 52).clipShape(Circle()).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(NSLocalizedString("千里目", comment: "")).font(.system(size: 18, weight: .bold))
-                    Text(NSLocalizedString("个人空间", comment: "")).font(.system(size: 13))
-                        .foregroundStyle(WorkspaceStyle.secondary)
+            Button(action: openAccount) {
+                HStack(spacing: 14) {
+                    Image(systemName: "person").font(.system(size: 22, weight: .medium))
+                        .frame(width: 48, height: 48)
+                        .foregroundStyle(WorkspaceStyle.blue)
+                        .background(WorkspaceStyle.blue.opacity(0.09), in: Circle())
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(verbatim: account.profile?.nickname ?? NSLocalizedString("登录账号", comment: ""))
+                            .font(.headline).lineLimit(2).privacySensitive()
+                        Text(NSLocalizedString(account.profile == nil ? "QQ 邮箱登录" : "我的电脑", comment: ""))
+                            .font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
                 }
-                Spacer(minLength: 0)
-                Button { showingWorkspaceHelp = true } label: {
-                    Text(NSLocalizedString("体验指南", comment: ""))
-                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(WorkspaceStyle.blue)
-                        .padding(.horizontal, 11).frame(minHeight: 36)
-                        .background(WorkspaceStyle.blue.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
-                }
+                .padding(.horizontal, 16).frame(minHeight: 92)
+                .background(.white, in: RoundedRectangle(cornerRadius: 15))
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 15).frame(minHeight: 92)
-            .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 20))
 
             profileGroupTitle(NSLocalizedString("画面与声音", comment: ""))
             VStack(spacing: 0) {
@@ -622,6 +627,15 @@ private struct ConnectionHomeView: View {
 
             profileGroupTitle(NSLocalizedString("关于与数据", comment: ""))
             VStack(spacing: 0) {
+                Button { guideVisible = true } label: {
+                    HStack {
+                        Image(systemName: "questionmark.circle").frame(width: 40, height: 40)
+                        Text(NSLocalizedString("体验指南", comment: ""))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption)
+                    }.frame(minHeight: 54).contentShape(Rectangle())
+                }
+                Divider()
                 NavigationLink(value: HomeDestination.announcements) {
                     HStack {
                         AnnouncementBadge(inbox: session.announcements)
@@ -778,68 +792,111 @@ private struct ConnectionHomeView: View {
         .tint(WorkspaceStyle.blue)
     }
 
-    private func quickConnection() -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { showOptions(add: false) } label: {
-                HStack(spacing: 5) {
-                    Text(NSLocalizedString("快速连接", comment: "") +
-                         (session.connectViewOnly ? " · " + NSLocalizedString("仅观看", comment: "") : ""))
-                        .font(.system(size: 17, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+    private var quickTitle: some View {
+        Button { showOptions(add: false) } label: {
+            HStack(spacing: 5) {
+                Text(NSLocalizedString("快速连接", comment: "")).font(.headline)
+                Image(systemName: "chevron.right").font(.caption.bold())
+            }
+            .foregroundStyle(.white).frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+    }
+
+    private var quickModes: some View {
+        HStack(spacing: 4) {
+            ForEach([false, true], id: \.self) { watching in
+                let selected = session.connectViewOnly == watching
+                Button { session.connectViewOnly = watching } label: {
+                    Text(NSLocalizedString(watching ? "仅观看" : "远程控制", comment: ""))
+                        .font(.footnote.bold()).lineLimit(2).minimumScaleFactor(0.83)
+                        .foregroundStyle(selected ? WorkspaceStyle.ink : .white)
+                        .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 44)
+                        .background(selected ? Color.white : Color.black.opacity(0.29),
+                                    in: RoundedRectangle(cornerRadius: 9))
                 }
-                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                .padding(.trailing, 57)
-                .foregroundStyle(.white)
-                .contentShape(Rectangle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    private func quickConnection() -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    quickTitle.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    quickModes.frame(minWidth: 158, maxWidth: 245)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    quickTitle
+                    quickModes
+                }
             }
             HStack(spacing: 0) {
                 TextField(targetHint, text: groupedRemoteID)
-                    .keyboardType(.asciiCapable).textContentType(.username)
+                    .keyboardType(.asciiCapable)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .font(.system(size: 16, weight: .medium)).monospacedDigit()
+                    .font(.body.weight(.medium)).monospacedDigit()
                     .focused($remoteIDFocused)
                     .padding(.leading, 14)
                     .submitLabel(.go)
                     .onSubmit { startConnection() }
                 if !trimmedRemoteID.isEmpty {
-                    Button { session.remoteID = "" } label: {
+                    Button { session.remoteID = ""; remoteIDFocused = true } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                            .frame(width: 36, height: 48)
+                            .frame(width: 44, height: 48)
                     }.accessibilityLabel(NSLocalizedString("清空输入", comment: ""))
                 }
                 Button(action: startConnection) {
-                    Image(systemName: "arrow.right").font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(WorkspaceStyle.blue).frame(width: 50, height: 48)
-                }
-                .accessibilityLabel(NSLocalizedString("连接", comment: ""))
+                    Text(NSLocalizedString("连接", comment: "")).font(.callout.bold())
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, 10)
+                        .frame(minWidth: 62, maxWidth: 92, minHeight: 46)
+                        .foregroundStyle(.white).background(WorkspaceStyle.blue, in: RoundedRectangle(cornerRadius: 9))
+                }.padding(3)
             }
-            .background(.white.opacity(0.97), in: RoundedRectangle(cornerRadius: 12))
+            .background(.white, in: RoundedRectangle(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(remoteIDFocused ? Color(red: 0.63, green: 0.81, blue: 1) : .clear, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+            if entryHint { Text(targetHint).font(.footnote).foregroundStyle(.white) }
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 17)
-        .padding(.bottom, 16)
-        .background(alignment: .topTrailing) { FlightDecoration() }
-        .background(LinearGradient(colors: [WorkspaceStyle.blue, Color(red: 0.17, green: 0.43, blue: 1),
-                                            Color(red: 0.46, green: 0.68, blue: 1)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .shadow(color: WorkspaceStyle.blue.opacity(0.16), radius: 6, y: 3)
+        .padding(.horizontal, 15).padding(.top, 8).padding(.bottom, 16)
+        .background {
+            Image("WorkspacePeak").resizable().scaledToFill().accessibilityHidden(true)
+                .overlay(LinearGradient(colors: [Color(red: 0.04, green: 0.12, blue: 0.26).opacity(0.98),
+                                                 Color(red: 0.07, green: 0.20, blue: 0.38).opacity(0.86),
+                                                 Color(red: 0.08, green: 0.23, blue: 0.41).opacity(0.64)],
+                                        startPoint: .leading, endPoint: .trailing))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func startConnection() {
-        if trimmedRemoteID.isEmpty { remoteIDFocused = true }
-        else { connectOrPromptForPassword(for: trimmedRemoteID, viewOnly: session.connectViewOnly) }
+        if trimmedRemoteID.isEmpty {
+            entryHint = true
+            remoteIDFocused = true
+        } else {
+            connectOrPromptForPassword(for: trimmedRemoteID, viewOnly: session.connectViewOnly)
+        }
     }
 
     private func placeholder(title: String, description: String, width: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: MobileLayout.coverHeight(width))
-                .overlay { Image("WorkspaceIsland").resizable().scaledToFill() }.clipped()
-            Text(title).font(.headline).padding(.horizontal, 18).padding(.top, 16)
-            Text(description).font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
-                .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 18)
+        VStack(spacing: 10) {
+            Image(systemName: searching ? "magnifyingglass" : "desktopcomputer")
+                .font(.title2).foregroundStyle(WorkspaceStyle.blue)
+                .frame(width: 48, height: 48)
+                .background(WorkspaceStyle.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                .accessibilityHidden(true)
+            Text(title).font(.headline)
+            Text(description).font(.subheadline).foregroundStyle(WorkspaceStyle.secondary).lineSpacing(3)
         }
-        .background(.white).clipShape(RoundedRectangle(cornerRadius: 18))
+        .multilineTextAlignment(.center).padding(.horizontal, 20).padding(.vertical, 24)
+        .frame(maxWidth: .infinity).background(.white, in: RoundedRectangle(cornerRadius: 15))
     }
 
     private var recentGroupPicker: some View {
@@ -1009,9 +1066,11 @@ private struct ConnectionHomeView: View {
                 HStack {
                     Text(NSLocalizedString("最近连接", comment: "")).font(.system(size: 17, weight: .bold))
                     Spacer()
-                    Button(action: beginSearch) {
+                    Button {
+                        if first == nil { guideVisible = true } else { beginSearch() }
+                    } label: {
                         HStack(spacing: 4) {
-                            Text(NSLocalizedString("全部设备", comment: ""))
+                            Text(NSLocalizedString(first == nil ? "体验指南" : "全部设备", comment: ""))
                             Image(systemName: "chevron.right")
                         }
                         .font(.system(size: 12, weight: .medium))
@@ -1022,7 +1081,7 @@ private struct ConnectionHomeView: View {
                     recentCard(first, featured: true, width: width, history: false)
                 } else {
                     placeholder(title: NSLocalizedString("还没有连接记录", comment: ""),
-                        description: NSLocalizedString("成功连接后，这里会显示最近的远程设备。", comment: ""), width: width)
+                        description: NSLocalizedString("在电脑上打开千里目，输入电脑上显示的设备码或 IP 地址，再按提示完成验证。", comment: ""), width: width)
                 }
             }
             if searching || history || session.recentConnections.count > 1 {

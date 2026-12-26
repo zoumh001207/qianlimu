@@ -543,7 +543,7 @@
     <string name="text_50d10090631086ee" formatted="false">"請在伺服器設定中輸入千里目公網內測位址並儲存，再回來選取電腦。"</string>
     <string name="text_6ea69d0a14d2a84f" formatted="false">"目前版本未設定千里目信令。仍可在首頁輸入區域網路 IP 直接連線。"</string>
     <string name="text_59840952fd894719" formatted="false">"QQ 信箱登入"</string>
-    <string name="text_098f301e7d78d9c5" formatted="false">"首次登入會自動註冊。使用同一帳號查看電腦，區域網路直接連線無需登入。"</string>
+    <string name="text_098f301e7d78d9c5" formatted="false">"首次登入會自動註冊，區域網路直連無需登入。"</string>
     <string name="text_4cf39a3df8cbf4cd" formatted="false">"在網頁管理帳號"</string>
     <string name="text_c362ccf46cfb1f80" formatted="false">"使用此服務登入 QQ 信箱"</string>
     <string name="text_3a7b811935fd2887" formatted="false">"使用千里目官方服務"</string>

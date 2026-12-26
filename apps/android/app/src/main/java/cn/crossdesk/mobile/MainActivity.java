@@ -203,6 +203,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         // the content, unlike Android 15's enforced edge-to-edge layout.
         if(android.os.Build.VERSION.SDK_INT>=30&&android.os.Build.VERSION.SDK_INT<35)getWindow().setDecorFitsSystemWindows(!dark);
         workspaceBadge=null;
+        workspace.accountEntry = workspace.profileName = workspace.profileDetail = null;
+        workspace.accountIcon = null;
         signalBadge=null;identitySummary=null;announcementBadge=null;announcementView=null;announcementRefresh=null;
         settingsUpdateDot=null;aboutUpdateDot=null;settingsUpdateButton=null;aboutUpdateRow=null;aboutUpdateLabel=null;
         previewSwitch=null;clearPreviewsButton=null;previewCleanupError=null;previewCards.clear();recentGrid=null;
@@ -318,9 +320,25 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean searching, onlineOnly;
         String query = "", server = "", draft;
         EditText search;
+        TextView accountEntry, profileName, profileDetail;
+        View accountIcon;
         WorkspaceViews views;
     }
     private final WorkspaceState workspace = new WorkspaceState();
+
+    // 离开账号页后保持本地到期提醒，不重建首页，以免打断设备码输入。
+    void refreshAccountEntry() {
+        String label = L10n.tr(accountPage.hasProfile() ? "账号中心" : "登录账号");
+        if (workspace.accountEntry != null) workspace.accountEntry.setText(label);
+        if (workspace.accountIcon != null) workspace.accountIcon.setContentDescription(label);
+        if (workspace.profileName != null) workspace.profileName.setText(accountPage.profileTitle());
+        if (workspace.profileDetail != null)
+            workspace.profileDetail.setText(L10n.tr(accountPage.hasProfile() ? "我的电脑" : "QQ 邮箱登录"));
+    }
+
+    private void openWorkspaceAccount() {
+        accountPage.showFromHome(() -> showWorkspace(WorkspaceViews.DEVICES, false));
+    }
 
     private void home(String message) {
         updateHomeOrientation();
@@ -362,6 +380,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 if (historyPage) {
                     bar.addView(views.tool("help", L10n.tr("使用帮助"), INK, 22, this::workspaceHistoryHelp), ui.size(48, 48));
                 } else {
+                    String account = L10n.tr(accountPage.hasProfile() ? "账号中心" : "登录账号");
+                    Runnable login = this::openWorkspaceAccount;
+                    if (getResources().getConfiguration().screenWidthDp < 365 ||
+                            getResources().getConfiguration().fontScale > 1.15f || account.length() > 8) {
+                        workspace.accountIcon = views.tool("user", account, BLUE, 21, login);
+                        bar.addView(workspace.accountIcon, ui.size(48, 48));
+                    } else {
+                        TextView accountEntry = ui.action(account, BLUE, login);
+                        accountEntry.setTextSize(14);
+                        accountEntry.setPadding(dp(7), 0, dp(7), 0);
+                        workspace.accountEntry = accountEntry;
+                        bar.addView(accountEntry, ui.size(-2, 48));
+                    }
                     bar.addView(views.tool("search", L10n.tr("搜索设备"), INK, 22,
                             () -> showWorkspace(WorkspaceViews.DEVICES, true)), ui.size(48, 48));
                     bar.addView(views.tool("plus", L10n.tr("添加设备"), INK, 24,
@@ -483,23 +514,24 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         lead.setClipToPadding(false);
         parent.addView(lead, ui.size(-1, -2));
         WorkspaceViews views = workspace.views;
-        String title = connectViewOnly ? L10n.tr("快速连接") + " · " + L10n.tr("仅观看") : L10n.tr("快速连接");
-        LinearLayout form = views.paperCard(lead, title, () -> connectionOptions(false));
+        LinearLayout form = views.connectPanel(lead, connectViewOnly, () -> connectionOptions(false),
+                value -> connectViewOnly = value);
         LinearLayout entry = row();
-        entry.setBackground(ui.background(SURFACE_SOFT, 12));
-        form.addView(entry, ui.size(-1, 48));
+        entry.setBackground(ui.background(SURFACE, 10));
+        form.addView(entry, ui.size(-1, 52));
         EditText editor = endpointInput();
         remote = editor;
         String initial = workspace.draft == null ? preferences.getString("lastRemote", "") : workspace.draft;
         editor.setText(formatId(initial));
         editor.setOnFocusChangeListener((view, focused) -> {
-            GradientDrawable shape = ui.background(focused ? SURFACE : SURFACE_SOFT, 12);
+            GradientDrawable shape = ui.background(SURFACE, 10);
             if (focused) shape.setStroke(dp(2), 0xFF99C5FF);
             entry.setBackground(shape);
         });
         editor.setOnEditorActionListener((view, action, event) -> {
             if (action != android.view.inputmethod.EditorInfo.IME_ACTION_GO) return false;
-            promptConnection(id());
+            if (id().isEmpty()) editor.setError(L10n.tr("请输入设备 ID、IP 或域名"));
+            else promptConnection(id());
             return true;
         });
         entry.addView(editor, new LinearLayout.LayoutParams(0, -1, 1));
@@ -509,10 +541,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
         clear.setVisibility(editor.length() == 0 ? View.GONE : View.VISIBLE);
         entry.addView(clear, ui.size(48, 48));
-        entry.addView(views.tool("arrow", L10n.tr("连接"), BLUE, 21, () -> {
-            if (id().isEmpty()) focusEntry(editor);
-            else promptConnection(id());
-        }), ui.size(50, 48));
+        TextView connect = ui.primary(L10n.tr("连接"), () -> {
+            if (id().isEmpty()) {
+                focusEntry(editor);
+                editor.setError(L10n.tr("请输入设备 ID、IP 或域名"));
+            } else promptConnection(id());
+        });
+        connect.setContentDescription(L10n.tr("连接"));
+        var connectLayout = ui.size(65, 48);
+        connectLayout.setMarginEnd(dp(2));
+        entry.addView(connect, connectLayout);
         editor.addTextChangedListener(new TextWatcher() {
             private boolean editing;
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -584,7 +622,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (add) {
             panel.addView(ui.action(L10n.tr("我的电脑"), BLUE, () -> {
                 sheet.dismiss();
-                accountPage.showFromHome(() -> home(""));
+                openWorkspaceAccount();
             }), ui.size(-1, -2));
         }
         ScrollView scroll = new ScrollView(this);
@@ -695,20 +733,23 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void profilePage(LinearLayout stack) {
         WorkspaceViews views = workspace.views;
         LinearLayout brand = row();
-        brand.setBackground(ui.background((SURFACE & 0x00FFFFFF) | 0xCC000000, 20));
+        ui.card(brand, 14);
         brand.setPadding(dp(15), dp(12), dp(15), dp(12));
         brand.setMinimumHeight(dp(92));
-        ImageView avatar = views.scenery(R.drawable.desk_island);
-        avatar.setBackground(ui.background(SURFACE, 26));
-        avatar.setClipToOutline(true);
-        brand.addView(avatar, ui.size(52, 52));
+        FrameLayout accountIcon = new FrameLayout(this);
+        accountIcon.setBackground(ui.background(SOFT_BLUE, 24));
+        accountIcon.addView(ui.icon("user", BLUE), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        brand.addView(accountIcon, ui.size(48, 48));
         LinearLayout names = column();
         names.setPadding(dp(14), 0, dp(6), 0);
-        names.addView(views.label(L10n.tr("千里目"), 18, INK, true));
+        workspace.profileName = views.label(accountPage.profileTitle(), 18, INK, true);
+        names.addView(workspace.profileName);
         ui.gap(names, 4);
-        names.addView(views.label(L10n.tr("个人空间"), 13, SECONDARY, false));
+        workspace.profileDetail = views.label("", 14, SECONDARY, false);
+        names.addView(workspace.profileDetail);
+        refreshAccountEntry();
         brand.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
-        brand.addView(views.pill(L10n.tr("体验指南"), this::workspaceHelp), ui.size(-2, 48));
+        brand.addView(ui.icon("next", SECONDARY), ui.size(19, 19));
         WorkspaceViews.command(brand, L10n.tr("账号中心"),
                 () -> accountPage.showFromHome(() -> showWorkspace(WorkspaceViews.PROFILE, false)));
         stack.addView(brand, ui.size(-1, -2));
@@ -730,6 +771,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         views.groupLabel(stack, L10n.tr("关于与数据"));
         LinearLayout tools = views.whitePanel();
+        views.entry(tools, "help", L10n.tr("体验指南"), this::workspaceHelp);
+        views.divider(tools);
         LinearLayout announcements = views.entry(tools, "envelope", L10n.tr("通知公告"), this::announcements);
         announcementBadge = text("", 11, true);
         announcementBadge.setTextColor(Color.WHITE);
@@ -790,10 +833,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (!browsing) {
             ui.gap(recentGrid, 6);
             LinearLayout recent = views.section(recentGrid, L10n.tr("最近连接"));
-            recent.addView(views.moreLink(L10n.tr("全部设备"), () -> showWorkspace(WorkspaceViews.DEVICES, true)));
             if (featured == null) {
-                views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("成功连接后，这里会显示最近的远程设备。"));
+                recent.addView(views.moreLink(L10n.tr("体验指南"), this::workspaceHelp));
+                views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("在电脑上打开千里目，输入电脑上显示的设备码或 IP 地址，再按提示完成验证。"));
             } else {
+                recent.addView(views.moreLink(L10n.tr("全部设备"), () -> showWorkspace(WorkspaceViews.DEVICES, true)));
                 addRecent(recentGrid, featured, true, false, R.drawable.desk_island);
             }
         }
@@ -877,7 +921,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             status.setMaxWidth(dp(190));
             details.addView(status, ui.size(-2, 48));
             details.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-            TextView computers = ui.action(L10n.tr("我的电脑"), BLUE, () -> accountPage.showFromHome(() -> home("")));
+            TextView computers = ui.action(L10n.tr("我的电脑"), BLUE, this::openWorkspaceAccount);
             computers.setTextSize(13);
             computers.setSingleLine();
             computers.setPadding(dp(9), 0, dp(9), 0);

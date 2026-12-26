@@ -819,14 +819,14 @@ int RunCaptureMode(
                  options.page == "main-password-tooltip") {
         const bool copy = options.page == "main-copy-tooltip";
         window->window().dispatch_pointer_move_event(slint::LogicalPosition(
-            slint::Point<float>{copy ? 349.0f : 330.0f,
+            slint::Point<float>{copy ? 379.0f : 382.0f,
                 window->get_minimum_window_height() - kHomeHeight +
                     kHomeCardsY + (copy ? 103.0f : 177.0f)}));
       } else if (options.page == "main-copy-released" ||
                  options.page == "main-copy-released-outside" ||
                  options.page == "main-keyboard-tab") {
         const auto copy_position = slint::LogicalPosition(slint::Point<float>{
-            349.0f, window->get_minimum_window_height() - kHomeHeight + kHomeCardsY + 103.0f});
+            379.0f, window->get_minimum_window_height() - kHomeHeight + kHomeCardsY + 103.0f});
         window->window().dispatch_pointer_move_event(copy_position);
         window->window().dispatch_pointer_press_event(
             copy_position, slint::PointerEventButton::Left);
@@ -973,25 +973,25 @@ bool VerifyWorkbenchActions() {
   window->on_connect_requested([&](slint::SharedString id) {
     if (id == "987 654 321") ++connections;
   });
-  click(185, kHomeCardsY + 103);
+  click(379, kHomeCardsY + 103);
   if (copies != 0) return failed("设备码为空时不可复制");
   window->set_local_id("862 459 731");
-  click(345, kHomeCardsY + 103);
-  click(246, kHomeCardsY + 177);
-  click(302, kHomeCardsY + 177);
-  click(330, kHomeCardsY + 177);
+  click(379, kHomeCardsY + 103);
+  click(298, kHomeCardsY + 177);
+  click(354, kHomeCardsY + 177);
+  click(382, kHomeCardsY + 177);
   if (copies != 1 || visibility_changes != 1 || refreshes != 1 ||
       !window->get_reset_password_open()) return failed("本机信息");
   window->set_reset_password_open(false);
   window->set_password_change_pending(true);
-  click(302, kHomeCardsY + 177);
-  click(330, kHomeCardsY + 177);
+  click(354, kHomeCardsY + 177);
+  click(382, kHomeCardsY + 177);
   if (refreshes != 1 || window->get_reset_password_open()) return failed("改密等待");
-  click(554, kHomeCardsY + 127);
+  click(551, kHomeCardsY + 133);
   if (!window->get_connect_view_only()) return failed("仅观看");
-  click(464, kHomeCardsY + 127);
+  click(476, kHomeCardsY + 133);
   if (window->get_connect_view_only()) return failed("远程控制");
-  click(640, kHomeCardsY + 127);
+  click(635, kHomeCardsY + 133);
   if (window->get_work_page() != 3 || connections) return failed("文件传输");
   click(50, 82);
   if (window->get_work_page() != 0) return failed("返回工作台");

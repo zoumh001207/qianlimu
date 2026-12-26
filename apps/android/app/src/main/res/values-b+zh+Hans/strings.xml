@@ -543,7 +543,7 @@
     <string name="text_50d10090631086ee" formatted="false">"请在服务器设置中填入千里目公网内测地址并保存，再回来选择电脑。"</string>
     <string name="text_6ea69d0a14d2a84f" formatted="false">"当前版本未配置千里目信令。仍可在首页输入局域网 IP 直连。"</string>
     <string name="text_59840952fd894719" formatted="false">"QQ 邮箱登录"</string>
-    <string name="text_098f301e7d78d9c5" formatted="false">"首次登录自动注册。用同一账号查看电脑，局域网直连无需登录。"</string>
+    <string name="text_098f301e7d78d9c5" formatted="false">"首次登录自动注册，局域网直连无需登录。"</string>
     <string name="text_4cf39a3df8cbf4cd" formatted="false">"在网页管理账号"</string>
     <string name="text_c362ccf46cfb1f80" formatted="false">"使用此服务登录 QQ 邮箱"</string>
     <string name="text_3a7b811935fd2887" formatted="false">"使用千里目官方服务"</string>

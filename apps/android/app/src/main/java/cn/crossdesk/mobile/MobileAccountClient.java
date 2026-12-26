@@ -200,9 +200,19 @@ final class MobileAccountClient {
         return new Grant(token, seconds, window);
     }
 
+    // 只归一化全角数字，不猜测或截断粘贴内容中的验证码。
+    static String normalDigits(String input) {
+        StringBuilder value = new StringBuilder(input.length());
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+            value.append(c >= '０' && c <= '９' ? (char) ('0' + c - '０') : c);
+        }
+        return value.toString();
+    }
+
     static String mailbox(String input) throws Failure {
         if (input == null) throw new Failure(0);
-        String value = input.trim().toLowerCase(Locale.ROOT);
+        String value = normalDigits(input.trim()).toLowerCase(Locale.ROOT);
         if (value.matches("[0-9]{5,12}")) value += "@qq.com";
         if (!value.matches("[a-z0-9][a-z0-9._+-]{0,63}@(qq\\.com|qianlimu\\.test)")) throw new Failure(0);
         return value;
