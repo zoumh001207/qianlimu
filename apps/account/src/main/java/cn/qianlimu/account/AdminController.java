@@ -70,15 +70,28 @@ class AdminController {
     @GetMapping("/users")
     Map<String, Object> users(HttpServletRequest req,
                               @RequestParam(defaultValue = "") String q,
+                              @RequestParam(defaultValue = "") String status,
                               @RequestParam(defaultValue = "0") int page,
                               @RequestParam(defaultValue = "20") int size) {
         admin(req);
+        if (!status.isBlank() && !"active".equals(status) && !"disabled".equals(status))
+            throw new Problem(400, "bad_status", "状态只能是 active 或 disabled");
         int pageSize = Math.min(Math.max(size, 1), 100);
         int offset = Math.max(page, 0) * pageSize;
         String like = "%" + q.trim() + "%";
-        String where = q.isBlank() ? "" :
-                " WHERE u.nickname LIKE ? OR u.public_id LIKE ? OR i.subject_key LIKE ?";
-        Object[] filter = q.isBlank() ? new Object[0] : new Object[]{like, like, like};
+        var clauses = new ArrayList<String>();
+        var values = new ArrayList<Object>();
+        if (!q.isBlank()) {
+            clauses.add("(u.nickname LIKE ? OR u.public_id LIKE ? OR i.subject_key LIKE ?)");
+            values.add(like);
+            values.add(like);
+            values.add(like);
+        }
+        if (!status.isBlank()) {
+            clauses.add("active".equals(status) ? "u.status='active'" : "u.status<>'active'");
+        }
+        String where = clauses.isEmpty() ? "" : " WHERE " + String.join(" AND ", clauses);
+        Object[] filter = values.toArray();
         long total = count("SELECT COUNT(DISTINCT u.id) FROM qlm_user u "
                 + "LEFT JOIN qlm_identity i ON i.user_id=u.id AND i.provider='email'" + where, filter);
         var args = new ArrayList<>(List.of(filter));
@@ -193,6 +206,16 @@ class AdminController {
     @DeleteMapping("/users/{id}")
     @Transactional
     Map<String, Object> delete(HttpServletRequest req, @PathVariable String id) {
+        return remove(req, id);
+    }
+
+    @PostMapping("/users/{id}/delete")
+    @Transactional
+    Map<String, Object> deleteByPost(HttpServletRequest req, @PathVariable String id) {
+        return remove(req, id);
+    }
+
+    private Map<String, Object> remove(HttpServletRequest req, String id) {
         var session = admin(req);
         if (id.equals(session.user())) throw new Problem(400, "self", "不能删除自己的管理员账号");
         accounts.lockUser(id);
