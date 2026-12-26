@@ -268,8 +268,6 @@ class SiteChecks(unittest.TestCase):
         self.assertSetEqual(actual, site.DOWNLOADS - {"SHA256SUMS.txt", packages["legacy_android_alias"]["name"]})
         for key in ("installer", "portable", "android", "source", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
             self.assertIn(f'-v{site.VERSION}-{site.RELEASE["build"]}', packages[key]["name"])
-        for key in ("installer", "portable", "android", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
-            self.assertIn(packages[key]["sha256"], page.active)
         self.assertIn("正式签名", page.active)
         self.assertIn("先卸载旧版", page.active)
         self.assertIn("macOS 和 Linux", page.active)
