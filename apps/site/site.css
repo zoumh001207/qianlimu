@@ -262,6 +262,9 @@ article ol:not(.steps) { list-style: none; padding-left: 0; counter-reset: artic
 article ol:not(.steps) > li { position: relative; padding-left: 44px; counter-increment: article-step; }
 article ol:not(.steps) > li + li { margin-top: 18px; }
 article ol:not(.steps) > li::before { content: counter(article-step); position: absolute; left: 0; top: .22em; width: 28px; height: 28px; display: grid; place-items: center; color: var(--blue); font: 600 .92rem/1 Georgia, serif; border: 1px solid #a9c1e5; border-radius: 50%; }
+article ol ol { margin-top: 12px; }
+article ol ol > li { padding-left: 36px; }
+article ol ol > li::before { width: 22px; height: 22px; font-size: .78rem; top: .28em; }
 article li + li { margin-top: 12px; }
 article ol, article ul { padding-left: 1.45em; }
 article ol li::marker, article ul li::marker { color: var(--blue); font-weight: 650; }
@@ -563,8 +566,8 @@ html { scroll-behavior: auto; }
 .downloads .editions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .downloads .editions-secondary { margin-top: 24px; }
 .downloads .editions section { min-width: 0; border-radius: 16px; box-shadow: 0 8px 24px -18px #224a7535; }
-.downloads .editions section > p { min-height: 3.7em; }
-.downloads .advisory { font-size: .89rem; line-height: 1.65; }
+.downloads .edition-role { color: var(--text); font-size: .96rem; line-height: 1.75; }
+.downloads .advisory { margin-top: 14px; font-size: .89rem; line-height: 1.65; }
 .release-actions, .release-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 /* 下载区以发丝线与说明分开并贴卡片底部，四平台按钮行对齐。 */
 .editions .release-actions { margin-top: auto; padding-top: 20px; border-top: 1px solid var(--line); }
@@ -580,9 +583,9 @@ html { scroll-behavior: auto; }
 .release-digest { margin-top: 6px; color: var(--muted); font-size: .88rem; }
 .release-digest summary { cursor: pointer; width: fit-content; min-height: 44px; padding-block: 6px; }
 .release-digest summary:hover { color: var(--blue); }
-.release-digest code, .release-sources code { display: block; overflow-wrap: anywhere; font: .82rem/1.65 ui-monospace, Consolas, monospace; }
+.release-digest code, .release-sources code { display: block; overflow-wrap: anywhere; font: .78rem/1.7 ui-monospace, Consolas, monospace; }
 .release-digest code:nth-of-type(odd) { margin-top: 12px; color: var(--ink); font-weight: 600; }
-.release-digest code:nth-of-type(even), .release-sources code { padding: 8px 10px; margin-top: 6px; border-radius: 7px; background: #f1f6fc; user-select: all; }
+.release-digest code:nth-of-type(even), .release-sources code { padding: 8px 10px; margin-top: 6px; border-radius: 7px; background: #f1f6fc; user-select: all; overflow-x: auto; white-space: nowrap; word-break: normal; }
 .previous-build { margin-top: 38px; padding-top: 30px; border-top: 1px solid var(--line); }
 .previous-build > p { color: var(--text); margin: 10px 0 6px; max-width: 46em; }
 .previous-build h2 { font-size: 1.3rem; }
@@ -594,11 +597,12 @@ html { scroll-behavior: auto; }
   .editions .release-actions .btn { flex: 1 1 auto; }
 }
 @media (max-width: 810px) {
-  .platform-jump { gap: 8px; margin-bottom: 20px; }
-  .platform-jump a { flex: 1 1 28%; padding-inline: 10px; font-size: .94rem; }
+  .platform-jump { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px; }
+  .platform-jump a { padding-inline: 10px; font-size: .94rem; }
   .downloads .editions { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .downloads .editions-secondary { margin-top: 18px; }
-  .downloads .editions section > p { min-height: 0; }
+  .downloads .edition-role { font-size: .93rem; }
   .release-tools { column-gap: 20px; }
   .downloads > .release-tools { margin-top: 24px; }
+  .release-digest code:nth-of-type(even), .release-sources code { white-space: normal; word-break: break-all; overflow-x: visible; }
 }
