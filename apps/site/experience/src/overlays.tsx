@@ -1,4 +1,4 @@
-import { isWebsite } from './data'
+import { clientDownloads, isWebsite } from './data'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
@@ -156,10 +156,9 @@ function DownloadDemo({ initial }: { initial?: OS }) {
   )
   const phone = os === 'iOS' || os === 'Android'
   const key = phone ? 'app' : 'pc'
-  const available = os === 'Windows' || os === 'macOS' || os === 'Linux' || os === 'Android'
+  const files = isWebsite ? clientDownloads[os] || [] : []
   return (
     <>
-      <p className="dialog-desc">选择平台，体验对应的界面。</p>
       <div className="choose-os">
         {systems.map((o) => (
           <button aria-pressed={o === os} key={o} onClick={() => choose(o)}>
@@ -169,20 +168,23 @@ function DownloadDemo({ initial }: { initial?: OS }) {
         ))}
       </div>
       <div className="dialog-actions">
+        {files.map((f, i) => (
+          <a
+            className={'btn ' + (i === 0 ? 'primary' : 'secondary')}
+            href={'/dl/' + f.file}
+            download
+            key={f.file}
+          >
+            <Download size={17} />
+            {os === 'Android' ? f.label : '下载' + f.label}
+          </a>
+        ))}
         <button className="btn secondary" onClick={() => go(key)}>
           在线体验
           <ArrowRight size={17} />
         </button>
-        {isWebsite && (
-          <a
-            className="btn primary"
-            href={available ? '/download/#' + os.toLowerCase() : '/download/'}
-          >
-            {available ? '下载 ' + os + ' 客户端' : '查看已发布的客户端'}
-            <ArrowUpRight size={16} />
-          </a>
-        )}
       </div>
+      {isWebsite && files.length === 0 && <p className="helper">iOS 版尚未发布，可先在线体验。</p>}
     </>
   )
 }

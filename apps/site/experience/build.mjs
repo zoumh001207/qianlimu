@@ -10,13 +10,25 @@ const file = (path) => (path === '/qianlimu.svg' ? '../../desktop/resources/bran
 const encode = async (path, mime) => 'data:' + mime + ';base64,' + (await readFile(path)).toString('base64')
 await mkdir('bundle', { recursive: true })
 await mkdir('demo', { recursive: true })
+const releases = JSON.parse(await read('../releases.json'))
+const dl = (key, label) => ({ label, file: releases.files[key].name })
+const downloads = {
+  Windows: [dl('portable', '便携版'), dl('installer', '安装版')],
+  macOS: [dl('mac_arm', 'Apple 芯片'), dl('mac_intel', 'Intel')],
+  Linux: [dl('linux_amd64', 'x86_64'), dl('linux_arm64', 'ARM64')],
+  Android: [dl('android', '下载 APK')],
+  iOS: [],
+}
 const options = {
   bundle: true,
   write: false,
   jsx: 'automatic',
   charset: 'utf8',
   legalComments: 'none',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    __QLM_DOWNLOADS__: JSON.stringify(downloads),
+  },
 }
 const preview = await build({
   ...options,

@@ -222,4 +222,7 @@ declare global {
   }
 }
 export const isWebsite = typeof window === 'undefined' || !window.orbitArt
+declare const __QLM_DOWNLOADS__: Record<string, { label: string; file: string }[]>
+export const clientDownloads: Record<string, { label: string; file: string }[]> =
+  typeof __QLM_DOWNLOADS__ !== 'undefined' ? __QLM_DOWNLOADS__ : {}
 export const art = (typeof window !== 'undefined' && window.orbitArt) || publicArt
