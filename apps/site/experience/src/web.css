@@ -780,8 +780,14 @@
   .hero-actions {
     margin-top: 23px;
     gap: 11px;
+    flex-direction: row;
+    width: 100%;
+    max-width: 420px;
   }
   .hero-actions .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
     font-size: clamp(13px, 3.65vw, 16px);
     min-height: 48px;
     gap: 6px;

@@ -819,10 +819,18 @@
   }
   .dialog-actions {
     gap: 9px;
+    flex-wrap: wrap;
   }
   .dialog-actions .btn {
+    flex: 1 1 40%;
     padding: 0 10px;
     font-size: 14px;
+    min-height: 48px;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .dialog-actions .btn:last-child:nth-child(3) {
+    flex-basis: 100%;
   }
   .choose-os {
     gap: 4px;
