@@ -14,6 +14,10 @@ ORIGIN = "http://127.0.0.1:18581"
 LABEL = "cn.qianlimu.task=upgrade-check"
 ID = re.compile("[a-f0-9]{64}")
 CREDENTIAL = re.compile("[A-Za-z0-9_-]{43}")
+MIGRATIONS = (
+    "V1__account.sql", "V2__identity_environment.sql", "V3__session_verification.sql",
+    "V4__device_receipt.sql", "V5__personal_computers.sql", "V6__user_status.sql",
+)
 
 
 def require(value, message):
@@ -28,11 +32,10 @@ def candidate(root, name):
 
 def compatible(before, after):
     require(all(after.get(key) == value for key, value in before.items()), "旧迁移已变化")
-    base = {"V1__account.sql", "V2__identity_environment.sql", "V3__session_verification.sql"}
-    receipt = base | {"V4__device_receipt.sql"}
-    target = receipt | {"V5__personal_computers.sql"}
-    require(set(after) == target, "演练只覆盖到 V5")
-    require(set(before) in (base, receipt, target), "基线服务包须已包含连续的 V1 至 V3 迁移")
+    # 旧包必须是已知迁移的连续前缀，避免把漏装中间版本当作正常升级。
+    require(set(after) == set(MIGRATIONS), "候选包须包含完整的 V1 至 V6 迁移")
+    require(len(before) >= 3 and set(before) == set(MIGRATIONS[:len(before)]),
+            "基线服务包须至少包含 V1 至 V3，后续迁移不得跳号")
 
 
 def baseline(upgrade, root, current, previous):
@@ -229,9 +232,10 @@ def exercise(backup, upgrade, previous, newer, check_expiry=False):
                 final, _ = new.request("me", cookie=cookie)
             require(len(final["devices"]) == (4 if check_expiry else 3) and len(final["sessions"]) == 4
                     and not any(s["pendingReceipt"] for s in final["sessions"]), "再升级后会话不完整")
-            require(backup.command(mysql, input=b"SELECT COUNT(*) FROM flyway_schema_history WHERE success=1;\n")
-                    .strip() == b"5", "数据库迁移次数异常")
-            print("通过  再升级后原浏览器与三台设备仍可用，五次迁移无重复", flush=True)
+            versions = backup.command(mysql, input=(
+                b"SELECT script FROM flyway_schema_history WHERE success=1 AND type='SQL' ORDER BY installed_rank;\n"))
+            require(versions.decode("ascii").splitlines() == list(MIGRATIONS), "数据库迁移顺序或次数异常")
+            print("通过  再升级后原浏览器与三台设备仍可用，V1 至 V6 迁移完整且无重复", flush=True)
     require(not backup.temporary_exists(database), "未释放演练数据库")
     print("通过  演练容器已释放，无外部网络或端口映射", flush=True)
 
@@ -255,7 +259,10 @@ def main():
         source, before = baseline(upgrade, root, options.current.lower(),
                                   options.from_rollback.lower() if options.from_rollback is not None else None)
         after = options.sha256.lower()
-        compatible(upgrade.inspect_jar(source, before), upgrade.inspect_jar(newer, after))
+        previous_schema = upgrade.inspect_jar(source, before)
+        target_schema = upgrade.inspect_jar(newer, after)
+        compatible(previous_schema, target_schema)
+        upgrade.compatible(previous_schema, target_schema)
         old, new = Path(tmp) / "previous.jar", Path(tmp) / "candidate.jar"
         upgrade.copy_checked(source, old, before, overwrite=True)
         upgrade.copy_checked(newer, new, after, overwrite=True)

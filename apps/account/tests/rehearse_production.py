@@ -67,7 +67,8 @@ class Client(rehearsal.Client):
 def exercise(expected):
     prod.directory()
     require(not prod.ENV.exists(), "只在未录入真实资料的独立演练目录执行")
-    upgrade.inspect_jar(upgrade.ACTIVE, expected)
+    migrations = upgrade.inspect_jar(upgrade.ACTIVE, expected)
+    rehearsal.compatible(migrations, migrations)
     common = prod.initial(HOST, "千里目隔离测试", "operator@qianlimu.invalid", rehearsal=True)
     mail = prod.with_qq(common, "qlm-test@qq.com", secrets.token_hex(12))
     both = prod.with_wechat(mail, "wx" + secrets.token_hex(8), secrets.token_hex(16))
@@ -102,8 +103,8 @@ def exercise(expected):
             require(sql("SELECT COUNT(*) FROM qlm_user") == b"0" and
                     sql("SELECT COUNT(*) FROM qlm_session") == b"0", "授权取消后不应产生身份或会话")
             print("启动校验通过", selected, "已验证主机名、服务开关及空用户状态", flush=True)
-        require(sql("SELECT COUNT(*) FROM flyway_schema_history WHERE success=1 AND type='SQL'") == b"5",
-                "演练迁移数异常")
+        versions = sql("SELECT script FROM flyway_schema_history WHERE success=1 AND type='SQL' ORDER BY installed_rank")
+        require(versions.decode("ascii").splitlines() == list(rehearsal.MIGRATIONS), "演练迁移顺序或次数异常")
     require(not backup.temporary_exists(database), "临时数据库未退出")
     print("正式模式演练完成，微信取消、重复回调和数据库迁移通过。临时服务和数据库已退出。")
 

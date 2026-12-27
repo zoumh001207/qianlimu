@@ -199,12 +199,19 @@ class RehearsalTests(unittest.TestCase):
         actual = {file.name: upgrade.digest(file) for file in migrations.glob("*.sql")}
         for name, digest in upgrade.ADDITIVE.items():
             self.assertEqual(actual[name], digest)
-        old = {k: v for k, v in actual.items() if not k.startswith("V5__")}
-        rehearsal.compatible(old, actual)
-        rehearsal.compatible({k: v for k, v in old.items() if not k.startswith("V4__")}, actual)
-        rehearsal.compatible(actual, actual)
+        self.assertEqual(set(actual), set(rehearsal.MIGRATIONS))
+        for count in range(3, 7):
+            previous = {k: actual[k] for k in rehearsal.MIGRATIONS[:count]}
+            rehearsal.compatible(previous, actual)
+            self.assertEqual(upgrade.compatible(previous, actual), list(rehearsal.MIGRATIONS[count:]))
+        old = {k: v for k, v in actual.items() if not k.startswith("V6__")}
+        gap = {k: v for k, v in actual.items() if not k.startswith("V5__")}
+        with self.assertRaises(upgrade.Refused):
+            upgrade.compatible(old, {**actual, "V6__user_status.sql": "modified"})
         for before, after in ((old, old), ({}, actual), (old, {**actual, "V1__account.sql": "modified"}),
-                              (old, {**actual, "V6__unexpected.sql": "new"})):
+                              (gap, actual), (old, gap), (actual, old),
+                              (actual, {**actual, "V6__user_status.sql": "modified"}),
+                              (old, {**actual, "V7__unexpected.sql": "new"})):
             with self.assertRaises(RuntimeError):
                 rehearsal.compatible(before, after)
 
