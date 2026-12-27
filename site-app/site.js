@@ -1,0 +1,214 @@
+'use strict';
+
+(() => {
+  // 老客户端在根路径带设备授权片段。切换栏目后也要检查当下的路径，避免误转其他页面上的同名锚点。
+  const account = new Set(['#activate', '#overview', '#computers', '#devices', '#security', '#activity',
+    '#wechat-bound', '#wechat-verified', '#wechat-bind-cancelled', '#wechat-verify-cancelled',
+    '#wechat-ok', '#wechat-login-cancelled', '#wechat-error', '#wechat-unavailable']);
+  function follow() {
+    if ((location.pathname !== '/' && location.pathname !== '/index.html') || !account.has(location.hash))
+      return false;
+    location.replace('/account/' + location.hash);
+    return true;
+  }
+  if (follow()) return;
+  window.addEventListener('hashchange', follow);
+
+  const header = document.querySelector('.mast');
+  // 新首页独立绘制，旧授权链接仍由上面的统一入口处理。
+  if (!header) return;
+  const menu = document.querySelector('.nav-button');
+  const nav = document.querySelector('#navigation');
+  const compact = window.matchMedia('(max-width: 860px)');
+  function setMenu(open) {
+    menu.hidden = !compact.matches;
+    menu.setAttribute('aria-expanded', String(open));
+    menu.setAttribute('aria-label', open ? '关闭导航' : '打开导航');
+    nav.hidden = compact.matches && !open;
+  }
+  const close = () => setMenu(false);
+  close();
+  compact.addEventListener('change', close);
+  menu.addEventListener('click', () => setMenu(nav.hidden));
+  nav.addEventListener('click', close);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && compact.matches && !nav.hidden) {
+      close();
+      menu.focus();
+    }
+  });
+  for (const event of ['click', 'focusin']) {
+    document.addEventListener(event, e => {
+      if (compact.matches && !nav.hidden && !header.contains(e.target)) close();
+    });
+  }
+  window.addEventListener('pageshow', close);
+
+  const notice = document.querySelector('.notice');
+  let noticeTimer;
+  function tell(message) {
+    clearTimeout(noticeTimer);
+    notice.textContent = message;
+    noticeTimer = setTimeout(() => { notice.textContent = ''; }, 3200);
+  }
+
+  // 正文节点会复用，表单模板和演示只在第一次展示时绑定事件。
+  function activate(root) {
+    // 只在用户点击后写入固定的公开邮箱或模板。权限不足时展示原文供手动复制。
+    for (const action of root.querySelectorAll('[data-template], [data-address]')) {
+      action.hidden = false;
+      action.addEventListener('click', async () => {
+        const draft = action.closest('.draft');
+        const target = draft ? draft.querySelector('.letter') : action.parentElement.querySelector('a');
+        const text = draft ? target.textContent : action.dataset.address;
+        try {
+          await navigator.clipboard.writeText(text);
+          tell(draft ? '邮件模板已复制，请在邮箱中核对后发送' : '客服邮箱已复制');
+        } catch {
+          if (draft) draft.querySelector('details').open = true;
+          const selection = window.getSelection();
+          if (selection) selection.selectAllChildren(target);
+          target.scrollIntoView({block: 'nearest'});
+          tell('浏览器未允许复制，请手动复制选中的文字');
+        }
+      });
+    }
+
+    // 演示只切换截图上的标记。禁用脚本时，原有的三段说明和原图链接仍可使用。
+    const tour = root.querySelector('[data-tour]');
+    if (tour) {
+      const titles = [...tour.querySelectorAll('.steps strong')];
+      const advance = tour.querySelector('[data-advance]');
+      const status = tour.querySelector('.demo-status');
+      let current = 0;
+      const controls = titles.map((title, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = title.textContent;
+        button.setAttribute('aria-describedby', 'detail-' + (index + 1));
+        title.nextElementSibling.id = 'detail-' + (index + 1);
+        title.replaceWith(button);
+        button.addEventListener('click', () => showStep(index));
+        return button;
+      });
+      function showStep(index) {
+        current = index;
+        tour.dataset.step = String(index + 1);
+        controls.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+        status.textContent = (index + 1) + ' / ' + controls.length + '　' + controls[index].textContent;
+        advance.querySelector('span').textContent = index === controls.length - 1 ? '重新演示' : '下一步';
+      }
+      advance.addEventListener('click', () => showStep((current + 1) % controls.length));
+      advance.hidden = false;
+      showStep(0);
+    }
+  }
+
+  // 滚动和展开事件只绑定一次，切换后只跟踪当前页面的目录。
+  let links = [];
+  let titles = [];
+  let active = -1;
+  let queued = false;
+  function refreshContents() {
+    links = [...document.querySelectorAll('.contents a')];
+    titles = links.map(link => document.getElementById(link.hash.slice(1)));
+    active = links.findIndex(link => link.hasAttribute('aria-current'));
+    queueMark();
+  }
+  function markSection() {
+    queued = false;
+    if (!links.length) return;
+    let index = 0;
+    titles.forEach((title, i) => {
+      if (title.getBoundingClientRect().top <= 128) index = i;
+    });
+    if (document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= 2)
+      index = titles.length - 1;
+    if (index === active) return;
+    if (active >= 0) links[active].removeAttribute('aria-current');
+    links[index].setAttribute('aria-current', 'location');
+    active = index;
+  }
+  function queueMark() {
+    if (!links.length || queued) return;
+    queued = true;
+    window.requestAnimationFrame(markSection);
+  }
+  window.addEventListener('scroll', queueMark, {passive: true});
+  window.addEventListener('resize', queueMark);
+  window.addEventListener('pageshow', queueMark);
+  document.addEventListener('toggle', queueMark, true);
+  activate(document);
+  refreshContents();
+
+  // 页面初次加载即有完整正文和普通链接。浏览器不支持模板或历史记录时沿用原生导航。
+  const templates = document.querySelectorAll('template[data-path]');
+  if (!templates.length || !window.history?.pushState || !templates[0].content) return;
+  const canonical = document.querySelector('link[rel="canonical"]');
+  const description = document.querySelector('meta[name="description"]');
+  const original = new URL(canonical.href);
+  let current = {
+    path: original.pathname, section: document.body.className, title: document.title,
+    description: description.content, main: document.getElementById('main'), ready: true,
+  };
+  const pages = new Map([[current.path, current]]);
+  for (const template of templates) {
+    const main = template.content.firstElementChild;
+    if (main?.tagName !== 'MAIN') return;
+    pages.set(template.dataset.path, {...template.dataset, main, ready: false});
+  }
+
+  // 始终只有一份正文挂在页面上，避免跨栏目同名锚点冲突。保留原始节点和展开状态。
+  function show(page) {
+    close();
+    if (current === page) return;
+    clearTimeout(noticeTimer);
+    notice.textContent = '';
+    current.main.replaceWith(page.main);
+    current = page;
+    document.body.className = page.section;
+    document.title = page.title;
+    description.content = page.description;
+    canonical.href = original.origin + page.path;
+    for (const item of nav.querySelectorAll('a')) {
+      if (item.pathname === page.path) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    }
+    if (!page.ready) {
+      activate(page.main);
+      page.ready = true;
+    }
+    refreshContents();
+  }
+
+  document.addEventListener('click', event => {
+    // 保留新标签页、下载、外链、邮箱、账号中心和当前页锚点的原生行为。
+    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey ||
+        event.metaKey || event.shiftKey) return;
+    const link = event.target.closest?.('a[href]');
+    if (!link || link.hasAttribute('download') || link.target || link.origin !== location.origin ||
+        link.search || link.getAttribute('href').startsWith('#')) return;
+    const page = pages.get(link.pathname);
+    if (!page || (link.pathname === '/' && account.has(link.hash))) return;
+    if (link.href !== location.href) {
+      // 部分浏览器会拒绝频繁写入历史记录，这时交还给原链接完成跳转。
+      try {
+        window.history.pushState(null, '', link.pathname + link.hash);
+      } catch {
+        return;
+      }
+    }
+    event.preventDefault();
+    show(page);
+    const target = link.hash && document.getElementById(link.hash.slice(1));
+    page.main.focus({preventScroll: true});
+    if (target) target.scrollIntoView({behavior: 'instant', block: 'start'});
+    else window.scrollTo({top: 0, left: 0, behavior: 'instant'});
+    queueMark();
+  });
+  window.addEventListener('popstate', () => {
+    // 先同步正文，浏览器再恢复该条历史记录的阅读位置。
+    const page = pages.get(location.pathname.replace(/\/index\.html$/, '/'));
+    if (page) show(page);
+  });
+})();
