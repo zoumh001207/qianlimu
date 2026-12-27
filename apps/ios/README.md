@@ -697,6 +697,13 @@ Validate a built bundle using:
 python3 apps/ios/scripts/verify_app_bundle.py /path/to/CrossDeskMobile.app
 ```
 
+For a release build using the bundled signaling profile, start with the pinned
+MiniRTC checkout and apply the [repository patch](../../.github/actions/minirtc-fork/srtp.patch)
+once, as described in the [RTC instructions](../rtc/README.md). The source check
+compares the entire dependency against that commit plus the patch and records
+the patch URL and SHA-256 in `SourceMetadata.json`. Extra edits, staged files or
+a different dependency revision fail the release check.
+
 For a release, first commit all application and submodule changes, regenerate
 notices for the committed dependency revision, and check out the intended
 version tag. Publish the tag and its referenced MiniRTC commit to the public repositories

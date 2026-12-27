@@ -178,6 +178,20 @@ jobs:
         if: hashFiles('scripts/version.py') != ''
         run: python3 scripts/version.py check client
 
+      - name: 核对 iOS 源码及 MiniRTC 补丁
+        if: hashFiles('apps/ios/tests/source_metadata_test.py') != ''
+        shell: bash
+        run: |
+          python3 -I -B apps/ios/tests/source_metadata_test.py
+          python3 -I -B apps/ios/scripts/prepare_source_metadata.py --output "$RUNNER_TEMP/qlm-source.json"
+          python3 -I -B - "$RUNNER_TEMP/qlm-source.json" <<'PY'
+          import hashlib, json, pathlib, sys
+          meta = json.loads(pathlib.Path(sys.argv[1]).read_bytes())
+          patch = pathlib.Path(".github/actions/minirtc-fork/srtp.patch")
+          if meta["isModified"] or meta["miniRTCPatch"]["sha256"] != hashlib.sha256(patch.read_bytes()).hexdigest():
+              raise SystemExit("本次签出的源码与固定补丁不匹配")
+          PY
+
       - name: 验证账号登录、会话生命周期与工作区布局
         if: hashFiles('apps/ios/tests/AccountSessionChecks.swift') != ''
         shell: bash
