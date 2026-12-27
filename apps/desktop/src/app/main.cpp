@@ -295,13 +295,12 @@ static int ExitForExistingInstance(
 static int RunApplication(int argc, char* argv[], bool login_launch) {
   // The instance guards are held before any configuration or logger is opened.
   auto path_manager = std::make_unique<crossdesk::PathManager>("QianLiMu");
+  // 配置中心在首次构造时就会写入设备码预设，不能等界面或日志系统顺带创建目录。
+  const auto cache_path = path_manager->GetCachePath();
+  path_manager->CreateDirectories(cache_path);
   crossdesk::InitLogger(path_manager->GetLogPath());
 
 #ifdef _WIN32
-#if CROSSDESK_PORTABLE
-  // The first configuration save runs before the GUI creates its cache.
-  path_manager->CreateDirectories(path_manager->GetCachePath());
-#endif
   crossdesk::get_logger()->info(
       "QianLiMu executable: {}",
       std::filesystem::path(crossdesk::platform::CurrentExecutablePath()).u8string());
@@ -318,8 +317,7 @@ static int RunApplication(int argc, char* argv[], bool login_launch) {
 #endif
 
   // Keep the startup configuration: loading it also repairs invalid settings.
-  auto config = std::make_unique<crossdesk::ConfigCenter>(
-      path_manager->GetCachePath() / "config.ini");
+  auto config = std::make_unique<crossdesk::ConfigCenter>(cache_path / "config.ini");
   bool enable_daemon = config->IsEnableDaemon();
 #if defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   if (!config->MigrateAutostart()) {

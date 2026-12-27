@@ -373,6 +373,31 @@ std::string SettingsManager::ActiveIdentity() const {
 }
 
 int SettingsManager::Load() {
+  // 首次运行没有身份缓存，初始化后会提前返回。配置中心的服务预设和用户偏好始终先同步到界面。
+  owner_.language_button_value_ = static_cast<int>(owner_.config_center_->GetLanguage());
+  owner_.video_encode_format_button_value_ =
+      owner_.config_center_->GetVideoEncodeFormatIndex();
+  owner_.enable_self_hosted_ = owner_.config_center_->IsSelfHosted();
+  owner_.enable_autostart_ = owner_.config_center_->IsEnableAutostart();
+  owner_.enable_daemon_ = owner_.config_center_->IsEnableDaemon();
+#if _WIN32 && CROSSDESK_PORTABLE
+  owner_.portable_service_prompt_suppressed_ =
+      owner_.config_center_->IsPortableServicePromptSuppressed();
+  owner_.portable_service_do_not_remind_ =
+      owner_.portable_service_prompt_suppressed_;
+#endif
+
+  const std::string saved_path =
+      owner_.config_center_->GetFileTransferSavePath();
+  CopyString(owner_.file_transfer_save_path_buf_, saved_path.c_str());
+  owner_.file_transfer_save_path_last_ = saved_path;
+
+  owner_.language_button_value_last_ = owner_.language_button_value_;
+  owner_.video_encode_format_button_value_last_ =
+      owner_.video_encode_format_button_value_;
+  owner_.enable_self_hosted_last_ = owner_.enable_self_hosted_;
+  owner_.enable_autostart_last_ = owner_.enable_autostart_;
+
   std::unique_lock<std::mutex> lock(cache_mutex_);
 
 #if defined(__linux__) && !defined(__OHOS__)
@@ -457,30 +482,6 @@ int SettingsManager::Load() {
   legacy_history_ =
       std::make_shared<Thumbnail>(owner_.cache_path_ + "/thumbnails/",
                                   owner_.aes128_key_, owner_.aes128_iv_);
-
-  owner_.language_button_value_ = static_cast<int>(owner_.config_center_->GetLanguage());
-  owner_.video_encode_format_button_value_ =
-      owner_.config_center_->GetVideoEncodeFormatIndex();
-  owner_.enable_self_hosted_ = owner_.config_center_->IsSelfHosted();
-  owner_.enable_autostart_ = owner_.config_center_->IsEnableAutostart();
-  owner_.enable_daemon_ = owner_.config_center_->IsEnableDaemon();
-#if _WIN32 && CROSSDESK_PORTABLE
-  owner_.portable_service_prompt_suppressed_ =
-      owner_.config_center_->IsPortableServicePromptSuppressed();
-  owner_.portable_service_do_not_remind_ =
-      owner_.portable_service_prompt_suppressed_;
-#endif
-
-  const std::string saved_path =
-      owner_.config_center_->GetFileTransferSavePath();
-  CopyString(owner_.file_transfer_save_path_buf_, saved_path.c_str());
-  owner_.file_transfer_save_path_last_ = saved_path;
-
-  owner_.language_button_value_last_ = owner_.language_button_value_;
-  owner_.video_encode_format_button_value_last_ =
-      owner_.video_encode_format_button_value_;
-  owner_.enable_self_hosted_last_ = owner_.enable_self_hosted_;
-  owner_.enable_autostart_last_ = owner_.enable_autostart_;
 
   LOG_INFO("Load settings from cache file");
   return 0;
