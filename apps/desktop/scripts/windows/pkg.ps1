@@ -75,8 +75,11 @@ $requiredFiles = @("QianLiMu.exe", "qianlimu_service.exe", "qianlimu_session_hel
     "qianlimu_privacy_cursor_helper.exe", "qianlimu_privacy_window.dll", "slint_cpp.dll", "wgc_plugin.dll")
 if (!$Portable) { $requiredFiles += @("qianlimu_updater.exe", "qianlimu_unlock.dll") }
 $payload = @(foreach ($name in $requiredFiles) { Join-Path $releaseDir $name })
-$payload += @(Get-ChildItem -LiteralPath $releaseDir -File -Filter "*.dll" |
-    Where-Object { $_.Name -notin $requiredFiles } | ForEach-Object FullName)
+# 两种版本共用构建目录。便携版只收录明确列出的运行库，避免带入上次构建的安装版组件。
+if (!$Portable) {
+  $payload += @(Get-ChildItem -LiteralPath $releaseDir -File -Filter "*.dll" |
+      Where-Object { $_.Name -notin $requiredFiles } | ForEach-Object FullName)
+}
 $expectedMachine = if ($Arch -eq "x86") { 0x014c } else { 0x8664 }
 foreach ($file in $payload) {
   $reader = [System.IO.BinaryReader]::new([System.IO.File]::OpenRead($file))
@@ -117,6 +120,21 @@ if ($Portable) {
   $temporary = Join-Path (Split-Path -Parent $archive) ("portable-" + [guid]::NewGuid() + ".zip")
   try {
     Compress-Archive -LiteralPath $payload -DestinationPath $temporary
+    # 交付前回读压缩包，检查根目录程序清单及跨平台解压需要的路径格式。
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $packed = [System.IO.Compression.ZipFile]::OpenRead($temporary)
+    try {
+      $entries = @($packed.Entries | ForEach-Object { $_.FullName })
+      if ($entries -match '\\') {
+        throw "压缩包内包含反斜杠路径，请使用 PowerShell 7 重新打包。"
+      }
+      $programs = @($entries | Where-Object { $_ -match '^[^/]+\.(exe|dll)$' })
+      if (Compare-Object -ReferenceObject $requiredFiles -DifferenceObject $programs -CaseSensitive) {
+        throw "便携包的程序清单与预期不一致。"
+      }
+    } finally {
+      $packed.Dispose()
+    }
     Move-Item -LiteralPath $temporary -Destination $archive -Force
   } finally {
     if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary }
