@@ -15,6 +15,11 @@ const only = process.argv.slice(2)
 const suites = {
   async desktop(p) {
     const { btn, click, shot, wait, fill, expectText, end, open, hidden } = api(p)
+    test(
+      (await p.locator('main > #web-help:last-child').count()) === 1 &&
+        (await p.getByRole('button', { name: '下载客户端', exact: true }).count()) === 1,
+      '离线首页保留首屏下载，常见问题后直接显示页脚',
+    )
     await click('产品功能')
     await wait(380)
     await shot('web-features')

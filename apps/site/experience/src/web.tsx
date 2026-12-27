@@ -325,24 +325,6 @@ export function Site() {
             ))}
           </div>
         </section>
-        <section className="download-strip">
-          <div className="web-wrap">
-            <div>
-              <h2>开始第一次连接</h2>
-              <p>在两台设备上打开千里目，按提示完成授权。</p>
-            </div>
-            {isWebsite && (
-              <a href="/guide/" className="quick-start link">
-                阅读使用教程
-                <ArrowUpRight size={18} />
-              </a>
-            )}
-            <button className="btn primary" onClick={() => setModal({ type: 'download' })}>
-              <Download size={20} />
-              下载客户端
-            </button>
-          </div>
-        </section>
       </main>
       <footer className="web-wrap site-footer">
         <Brand small />

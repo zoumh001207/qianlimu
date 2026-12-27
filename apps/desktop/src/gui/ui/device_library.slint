@@ -90,17 +90,22 @@ export component FilterLink inherits WorkbenchButton {
 
 export component LibraryPreview inherits Rectangle {
     in property <RecentConnection> device;
-    in property <int> index;
     in property <bool> tile;
-    background: #e9f1ff; border-radius: root.tile ? 10px : 4px; clip: true;
-    Image {
-        source: root.device.has-thumbnail ? root.device.thumbnail :
-            !root.device.lan && !root.device.online && !root.device.connected ? @image-url("../../../resources/brand/desk-wave-color.png")
-            : root.index == 0 || root.device.platform == "macos" ? @image-url("../../../resources/brand/desk-island.png")
-            : @image-url("../../../resources/brand/desk-peak.png");
+    background: white; border-radius: root.tile ? 10px : 4px; clip: true;
+    // 只显示设备实际保存的桌面。无缩略图时，列表和最近连接共用同一个设备图标。
+    if root.device.has-thumbnail: Image {
+        source: root.device.thumbnail;
         width: parent.width; height: parent.height; image-fit: cover; accessible-role: none;
     }
-    if !root.tile: Rectangle {
+    if !root.device.has-thumbnail: Image {
+        width: min(42px, parent.height * 0.82, parent.width * 0.65); height: self.width;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        source: root.device.platform == "android" || root.device.platform == "ios" || root.device.platform == "harmonyos"
+            ? @image-url("icons/nav-devices.svg") : @image-url("icons/recent-laptop.svg");
+        colorize: root.device.lan || root.device.online || root.device.connected ? #466691 : #8292a9;
+        accessible-role: none;
+    }
+    if !root.tile && root.device.has-thumbnail: Rectangle {
         width: parent.width; height: parent.height; border-radius: 4px;
         border-width: 1px; border-color: #182945;
     }
@@ -164,17 +169,14 @@ export component DeviceLibrary inherits Rectangle {
         clicked => { root.add(); }
     }
     if !root.synced && root.devices.length == 0: FlatSurface {
-        x: 0px; y: root.body-y; width: parent.width; height: min(200px, parent.height - self.y);
+        x: 0px; y: root.body-y; width: parent.width; height: min(112px, parent.height - self.y);
         border-radius: 14px; clip: true;
         Image {
-            width: parent.width; height: parent.height; image-fit: cover;
-            source: @image-url("../../../resources/brand/desk-island.png"); accessible-role: none;
-        }
-        Rectangle {
-            background: @linear-gradient(95deg, #f3f8ff 0%, #f3f8ffed 34%, #f3f8ff00 75%);
+            x: 24px; y: (parent.height - self.height) / 2; width: 36px; height: 36px;
+            source: @image-url("icons/nav-devices.svg"); colorize: #6b88b0; accessible-role: none;
         }
         Text {
-            x: 28px; width: parent.width * 0.55; height: parent.height;
+            x: 80px; width: max(0px, parent.width - self.x - 24px); height: parent.height;
             text: root.query != "" ? WorkspaceStrings.no-match : root.filter == 2 ? WorkspaceStrings.no-favorites
                 : root.filter == 1 ? WorkspaceStrings.no-match : WorkspaceStrings.no-records;
             font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; wrap: word-wrap; vertical-alignment: center;
@@ -213,9 +215,9 @@ export component DeviceLibrary inherits Rectangle {
                     y: root.tile ? 1px : (parent.height - self.height) / 2 - 3px;
                     width: root.tile ? parent.width - 2px : root.small ? 41px : 56px;
                     height: root.tile ? 112px : root.small ? 26px : 35px;
-                    device: pc; index: i; tile: root.tile; accessible-role: none;
+                    device: pc; tile: root.tile; accessible-role: none;
                 }
-                if !root.tile: Rectangle {
+                if !root.tile && pc.has-thumbnail: Rectangle {
                     x: preview.x + preview.width / 2 - 8px; y: preview.y + preview.height + 2px;
                     width: 16px; height: 2px; border-radius: 1px; background: #c9d2e0;
                 }

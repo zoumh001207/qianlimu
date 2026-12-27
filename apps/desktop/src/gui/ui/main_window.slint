@@ -1903,9 +1903,8 @@ export component MainWindow inherits Window {
                     x: root.narrow-rail ? (parent.width - self.width) / 2 : root.spacious-workspace ? 8px : 2px; y: (parent.height - self.height) / 2;
                     width: root.full-workspace ? 42px : root.spacious-workspace ? 36px : 26px;
                     height: self.width; border-radius: self.width / 2; clip: true;
-                    background: account-button.known ? #dce8ff : #e3ebf7;
                     Image {
-                        width: parent.width * 0.56; height: self.width;
+                        width: parent.width * 0.68; height: self.width;
                         x: (parent.width - self.width) / 2; y: self.x;
                         source: @image-url("icons/home-account.svg");
                         colorize: account-button.known ? WorkbenchStyle.accent-deep : #47617e;
@@ -2040,25 +2039,7 @@ export component MainWindow inherits Window {
                 x: 0px; y: 0px; z: 2;
                 width: (parent.width - root.card-gap) / 2; height: parent.height;
                 outline-enabled: false; border-radius: root.full-workspace ? 15px : 12px;
-                background: #102747;
-                // 保持本机凭据区域的对比度，背景图不承载任何文字或连接状态。
-                Rectangle {
-                    width: parent.width; height: parent.height; border-radius: parent.border-radius; clip: true;
-                    Image {
-                        width: parent.width; height: parent.height;
-                        source: @image-url("../../../resources/brand/desk-peak.png");
-                        image-fit: cover; accessible-role: none;
-                    }
-                    Rectangle {
-                        background: @linear-gradient(106deg, #091f41fd 0%, #102e58e8 48%, #134379a8 100%);
-                    }
-                    Rectangle {
-                        x: -parent.border-radius; y: self.x;
-                        width: parent.width + 2 * parent.border-radius; height: parent.height + 2 * parent.border-radius;
-                        border-radius: 2 * parent.border-radius; border-width: parent.border-radius;
-                        border-color: white;
-                    }
-                }
+                background: #174bb5;
                 local-heading := Text {
                     x: root.card-inset; y: root.full-workspace ? 25px + root.actions-extra * 0.16 : 16px; height: 28px;
                     width: availability.x - self.x - 8px;
@@ -2654,7 +2635,6 @@ export component MainWindow inherits Window {
                 width: parent.width - root.gutter * 2;
                 height: root.work-page == 2 ? min(parent.height - self.y - 12px, max(1, root.recent-connections.length) * 85px + 2px) :
                     min(parent.height - self.y - 2px, root.recent-card-height + 18px);
-                // 仅在有设备时保留滚动区域的浅色底板。
                 background: white;
                 outline-enabled: root.work-page == 2 && root.recent-connections.length > 0;
                 outline-color: UiSurface.edge;
@@ -2662,10 +2642,8 @@ export component MainWindow inherits Window {
                 clip: true;
 
                 if root.recent-connections.length == 0: WorkbenchCard {
-                    x: 0px; y: 0px; width: parent.width; height: min(root.recent-card-height, parent.height);
-                    outline-color: #dbe5f6;
+                    x: 0px; y: 0px; width: parent.width; height: min(112px, parent.height);
                     clip: true;
-                    background: #f6f9fd;
                     // 空状态不模拟真实桌面，提供能直接打开操作说明的入口。
                     Image {
                         x: 24px; y: (parent.height - self.height) / 2;
@@ -2709,10 +2687,10 @@ export component MainWindow inherits Window {
                         private property <length> details-x: parent.width * 0.48;
                         private property <length> details-end: parent.width - (entry.incoming ? 22px : 155px);
                         LibraryPreview {
-                            x: 24px; y: 23px; width: 56px; height: 35px; device: entry; index: i;
+                            x: 24px; y: 23px; width: 56px; height: 35px; device: entry;
                             accessible-role: none;
                         }
-                        Rectangle { x: 44px; y: 60px; width: 16px; height: 2px; border-radius: 1px; background: #c9d2e0; }
+                        if entry.has-thumbnail: Rectangle { x: 44px; y: 60px; width: 16px; height: 2px; border-radius: 1px; background: #c9d2e0; }
                         Text {
                             x: 96px; y: 19px; height: 22px; width: max(0px, line.details-x - self.x - 12px);
                             text: entry.display-name != "" ? entry.display-name : entry.remote-id;
@@ -2805,34 +2783,23 @@ export component MainWindow inherits Window {
                             background: white;
                             clip: true;
 
-                            device-preview := Rectangle {
+                            Rectangle {
                                 x: 0px;
                                 y: 0px;
                                 width: parent.width;
                                 height: root.recent-preview-height;
-                                private property <bool> dimmed: !connection.incoming && !connection-card.available;
                                 background: white;
-                                if connection.has-thumbnail: Image {
-                                    width: parent.width;
-                                    height: parent.height;
-                                    source: connection.thumbnail;
-                                    image-fit: cover;
-                                    // 即使设备离线，也保留最近一次的桌面缩略图。
-                                    opacity: connection-card.available ? 1 : 0.64;
-                                }
-                                // 缺少缩略图时使用设备图形和系统名，给左右上角的状态与菜单保留空间。
-                                if !connection.has-thumbnail: Image {
-                                    width: parent.width; height: parent.height; image-fit: cover;
-                                    source: device-preview.dimmed ? @image-url("../../../resources/brand/desk-wave.png")
-                                        : index == 0 || connection.platform == "macos" ? @image-url("../../../resources/brand/desk-island.png")
-                                        : @image-url("../../../resources/brand/desk-peak.png");
-                                    opacity: device-preview.dimmed ? 0.83 : 1;
+                                if !connection.incoming || connection.has-thumbnail || connection.last-connected == "": LibraryPreview {
+                                    width: parent.width; height: parent.height;
+                                    device: connection; tile: true; border-radius: 0px;
+                                    opacity: connection.has-thumbnail && !connection-card.available ? 0.64 : 1;
                                     accessible-role: none;
                                 }
                                 if connection.incoming && connection.last-connected != "": Text {
-                                    x: 8px; y: 47px; width: parent.width - 16px; height: 20px;
+                                    x: 8px; y: (parent.height - self.height) / 2; width: parent.width - 16px; height: 20px;
                                     text: connection.last-connected;
-                                    color: white; font-size: 13px; horizontal-alignment: center;
+                                    color: connection.has-thumbnail ? white : WorkbenchStyle.muted-text;
+                                    font-size: 13px; horizontal-alignment: center;
                                     vertical-alignment: center; overflow: elide;
                                 }
                                 if !connection.incoming: Rectangle {

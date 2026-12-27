@@ -44,6 +44,10 @@ try {
   }
   await p.goto(url)
   await capture('home')
+  // 保留首屏下载和帮助区教程，常见问题之后直接进入页脚。
+  assert.equal(await button('下载客户端').count(), 1)
+  assert.equal(await p.locator('#web-help a.link').getAttribute('href'), '/guide/')
+  assert.equal(await p.locator('main + footer.site-footer').count(), 1)
   const accountLink = p.getByRole('link', { name: /^登录账号.*新窗口打开/ })
   await p.locator('.demo-modes').getByRole('button', { name: '仅观看' }).click()
   await p.locator('.demo-screen').click()
@@ -58,6 +62,11 @@ try {
   await button('体验 PC 客户端').click()
   await p.waitForSelector('.pc-window')
   await capture('pc')
+  assert.equal(
+    await p.locator('.profile-chip .avatar img, .local-info .connection-art, .card-image .wallpaper').count(),
+    0,
+  )
+  assert.equal(await p.locator('.card-image .device-glyph').count(), 3)
   assert.equal(await accountLink.getAttribute('href'), '/account/')
   assert.equal(await accountLink.getAttribute('target'), '_blank')
   await button('手机 App').click()
@@ -195,6 +204,7 @@ try {
   ]) {
     await p.setViewportSize({ width, height })
     await capture('home-' + width)
+    assert.equal(await p.locator('main > #web-help:last-child').count(), 1)
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
   // 官网只读会话提示，广播不能授予登录状态。在线演示仍然使用示例设备。

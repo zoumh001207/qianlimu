@@ -8,6 +8,7 @@ import {
   FileText,
   Folder,
   Image as ImageIcon,
+  Laptop,
   LayoutGrid,
   Mail,
   Monitor,
@@ -112,6 +113,15 @@ export function Avatar() {
   )
 }
 export function DeviceThumb({ d }: { d: Device }) {
+  const { client } = useOrbit()
+  // 电脑端的演示设备没有保存桌面截图，列表和卡片都显示设备图标。
+  if (client === 'pc') {
+    return (
+      <span className="device-thumb device-glyph" aria-hidden="true">
+        <Laptop />
+      </span>
+    )
+  }
   return (
     <span className={'device-thumb ' + (d.local ? 'laptop' : '')}>
       <span>

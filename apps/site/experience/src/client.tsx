@@ -39,7 +39,7 @@ import {
   Tool,
   TransferHub,
 } from './common'
-import { DeviceThumb, Mark, OSIcon, Scenery } from './art'
+import { DeviceThumb, Mark, OSIcon } from './art'
 import { cleanID, formatID, isWebsite, matchesDevice, type Device } from './data'
 import { useOrbit } from './state'
 import { Remote } from './remote'
@@ -112,7 +112,6 @@ export function LocalInfo() {
   }
   return (
     <div className="local-info">
-      <Scenery pic="peak" className="connection-art" />
       <div className="local-heading">
         <h2>本机信息</h2>
         <button

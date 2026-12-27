@@ -413,6 +413,20 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       return false;
     }
     if (start.width == 1440) {
+      // 设备尚未保存缩略图时只画图标；保存后应显示本机的实际预览，删除后不能留下旧画面。
+      const auto empty_preview = screen.Region(300, 488, 48, 40);
+      if (!Check(screen.Light(315, 505), "无缩略图的设备不应显示预设壁纸")) return false;
+      slint::SharedPixelBuffer<slint::Rgba8Pixel> snapshot(32, 18);
+      for (auto& pixel : snapshot) pixel = {0, 0, 0, 255};
+      auto captured = devices;
+      captured[0].thumbnail = slint::Image(std::move(snapshot));
+      captured[0].has_thumbnail = true;
+      main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>(captured));
+      screen.Settle();
+      if (!Check(screen.Black(315, 505), "有缩略图时应保留设备画面")) return false;
+      main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>(devices));
+      screen.Settle();
+      if (!Check(screen.Region(300, 488, 48, 40) == empty_preview, "移除缩略图后应恢复无图状态")) return false;
       // 使用工作区内的真实点击区域验证按钮，回调只记录事件，不操作测试机的窗口。
       int minimized = 0, toggled = 0, closed = 0, gallery = 0;
       main->on_minimize_main_window([&] { ++minimized; });
@@ -552,8 +566,17 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       main->set_id_connections_blocked(true);
       main->set_signal_connected(false);
       main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>());
+      main->set_library_total(0);
+      main->set_library_online(0);
+      main->set_library_favorites(0);
       screen.Settle();
-      if (!SaveWorkspace(screen, key + "-empty")) return false;
+      if (!Check(screen.Light(835, 475) && screen.Light(900, 517), "最近连接空状态不应出现风景图") ||
+          !SaveWorkspace(screen, key + "-empty")) return false;
+      main->set_work_page(1);
+      screen.Settle();
+      if (!Check(screen.Light(835, 212) && screen.Light(960, 247), "设备列表空状态不应出现风景图") ||
+          !SaveWorkspace(screen, key + "-devices-empty")) return false;
+      main->set_work_page(0);
       main->set_account_origin("https://qlm.zoumh.com");
       main->set_account_open(true);
       screen.Settle();

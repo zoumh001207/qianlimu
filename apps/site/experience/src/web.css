@@ -615,8 +615,7 @@
 .scene-tabs,
 .scenario,
 .help,
-.site-footer,
-.download-strip .web-wrap {
+.site-footer {
   display: flex;
   align-items: center;
 }
@@ -667,15 +666,13 @@
   line-height: 1.4;
 }
 .scenario p,
-.faq p,
-.download-strip p {
+.faq p {
   line-height: 1.86;
   color: var(--mid);
   font-size: 16px;
 }
 .scenario .link,
-.help .link,
-.quick-start {
+.help .link {
   font-size: 16px;
   margin-top: 22px;
   min-height: 44px;
@@ -719,31 +716,8 @@
 .faq p {
   padding: 0 35px 25px 0;
 }
-.download-strip {
-  background: var(--night);
-  color: #fff;
-}
-.download-strip .web-wrap {
-  gap: 32px;
-  padding-block: clamp(48px, 5vw, 84px);
-}
-.download-strip .web-wrap > div {
-  margin-right: auto;
-}
-.download-strip p {
-  margin-top: 12px;
-  color: #bfcde5;
-}
-.download-strip .quick-start {
-  color: #dfecff;
-  margin: 0;
-}
-.download-strip .btn {
-  min-height: 52px;
-  padding-inline: 26px;
-  font-size: 16px;
-}
 .site-footer {
+  border-top: 1px solid var(--stroke);
   padding-block: 32px;
   gap: 28px;
   color: var(--mid);
@@ -980,9 +954,6 @@
   .help .link {
     margin-top: 12px;
   }
-  .download-strip .web-wrap {
-    gap: 20px;
-  }
   .site-footer {
     gap: 18px;
   }
@@ -1161,24 +1132,6 @@
   }
   .faq p {
     padding-right: 12px;
-  }
-  .download-strip .web-wrap {
-    flex-wrap: wrap;
-  }
-  .download-strip .web-wrap > div {
-    width: 100%;
-  }
-  .download-strip p {
-    font-size: 15px;
-  }
-  .download-strip .quick-start {
-    order: 3;
-    font-size: 14px;
-  }
-  .download-strip .btn {
-    font-size: 15px;
-    min-height: 48px;
-    padding-inline: 18px;
   }
   .site-footer {
     flex-wrap: wrap;

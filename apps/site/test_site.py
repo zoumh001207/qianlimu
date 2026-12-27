@@ -90,6 +90,8 @@ class SiteChecks(unittest.TestCase):
                               if "data-tour" in attrs]), 1)
         for phrase in ("千里目首页", "随时回到", "你的电脑", "在线体验", "下载客户端", "账号登录"):
             self.assertIn(phrase, html)
+        self.assertNotIn("开始第一次连接", html)
+        self.assertIn(("a", "/guide/"), home.refs)
         self.assertNotIn("下载体验版", html)
         self.assertNotIn("关于本演示", html)
         self.assertNotIn("这个原型", html)

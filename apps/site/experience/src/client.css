@@ -190,6 +190,14 @@
   padding: 19px 8px 3px;
   text-align: left;
 }
+.profile-chip .avatar {
+  background: transparent;
+  color: #47617e;
+}
+.profile-chip .avatar svg {
+  width: 28px;
+  height: 28px;
+}
 .profile-chip > span:nth-child(2) {
   display: flex;
   flex-direction: column;
@@ -280,12 +288,10 @@
   gap: 10px;
 }
 .local-info {
-  background: #102a50;
+  background: #174bb5;
   color: #fff;
-  isolation: isolate;
   overflow: hidden;
 }
-.local-info .connection-art,
 .app-quick .connection-art {
   position: absolute;
   z-index: -2;
@@ -295,7 +301,6 @@
   object-fit: cover;
   object-position: 40% 47%;
 }
-.local-info::before,
 .app-quick::before {
   content: '';
   position: absolute;
@@ -641,6 +646,24 @@
   width: 100%;
   height: clamp(106px, 14.7vh, 150px);
   overflow: hidden;
+}
+.pc-window .card-image {
+  border: 1px solid var(--stroke);
+  border-radius: 15px 15px 0 0;
+}
+.device-thumb.device-glyph {
+  filter: none;
+  color: #466691;
+}
+.device-thumb.device-glyph::after {
+  content: none;
+}
+.card-image .device-glyph svg {
+  width: 42px;
+  height: 42px;
+}
+.offline .device-thumb.device-glyph {
+  color: #8292a9;
 }
 .card-image .wallpaper {
   transition: transform 0.44s var(--smooth);
