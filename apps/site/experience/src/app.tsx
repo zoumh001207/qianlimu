@@ -162,20 +162,26 @@ function AppQuick() {
   )
 }
 function DeviceHome() {
-  const { devices, state, setModal, draft } = useOrbit()
+  const { devices, state, setModal, draft, close, toast } = useOrbit()
   const [searching, setSearching] = useState(false)
   const [filter, setFilter] = useState(false)
   const [keyword, setKeyword] = useState('')
   const searchButton = useRef<HTMLButtonElement>(null)
   const first =
     devices.find((d) => d.id === state.events[0]?.host && d.online) ||
-    devices.find((d) => d.favorite && d.online) ||
+    devices.find((d) => !d.savedOnly && d.favorite && d.online) ||
     devices[0]
   const visible = devices
     .filter((d) => (searching ? matchesDevice(d, keyword) : d.id !== first.id))
     .filter((d) => !filter || d.online)
   function openSearch() {
     setSearching(true)
+  }
+  function afterSave() {
+    setKeyword('')
+    setFilter(false)
+    close()
+    toast('已保存设备，首次连接时需要验证')
   }
   function closeSearch() {
     setSearching(false)
@@ -220,7 +226,7 @@ function DeviceHome() {
           >
             <Search size={22} />
           </button>
-          <Tool label="添加设备" onClick={() => setModal({ type: 'add' })}>
+          <Tool label="添加设备" onClick={() => setModal({ type: 'add', onSaved: afterSave })}>
             <Plus size={26} />
           </Tool>
         </div>

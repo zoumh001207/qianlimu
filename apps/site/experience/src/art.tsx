@@ -20,7 +20,7 @@ import {
   Settings,
   ShieldCheck,
 } from 'lucide-react'
-import { art, type Device, type Picture, type RemoteFile } from './data'
+import { art, offID, type Device, type Picture, type RemoteFile } from './data'
 import { useOrbit } from './state'
 
 export function Mark({ size = 38 }: { size?: number }) {
@@ -113,20 +113,11 @@ export function Avatar() {
   )
 }
 export function DeviceThumb({ d }: { d: Device }) {
-  const { client } = useOrbit()
-  // 电脑端的演示设备没有保存桌面截图，列表和卡片都显示设备图标。
-  if (client === 'pc') {
-    return (
-      <span className="device-thumb device-glyph" aria-hidden="true">
-        <Laptop />
-      </span>
-    )
-  }
+  // 设备列表没有真实截图，电脑端和手机端均用设备图标，风景图只在模拟桌面中显示。
+  const Icon = d.local || d.id === offID ? Laptop : Monitor
   return (
-    <span className={'device-thumb ' + (d.local ? 'laptop' : '')}>
-      <span>
-        <Scenery pic={d.pic} />
-      </span>
+    <span className="device-thumb device-glyph" aria-hidden="true">
+      <Icon />
     </span>
   )
 }

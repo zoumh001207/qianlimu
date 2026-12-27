@@ -25,7 +25,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { Avatar, Brand, DeviceThumb, FileGlyph, FolderArt, OSIcon, Scenery } from './art'
+import { Avatar, Brand, DeviceThumb, FileGlyph, FolderArt, OSIcon } from './art'
 import {
   type Device,
   isWebsite,
@@ -189,7 +189,7 @@ export function More({ device: d }: { device: Device }) {
   )
 }
 export function DeviceCard({ device: d, large = false }: { device: Device; large?: boolean }) {
-  const { request, state, draft, client } = useOrbit()
+  const { request, state, draft } = useOrbit()
   const connectLabel = draft.mode === 'view' ? '仅观看' : '立即连接'
   const status = d.local && !state.prefs.allow ? '已关闭连接' : d.online ? '在线' : '离线'
   return (
@@ -201,7 +201,7 @@ export function DeviceCard({ device: d, large = false }: { device: Device; large
           (d.online ? '连接' : '唤醒') + d.name + '，' + status + ' ' + (d.online ? connectLabel : '唤醒设备')
         }
       >
-        {client === 'pc' ? <DeviceThumb d={d} /> : <Scenery pic={d.pic} />}
+        <DeviceThumb d={d} />
         <Online device={d} />
         <span className="connect-hover">
           <span>

@@ -399,9 +399,8 @@
 }
 .mobile-app .card-image {
   height: clamp(116px, 35cqw, 151px);
-}
-.mobile-app .card-image .wallpaper {
-  object-position: 50% 53%;
+  background: #f3f7ff;
+  border-bottom: 1px solid var(--stroke);
 }
 .mobile-app .card-image .status-tag {
   font-size: 12px;

@@ -287,22 +287,25 @@ class SiteChecks(unittest.TestCase):
         self.assertTrue(all("download" in a for a in links))
         current = {packages[k]["name"] for k in
                    ("installer", "portable", "android", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64")}
-        self.assertSetEqual(actual, current | {site.RELEASE["manifest"]})
+        self.assertSetEqual(actual, current)
+        self.assertEqual(len(links), len(current))
         for key in ("installer", "portable", "source", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64"):
             self.assertIn(f'-v{site.VERSION}-{site.RELEASE["build"]}', packages[key]["name"])
         android = re.fullmatch(r"qianlimu-android-arm64-v(\d+\.\d+\.\d+)-(\d{8})\.apk", packages["android"]["name"])
         self.assertIsNotNone(android)
         for platform in ("Windows", "macOS", "Linux", "Android"):
             version = android[1] if platform == "Android" else site.VERSION
-            self.assertIn(f'<h2>{platform}</h2><p>v{version} · ', page.active)
-        self.assertIn(f'当前桌面版为 {site.VERSION}，Android 版为 {android[1]}', self.pages["guide/index.html"].active)
+            self.assertIn(f'<h2>{platform} 版</h2>', page.active)
+            self.assertIn(f'v{version} 内测版', page.active)
         self.assertIn("官网正式签名版可直接覆盖升级", page.active)
         self.assertIn("官网正式签名版可直接覆盖升级", self.pages["guide/index.html"].active)
-        self.assertIn("先卸载旧版", page.active)
+        self.assertIn("先备份本地数据，再卸载旧版", page.active)
         guide = self.pages["guide/index.html"].active
-        self.assertIn("rtc.zoumh.com", guide)
+        self.assertIn("9 位设备码", guide)
+        self.assertNotIn("rtc.zoumh.com", guide)
         self.assertNotIn("189.24.71.159", guide)
-        self.assertIn("macOS 和 Linux", page.active)
+        self.assertIn("当前 DEB 安装包未签名", page.active)
+        self.assertIn("安装包尚未签名和公证", page.active)
         self.assertIn("Linux DEB 安装包未签名", self.pages["terms/index.html"].active)
         self.assertIn("macOS 电脑", self.pages["guide/index.html"].active)
         self.assertIn("Linux 电脑", self.pages["guide/index.html"].active)
@@ -310,7 +313,12 @@ class SiteChecks(unittest.TestCase):
         for item in packages.values():
             if item["name"].startswith("qianlimu-source-"):
                 self.assertIn(("a", site.ORIGIN + "/dl/" + item["name"]), sources.refs)
-                self.assertIn(item["sha256"], sources.active)
+        self.assertIn(("a", site.ORIGIN + "/dl/" + site.RELEASE["manifest"]), sources.refs)
+        # 交付清单留给发布程序和有需要的开发者，普通页面不要求用户计算或比对摘要。
+        for path, document in self.pages.items():
+            visible = re.sub(r"<[^>]*>", "", document.active)
+            self.assertNotRegex(visible, r"(?i)sha-?256|校验值|核对校验|Get-FileHash|\b[a-f0-9]{64}\b", path)
+            self.assertNotIn("data-digest", document.active, path)
         self.assertIn("CrossDesk v1.7.10", sources.active)
         self.assertIn(f'qianlimu-source-v{android[1]}-{android[2]}.tar.gz', sources.active)
         self.assertIn("TAR.GZ", self.pages["open-source/index.html"].active)

@@ -37,7 +37,7 @@ import { Mark, DeviceThumb, FeatureArt, features, OSIcon, type OS, FileGlyph } f
 import { Favorite, Online, Tool, DeviceRow, TransferItem } from './common'
 import { LocalInfo, ConnectForm } from './client'
 import { FileContent, SaveExample } from './documents'
-import { systems } from './web'
+import { systems, downloadable } from './web'
 
 const titles: Record<DialogState['type'], string> = {
   guide: '体验指南',
@@ -150,32 +150,34 @@ function About() {
   )
 }
 // 只预选系统，不替用户猜测处理器架构，也不因窗口变窄切换安装包。
-function currentSystem(): OS {
+type DownloadSystem = OS | 'HarmonyOS'
+function currentSystem(): DownloadSystem {
   const ua = navigator.userAgent
+  if (/HarmonyOS|OpenHarmony/i.test(ua)) return 'HarmonyOS'
   if (/Android/i.test(ua)) return 'Android'
   if (/iPad|iPhone|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iOS'
   if (/Macintosh|Mac OS X/i.test(ua)) return 'macOS'
   if (/Linux/i.test(ua)) return 'Linux'
   return 'Windows'
 }
-const packageInfo: Record<OS, string> = {
-  Windows: 'Windows 10 及以上，x64。便携版解压后即可运行。安装包未签名，请核对 SHA-256。',
-  macOS: '在“关于本机”查看芯片类型。安装包未签名、未公证，请先核对来源与 SHA-256。',
-  Linux: '适用于 Debian、Ubuntu 等系统。按处理器架构选择 DEB 包，安装前请核对 SHA-256。',
-  Android:
-    'Android 8.0 及以上，ARM64。已正式签名。官网正式签名版可直接升级。测试签名版请先备份再卸载，卸载会清除应用数据。',
+const packageInfo: Record<DownloadSystem, string> = {
+  Windows: '支持 64 位 Windows 10 及以上系统。临时使用选便携版，长期使用选安装版。两种版本均未签名。',
+  macOS: '支持 macOS 14 及以上系统。在「关于本机」查看芯片类型。安装包未签名、未公证。',
+  Linux: '适用于 Debian、Ubuntu 等系统。按处理器选择 DEB 包。安装包未签名。',
+  Android: 'Android 8.0 及以上，ARM64。官网正式签名版可直接覆盖升级。',
   iOS: 'iOS 版尚未发布。可以先在浏览器里体验手机远控。',
+  HarmonyOS: 'HarmonyOS 版尚未发布。可以先在浏览器里体验手机远控。',
 }
 function DownloadDemo({ initial }: { initial?: OS }) {
   const { primary, request } = useOrbit()
-  const [os, choose] = useState<OS>(() => initial ?? currentSystem())
-  const phone = os === 'iOS' || os === 'Android'
+  const [os, choose] = useState<DownloadSystem>(() => initial ?? currentSystem())
+  const phone = os === 'iOS' || os === 'Android' || os === 'HarmonyOS'
   const key = phone ? 'app' : 'pc'
   const files = isWebsite ? clientDownloads[os] || [] : []
   return (
     <>
-      <div className="choose-os" role="group" aria-label="选择系统">
-        {systems.map((o) => (
+      <div className={isWebsite ? 'choose-os published' : 'choose-os'} role="group" aria-label="选择系统">
+        {(isWebsite ? downloadable : systems).map((o) => (
           <button aria-pressed={o === os} key={o} onClick={() => choose(o)}>
             <OSIcon os={o} size={25} />
             {o}
@@ -207,7 +209,7 @@ function DownloadDemo({ initial }: { initial?: OS }) {
       <div className="package-links">
         {isWebsite && files.length > 0 && (
           <a className="link" href={'/download/#' + os.toLowerCase()}>
-            安装说明与校验值
+            查看安装说明
           </a>
         )}
         <button
@@ -272,12 +274,28 @@ function Confirm({
     </>
   )
 }
-function AddDevice() {
-  const { validateID, byID, state, request, setModal } = useOrbit()
+function AddDevice({ onSaved }: { onSaved: () => void }) {
+  const { validateID, state, saveDemoDevice, setModal } = useOrbit()
   const [id, setID] = useState('')
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
-  const guest = state.devices.some((d) => d.id === extraID)
+  const guest = state.devices.find((d) => d.id === extraID)
+  if (guest) {
+    return (
+      <div className="form-stack">
+        <p className="dialog-desc">演示设备已保存在当前浏览器。要添加自己的电脑，请在千里目客户端中操作。</p>
+        <DeviceSummary device={guest} />
+        <button
+          type="button"
+          className="btn primary full"
+          onClick={() => setModal({ type: 'device', device: guest })}
+        >
+          查看设备详情
+          <ChevronRight size={16} />
+        </button>
+      </div>
+    )
+  }
   function submit(e: React.FormEvent) {
     e.preventDefault()
     const code = cleanID(id)
@@ -286,16 +304,15 @@ function AddDevice() {
       setErr(error)
       return
     }
-    if (state.devices.some((d) => d.id === code)) {
+    if (code !== extraID || !saveDemoDevice(name)) {
       setErr('设备已经在列表中，可以直接连接。')
       return
     }
-    const target = byID(code)!
-    request({ ...target, name: name.trim() || target.name }, undefined, true)
+    onSaved()
   }
   return (
     <form className="form-stack" onSubmit={submit}>
-      <p className="dialog-desc">用对方提供的设备码验证并连接。首次连接后，设备会保存在列表中。</p>
+      <p className="dialog-desc">保存到体验设备列表，首次连接时再验证。请使用下方的演示设备码。</p>
       <label>
         设备码
         <input
@@ -320,33 +337,22 @@ function AddDevice() {
         <input
           placeholder="例如 小林的电脑"
           value={name}
-          maxLength={18}
+          maxLength={24}
           onChange={(e) => setName(e.target.value)}
         />
       </label>
-      {guest ? (
-        <button
-          type="button"
-          className="helper-box clickable"
-          onClick={() => setModal({ type: 'device', device: byID(extraID)! })}
-        >
-          已添加演示设备，查看详情
-          <ChevronRight size={16} />
-        </button>
-      ) : (
-        <button
-          className="helper-box clickable"
-          type="button"
-          onClick={() => {
-            setID(formatID(extraID))
-            setErr('')
-          }}
-        >
-          填入新设备码 {formatID(extraID)}
-          <ArrowUpRight size={17} />
-        </button>
-      )}
-      <button className="btn primary full">验证并连接</button>
+      <button
+        className="helper-box clickable"
+        type="button"
+        onClick={() => {
+          setID(formatID(extraID))
+          setErr('')
+        }}
+      >
+        填入演示设备码 {formatID(extraID)}
+        <ArrowUpRight size={17} />
+      </button>
+      <button className="btn primary full">保存设备</button>
     </form>
   )
 }
@@ -473,7 +479,7 @@ function Authenticate({ device: d, mode, from }: { device: Device; mode: Mode; f
       ref.current?.focus()
       return
     }
-    request(d, mode, false, from)
+    request({ ...d, savedOnly: false }, mode, false, from)
   }
   return (
     <form className="form-stack" onSubmit={submit} autoComplete="off">
@@ -726,7 +732,7 @@ function ModalContent({ m }: { m: DialogState }) {
         </>
       )
     case 'add':
-      return <AddDevice />
+      return <AddDevice onSaved={m.onSaved} />
     case 'rename':
       return <Rename device={m.device} />
     case 'device':

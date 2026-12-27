@@ -22,7 +22,8 @@ import {
 } from './data'
 export type DialogState =
   | { type: 'download'; os?: OS }
-  | { type: 'guide' | 'reset' | 'clear' | 'mine' | 'quick' | 'about' | 'add' | 'chooseTransfer' }
+  | { type: 'guide' | 'reset' | 'clear' | 'mine' | 'quick' | 'about' | 'chooseTransfer' }
+  | { type: 'add'; onSaved: () => void }
   | {
       type: 'connect' | 'permission' | 'sleep' | 'device' | 'rename' | 'link' | 'transfer' | 'end'
       device: Device
@@ -40,7 +41,7 @@ export type Route = {
   host?: string
   mode?: Mode
   dual?: boolean
-  deviceFilter?: 'online' | 'favorites'
+  deviceFilter?: 'online' | 'favorites' | 'account'
 }
 const knownPC = ['control', 'devices', 'transfers', 'history', 'settings', 'remote']
 const knownApp = ['devices', 'transfers', 'history', 'profile', 'remote']
@@ -58,7 +59,7 @@ function routeFromHash(): Route {
       return {
         platform: key,
         tab: target,
-        deviceFilter: host === 'favorites' || host === 'online' ? host : undefined,
+        deviceFilter: host === 'favorites' || host === 'online' || host === 'account' ? host : undefined,
       }
     return { platform: key, tab: target, host, mode: rawMode === 'view' ? 'view' : 'control' }
   }
@@ -209,7 +210,7 @@ function useOrbitState() {
   const self = state.devices.find((d) => d.id === selfID)!
   const primary = state.devices.find((d) => d.id === mainID)!
   const devices = state.devices.filter((d) => client === 'app' || !d.local)
-  const current = state.devices.find((d) => d.id === route.host)
+  const current = state.devices.find((d) => d.id === route.host && !d.savedOnly)
   const remote = route.tab === 'remote' && !!current
   useEffect(() => {
     if (route.tab === 'remote' && !current) {
@@ -251,6 +252,17 @@ function useOrbitState() {
   }, [route])
   const byID = (id: string) =>
     state.devices.find((d) => d.id === id) || (id === extraID ? guestDevice : undefined)
+  // 只允许保存预设的体验设备。多标签页同时添加时保留率先写入的备注和收藏。
+  function saveDemoDevice(name: string) {
+    let saved = false
+    patch((s) => {
+      if (s.devices.some((item) => item.id === extraID)) return s
+      saved = true
+      const device = { ...guestDevice, name: name.trim() || guestDevice.name, savedOnly: true }
+      return { ...s, devices: [...s.devices, device] }
+    })
+    return saved
+  }
   function validateID(input: string, from: Client = client) {
     const id = cleanID(input)
     if (!/^\d{9}$/.test(id)) return '请输入 9 位数字设备码'
@@ -268,7 +280,7 @@ function useOrbitState() {
       setModal({ type: 'device', device })
       return
     }
-    if (verify) {
+    if (verify || device.savedOnly) {
       setModal({ type: 'connect', device, mode, from })
       return
     }
@@ -283,8 +295,12 @@ function useOrbitState() {
       setModal({ type: 'device', device })
       return
     }
-    if (!live.current.devices.some((d) => d.id === device.id))
-      patch((s) => ({ ...s, devices: [...s.devices, device] }))
+    patch((s) => {
+      const entry = s.devices.find((d) => d.id === device.id)
+      if (!entry) return { ...s, devices: [...s.devices, device] }
+      if (!entry.savedOnly) return s
+      return { ...s, devices: s.devices.map((d) => (d.id === device.id ? { ...d, savedOnly: false } : d)) }
+    })
     setModal({ type: mode === 'send' ? 'transfer' : 'link', device, mode, from })
   }
   function start(device: Device, mode: Mode, from: Client) {
@@ -385,6 +401,7 @@ function useOrbitState() {
     go,
     request,
     authorize,
+    saveDemoDevice,
     byID,
     validateID,
     copy,

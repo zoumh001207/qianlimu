@@ -40,7 +40,7 @@ import {
   TransferHub,
 } from './common'
 import { DeviceThumb, Mark, OSIcon } from './art'
-import { cleanID, formatID, isWebsite, matchesDevice, type Device } from './data'
+import { cleanID, formatID, homeID, offID, isWebsite, matchesDevice, type Device } from './data'
 import { useOrbit } from './state'
 import { Remote } from './remote'
 
@@ -318,7 +318,7 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
 function ControlPanel() {
   const { go, state, devices, pairFromMobile, draft } = useOrbit()
   const recent = (d: Device) => state.events.find((e) => e.host === d.id)?.start ?? 0
-  const sorted = [...devices].sort((a, b) => recent(b) - recent(a))
+  const sorted = devices.filter((d) => !d.savedOnly).sort((a, b) => recent(b) - recent(a))
   return (
     <div className="pc-home">
       <div className="pair-grid">
@@ -357,6 +357,7 @@ const filters = [
   { label: '全部设备', key: undefined, match: () => true },
   { label: '在线', key: 'online', match: (d: Device) => d.online },
   { label: '收藏', key: 'favorites', match: (d: Device) => d.favorite },
+  { label: '我的电脑', key: 'account', match: (d: Device) => d.id === homeID || d.id === offID },
 ]
 export function DeviceLibrary() {
   const { devices, request, setModal, route, go } = useOrbit()
@@ -365,19 +366,26 @@ export function DeviceLibrary() {
   const [grid, setGrid] = useState(false)
   const show = devices.filter((d) => filter.match(d) && matchesDevice(d, query))
   const emptyFavorites = !query && filter.key === 'favorites'
+  const afterSave = () => {
+    setQuery('')
+    go('pc/devices')
+  }
   return (
     <section className="device-library">
       <div className="hub-tools device-filter">
         <div className="hub-tabs" role="group" aria-label="筛选设备">
-          {filters.map(({ label, key, match }) => (
-            <button
-              key={label}
-              aria-pressed={filter.key === key}
-              onClick={() => go(key ? 'pc/devices/' + key : 'pc/devices')}
-            >
-              {label} <span>{devices.filter(match).length}</span>
-            </button>
-          ))}
+          {filters.map(({ label, key, match }) => {
+            const count = devices.filter(match).length
+            return (
+              <button
+                key={label}
+                aria-pressed={filter.key === key}
+                onClick={() => go(key ? 'pc/devices/' + key : 'pc/devices')}
+              >
+                {label} {count > 0 && <span>{count}</span>}
+              </button>
+            )
+          })}
         </div>
         <div className="device-filter-actions">
           <div className="search small">
@@ -385,6 +393,9 @@ export function DeviceLibrary() {
             <input
               aria-label="搜索设备"
               value={query}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && !e.nativeEvent.isComposing) setQuery('')
+              }}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="设备名或设备码"
             />
@@ -397,7 +408,7 @@ export function DeviceLibrary() {
           <Tool label={grid ? '切换列表视图' : '切换网格视图'} pressed={grid} onClick={() => setGrid(!grid)}>
             {grid ? <PanelLeft size={18} /> : <LayoutGrid size={18} />}
           </Tool>
-          <button className="btn primary small" onClick={() => setModal({ type: 'add' })}>
+          <button className="btn primary small" onClick={() => setModal({ type: 'add', onSaved: afterSave })}>
             <Plus size={16} />
             添加设备
           </button>

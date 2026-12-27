@@ -1,16 +1,27 @@
 # QianLiMu · 千里目远程桌面
 
-QianLiMu is a remote desktop client based on CrossDesk v1.7.10. The project identifier is `qianlimu` and the Windows executable is `QianLiMu.exe`.
+Use QianLiMu to control a remote computer, view its screen or transfer files from another computer or an Android device. QianLiMu is based on CrossDesk v1.7.10.
 
-[Website](https://qlm.zoumh.com/) · [Request beta access](https://qlm.zoumh.com/download/) · [Getting started](https://qlm.zoumh.com/guide/) · [Account center](https://qlm.zoumh.com/account/) · [Support and data requests](https://qlm.zoumh.com/support/)
+[Download](https://qlm.zoumh.com/download/) · [First connection](https://qlm.zoumh.com/guide/#connect) · [Account center](https://qlm.zoumh.com/account/) · [Support and data requests](https://qlm.zoumh.com/support/) · [Website](https://qlm.zoumh.com/)
 
 [Terms](https://qlm.zoumh.com/terms/) · [Privacy](https://qlm.zoumh.com/privacy/) · [License and corresponding source](https://qlm.zoumh.com/open-source/) · [Website maintenance (中文)](apps/site/README.md)
 
-**Connect with a nine-digit device code.** On the host PC, open QianLiMu and enable device codes. On the other device, enter the code from the blue card and verify the access password. Both devices must use the same connection service. You can connect without an account. Builds without a preset require a compatible self-hosted service.
+## Connect without an account
 
-**My computers.** Sign in with an email verification code. QQ numbers are expanded to the corresponding QQ Mail address. The account service sets the accepted domains. Choose to add a Windows PC to your account to share its name and status. Selecting an online PC starts the regular access verification flow. This requires a matching account service, verified signaling status and device codes enabled on both clients. See the [account guide](apps/account/README.md).
+1. Open QianLiMu on both devices. For a one-off session on Windows, extract the entire portable ZIP into a new folder and launch `QianLiMu.exe`.
+2. Enable device codes on the host computer. Once it accepts connections, find the nine-digit code on the blue card.
+3. Enable device codes on the other computer or use Quick Connect on Android. Enter the host code, check the destination and verify the access password.
 
-**Accounts are optional.** Windows developers can use [local QQ Mail sign-in (中文)](apps/account/windows/README.md). Verifying an email address for the first time creates an account on that computer. This mode keeps WeChat disabled. The separate demo uses a test inbox. Android account access requires a trusted HTTPS site. Signing in does not grant remote control.
+Both devices must use the same connection service. Builds without a preset require a [compatible self-hosted service](docs/QIANLIMU.md).
+
+## Find a computer again
+
+- **Save it locally.** In the desktop app, open My Devices, select Add Device and enter the nine-digit code. A name is optional. Saving a device starts no session. Only successful connections appear in your history.
+- **Find your own computers across devices.** Sign in with an email verification code. You can enter a QQ number to fill in a QQ Mail address. Add a Windows PC to your account to see its status under My Computers on your other devices. Connecting still requires access verification.
+
+## Development and deployment
+
+The project identifier is `qianlimu`. The account service sets the accepted email domains. Android account access requires trusted HTTPS. Online status requires signaling verification. Windows developers can use [local QQ Mail sign-in (中文)](apps/account/windows/README.md) with local account storage or a separate demo inbox for tests.
 
 [Opt-in public beta and operations (中文)](apps/rtc/README.md) · [Account deployment (中文)](apps/account/deploy/PRODUCTION.md) · [Local Android signing (中文)](apps/android/SIGNING_ZH.md)
 

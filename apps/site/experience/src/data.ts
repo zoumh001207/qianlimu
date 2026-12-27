@@ -16,6 +16,7 @@ export interface Device {
   favorite: boolean
   last: string
   local?: boolean
+  savedOnly?: boolean
 }
 export type RemoteFile = {
   id: string
@@ -204,8 +205,8 @@ export const topics = [
     a: '下载中心提供 Windows、macOS、Linux 和 Android 客户端。Android 目前用作控制端。iOS 和鸿蒙尚未发布安装包。',
   },
   {
-    q: '下载后为什么要核对校验值？',
-    a: 'Android 安装包已正式签名。Windows、macOS 和 Linux 安装包未签名，macOS 版也未公证。请把文件的 SHA-256 与官网校验清单核对。校验值一致只说明文件完整，不能代替发布者签名。',
+    q: '便携版和安装版怎么选？',
+    a: '在 Windows 上临时帮忙时，选择便携版，解压后即可运行。经常使用的电脑可以选择安装版，按向导完成安装，以后从开始菜单打开即可。',
   },
   {
     q: '对方能在什么情况下操作我的电脑？',

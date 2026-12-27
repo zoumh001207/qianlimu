@@ -33,7 +33,7 @@ EXPERIENCE_FILES = ("orbit.js", "orbit.css", "orbit-license.txt", "orbit-manrope
 PAGES = {
     "home": ("首页", "千里目远程桌面 · QianLiMu",
              "用手机或电脑连接已获授权的设备。下载 Windows、Android、macOS 和 Linux 客户端，或先在线体验千里目。"),
-    "download": ("下载中心", "下载中心", "下载千里目 Windows、Android、macOS 和 Linux 客户端，核对 SHA-256 或获取对应源码。"),
+    "download": ("下载中心", "下载中心", "下载适合你设备的千里目 Windows、macOS、Linux 或 Android 客户端，查看安装方法和连接步骤。"),
     "guide": ("使用教程", "使用教程", "准备好两台设备，按步骤完成第一次远程协助。"),
     "support": ("服务支持", "服务支持", "联系千里目项目组，反馈问题、投诉举报、申请删除数据或自助注销账号。"),
     "open-source": ("开源许可", "开源许可与源码", "查看千里目远程桌面的 GPL-3.0-only 许可证、上游版权声明和对应版本源码获取方式。"),
@@ -44,7 +44,7 @@ PAGES = {
 DRAFTS = {
     "source": ("申请对应源码", "对应版本源码申请",
                "请提供下列千里目客户端对应的完整源码、构建说明及许可文件。\n"
-               f"版本或构建号（如 {VERSION}）\n平台及文件名（如知道）\n文件 SHA-256（选填）"),
+               f"客户端版本（如 {VERSION}）\n使用的系统\n下载文件名（选填）"),
     "feedback": ("写反馈邮件", "客服与问题反馈", "平台与版本\n遇到的问题\n复现步骤（选填）\n希望获得的帮助"),
     "close": ("联系人工协助", "账号注销协助", "我希望注销千里目账号。\n自助操作遇到的困难\n请回复核验步骤。"),
     "delete": ("申请处理个人信息", "数据删除或其他个人信息请求",
@@ -81,8 +81,7 @@ def source_links(parts):
         if key == android_key and key != "source":
             description += "（含同版桌面端）"
         links.append(f'<a class="next" href="{parts[key + "_url"]}" download>{icon("download")} '
-                     f'{description} · {parts[key + "_build"]} · TAR.GZ · {parts[key + "_size"]}</a>\n'
-                     f'<code>SHA-256 {parts[key + "_sha"]}</code>')
+                     f'{description} · {parts[key + "_build"]} · TAR.GZ · {parts[key + "_size"]}</a>')
     return "\n".join(links)
 
 
@@ -121,14 +120,9 @@ def download_parts():
            if item["name"].endswith(".apk") and "-debug-" in item["name"]):
         raise ValueError("Android 主下载与已知测试签名包相同")
     for key, item in PACKAGES.items():
-        result[key + "_digest"] = (
-            f'<code>{item["name"]}</code><div class="digest-value"><code>{item["sha256"]}</code>'
-            f'<button type="button" hidden class="copy" data-digest aria-label="复制 {item["name"]} 的 SHA-256">'
-            f'{icon("copy")}复制</button></div>'
-        )
         for field, value in (("url", ORIGIN + "/dl/" + item["name"]),
-                             ("size", f'{item["bytes"] / 1_048_576:.1f} MiB'),
-                             ("sha", item["sha256"]), ("name", item["name"])):
+                             ("size", f'{item["bytes"] / 1_000_000:.1f} MB'),
+                             ("name", item["name"])):
             result[key + "_" + field] = value
     result["source_links"] = source_links(result)
     return result
@@ -247,6 +241,8 @@ def render():
         **download_parts(),
         "symbols": f'<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">{license_info}{svg}</svg>',
         "up": icon("right", "up-arrow"),
+        "android_qr": '<svg role="img" aria-label="千里目安卓下载页二维码"><use href="#i-qr-android"/></svg>',
+        **{f"os_{os}": icon(f"os-{os}") for os in ("windows", "linux", "android", "macos")},
         "copy_contact": f'<button type="button" class="copy" hidden data-address="{CONTACT}">{icon("copy")}复制邮箱</button>',
         **{name: icon(name) for name in (*names, "copy", "book", "connect", "arrow", "code", "play")},
         **{f"draft_{key}": draft(key) for key in DRAFTS},

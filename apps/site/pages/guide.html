@@ -6,13 +6,7 @@
 </nav>
 <section>
   <h2 id="install">准备客户端</h2>
-  <p>请在两台设备上分别<a href="/download/">下载千里目内测版</a>。当前桌面版为 $version，Android 版为 $android_version。安装前请备份数据并校验文件。两台设备需要联网。使用设备码连接无需注册。</p>
-  <details class="setup">
-    <summary>$check 怎样核对下载文件</summary>
-    <p>取得文件后，将它的 SHA-256 与<a href="$sums" download>官网校验清单</a>中对应文件名左侧的摘要核对。在 Windows 上，可在文件所在文件夹打开 PowerShell，把下方文件名替换成实际名称后运行。</p>
-    <pre><code>Get-FileHash -Algorithm SHA256 -LiteralPath ".\收到的文件名"</code></pre>
-    <p>macOS 可运行 <code>shasum -a 256 收到的文件名</code>，Linux 可运行 <code>sha256sum 收到的文件名</code>。校验值不一致、来源不清楚或系统提示有风险时，请停止安装并<a href="/support/#feedback">联系项目组</a>。校验值只用于比对文件，不能代替发布者签名。</p>
-  </details>
+  <p>在被控电脑和发起连接的设备上分别<a href="/download/">下载千里目</a>。两台设备都需要联网，使用设备码连接无需注册。请选择对应系统查看安装说明。</p>
   <details class="setup">
     <summary>$window Windows 电脑</summary>
     <p>安装版请按向导操作，便携版请完整解压到一个新的可写文件夹，再启动 <code>QianLiMu.exe</code>。每台电脑独立解压。不要覆盖旧目录，也不要把运行过的文件夹发给别人，里面可能留有设备身份和设置。当前安装包未做代码签名。</p>
@@ -23,7 +17,7 @@
   </details>
   <details class="setup">
     <summary>$device macOS 电脑</summary>
-    <p>按 Mac 的芯片选择 Apple 芯片或 Intel 安装包。此版本未签名、未公证。打开安装包前请先核对来源和校验值，并按系统提示确认这是你主动下载的软件。</p>
+    <p>按 Mac 的芯片选择 Apple 芯片或 Intel 安装包。此版本未签名、未公证。请从官网获取安装包，并保留系统安全保护。</p>
   </details>
   <details class="setup">
     <summary>$code Linux 电脑</summary>
@@ -32,13 +26,15 @@
 </section>
 <section id="lan">
   <h2 id="connect">用设备码连接电脑</h2>
-  <p>两台设备可以使用不同的网络。请让两端使用同一连接服务。新版已预设千里目的信令服务 <code>rtc.zoumh.com</code>，无需手动填写。首次开启前，请先了解<a href="/privacy/#providers">连接服务和数据处理方式</a>。</p>
+  <p>两台设备可以使用不同的网络。使用默认连接服务即可，无需手动填写服务器地址。首次开启前，请先了解<a href="/privacy/#providers">连接服务和数据处理方式</a>。</p>
   <ol>
     <li><strong>在被控电脑上</strong>打开千里目，在「远程控制」的蓝色卡片中点击「启用设备码」。等到状态显示「允许连接」，查看 9 位本机设备码和访问密码。</li>
     <li><strong>在另一台电脑上</strong>启用设备码，在「连接远程设备」中输入对方的 9 位设备码。用手机协助时，请看<a href="#remote">手机快速连接</a>。</li>
     <li>选择「远程控制」或「仅观看」，点「发起连接」。核对设备后，按提示验证访问密码或由对方确认。</li>
     <li>协助结束后主动断开会话。需要暂停新请求时，在被控电脑的设置中暂停设备码连接。</li>
   </ol>
+  <h3>下次怎样快速找到这台电脑？</h3>
+  <p>电脑端会自动保存连接成功的设备。也可以打开「我的设备」，选择「添加设备」，输入 9 位设备码和可选的名称。手动添加的设备只保存在本机，首次连接时仍需验证，成功后才会显示在「连接记录」中。</p>
   <details class="guide-tour"><summary>$play 图解连接步骤</summary>
     <div data-tour>
       <ol class="steps">

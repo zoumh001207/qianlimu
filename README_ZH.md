@@ -1,16 +1,27 @@
 # 千里目远程桌面
 
-**千里目（QianLiMu）** 是基于 CrossDesk v1.7.10 开发的远程桌面客户端。项目标识为 `qianlimu`，Windows 主程序为 `QianLiMu.exe`。
+**千里目（QianLiMu）** 让你从电脑或安卓手机访问另一台电脑，操作桌面、查看画面或传输文件。项目基于 CrossDesk v1.7.10 开发。
 
-[千里目官网](https://qlm.zoumh.com/) · [下载与内测](https://qlm.zoumh.com/download/) · [使用教程](https://qlm.zoumh.com/guide/) · [账号中心](https://qlm.zoumh.com/account/) · [客服、注销与投诉](https://qlm.zoumh.com/support/)
+[下载客户端](https://qlm.zoumh.com/download/) · [第一次连接](https://qlm.zoumh.com/guide/#connect) · [账号中心](https://qlm.zoumh.com/account/) · [服务支持](https://qlm.zoumh.com/support/) · [千里目官网](https://qlm.zoumh.com/)
 
 [用户协议](https://qlm.zoumh.com/terms/) · [隐私政策](https://qlm.zoumh.com/privacy/) · [开源许可及对应源码](https://qlm.zoumh.com/open-source/) · [官网维护](apps/site/README.md)
 
-**用 9 位设备码连接。** 在被控电脑上打开千里目，点击「启用设备码」。在另一台设备输入蓝色卡片上的设备码，核对目标后输入访问密码。两端需要使用同一连接服务，连接时无需登录账号。未内置服务预设的构建需先配置自建服务。
+## 第一次连接
 
-**我的电脑。** 新版客户端支持邮箱验证码登录，也可输入 QQ 号自动补全。收件范围由账号站点配置。选择“加入我的电脑”后，可在同账号客户端查看电脑状态。两端需先启用千里目设备码，选择在线电脑后仍要完成远控验证。使用[网页管理平台](apps/account/README.md)可分别管理电脑和登录设备。相关功能需要同版本账号服务，在线状态还依赖信令核验。
+1. 在两台设备上打开千里目。Windows 临时协助可选便携版，完整解压后运行 `QianLiMu.exe`。
+2. 在要访问的电脑上点击「启用设备码」。看到「允许连接」后，查看蓝色卡片上的 9 位设备码。
+3. 在另一台电脑上启用设备码，或打开安卓端的「快速连接」。输入对方的设备码，核对目标后用访问密码验证。连接无需注册。
 
-**账号登录可选。** Windows 可使用[本机 QQ 邮箱登录](apps/account/windows/README.md)，首次验证自动注册，账号和设备记录保存在本机。微信入口关闭。另有独立的演示信箱，仅接收虚构地址。Android 账号登录需要可信 HTTPS 站点。账号登录不会开启公共信令、中继服务或授予远程控制权限。
+两台设备需使用同一连接服务。没有内置服务的自建版本，请先完成[服务配置](docs/QIANLIMU.md)。
+
+## 下次更快找到电脑
+
+- **保存在这台电脑上**　在桌面端打开「我的设备 → 添加设备」，输入 9 位设备码，可以再填一个好认的名称。保存不会发起连接，成功连接后才有历史记录。
+- **在其他设备上访问自己的电脑**　用邮箱验证码登录，也可输入 QQ 号自动补全。在 Windows 端选择「加入我的电脑」后，同账号客户端可以从「我的电脑」查看状态。登录不会授予远程控制权限，连接时仍需验证。
+
+## 开发与部署
+
+项目标识为 `qianlimu`。账号服务可配置收件范围，Android 端需使用可信的 HTTPS 站点。电脑在线状态依赖信令核验。[Windows 本机 QQ 邮箱模式](apps/account/windows/README.md)将账号和设备记录保存在本机，独立演示信箱仅用于测试。
 
 [公网内测与撤回](apps/rtc/README.md) · [正式登录申请材料](apps/account/deploy/PRODUCTION.md) · [Android 本地签名](apps/android/SIGNING_ZH.md) · [Windows 本地签名](docs/WINDOWS_RELEASE_ZH.md)
 

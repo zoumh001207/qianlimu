@@ -17,13 +17,13 @@ const dl = (key, label) => {
   if (!version || (key !== 'android' && version !== releases.version)) {
     throw new Error('请核对客户端下载版本 ' + name)
   }
-  return { label, file: name, version, size: (bytes / 1048576).toFixed(1) + ' MiB' }
+  return { label, file: name, version, size: (bytes / 1_000_000).toFixed(1) + ' MB' }
 }
 const downloads = {
   Windows: [dl('portable', '便携版'), dl('installer', '安装版')],
   macOS: [dl('mac_arm', 'Apple 芯片'), dl('mac_intel', 'Intel')],
   Linux: [dl('linux_amd64', 'x86_64'), dl('linux_arm64', 'ARM64')],
-  Android: [dl('android', '下载 APK')],
+  Android: [dl('android', '下载安卓版')],
   iOS: [],
 }
 const options = {

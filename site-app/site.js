@@ -52,24 +52,70 @@
     noticeTimer = setTimeout(() => { notice.textContent = ''; }, 3200);
   }
 
+  // 明确分享的系统链接优先于当前平台，设备识别不触发下载，也不替用户猜测芯片架构。
+  function detectedSystem() {
+    const ua = navigator.userAgent;
+    if (/iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'iOS';
+    if (/HarmonyOS|OpenHarmony/i.test(ua)) return 'HarmonyOS';
+    if (/Android/i.test(ua)) return 'android';
+    if (/Windows/i.test(ua)) return 'windows';
+    if (/Macintosh|Mac OS X/i.test(ua)) return 'macos';
+    if (/Linux/i.test(ua)) return 'linux';
+    return '';
+  }
+
+  function syncDownload() {
+    const host = document.querySelector('[data-downloads]');
+    if (!host) return;
+    const system = detectedSystem();
+    const panels = [...host.querySelectorAll('.release-options section')];
+    const valid = name => panels.some(item => item.id === name);
+    const shared = location.hash.slice(1);
+    const previewOnly = system === 'iOS' || system === 'HarmonyOS';
+    const fallback = valid(system) || previewOnly ? system : 'windows';
+    const active = valid(shared) ? shared : (shared && host.dataset.active) || fallback;
+    host.dataset.active = active;
+    for (const panel of panels) panel.hidden = panel.id !== active;
+    for (const link of host.querySelectorAll('.platform-jump a')) {
+      if (link.hash === '#' + active) link.setAttribute('aria-current', 'true');
+      else link.removeAttribute('aria-current');
+    }
+    host.querySelector('.scan-android').hidden = active !== 'android';
+    const unsupported = host.querySelector('.other-platform');
+    unsupported.hidden = !previewOnly || active !== system;
+    if (!unsupported.hidden) unsupported.querySelector('span').textContent = system;
+  }
+  window.addEventListener('hashchange', syncDownload);
+  window.addEventListener('pageshow', syncDownload);
+
+  function bindDownloads(host) {
+    const links = [...host.querySelectorAll('.platform-jump a')];
+    for (const [index, link] of links.entries()) {
+      link.addEventListener('click', event => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        try {
+          if (location.hash !== link.hash) window.history.pushState(null, '', link.hash);
+        } catch { return; }
+        event.preventDefault();
+        syncDownload();
+      });
+      link.addEventListener('keydown', event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const next = {ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: links.length - 1}[event.key];
+        if (typeof next !== 'number') return;
+        event.preventDefault();
+        const target = links[(next + links.length) % links.length];
+        target.focus();
+        target.click();
+      });
+    }
+    syncDownload();
+  }
+
   // 正文节点会复用，表单模板和演示只在第一次展示时绑定事件。
   function activate(root) {
-    // 只识别系统系列，不猜芯片架构、不代选安装包、不改变用户已选择的目标。
-    const suggestion = root.querySelector('.platform-suggestion');
-    if (suggestion) {
-      const ua = navigator.userAgent;
-      const phone = /iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
-      const family = phone ? 'iOS' : /HarmonyOS|OpenHarmony/i.test(ua) ? 'HarmonyOS' :
-        /Android/i.test(ua) ? 'Android' : /Windows/i.test(ua) ? 'Windows' :
-        /Macintosh|Mac OS X/i.test(ua) ? 'macOS' : /Linux/i.test(ua) ? 'Linux' : '';
-      if (family) {
-        const demo = family === 'iOS' || family === 'HarmonyOS';
-        suggestion.href = demo ? '/#app' : '#' + family.toLowerCase();
-        suggestion.querySelector('span').textContent = demo ? '在线体验手机端' : '查看 ' + family + ' 版本';
-        if (demo) suggestion.querySelector('svg').remove();
-        suggestion.hidden = false;
-      }
-    }
+    const host = root.querySelector('[data-downloads]');
+    if (host) bindDownloads(host);
     const toggle = root.querySelector('.contents-toggle');
     if (toggle) {
       const contents = root.querySelector('.contents');
@@ -87,16 +133,15 @@
       });
     }
     // 仅复制当前按钮对应的公开数据。权限不足时选中原文，便于手动复制。
-    for (const action of root.querySelectorAll('[data-template], [data-address], [data-digest]')) {
+    for (const action of root.querySelectorAll('[data-template], [data-address]')) {
       action.hidden = false;
       action.addEventListener('click', async () => {
         const draft = action.closest('.draft');
-        const digest = action.dataset?.digest !== undefined;
-        const target = draft ? draft.querySelector('.letter') : action.parentElement.querySelector(digest ? 'code' : 'a');
-        const text = draft || digest ? target.textContent : action.dataset.address;
+        const target = draft ? draft.querySelector('.letter') : action.parentElement.querySelector('a');
+        const text = draft ? target.textContent : action.dataset.address;
         try {
           await navigator.clipboard.writeText(text);
-          tell(digest ? 'SHA-256 已复制' : draft ? '邮件模板已复制，请在邮箱中核对后发送' : '客服邮箱已复制');
+          tell(draft ? '邮件模板已复制，请在邮箱中核对后发送' : '客服邮箱已复制');
         } catch {
           if (draft) draft.querySelector('details').open = true;
           const selection = window.getSelection();
@@ -194,7 +239,10 @@
   // 始终只有一份正文挂在页面上，避免跨栏目同名锚点冲突。保留原始节点和展开状态。
   function show(page) {
     close();
-    if (current === page) return;
+    if (current === page) {
+      syncDownload();
+      return;
+    }
     clearTimeout(noticeTimer);
     notice.textContent = '';
     current.main.replaceWith(page.main);
@@ -211,6 +259,7 @@
       activate(page.main);
       page.ready = true;
     }
+    syncDownload();
     refreshContents();
   }
 

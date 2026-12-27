@@ -94,17 +94,14 @@ try {
       'true',
     )
     assert.equal(await dialog.locator('a[download] small').count(), count)
-    assert.match(await dialog.locator('a[download] small').first().innerText(), /[\d.]+ MiB/)
+    assert.match(await dialog.locator('a[download] small').first().innerText(), /[\d.]+ MB/)
     const version = await dialog.locator('.dialog-desc strong').innerText()
     for (const link of await dialog.locator('a[download]').all()) {
       const file = await link.getAttribute('href')
       const match = file.match(/-(v\d+\.\d+\.\d+)-\d{8}\./)
       assert.ok(match && version.startsWith(match[1] + ' 内测版'), file)
     }
-    assert.equal(
-      await dialog.getByText('安装说明与校验值').getAttribute('href'),
-      '/download/#' + os.toLowerCase(),
-    )
+    assert.equal(await dialog.getByText('查看安装说明').getAttribute('href'), '/download/#' + os.toLowerCase())
     await p.keyboard.press('Escape')
   }
   await button('下载中心').click()
@@ -116,39 +113,92 @@ try {
   await button('Android').click()
   // 首页弹窗和下载详情都必须指向清单中的同一份正式安装包。
   const androidPath = '/dl/' + files.android.name
-  assert.equal(await p.getByRole('link', { name: /下载 APK/ }).getAttribute('href'), androidPath)
-  await p.getByText('安装说明与校验值').click()
+  assert.equal(await p.getByRole('link', { name: /下载安卓版/ }).getAttribute('href'), androidPath)
+  // 旧测试版的卸载步骤只在下载页的对应帮助项里按需展开。
+  const androidHint = await p.getByRole('dialog').locator('.dialog-desc').innerText()
+  assert.match(androidHint, /官网正式签名版可直接覆盖升级/)
+  assert.doesNotMatch(androidHint, /卸载|备份/)
+  await p.getByText('查看安装说明').click()
   await p.waitForURL(url + 'download/#android')
   assert.equal(await p.locator('.mast-actions .login').getAttribute('href'), '/account/')
   assert.equal(await p.locator('.mast-actions .try-now').getAttribute('href'), '/#pc')
-  const ua = await p.evaluate(() => navigator.userAgent)
-  if (/Windows|Macintosh|Linux/.test(ua)) {
-    const expected = /Windows/.test(ua) ? '#windows' : /Macintosh/.test(ua) ? '#macos' : '#linux'
-    assert.equal(await p.locator('.platform-suggestion').getAttribute('href'), expected)
-    assert.ok(p.url().endsWith('#android'), '系统推荐不会覆盖用户选择的平台')
+  const editions = {
+    windows: ['portable', 'installer'],
+    macos: ['mac_arm', 'mac_intel'],
+    linux: ['linux_amd64', 'linux_arm64'],
+    android: ['android'],
   }
-  const apk = await p.locator('#android a[download]').getAttribute('href')
-  assert.equal(new URL(apk, p.url()).pathname, androidPath)
-  await p.locator('#android summary').click()
-  assert.equal(await p.locator('[data-digest]').count(), 7)
-  const checksum = await p.locator('#android .digest-value code').innerText()
-  assert.equal(checksum, files.android.sha256)
-  // 隔离系统剪贴板，分别验证复制成功和无权限时手动选择的内容。
-  await p.evaluate(() =>
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: {
-        writeText: async (value) => {
-          window.copiedValue = value
-        },
-      },
-    }),
-  )
-  await p.locator('#android [data-digest]').click()
-  assert.equal(await p.evaluate(() => window.copiedValue), checksum)
-  await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
-  await p.locator('#android [data-digest]').click()
-  assert.equal(await p.evaluate(() => window.getSelection().toString()), checksum)
+  const displayed = async (os) => {
+    const panels = p.locator('.release-options section:visible')
+    assert.equal(await panels.count(), 1)
+    assert.equal(await panels.getAttribute('id'), os)
+    assert.equal(await p.locator('.platform-jump a[aria-current]').getAttribute('href'), '#' + os)
+    const links = await panels
+      .locator('a[download]')
+      .evaluateAll((nodes) => nodes.map((n) => new URL(n.href).pathname))
+    assert.deepEqual(links.sort(), editions[os].map((key) => '/dl/' + files[key].name).sort())
+    assert.doesNotMatch(await p.locator('body').innerText(), /校验值|sha-?256|[a-f0-9]{64}/i)
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    const mast = await p.locator('.mast').boundingBox()
+    const title = await p.locator('.platform-head h1').boundingBox()
+    assert.ok(title.y >= mast.y + mast.height, '标题不应被固定导航挡住')
+  }
+  // 直接分享的平台优先于自动识别，切换系统、键盘导航和浏览器前进后退指向同一个版本。
+  await displayed('android')
+  await p.locator('.scan-android svg').waitFor({ state: 'visible' })
+  await p.screenshot({ path: 'screens/website-download-android.png', animations: 'disabled' })
+  await p.locator('#tab-windows').click()
+  await displayed('windows')
+  await p.screenshot({ path: 'screens/website-download-windows.png', animations: 'disabled' })
+  await p.keyboard.press('ArrowRight')
+  await displayed('macos')
+  await p.keyboard.press('ArrowRight')
+  await displayed('linux')
+  await p.goBack()
+  await p.waitForURL(url + 'download/#macos')
+  await displayed('macos')
+  await p.goForward()
+  await p.waitForURL(url + 'download/#linux')
+  await displayed('linux')
+  await p.setViewportSize({ width: 320, height: 660 })
+  for (const os of Object.keys(editions)) {
+    await p.locator('#tab-' + os).click()
+    await displayed(os)
+  }
+  assert.equal(await p.locator('.scan-android').isVisible(), false)
+  await p.setViewportSize({ width: 1440, height: 900 })
+  await p.goto(url + 'download/')
+  const ua = await p.evaluate(() => navigator.userAgent)
+  await displayed(/Macintosh/.test(ua) ? 'macos' : /Linux/.test(ua) ? 'linux' : 'windows')
+  const basic = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 375, height: 812 } })
+  try {
+    await basic.goto(url + 'download/')
+    assert.equal(await basic.locator('.release-options a[download]:visible').count(), 7)
+  } finally {
+    await basic.close()
+  }
+  for (const [system, userAgent] of [
+    ['iOS', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'],
+    ['HarmonyOS', 'Mozilla/5.0 (Phone; HarmonyOS 5.0; Android)'],
+  ]) {
+    const mobile = await browser.newPage({ userAgent, viewport: { width: 360, height: 740 }, isMobile: true })
+    try {
+      await mobile.goto(url + 'download/')
+      assert.ok((await mobile.locator('.other-platform:visible').innerText()).includes(system))
+      assert.equal(await mobile.locator('.release-options a[download]:visible').count(), 0)
+      await mobile.locator('#tab-android').click()
+      assert.equal(await mobile.locator('#android a[download]:visible').count(), 1)
+      await mobile.goBack()
+      await mobile.locator('.other-platform').waitFor({ state: 'visible' })
+      await mobile.goto(url)
+      await mobile.getByRole('button', { name: '下载客户端', exact: true }).first().click()
+      const modal = mobile.getByRole('dialog', { name: '下载中心' })
+      assert.ok((await modal.innerText()).includes(system))
+      assert.equal(await modal.locator('a[download]').count(), 0)
+    } finally {
+      await mobile.close()
+    }
+  }
   await p.getByRole('navigation', { name: '主导航' }).getByText('使用教程').click()
   await p.setViewportSize({ width: 375, height: 812 })
   await p.locator('.contents-toggle').click()

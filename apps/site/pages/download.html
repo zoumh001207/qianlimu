@@ -1,80 +1,86 @@
-<div class="page-head"><div class="wrap">
-  <div>
-    <h1>下载中心</h1>
-    <p><span>千里目内测版 · $batch</span><span>无需登录即可下载</span></p>
+<div class="downloads" data-downloads>
+  <div class="platform-head wrap">
+    <h1>下载千里目</h1>
+    <nav class="platform-jump" aria-label="选择系统">
+      <a href="#windows" id="tab-windows">$os_windows Windows</a>
+      <a href="#macos" id="tab-macos">$os_macos macOS</a>
+      <a href="#linux" id="tab-linux">$os_linux Linux</a>
+      <a href="#android" id="tab-android">$os_android Android</a>
+    </nav>
   </div>
-  <a class="platform-suggestion" hidden>$download <span></span>$right</a>
-</div></div>
-<div class="wrap downloads">
-  <nav class="platform-jump" aria-label="选择平台">
-    <a href="#windows">$window Windows</a><a href="#android">$phone Android</a><a href="#macos">$device macOS</a><a href="#linux">$code Linux</a>
-  </nav>
-  <div class="editions">
-    <section id="windows">
-      <div class="edition-name"><span class="mark">$window</span><div><h2>Windows</h2><p>v$portable_version · Windows 10 及以上 · x64</p></div></div>
-      <p class="edition-role">发起远控或接受协助。首次使用推荐便携版，完整解压后运行 <code>QianLiMu.exe</code>。</p>
-      <div class="advisory">$info <span>两个版本均未签名。请核对 SHA-256，并保持系统安全保护开启。</span></div>
-      <div class="release-actions">
-        <a class="btn solid" href="$portable_url" download>$download 便携版 <small>$portable_size</small></a>
-        <a class="btn secondary-file" href="$installer_url" download>$download 安装版 <small>$installer_size</small></a>
+  <div class="platform-stage">
+    <div class="wrap">
+      <div class="release-options" aria-live="polite">
+        <div class="other-platform" hidden>
+          <h2><span></span> 版暂未开放下载</h2>
+          <p class="edition-role">在浏览器里试试用手机控制电脑。<br>需要为其他设备下载时，请在上方选择系统。</p>
+          <div class="release-actions">
+            <a class="btn solid" href="/#app">在线体验手机端 $right</a>
+          </div>
+        </div>
+        <section id="windows" aria-labelledby="tab-windows">
+          <h2>Windows 版</h2>
+          <p class="release-meta">v$portable_version 内测版<span>Windows 10 及以上 · 64 位</span></p>
+          <p class="edition-role">临时协助选便携版，解压即可使用。<br>在自己的电脑上长期使用，建议选择安装版。</p>
+          <div class="release-actions">
+            <a class="btn solid" href="$portable_url" download>$download 下载便携版 <small>$portable_size</small></a>
+            <a class="btn secondary-file" href="$installer_url" download>下载安装版 <small>$installer_size</small></a>
+          </div>
+          <p class="release-note">$info 两个版本均未签名，请保留系统安全保护。</p>
+        </section>
+        <section id="macos" aria-labelledby="tab-macos">
+          <h2>macOS 版</h2>
+          <p class="release-meta">v$mac_arm_version 内测版<span>macOS 14 及以上</span></p>
+          <p class="edition-role">打开苹果菜单中的「关于本机」。<br>看到 M 系列芯片选 Apple 芯片版，看到 Intel 选 Intel 版。</p>
+          <div class="release-actions">
+            <a class="btn solid" href="$mac_arm_url" download>$download Apple 芯片版 <small>$mac_arm_size</small></a>
+            <a class="btn secondary-file" href="$mac_intel_url" download>Intel 版 <small>$mac_intel_size</small></a>
+          </div>
+          <p class="release-note">$info 安装包尚未签名和公证，请保留系统安全保护。</p>
+        </section>
+        <section id="linux" aria-labelledby="tab-linux">
+          <h2>Linux 版</h2>
+          <p class="release-meta">v$linux_amd64_version 内测版<span>Debian、Ubuntu · DEB</span></p>
+          <p class="edition-role">按电脑的处理器选择下载。<br>英特尔和 AMD 的 64 位电脑选 x86_64，ARM 电脑选 ARM64。</p>
+          <div class="release-actions">
+            <a class="btn solid" href="$linux_amd64_url" download>$download x86_64 版 <small>$linux_amd64_size</small></a>
+            <a class="btn secondary-file" href="$linux_arm64_url" download>ARM64 版 <small>$linux_arm64_size</small></a>
+          </div>
+          <p class="release-note">$info 当前 DEB 安装包未签名。</p>
+        </section>
+        <section id="android" aria-labelledby="tab-android">
+          <h2>Android 版</h2>
+          <p class="release-meta">v$android_version 内测版<span>Android 8.0 及以上 · ARM64</span></p>
+          <p class="edition-role">用手机或平板远程操作电脑、查看桌面和收发文件。<br>目前手机只能作为控制端。</p>
+          <div class="release-actions">
+            <a class="btn solid" href="$android_url" download>$download 下载安卓版 <small>$android_size</small></a>
+          </div>
+          <p class="release-note">$check 官网正式签名版可直接覆盖升级。</p>
+          <details class="android-upgrade"><summary>旧测试版无法更新？</summary><p>测试签名与正式签名不同。请先备份本地数据，再卸载旧版并安装新版。卸载会清除应用数据。</p></details>
+        </section>
       </div>
-      <details class="release-digest">
-        <summary>文件名与 SHA-256</summary>
-        $portable_digest
-        $installer_digest
-      </details>
-    </section>
-    <section id="android">
-      <div class="edition-name"><span class="mark">$phone</span><div><h2>Android</h2><p>v$android_version · Android 8.0 及以上 · ARM64</p></div></div>
-      <p class="edition-role">用手机或平板连接已授权的电脑。此版本只用于控制其他设备，手机不能作为被控端。</p>
-      <div class="advisory">$info <span>官网正式签名版可直接覆盖升级。测试签名版需先卸载旧版，卸载会清除数据，请提前备份。</span></div>
-      <div class="release-actions">
-        <a class="btn solid" href="$android_url" download>$download 下载 APK <small>$android_size</small></a>
+      <div class="client-preview">
+        <img class="pc-preview" src="/desktop.png" width="1156" height="746" alt="千里目电脑端的本机设备码、连接入口与最近连接列表">
+        <div class="scan-android" hidden>
+          $android_qr
+          <div><strong>用安卓手机扫码</strong><span>打开官网下载页</span></div>
+        </div>
       </div>
-      <details class="release-digest">
-        <summary>文件名与 SHA-256</summary>
-        $android_digest
-      </details>
-    </section>
+    </div>
   </div>
-  <div class="editions editions-secondary">
-    <section id="macos">
-      <div class="edition-name"><span class="mark">$device</span><div><h2>macOS</h2><p>v$mac_arm_version · Apple 芯片或 Intel · PKG 安装包</p></div></div>
-      <p class="edition-role">在苹果菜单中打开「关于本机」，按显示的芯片或处理器选择对应版本。</p>
-      <div class="advisory">$info <span>此版本未签名、未公证。打开前请核对来源和校验值。</span></div>
-      <div class="release-actions">
-        <a class="btn secondary-file" href="$mac_arm_url" download>$download Apple 芯片 <small>$mac_arm_size</small></a>
-        <a class="btn secondary-file" href="$mac_intel_url" download>$download Intel <small>$mac_intel_size</small></a>
-      </div>
-      <details class="release-digest">
-        <summary>文件名与 SHA-256</summary>
-        $mac_arm_digest
-        $mac_intel_digest
-      </details>
-    </section>
-    <section id="linux">
-      <div class="edition-name"><span class="mark">$code</span><div><h2>Linux</h2><p>v$linux_amd64_version · Debian、Ubuntu · DEB 安装包</p></div></div>
-      <p class="edition-role">用 <code>uname -m</code> 查看处理器架构。结果为 <code>x86_64</code> 选择 x86_64，<code>aarch64</code> 选择 ARM64。</p>
-      <div class="advisory">$info <span>当前 DEB 安装包未签名。安装前请核对 SHA-256。</span></div>
-      <div class="release-actions">
-        <a class="btn secondary-file" href="$linux_amd64_url" download>$download x86_64 <small>$linux_amd64_size</small></a>
-        <a class="btn secondary-file" href="$linux_arm64_url" download>$download ARM64 <small>$linux_arm64_size</small></a>
-      </div>
-      <details class="release-digest">
-        <summary>文件名与 SHA-256</summary>
-        $linux_amd64_digest
-        $linux_arm64_digest
-      </details>
-    </section>
-  </div>
-  <div class="after-download">
-    <div><h2>安装后怎样连接？</h2><p>在电脑上启用设备码，在另一端输入 9 位设备码并验证访问密码。连接自己的电脑时，也可登录同一账号。</p></div>
-    <a class="next" href="/guide/#connect">设备码连接 $right</a>
-    <a class="next" href="/guide/#account">账号与设备 $right</a>
-  </div>
-  <div class="release-tools">
-    <a class="next" href="$sums" download>$check SHA-256 校验清单</a>
-    <a class="next" href="/guide/#install">安装与使用教程 $right</a>
-    <a class="next" href="/open-source/">$code Windows、Android、macOS 和 Linux 源码</a>
+  <div class="wrap download-help">
+    <div class="download-help-heading"><h2>安装与使用</h2><a class="next" href="/guide/#install">完整教程 $right</a></div>
+    <details>
+      <summary>两台设备都要安装千里目吗？</summary>
+      <p>需要。请先在被控电脑上启用设备码，再在另一台电脑或安卓手机上输入 9 位设备码，按提示验证访问密码。<a href="/guide/#connect">查看连接步骤</a></p>
+    </details>
+    <details>
+      <summary>连接前需要注册账号吗？</summary>
+      <p>使用设备码可以直接连接。常用的设备可以保存在本机，登录同一账号后还可以在「我的电脑」中查看已加入的电脑。<a href="/guide/#account">了解账号同步</a></p>
+    </details>
+    <details>
+      <summary>系统提示安装风险怎么办？</summary>
+      <p>请确认安装包来自千里目官网，保留系统安全保护。如系统阻止安装，请先停止操作并<a href="/support/#feedback">联系支持</a>。</p>
+    </details>
   </div>
 </div>

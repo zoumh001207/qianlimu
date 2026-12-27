@@ -24,6 +24,7 @@ const nav = [
   ['help', '帮助中心'],
 ]
 export const systems: OS[] = ['Windows', 'macOS', 'Linux', 'Android', 'iOS']
+export const downloadable = systems.filter((os) => os !== 'iOS')
 const scenarios = [
   {
     tab: '远程办公',
@@ -232,18 +233,16 @@ export function Site() {
                 </button>
               </div>
               <div className="os-line" role="group" aria-label="选择客户端平台">
-                {systems
-                  .filter((os) => os !== 'iOS')
-                  .map((os) => (
-                    <button
-                      key={os}
-                      aria-label={`选择 ${os} 客户端`}
-                      onClick={() => setModal({ type: 'download', os })}
-                    >
-                      <OSIcon os={os} size={17} />
-                      {os}
-                    </button>
-                  ))}
+                {downloadable.map((os) => (
+                  <button
+                    key={os}
+                    aria-label={`选择 ${os} 客户端`}
+                    onClick={() => setModal({ type: 'download', os })}
+                  >
+                    <OSIcon os={os} size={17} />
+                    {os}
+                  </button>
+                ))}
               </div>
             </div>
             <Showcase />

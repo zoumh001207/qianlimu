@@ -102,11 +102,11 @@
   isolation: isolate;
   background: white;
   overflow: hidden;
-  border-radius: 22px;
+  border-radius: 14px;
   box-shadow:
     0 30px 70px -34px #0c2d5c54,
     0 7px 32px -13px #153e6d1c,
-    0 0 0 1px #2748750d;
+    0 0 0 1px #93a9c8;
 }
 .pc-sidebar {
   background: linear-gradient(168deg, #f5f9ff 0, #f1f5fd 65%, #f6f9fd 100%);
@@ -651,29 +651,12 @@
   border: 1px solid var(--stroke);
   border-radius: 15px 15px 0 0;
 }
-.device-thumb.device-glyph {
-  filter: none;
-  color: #466691;
-}
-.device-thumb.device-glyph::after {
-  content: none;
-}
 .card-image .device-glyph svg {
   width: 42px;
   height: 42px;
 }
 .offline .device-thumb.device-glyph {
   color: #8292a9;
-}
-.card-image .wallpaper {
-  transition: transform 0.44s var(--smooth);
-}
-.card-image:hover .wallpaper {
-  transform: scale(1.04);
-}
-.offline .wallpaper {
-  filter: grayscale(0.5);
-  opacity: 0.83;
 }
 .status-tag {
   color: var(--green);
@@ -849,8 +832,17 @@
   margin: 0 0 23px;
   min-height: 40px;
 }
+.device-filter {
+  flex-wrap: wrap;
+  row-gap: 18px;
+}
 .hub-tabs {
   gap: 22px;
+}
+.device-filter .hub-tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
+  row-gap: 10px;
 }
 .hub-tabs button {
   font-size: 14px;
