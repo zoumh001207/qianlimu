@@ -43,7 +43,6 @@ final class NativeSession implements AutoCloseable {
         default void presence(JSONObject message) { }
         default void announcement(JSONObject message) { }
         default void announcementFailed(String requestId) { }
-        default void hostKeyChanged(String expected, String observed) { ended(L10n.tr("直连证书无效")); }
         default void passwordRejected() { ended(L10n.tr("远端密码错误")); }
     }
     // Serializes all peer creation/API calls/destruction, including across activities.
@@ -73,11 +72,8 @@ final class NativeSession implements AutoCloseable {
     final boolean proxyRemoteSession;
     private final boolean forceRelay;
     private final String host, scope;
-    private final boolean direct;
     private final String remote;
     private String password, identity = "";
-    String expectedKey = "", verifiedKey = "";
-    boolean savedCredential;
     private final int port;
     private long handle;
     private boolean remoteUnresponsive;
@@ -233,18 +229,20 @@ final class NativeSession implements AutoCloseable {
     }
 
     NativeSession(Context context, String host, int port, String remote, String password, Listener listener) {
+        if (host.isEmpty() || (!remote.isEmpty() && !DeviceCode.valid(remote))) {
+            throw new IllegalArgumentException("设备码或连接服务无效");
+        }
         this.context = context.getApplicationContext(); this.listener = listener;
         this.host = host; this.port = port; this.remote = remote; this.password = password;
         android.content.SharedPreferences settings = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE);
         forceRelay = settings.getBoolean(FORCE_RELAY_PREFERENCE, false);
-        // 已建立的会话不会切换传输。IP 直连与代理接管的媒体均不套用此偏好。
-        relayTransport = !remote.contains(":") && canSelectRelayTransport(settings) ? relayTransport(settings) : 0;
+        // 已建立的会话不会切换传输。代理接管媒体时使用代理自身的策略。
+        relayTransport = canSelectRelayTransport(settings) ? relayTransport(settings) : 0;
         proxyRemoteSession = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE)
                 .getBoolean(SESSION_PROXY_PREFERENCE, false);
         signalingProxy = this.context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString(PROXY_PREFERENCE, "");
         timeout = () -> fail(remote.isEmpty() ? serverTimeoutMessage(usingVpn())
                 : L10n.tr("连接超时，请检查设备 ID、服务器及远端在线状态"));
-        direct = remote.contains(":");
         scope = host.toLowerCase(java.util.Locale.ROOT) + ":" + port;
         secrets = new SecretStore(this.context);
         resolutionStore = new RemoteResolutionStore(this.context);
@@ -264,13 +262,12 @@ final class NativeSession implements AutoCloseable {
                 handle = nCreate(this, host, port, identity, logs.getAbsolutePath(), certificates, trustKey(context), controllerOnly);
                 if (handle == 0) { fail(L10n.tr("原生连接初始化失败")); return; }
                 nFileDirectory(handle,new File(documents.directory,"received").getAbsolutePath());
-                if (direct) join("");
                 if (surface != null && surface.isValid()) nSurface(handle, surface);
             } catch (Exception error) { fail(L10n.tr("安全存储或证书初始化失败，请重试或清除应用数据")); }
         });
     }
     void connectAs(String deviceId) {
-        if (!direct && !remote.isEmpty() && !deviceId.isEmpty()) execute(() -> join(deviceId));
+        if (!remote.isEmpty() && !deviceId.isEmpty()) execute(() -> join(deviceId));
     }
     boolean isClosed() { return closed; }
     // Called only on RTC, shared by every foreground/background session and UI export.
@@ -339,7 +336,7 @@ final class NativeSession implements AutoCloseable {
     private void join(String deviceId) {
         if (handle == 0 || joining) return;
         joining = true;
-        if (!nConnect(handle, deviceId, remote, password, expectedKey, savedCredential, forceRelay, relayTransport)) fail(L10n.tr("无法发起远程连接"));
+        if (!nConnectDeviceCode(handle, deviceId, remote, password, forceRelay, relayTransport)) fail(L10n.tr("无法发起远程连接"));
         password = "";
     }
     // Called on arbitrary native callback threads; borrowed payloads were copied by JNI.
@@ -383,14 +380,8 @@ final class NativeSession implements AutoCloseable {
                     }
                 } else if (type == 2) {
                     int status = event.getInt("status");
-                    String detail = event.optString("detail");
-                    if (direct && detail.startsWith("HostKeyChanged:")) {
-                        ui(() -> { listener.hostKeyChanged(expectedKey,detail.substring(15)); close(); });
-                        return;
-                    }
                     if (status == 1) {
                         if (connected) return; // Repeated transport readiness is the same desktop session.
-                        verifiedKey = detail;
                         connected = true; main.removeCallbacks(timeout);
                         nReady(handle,BuildConfig.VERSION_NAME,resolutionStore.load(host,port,remote).toString().getBytes(StandardCharsets.UTF_8));
                         scheduleFirstFrameRetry(1);
@@ -403,11 +394,6 @@ final class NativeSession implements AutoCloseable {
                         String[] reasons = {"", "", "", L10n.tr("连接已断开"), L10n.tr("连接失败"), L10n.tr("远端已关闭连接"),
                                 L10n.tr("远端密码错误"), L10n.tr("找不到该设备 ID"), L10n.tr("远端当前不可用"), L10n.tr("无法通过代理取得中继地址")};
                         if (remoteUnresponsive && status == 8) fail(L10n.tr("对端未响应，请确认设备在线后重试。"));
-                        else if (direct && status == 4) {
-                            String[] lines = (detail.isEmpty() ? "IP 直连失败，请检查电脑的直连地址和网络。" : detail).split("\n");
-                            for (int i = 0; i < lines.length; i++) lines[i] = L10n.tr(lines[i]);
-                            fail(String.join("\n", lines));
-                        }
                         else fail(status >= 0 && status < reasons.length ? reasons[status] : L10n.tr("连接已结束"));
                     }
                 } else if (type == 12) {
@@ -676,7 +662,7 @@ final class NativeSession implements AutoCloseable {
     static native boolean nValidAppVersion(String version);
     static native boolean nHasAppUpdate(String version, byte[] releaseJson);
     static native String nCheckMobileUpdate(String version, byte[] releaseJson);
-    // 升级途中若仍使用旧版原生库，继续提供原来的直连和手动配置功能。
+    // 缺少内置预设时只开放自建服务设置，不推测服务地址。
     static String publicServerPreset() {
         try { return nPublicServer(); }
         catch (UnsatisfiedLinkError missingPreset) { return ""; }
@@ -687,9 +673,7 @@ final class NativeSession implements AutoCloseable {
     private static native String nGenerateTrustKey();
     private static native String nTrustInfo(String seed, String deviceId);
     static native String normalizeProxy(String input, boolean full);
-    static native String directEndpoint(String input);
-    static native boolean isDomainEndpoint(String input);
-    private static native boolean nConnect(long handle, String identity, String remote, String password, String expectedKey, boolean saved, boolean forceRelay, int relayTransport);
+    private static native boolean nConnectDeviceCode(long handle, String identity, String remote, String password, boolean forceRelay, int relayTransport);
     private static native void nReady(long handle,String appVersion,byte[] displayResolutions);
     private static native void nTouch(long handle, int display, float[] points, boolean pen);
     private static native void nPointer(long handle, float x, float y, int flag, int wheel);

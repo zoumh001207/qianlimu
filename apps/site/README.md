@@ -10,7 +10,7 @@
 | [服务支持](https://qlm.zoumh.com/support/) | 客服、反馈、投诉、资料导出、注销、删除请求与人工协助 |
 | [用户协议](https://qlm.zoumh.com/terms/) · [隐私政策](https://qlm.zoumh.com/privacy/) | 官网内测说明、权利渠道、留存与境外处理提示 |
 | [开源许可与源码](https://qlm.zoumh.com/open-source/) | GPL-3.0-only 原文、版权归属、对应源码下载和补领渠道 |
-| [账号中心](https://qlm.zoumh.com/account/) | 公网 QQ 邮箱验证、设备登记与会话管理 |
+| [账号中心](https://qlm.zoumh.com/account/) | 公网邮箱验证、设备登记与会话管理 |
 
 ## 修改与预览
 

@@ -379,11 +379,19 @@ struct SignalServerConfiguration: Equatable {
     let signalPort: Int
 
     var historyEndpoint: String {
-        host.isEmpty ? "lan" : CrossDeskRTCBridge.historyEndpoint(host, port: signalPort)
+        host.isEmpty ? "offline" : CrossDeskRTCBridge.historyEndpoint(host, port: signalPort)
     }
     var history: ConnectionHistory { ConnectionHistory(endpoint: historyEndpoint) }
 
-    static let directOnly = Self(host: "", signalPort: 9099)
+    static let offline = Self(host: "", signalPort: 9099)
+
+    // 服务地址与证书校验共用一份构建预设。未打包时保持离线，不猜测服务器。
+    static var preset: Self? {
+        guard let address = CrossDeskRTCBridge.deviceCodeService(),
+              let split = address.lastIndex(of: ":"), split != address.startIndex,
+              let port = Int(address[address.index(after: split)...]), (1...65535).contains(port) else { return nil }
+        return Self(host: String(address[..<split]), signalPort: port)
+    }
     private static let customServerKey = "qianlimu.mobile.custom-signal-server"
 
     static func loadCustom() -> Self? {
@@ -542,7 +550,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     @Published private(set) var transferFailed = false
     @Published private(set) var transferProgress = 0.0
     @Published private(set) var receivedFileURL: URL?
-    @Published private(set) var history = SignalServerConfiguration.directOnly.history
+    @Published private(set) var history = SignalServerConfiguration.offline.history
     @Published private(set) var recentConnections: [RecentConnection] = []
     private var activeHistory: ConnectionHistory?
     private var pendingCaptures: [String: UUID] = [:]
@@ -569,18 +577,9 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     private var remoteVersionCheckTask: URLSessionDataTask?
     private static let remoteUpdateNotice = NSLocalizedString("被控端版本过低，请升级到最新版本。", comment: "")
     private var pendingRememberPassword = false
-    private var expectedHostKey = ""
-    private var verifiedHostKey = ""
     private var usingSavedCredential = false
-    struct HostKeyChange: Equatable {
-        let target: String
-        let expected: String
-        let observed: String
-    }
-    @Published var hostKeyChange: HostKeyChange?
     struct ConnectionPasswordPrompt: Equatable {
         let target: String
-        let expectedKey: String
     }
     @Published var requestedPasswordPrompt: ConnectionPasswordPrompt?
     @Published var rejectedPasswordPrompt: ConnectionPasswordPrompt?
@@ -632,8 +631,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         audioPlayer = player
         bridge = CrossDeskRTCBridge(audioQueue: player.queue, audioHandler: player.enqueue)
         super.init()
-        history = (customServer ?? .directOnly).history
-        history.adoptLegacyHistory()
+        history = (customServer ?? .offline).history
+        if customServer != nil { history.adoptLegacyHistory() }
         recentConnections = history.load()
         RecentConnectionStore.removeLegacyThumbnails()
         bridge.delegate = self
@@ -773,7 +772,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func copyDiagnostics(lastFailure: Bool) {
-        let server = customServer ?? .directOnly
+        let server = customServer ?? .offline
         let report = CrossDeskRTCBridge.diagnosticReport(server.host, port: server.signalPort, lastFailure: lastFailure)
         guard !report.isEmpty else { return }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -790,7 +789,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         UserDefaults.standard.set(enabled, forKey: Self.sessionProxyKey)
         proxyRemoteSession = enabled
         signalingProxy = proxy
-        let selected = (server ?? .directOnly).history
+        let selected = (server ?? .offline).history
         if selected != history || proxyChanged {
             if !canStartConnection { resetConnection() }
             if bridgeConfiguration != nil {
@@ -806,10 +805,22 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             password = ""
             remoteID = ""
             history = selected
+            if server != nil { selected.adoptLegacyHistory() }
             recentConnections = selected.load()
             invalidatePresence()
         }
         configureBridge()
+    }
+
+    var usesOfficialService: Bool {
+        guard hasNetworkConsent, let preset = SignalServerConfiguration.preset else { return false }
+        return customServer == preset
+    }
+
+    func enableDeviceCode() {
+        guard hasNetworkConsent, canStartConnection, customServer == nil,
+              let server = SignalServerConfiguration.preset else { return }
+        setNetworkSettings(server: server, proxy: signalingProxy, full: proxyRemoteSession)
     }
 
     @discardableResult
@@ -818,7 +829,17 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             signalStatus = NSLocalizedString("等待隐私授权", comment: ""); signalHasError = false
             return false
         }
-        let selected = customServer ?? .directOnly
+        guard let selected = customServer else {
+            signalConnected = false
+            localIdentity = ""
+            announcements.reset()
+            stopPresenceMonitoring()
+            invalidatePresence()
+            cancelPendingPresenceConnection()
+            signalStatus = NSLocalizedString("未启用设备码", comment: "")
+            signalHasError = false
+            return false
+        }
         // Keep the live peer for equivalent spellings of the same endpoint.
         let configuration = bridgeConfiguration.flatMap {
             $0.historyEndpoint == selected.historyEndpoint ? $0 : nil
@@ -828,9 +849,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             signalConnected = false
             localIdentity = ""
             announcements.reset()
-            signalStatus = configuration.host.isEmpty
-                ? NSLocalizedString("仅 IP 直连", comment: "")
-                : NSLocalizedString("正在连接信令服务", comment: "")
+            signalStatus = NSLocalizedString("正在连接信令服务", comment: "")
             signalHasError = false
             stopPresenceMonitoring()
             invalidatePresence()
@@ -845,25 +864,27 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     func connectionTarget(_ input: String) -> String? {
-        if input.range(of: "^[0-9]{9}$", options: .regularExpression) != nil {
-            guard customServer != nil else {
-                connectionFailureMessage = NSLocalizedString("先保存自托管服务器设置，再启用 ID 连接。", comment: "")
-                return nil
-            }
-            return input
+        let code = DeviceCode.compact(input)
+        guard DeviceCode.valid(code) else {
+            connectionFailureMessage = NSLocalizedString("请输入有效的 9 位设备码", comment: "")
+            return nil
         }
-        if let endpoint = CrossDeskRTCBridge.directEndpoint(input) { return endpoint }
-        connectionFailureMessage = NSLocalizedString("请输入设备 ID、IP 或域名", comment: "")
-        return nil
+        guard customServer != nil else {
+            connectionFailureMessage = NSLocalizedString("请先配置可信的连接服务，再启用设备码。", comment: "")
+            return nil
+        }
+        guard code != localIdentity else {
+            connectionFailureMessage = NSLocalizedString("不能连接本机", comment: "")
+            return nil
+        }
+        return code
     }
 
-    func connect(password: String, rememberPassword: Bool, viewOnly: Bool, saved: Bool = false, replacement: String? = nil) {
+    func connect(password: String, rememberPassword: Bool, viewOnly: Bool, saved: Bool = false) {
         guard canStartConnection else { return }
-        guard let target = connectionTarget(remoteID.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
-        expectedHostKey = replacement ?? recentConnections.first(where: { $0.id == target })?.boundFingerprint ?? ""
+        guard connectionTarget(remoteID) != nil, !password.isEmpty, password.utf8.count <= 128,
+              !password.contains("@"), !password.utf8.contains(0) else { return }
         usingSavedCredential = saved
-        verifiedHostKey = ""
-        hostKeyChange = nil
         rejectedPasswordPrompt = nil
         self.password = password
         pendingRememberPassword = rememberPassword
@@ -877,13 +898,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             return
         }
         connectionFailureMessage = nil
-        guard let identifier = connectionTarget(remoteID.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+        guard let identifier = connectionTarget(remoteID) else { return }
         remoteID = identifier
         guard configureBridge() else {
             connectionStatus = signalStatus
             return
         }
-        if !password.isEmpty || identifier.contains(":") || isDeviceOnline(identifier) {
+        if !password.isEmpty || isDeviceOnline(identifier) {
             beginRemoteConnection(identifier)
         } else {
             beginPresenceProbe(identifier)
@@ -918,7 +939,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         sessionVisible = false
         resetRemoteCursorState()
         connectionStatus = NSLocalizedString("正在准备连接…", comment: "")
-        bridge.connect(toRemoteID: identifier, password: password, expectedKey: expectedHostKey, saved: usingSavedCredential, forceRelay: forceRelay,
+        bridge.connect(toRemoteID: identifier, password: password, forceRelay: forceRelay,
                        displayResolutions: RemoteDisplayResolutionStore.message(key: resolutionPreferenceKey))
     }
 
@@ -984,7 +1005,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func dismissConnectionFailure() {
         guard connectionFailureMessage != nil else { return }
         connectionFailureMessage = nil
-        hostKeyChange = nil
         rejectedPasswordPrompt = nil
     }
 
@@ -1151,12 +1171,8 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     func savedCredential(for remoteID: String) -> String? {
         guard let record = recentConnections.first(where: { $0.id == remoteID }),
               record.remembersPassword, !record.savedPasswordRejected else { return nil }
-        let value = ConnectionCredentialStore.password(for: credentialAccount(for: remoteID))
-        guard CrossDeskRTCBridge.isDomainEndpoint(remoteID) else { return value }
-        guard record.credentialRef != nil,
-              let pin = record.boundFingerprint, let value, value.hasPrefix(pin + ":") else { return nil }
-        let password = String(value.dropFirst(65))
-        return password.range(of: "^[A-Za-z0-9]{6}$", options: .regularExpression) != nil ? password : nil
+        guard DeviceCode.valid(remoteID), record.credentialRef == nil else { return nil }
+        return ConnectionCredentialStore.password(for: credentialAccount(for: remoteID))
     }
 
     func remembersPassword(for remoteID: String) -> Bool {
@@ -1185,7 +1201,7 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private var recentDeviceIDs: [String] {
-        recentConnections.map(\.remoteID).filter { !$0.contains(":") }
+        recentConnections.map(\.remoteID).filter(DeviceCode.valid)
     }
 
     private func refreshRecentConnectionPresence() {
@@ -1364,18 +1380,13 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
     }
 
     private func recordSuccessfulConnectionIfNeeded() {
-        guard activeHistory == history, !connectionRecorded, !activeRemoteID.isEmpty else { return }
+        guard activeHistory == history, !connectionRecorded, DeviceCode.valid(activeRemoteID) else { return }
         connectionRecorded = true
 
         let previous = recentConnections.first { $0.remoteID == activeRemoteID }
         let oldAccount = credentialAccount(for: activeRemoteID)
-        let domain = CrossDeskRTCBridge.isDomainEndpoint(activeRemoteID)
-        let ref = domain && pendingRememberPassword ? UUID().uuidString : nil
-        let account = ref.map { history.account(for: activeRemoteID) + ":domain-v1:" + $0 } ?? oldAccount
-        let secret = domain ? verifiedHostKey + ":" + password : password
-        let remembered = pendingRememberPassword && (!domain || verifiedHostKey.count == 64) &&
-            ConnectionCredentialStore.save(password: secret, for: account)
-        if domain && pendingRememberPassword && !remembered { return }
+        let remembered = pendingRememberPassword &&
+            ConnectionCredentialStore.save(password: password, for: oldAccount)
         let title = activeDisplayName.isEmpty
             ? (previous?.hostName ?? activeRemoteID)
             : activeDisplayName
@@ -1390,17 +1401,12 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
             groups: previous?.groups ?? []
         )
         connection.usesLegacyPassword = previous?.usesLegacyPassword
-        connection.credentialRef = ref
-        connection.fingerprint = domain && remembered ? verifiedHostKey : nil
         var updated = recentConnections.filter { $0.remoteID != activeRemoteID }
         updated.insert(connection, at: 0)
-        guard history.save(updated) else {
-            if ref != nil { ConnectionCredentialStore.removePassword(for: account) }
-            return
-        }
+        guard history.save(updated) else { return }
         recentConnections = updated
         visitStarted = ProcessInfo.processInfo.systemUptime
-        if !pendingRememberPassword || (domain && previous?.credentialRef != nil && account != oldAccount) {
+        if !pendingRememberPassword {
             ConnectionCredentialStore.removePassword(for: oldAccount)
         }
         refreshRecentConnectionPresence()
@@ -1835,7 +1841,6 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         switch state.rawValue {
         case 0: connectionStatus = NSLocalizedString("正在建立远程连接", comment: "")
         case 1:
-            verifiedHostKey = detail
             connectionStatus = NSLocalizedString("已连接", comment: "")
             startPrivacyMonitoring()
             sessionVisible = true
@@ -1849,28 +1854,19 @@ final class RemoteSessionModel: NSObject, ObservableObject, CrossDeskRTCBridgeDe
         case 2: connectionStatus = NSLocalizedString("正在收集 ICE 候选", comment: "")
         case 3: finishConnection(withError: NSLocalizedString("网络连接已中断，请重新连接。", comment: ""))
         case 4:
-            if detail.hasPrefix("HostKeyChanged:") {
-                let key = String(detail.dropFirst(15))
-                let change = HostKeyChange(target: activeRemoteID, expected: expectedHostKey, observed: key)
-                finishConnection(withError: NSLocalizedString("设备身份已变化。核对以下公钥指纹后，重新输入密码。", comment: "") + "\n" + expectedHostKey + "\n↓\n" + key)
-                hostKeyChange = change
-                return
-            }
             if !detail.isEmpty {
                 let lines = detail.components(separatedBy: "\n").map { NSLocalizedString($0, comment: "") }
                 finishConnection(withError: lines.joined(separator: "\n"))
                 return
             }
-            let message = activeRemoteID.contains(":") ? NSLocalizedString("IP 直连失败，请检查电脑的直连地址和网络。", comment: "") :
-                NSLocalizedString("P2P/TURN 建链失败，请检查网络后重试。", comment: "")
-            finishConnection(withError: message)
+            finishConnection(withError: NSLocalizedString("P2P/TURN 建链失败，请检查网络后重试。", comment: ""))
         case 9:
             finishConnection(withError: NSLocalizedString("无法通过代理取得中继地址", comment: ""))
         case 5:
             finishConnection(withError: NSLocalizedString("远程连接已结束。", comment: ""))
         case 6:
             let target = activeRemoteID
-            let retry = ConnectionPasswordPrompt(target: target, expectedKey: expectedHostKey)
+            let retry = ConnectionPasswordPrompt(target: target)
             if usingSavedCredential, activeHistory == history,
                let index = recentConnections.firstIndex(where: { $0.id == target }) {
                 recentConnections[index].savedPasswordRejected = true

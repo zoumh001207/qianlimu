@@ -25,8 +25,6 @@ export struct RecentConnection {
     host-name: string,
     group-names: string,
     online: bool,
-    lan: bool,
-    endpoint: string,
     connected: bool,
     incoming: bool,
     favorite: bool,
@@ -62,12 +60,12 @@ export component DevicePicker inherits WorkbenchButton {
                 for device[i] in root.devices: WorkbenchButton {
                     x: 0px; y: 40px * i; width: parent.width; height: 40px;
                     quiet: true; align-start: true;
-                    private property <string> address: device.lan ? device.endpoint : device.remote-id;
-                    text: device.display-name == self.address ? self.address : device.display-name + "    " + self.address;
+                    private property <string> address: device.formatted-id == "" ? device.remote-id : device.formatted-id;
+                    text: device.display-name == device.remote-id || device.display-name == self.address ? self.address : device.display-name + "    " + self.address;
                     enabled: !device.incoming;
                     clicked => {
                         // 弹层关闭时行模型会释放，先把选中值交给输入框。
-                        root.picked(self.address);
+                        root.picked(device.remote-id);
                         picker.close();
                     }
                 }
@@ -102,7 +100,7 @@ export component LibraryPreview inherits Rectangle {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         source: root.device.platform == "android" || root.device.platform == "ios" || root.device.platform == "harmonyos"
             ? @image-url("icons/nav-devices.svg") : @image-url("icons/recent-laptop.svg");
-        colorize: root.device.lan || root.device.online || root.device.connected ? #466691 : #8292a9;
+        colorize: root.device.online || root.device.connected ? #466691 : #8292a9;
         accessible-role: none;
     }
     if !root.tile && root.device.has-thumbnail: Rectangle {
@@ -201,7 +199,7 @@ export component DeviceLibrary inherits Rectangle {
                 height: shelf.step - (root.tile ? root.gap : 0px);
                 private property <length> margin: root.small ? 10px : 22px;
                 private property <bool> ready: pc.online || pc.connected;
-                private property <string> address: pc.lan ? pc.endpoint : pc.formatted-id == "" ? pc.remote-id : pc.formatted-id;
+                private property <string> address: pc.formatted-id == "" ? pc.remote-id : pc.formatted-id;
                 outline-enabled: root.tile; border-radius: root.tile ? 13px : 0px;
                 background: white;
                 WorkbenchButton {
@@ -253,7 +251,7 @@ export component DeviceLibrary inherits Rectangle {
                     }
                     Text {
                         x: root.tile ? 21px : 13px; width: parent.width - self.x - 2px; height: parent.height;
-                        text: pc.lan ? "LAN" : device-card.ready ? WorkspaceStrings.online : WorkspaceStrings.offline;
+                        text: device-card.ready ? WorkspaceStrings.online : WorkspaceStrings.offline;
                         font-size: 14px; font-weight: 500;
                         color: root.tile ? white : device-card.ready ? #008463 : #657994;
                         vertical-alignment: center; overflow: elide;

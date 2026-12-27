@@ -8,21 +8,21 @@ Last updated: December 27, 2026
 
 更新日期：2026 年 12 月 27 日
 
-千里目远程桌面提供局域网直连。使用直连无需注册或登录账号。本文介绍客户端和可选账号服务怎样处理信息，以及您可以怎样管理授权和数据。
+千里目远程桌面使用设备码连接。连接双方需要联网并单独验证访问权限，无需注册账号。本文介绍客户端和可选账号服务怎样处理信息，以及您可以怎样管理授权和数据。
 
 ### 一、适用范围
 
 本政策适用于千里目桌面客户端、iOS、Android 和鸿蒙移动客户端。支持账号中心的客户端会显示单独入口。各平台功能以所用版本为准。
 
-千里目项目组运营的[官网](https://qlm.zoumh.com/)和[公网账号中心](https://qlm.zoumh.com/account/)使用境外基础设施。当前公网账号仅开放 QQ 邮箱验证。使用前请查阅[官网隐私政策](https://qlm.zoumh.com/privacy/)，了解访问、邮件、可选连接服务、处理地点及待核实的托管信息。本机预览与自托管环境的处理方式请分别核对。
+千里目项目组运营的[官网](https://qlm.zoumh.com/)和[公网账号中心](https://qlm.zoumh.com/account/)使用境外基础设施。公网账号使用邮箱验证。申请验证码时，发信服务商和你选择的收件邮箱服务商会处理邮箱地址、邮件内容与投递信息。使用前请查阅[官网隐私政策](https://qlm.zoumh.com/privacy/)，了解访问、邮件、可选连接服务、处理地点及待核实的托管信息。本机预览与自托管环境的处理方式请分别核对。
 
 如果您选择自行部署或使用其他运营者提供的服务器，该服务器所处理的信息、保存期限及安全管理由相应运营者负责。请在使用前了解其隐私政策。本政策中有关客户端本地数据处理的说明仍适用。
 
 ### 二、我们处理的信息及用途
 
-**局域网直连。** 在您发起或接受连接时，参与连接的设备会处理网络地址、设备身份、指纹和验证信息。默认不向公共信令或中继服务器登记设备。使用可选的自建连接服务时，运营者可能为验证权限、查询在线状态和排查故障保存设备标识、身份校验信息、在线时间、平台、版本和相关日志。
+**设备连接。** 在您发起或接受连接时，参与连接的设备会处理网络地址、设备身份、指纹和验证信息。使用设备码时，客户端需要向所用信令服务登记设备。使用可选的自建连接服务时，运营者可能为验证权限、查询在线状态和排查故障保存设备标识、身份校验信息、在线时间、平台、版本和相关日志。
 
-**可选公网内测。** 只有在内测客户端选择千里目内测服务器、启用 ID 连接并完成所需的联网授权后，客户端才向该服务登记设备。信令服务处理设备标识、公钥、在线状态、来源地址、连接时间和诊断信息。服务端配置为定期清理超过 14 天的连接日志和连续离线超过 90 天的设备记录。中继服务使用有时限的凭据转发数据。返回仅 IP 直连可停止 ID 登录，已保存的服务端记录不会因此立即删除。无需邮箱或微信账号即可使用内测连接服务。
+**可选公网内测。** 内测版可预设千里目连接服务。启用设备码连接并完成所需的联网授权后，客户端会向相应信令服务登记设备。信令服务处理设备标识、公钥、在线状态、来源地址、连接时间和诊断信息。服务端配置为定期清理超过 14 天的连接日志和连续离线超过 90 天的设备记录。中继服务使用有时限的凭据转发数据。暂停设备码连接或退出客户端可停止登记，已保存的服务端记录不会因此立即删除。无需邮箱或微信账号即可使用内测连接服务。
 
 **故障诊断。** 使用信令服务时，客户端可按服务分别保存随机诊断标识，用于关联登录和连接事件。客户端可能保留最近故障的服务地址、时间、错误码和事件编号，供您主动复制反馈。使用域名连接时，域名会交给系统的名称解析服务。
 
@@ -38,9 +38,9 @@ Last updated: December 27, 2026
 
 ### 三、数据传输与相关服务
 
-**可选账号服务。** 仅当您选择使用账号功能时，客户端才会联系您指定的账号服务。账号登录和设备授权用于管理登录设备，不会授予远程控制权限。账号服务不接收直连密码、远程画面、剪贴板和会话文件。
+**可选账号服务。** 仅当您选择使用账号功能时，客户端才会联系您指定的账号服务。账号登录和设备授权用于管理登录设备，不会授予远程控制权限。账号服务不接收访问密码、远程画面、剪贴板和会话文件。
 
-**我的电脑。** 您选择在电脑上加入或恢复同步后，账号服务会验证设备公钥和签名，保存电脑名称、关联设备、公钥摘要、报告时间和状态。启用千里目 ID 后，服务会用识别码和公钥的组合摘要核对信令在线记录。核对成功后保存当前识别码，仅在同账号客户端选择在线电脑并通过复核时返回。连接仍须另行验证。仅作控制端无需加入。
+**我的电脑。** 您选择在电脑上加入或恢复同步后，账号服务会验证设备公钥和签名，保存电脑名称、关联设备、公钥摘要、报告时间和状态。启用设备码连接后，服务会用设备码和公钥的组合摘要核对信令在线记录。核对成功后保存当前设备码，仅在同账号客户端选择在线电脑并通过复核时返回。连接仍须另行验证。仅作控制端无需加入。
 
 远程会话内容优先在参与会话的设备间直接传输，必要时通过配置的中继服务器转发。中继服务用于实时转发，不提供会话录像或文件归档。客户端本地保存的画面预览和接收文件，按本政策相关说明处理。
 
@@ -58,7 +58,7 @@ Android 中的设备身份及您选择保存的访问密码使用 Android Keysto
 
 **账号数据。** 账号中心保存账号编号、昵称、已绑定的邮箱地址或微信标识摘要、协议版本与时间。授权设备时会处理平台、设备名称、随机安装标识的摘要、授权时间和最近使用时间。客户端在本机保存账号服务地址或相应安装标识，登录令牌只保留在进程内存中。网页使用必要的会话 Cookie。您可以在账号中心退出会话、移除设备或注销账号。
 
-**保存期限。** 邮箱验证码和设备码在 5 分钟后失效。验证码仅可使用一次。网页会话最长 12 小时，客户端会话最长 7 天。服务定期清理已过期的临时记录、限流摘要及超过 30 天的安全事件。删除账号会删除该账号的登录方式、设备记录、会话和安全事件。已投递的邮件、独立备份及运营者维护的网络日志按对应服务规则处理。
+**保存期限。** 6 位邮箱验证码与 8 位设备登录码在 5 分钟后失效。验证码仅可使用一次。网页会话最长 12 小时，客户端会话最长 7 天。服务定期清理已过期的临时记录、限流摘要及超过 30 天的安全事件。删除账号会删除该账号的登录方式、设备记录、会话和安全事件。已投递的邮件、独立备份及运营者维护的网络日志按对应服务规则处理。
 
 **电脑状态。** 65 秒内未更新视为离线。退出发布会话时删除关联的实时状态与识别码，保留名称和最近报告时间供下次恢复。移除电脑、移除对应登录设备或注销账号会清理该电脑记录。账号备份不包含登录会话、实时状态或识别码。
 
@@ -108,21 +108,21 @@ Android 远程会话优先使用系统画中画在切换应用后继续显示画
 
 Updated: December 27, 2026
 
-QianLiMu supports direct connections on a local network without an account. This notice describes the clients, the optional account service and your choices about consent and stored data.
+QianLiMu uses device codes for connections. Both devices need network access and separate access verification. No account is required. This notice describes the clients, the optional account service and your choices about consent and stored data.
 
 ### 1. Scope
 
 This notice covers QianLiMu for desktop, iOS, Android and HarmonyOS. Clients that support accounts include a separate entry point. Features vary by platform and build.
 
-The QianLiMu project team (千里目项目组) uses infrastructure outside mainland China for its [website](https://qlm.zoumh.com/) and [public account center](https://qlm.zoumh.com/account/). The public account center currently supports QQ Mail verification only. See the [online privacy notice in Chinese](https://qlm.zoumh.com/privacy/) for details on web access, email, optional connectivity, processing locations and hosting information still awaiting verification. Check the operator's notice for local previews and self-hosted services.
+The QianLiMu project team (千里目项目组) uses infrastructure outside mainland China for its [website](https://qlm.zoumh.com/) and [public account center](https://qlm.zoumh.com/account/). The public account center uses email verification. When you request a code, the sending service and your mailbox provider process your email address, the message content and delivery information. See the [online privacy notice in Chinese](https://qlm.zoumh.com/privacy/) for details on web access, email, optional connectivity, processing locations and hosting information still awaiting verification. Check the operator's notice for local previews and self-hosted services.
 
 If you deploy your own server or choose a server provided by another operator, that operator is responsible for its data processing, retention and security practices. Please review its privacy policy before use. The descriptions of local client data processing in this policy still apply.
 
 ### 2. Information processed and its purposes
 
-**Direct connections.** Connecting devices process network addresses, device identities, fingerprints and authentication data. Public signaling and relay registration are off by default. If you configure a separate connection service, its operator may store device identifiers, authentication verifiers, presence, platform, version and logs to check permissions or diagnose issues.
+**Device connections.** Connecting devices process network addresses, device identities, fingerprints and authentication data. Device codes require registration with the selected signaling service. If you configure a separate connection service, its operator may store device identifiers, authentication verifiers, presence, platform, version and logs to check permissions or diagnose issues.
 
-**Optional public beta.** A beta client registers a device with the QianLiMu test service only after the user selects this server, enables ID connections and grants any required network permission. Signaling processes device identifiers, public keys, online status, source addresses, connection times and diagnostics. The service is configured to periodically remove connection logs older than 14 days and device records that have been offline for over 90 days. Relays use time-limited credentials. Returning to IP-only access stops ID sign-in. It does not immediately erase existing server records. Beta connections do not require an email or WeChat account.
+**Optional public beta.** Beta clients may include a QianLiMu service preset. A device registers with the configured signaling service when device codes are enabled and required network permissions are granted. Signaling processes device identifiers, public keys, online status, source addresses, connection times and diagnostics. The service is configured to periodically remove connection logs older than 14 days and device records that have been offline for over 90 days. Relays use time-limited credentials. Pausing device codes or quitting the client stops registration. It does not immediately erase existing server records. Beta connections do not require an email or WeChat account.
 
 **Diagnostics.** Clients using signaling may keep a separate random diagnostic identifier for each service. Clients may retain a recent error, server address, time and event reference for you to share. Entering a host name sends it to the system name resolver.
 
@@ -138,9 +138,9 @@ QianLiMu does not integrate advertising, advertising tracking or behavioral anal
 
 ### 3. Data transmission and related services
 
-**Optional account service.** The account client contacts the selected service when you choose to use account features. Authorizing a device lets you manage its account session. Remote control still requires separate permission. The account service does not receive direct connection passwords, remote screens, clipboard content or transferred files.
+**Optional account service.** The account client contacts the selected service when you choose to use account features. Authorizing a device lets you manage its account session. Remote control still requires separate permission. The account service does not receive remote access passwords, remote screens, clipboard content or transferred files.
 
-**My computers.** When you choose to add a computer or resume syncing, the service verifies its public key and signature and stores the computer name, linked device, key digest, report time and status. With QianLiMu ID enabled, it checks a digest of the ID and public key against the signaling service's online list. It stores a matching ID and releases it only after another client on the same account selects that online computer and the service checks its status again. Remote access still requires separate verification. A controller does not need to join this list.
+**My computers.** When you choose to add a computer or resume syncing, the service verifies its public key and signature and stores the computer name, linked device, key digest, report time and status. With device codes enabled, it checks a digest of the ID and public key against the signaling service's online list. It stores a matching ID and releases it only after another client on the same account selects that online computer and the service checks its status again. Remote access still requires separate verification. A controller does not need to join this list.
 
 Remote-session content is transmitted directly between participating devices where possible, or through the configured relay server when needed. The relay service forwards content in real time and does not provide session recording or file archiving. Locally saved previews and received files are handled as described in this policy.
 
@@ -160,7 +160,7 @@ On Android, device identities and access passwords you choose to save are encryp
 
 **Computer status.** A computer appears offline after 65 seconds without an update. Signing out of the publishing session clears its connection state and ID but keeps the name and last report time. Removing the computer or its linked device, or closing the account, removes the computer record. Account backups exclude sessions, live connection state and remote IDs.
 
-**Retention.** Email and device codes expire after five minutes. Email codes are single use. Browser sessions last up to 12 hours and client sessions up to seven days. The service periodically clears expired temporary records and rate-limit digests, and security events older than 30 days. Closing an account removes linked identities, device records, sessions and security events. Delivered messages, independent backups and network logs follow the relevant operator’s rules.
+**Retention.** Six-digit email codes and eight-character device sign-in codes expire after five minutes. Email codes are single use. Browser sessions last up to 12 hours and client sessions up to seven days. The service periodically clears expired temporary records and rate-limit digests, and security events older than 30 days. Closing an account removes linked identities, device records, sessions and security events. Delivered messages, independent backups and network logs follow the relevant operator’s rules.
 
 iOS protects local data using the system Keychain and file protection. Verify service addresses and keep access passwords, verification codes and device codes private.
 

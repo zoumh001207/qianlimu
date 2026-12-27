@@ -47,6 +47,17 @@ class ProfileTests(unittest.TestCase):
         self.assertIn(b"kSignalPort = 19099", snapshot["qianlimu_rtc_profile.h"])
         self.assertEqual(source, make_profile.SOURCE.read_text(encoding="utf8"))
 
+    def test_ios_uses_platform_trust_for_unverified_chain(self):
+        # iOS 的系统证书只在后续系统回调里校验。不能提前拒绝，也不能直接接受。
+        adapted = make_profile.adapt(make_profile.SOURCE.read_text(encoding="utf8"))
+        self.assertIn('#include <TargetConditionals.h>', adapted)
+        condition = adapted.split("if (qlm_preset &&", 1)[1].split("!qianlimu::rtc::VerifyHostname", 1)[0]
+        self.assertIn("#if defined(__APPLE__) && TARGET_OS_IPHONE", condition)
+        self.assertIn("preverified &&", condition)
+        self.assertNotIn("return true", condition)
+        self.assertIn("VerifyTlsWithSystemTrust", adapted)
+        self.assertIn("OnTlsVerify(", adapted.split("!qianlimu::rtc::VerifyHostname", 1)[1])
+
     def test_profile_must_stay_in_build(self):
         with self.assertRaises(CheckError):
             make_profile.generate(make_profile.ROOT / "apps/rtc")
@@ -55,11 +66,13 @@ class ProfileTests(unittest.TestCase):
         config = make_profile.portable_config().encode("ascii")
         file = self.temp / "config.ini"
         file.write_bytes(config)
-        self.assertIn(b"connection_mode=ip\n", config)
+        self.assertIn(b"connection_mode=id\n", config)
+        self.assertIn(b"enable_ip_direct=false\n", config)
         self.assertIn(b"ip_direct_only=true\n", config)
         self.assertIn(b"signal_server_host=rtc.zoumh.com\n", config)
         self.assertEqual(package_beta.config_from_profile(self.temp), config)
         for changed in (config + b"password=test\n", config.replace(b"ip_direct_only=true", b"ip_direct_only=false"),
+                        config.replace(b"enable_ip_direct=false", b"enable_ip_direct=true"),
                         config.replace(HOST.encode(), LEGACY_HOST.encode()),
                         config.replace(b"19099", b"19100")):
             file.write_bytes(changed)

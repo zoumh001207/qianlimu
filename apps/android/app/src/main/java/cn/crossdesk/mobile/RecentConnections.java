@@ -34,7 +34,28 @@ final class RecentConnections {
         String key = storageKey(server.toLowerCase(Locale.ROOT), id);
         return context.getSharedPreferences("session-profile-" + key, Context.MODE_PRIVATE);
     }
-    JSONArray list(String server){
+    // 仅展示设备码记录。写入时合并旧版的其他记录，升级或降级不丢失本地数据。
+    JSONArray list(String server) {
+        JSONArray stored = storedRecords(server), devices = new JSONArray();
+        for (int i = 0; i < stored.length(); i++) {
+            JSONObject item = stored.optJSONObject(i);
+            if (item != null && DeviceCode.valid(item.optString("id"))) devices.put(item);
+        }
+        return devices;
+    }
+
+    private String persisted(String server, JSONArray devices) {
+        JSONArray original = storedRecords(server);
+        JSONArray merged = new JSONArray();
+        for (int i = 0; i < devices.length(); i++) merged.put(devices.opt(i));
+        for (int i = 0; i < original.length(); i++) {
+            JSONObject row = original.optJSONObject(i);
+            if (row != null && !DeviceCode.valid(row.optString("id"))) merged.put(row);
+        }
+        return merged.toString();
+    }
+
+    private JSONArray storedRecords(String server){
         try {
             if(!preferences.contains(key(server))){
                 String legacy=preferences.getString("recent:"+server,"");
@@ -48,22 +69,11 @@ final class RecentConnections {
         JSONObject item = find(list(server), id);
         return item != null && item.optBoolean("remember");
     }
-    String fingerprint(String server,String id) {
-        JSONObject item=find(list(server),id);
-        String key=item==null?"":item.optString("spki");
-        return key.matches("[0-9a-f]{64}")?key:"";
-    }
     private String boundCredential(String server,String id,String ref) {
         return credential(server,id)+":domain-v1:"+ref;
     }
     String password(String server,String id)throws Exception {
-        JSONObject item=find(list(server),id);
-        if(!id.contains(":") || !NativeSession.isDomainEndpoint(id)) return secrets.get(credential(server,id));
-        if(item==null || !item.optBoolean("remember") || item.optString("credentialRef").isEmpty())return "";
-        String key=fingerprint(server,id);
-        String value=secrets.get(boundCredential(server,id,item.getString("credentialRef")));
-        return !key.isEmpty() && value.startsWith(key+":") && value.substring(65).matches("[A-Za-z0-9]{6}")
-            ? value.substring(65) : "";
+        return DeviceCode.valid(id) ? secrets.get(credential(server,id)) : "";
     }
     private void removeBound(String server,JSONObject item) {
         String ref=item.optString("credentialRef");
@@ -119,7 +129,7 @@ final class RecentConnections {
                 }
             }
         }
-        return !changed || preferences.edit().putString(key(server), records.toString()).commit();
+        return !changed || preferences.edit().putString(key(server), persisted(server, records)).commit();
     }
 
     void edit(String server, String id, String alias, Set<String> groups) {
@@ -132,10 +142,7 @@ final class RecentConnections {
         } catch (JSONException error) {
             throw new IllegalStateException(error);
         }
-        preferences.edit().putString(key(server), records.toString()).apply();
-    }
-    void save(String server,String id,String name,String platform,boolean remember,String password)throws Exception{
-        save(server,id,name,platform,remember,password,"");
+        preferences.edit().putString(key(server), persisted(server, records)).apply();
     }
     // 只给原有的最近设备补充最后一次成功连接的时间，不另建连接日志。
     final class Visit {
@@ -160,7 +167,7 @@ final class RecentConnections {
             try {
                 row.put("connectedSeconds", Math.max(0L, elapsed / 1000L));
             } catch (JSONException ignored) { return; }
-            preferences.edit().putString(key(server), records.toString()).apply();
+            preferences.edit().putString(key(server), persisted(server, records)).apply();
         }
     }
 
@@ -176,27 +183,19 @@ final class RecentConnections {
             } catch (JSONException ignored) { return false; }
         }
         // 设备信息、预览、分组和凭据仍由设备页维护。
-        return preferences.edit().putString(key(server), records.toString()).commit();
+        return preferences.edit().putString(key(server), persisted(server, records)).commit();
     }
 
-    Visit save(String server,String id,String name,String platform,boolean remember,String password,String pin)throws Exception{
-        if(remember&&password.isEmpty())throw new IllegalArgumentException("Cannot remember an empty password");
-        boolean domain=id.contains(":") && NativeSession.isDomainEndpoint(id);
-        if(domain && remember && !pin.matches("[0-9a-f]{64}"))throw new IllegalStateException("Missing peer key");
-        if(!domain){if(remember)secrets.put(credential(server,id),password);else secrets.remove(credential(server,id));}
+    Visit save(String server,String id,String name,String platform,boolean remember,String password)throws Exception{
+        if (!DeviceCode.valid(id)) throw new IllegalArgumentException("设备码无效");
+        if(remember&&password.isEmpty())throw new IllegalArgumentException("访问密码不能为空");
+        if(remember)secrets.put(credential(server,id),password);else secrets.remove(credential(server,id));
         JSONArray old = list(server);
         JSONObject item = find(old, id);
         if (item == null) item = new JSONObject().put("id", id).put("name", id);
         String oldRef=item.optString("credentialRef");
-        String newRef = "";
-        if (domain && remember) {
-            newRef = java.util.UUID.randomUUID().toString();
-            secrets.put(boundCredential(server, id, newRef), pin + ":" + password);
-            item.put("credentialRef", newRef).put("spki", pin);
-        } else {
-            item.remove("credentialRef");
-            item.remove("spki");
-        }
+        item.remove("credentialRef");
+        item.remove("spki");
         if (!name.isEmpty() && !name.equals(id)) item.put("name", name);
         Visit visit = new Visit(server, id);
         item.put("platform", platform).put("remember", remember).put("connectedAt", visit.connectedAt);
@@ -207,8 +206,7 @@ final class RecentConnections {
             JSONObject entry = old.optJSONObject(i);
             if (entry != null && !id.equals(entry.optString("id"))) result.put(entry);
         }
-        if (!preferences.edit().putString(key(server), result.toString()).commit()) {
-            if (!newRef.isEmpty()) secrets.remove(boundCredential(server, id, newRef));
+        if (!preferences.edit().putString(key(server), persisted(server, result)).commit()) {
             throw new IllegalStateException("Cannot save recent connection");
         }
         if (!oldRef.isEmpty()) secrets.remove(boundCredential(server, id, oldRef));
@@ -229,11 +227,11 @@ final class RecentConnections {
             if (!name.trim().isEmpty()) item.put("name", name.trim());
             item.put("platform", platform);
         } catch (JSONException ignored) { return; }
-        preferences.edit().putString(key(server),all.toString()).apply();
+        preferences.edit().putString(key(server),persisted(server, all)).apply();
     }
     void delete(String server,String id){
         JSONArray result=new JSONArray(),old=list(server);for(int i=0;i<old.length();i++){JSONObject entry=old.optJSONObject(i);if(entry!=null&&!id.equals(entry.optString("id")))result.put(entry);}
-        if(!preferences.edit().putString(key(server),result.toString()).commit())return;
+        if(!preferences.edit().putString(key(server),persisted(server, result)).commit())return;
         JSONObject removed=find(old,id);if(removed!=null)removeBound(server,removed);
         secrets.remove(credential(server,id));
         deviceProfile(server, id).edit().clear().apply();

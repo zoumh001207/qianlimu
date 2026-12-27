@@ -542,14 +542,14 @@
     <string name="text_a6dfea6733e4f81c" formatted="false">"Activer la connexion par ID QianLiMu"</string>
     <string name="text_50d10090631086ee" formatted="false">"Enregistrez l’adresse bêta de QianLiMu dans les réglages du serveur, puis choisissez à nouveau le PC."</string>
     <string name="text_6ea69d0a14d2a84f" formatted="false">"Aucun serveur de signalisation QianLiMu configuré. L’IP locale reste utilisable depuis l’accueil."</string>
-    <string name="text_59840952fd894719" formatted="false">"Connexion via QQ Mail"</string>
+    <string name="text_788b131a9a0ab06e" formatted="false">"Connexion par e-mail"</string>
     <string name="text_098f301e7d78d9c5" formatted="false">"Le premier accès crée le compte. Retrouvez vos PC sur ce même compte. Aucun compte requis sur le réseau local."</string>
     <string name="text_4cf39a3df8cbf4cd" formatted="false">"Gérer le compte sur le Web"</string>
-    <string name="text_c362ccf46cfb1f80" formatted="false">"QQ Mail avec ce serveur"</string>
+    <string name="text_be3628f7206f77d4" formatted="false">"Se connecter avec ce service"</string>
     <string name="text_3a7b811935fd2887" formatted="false">"Utiliser le serveur officiel QianLiMu"</string>
     <string name="text_a438204251240d88" formatted="false">"Serveur personnalisé"</string>
-    <string name="text_83f1a32cb9c60176" formatted="false">"QQ Mail"</string>
-    <string name="text_8fc470f1f63657ad" formatted="false">"Numéro QQ ou adresse QQ Mail"</string>
+    <string name="text_2e412e03837f7df0" formatted="false">"Adresse e-mail"</string>
+    <string name="text_f4d4ac1bf756a8de" formatted="false">"Adresse e-mail ou numéro QQ"</string>
     <string name="text_3acdd163e67a08cf" formatted="false">"Code reçu par e-mail"</string>
     <string name="text_f0b7e00f07dbc816" formatted="false">"Code à 6 chiffres"</string>
     <string name="text_d7ce794d0b865b91" formatted="false">"J’accepte les"</string>
@@ -558,14 +558,14 @@
     <string name="text_3d8f686a37e9555b" formatted="false">"Code et serveur"</string>
     <string name="text_3b91d186d44ec881" formatted="false">"Envoyer"</string>
     <string name="text_9287ac799e545bb0" formatted="false">"Renvoyer"</string>
-    <string name="text_95f14ccfccc430ca" formatted="false">"Saisissez votre numéro QQ ou votre adresse QQ Mail"</string>
+    <string name="text_f43f2fe9401b0c47" formatted="false">"Saisissez une adresse e-mail ou un numéro QQ valide."</string>
     <string name="text_b6aab3075131c523" formatted="false">"Demandez un nouveau code pour cette adresse"</string>
     <string name="text_baa2c631952fedfb" formatted="false">"Saisissez le code à 6 chiffres"</string>
     <string name="text_1bdd189b52a95569" formatted="false">"Lisez et acceptez les conditions"</string>
     <string name="text_aee88743413144a2" formatted="false">"Actualiser"</string>
     <string name="text_e44828a66cfe461b" formatted="false">"Synchronisation des PC…"</string>
     <string name="text_8666cbcc3d738577" formatted="false">"PC indisponibles. Actualisez la liste."</string>
-    <string name="text_428469ca5aba91da" formatted="false">"Sur le PC, utilisez la même adresse QQ Mail et choisissez « Ajouter ce PC ». Le téléphone sert uniquement à piloter."</string>
+    <string name="text_48c9a3e15258146d" formatted="false">"Connectez-vous sur l’ordinateur avec la même adresse e-mail et choisissez « Ajouter à mes ordinateurs ». Ce téléphone sert uniquement à contrôler d’autres appareils."</string>
     <string name="text_1d50fa7450fdde7b" formatted="false">"En attente"</string>
     <string name="text_08e344b45aa36ad4" formatted="false">"LAN seul"</string>
     <string name="text_f3f0a7e85d4f1108" formatted="false">"En pause"</string>
@@ -574,6 +574,10 @@
     <string name="text_dfbd1813ebe68351" formatted="false">"L’état du PC a changé. Actualisez et réessayez."</string>
     <string name="text_9d08f684a604d862" formatted="false">"Échec de la synchronisation. Nouvel essai automatique sous peu."</string>
     <string name="text_94a664ce7957d2aa" formatted="false">"Vérifiez l’adresse et le code. Demandez un nouveau code s’il a expiré."</string>
+    <string name="text_645a3dc98c8cb3b0" formatted="false">"Ce service accepte uniquement QQ Mail. Saisissez votre numéro QQ ou votre adresse QQ Mail."</string>
+    <string name="text_e62c4afa29bbf1d6" formatted="false">"L’e-mail contenant le code n’a pas pu être remis. Demandez un nouveau code plus tard."</string>
+    <string name="text_e0a42e6ead10e0e2" formatted="false">"Impossible de confirmer l’envoi du code. Réessayez plus tard."</string>
+    <string name="text_3e64dc30379bbb89" formatted="false">"Vérifiez l’adresse e-mail et les domaines acceptés par ce service."</string>
     <string name="text_e512cf295c2ed56b" formatted="false">"Ce serveur ne propose pas encore l’accès par e-mail. Essayez un code appareil."</string>
     <string name="text_0db5ae3c0cef0b79" formatted="false">"Service de compte inaccessible. Vérifiez le réseau et réessayez."</string>
     <string name="text_819881b8c2128f1c" formatted="false">"Échec de la demande de compte"</string>
@@ -631,4 +635,20 @@
     <string name="text_0195b667a794b9e2" formatted="false">"Touchez pour cliquer, glissez pour déplacer"</string>
     <string name="text_b82990d57b165c73" formatted="false">"Défilez à deux doigts, pincez pour zoomer"</string>
     <string name="text_055a6b3a3de7a788" formatted="false">"Paysage"</string>
+    <string name="text_6ac3199f33ad150e" formatted="false">"Code à 9 chiffres"</string>
+    <string name="text_79ae06c3f416ed56" formatted="false">"Activer le code"</string>
+    <string name="text_992eb5801e1e6d08" formatted="false">"Configurer la connexion"</string>
+    <string name="text_13edc9b5285bca06" formatted="false">"Configurez d’abord un service de connexion de confiance."</string>
+    <string name="text_102fa47049d86b72" formatted="false">"Code inactif"</string>
+    <string name="text_fbbfc8c5864dc847" formatted="false">"Ouvrez QianLiMu sur l’ordinateur. Saisissez ici son code à 9 chiffres, puis son mot de passe."</string>
+    <string name="text_620b6f6f9fdda760" formatted="false">"Vous vous connecterez à QianLiMu. Le mot de passe de l’ordinateur reste nécessaire."</string>
+    <string name="text_25eec6d989fc7b2e" formatted="false">"Utiliser QianLiMu"</string>
+    <string name="text_60c40e816348ceb3" formatted="false">"Les appareils du compte nécessitent QianLiMu. Changez de service dans les réglages."</string>
+    <string name="text_7900f009ddbe2b07" formatted="false">"Impossible de se connecter à cet appareil"</string>
+    <string name="text_2177ec431497c755" formatted="false">"Code de l’appareil  {0}"</string>
+    <string name="text_50014619937658ec" formatted="false">"Mon code  {0}"</string>
+    <string name="text_7d76b3f208bd8810" formatted="false">"Obtention du code…"</string>
+    <string name="text_a9471eed6774fa4b" formatted="false">"La première connexion crée un compte pour Mes ordinateurs. Le code fonctionne sans compte."</string>
+    <string name="text_e4bec09d122f148a" formatted="false">"Service de compte indisponible. Vérifiez le réseau ou utilisez le code de l’appareil."</string>
+    <string name="text_dd1d07bd9ceb7f82" formatted="false">"Masquer le mot de passe"</string>
 </resources>

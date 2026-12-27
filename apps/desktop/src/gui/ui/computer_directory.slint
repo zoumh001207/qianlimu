@@ -28,7 +28,17 @@ export global WorkspaceStrings {
     in-out property <string> start-link: "发起连接";
     in-out property <string> all-devices: "全部设备";
     in-out property <string> device-code: "本机设备码";
-    in-out property <string> enter-code: "请输入对方的设备码";
+    in-out property <string> enter-code: "输入对方的 9 位设备码";
+    in-out property <string> enable-code: "启用设备码";
+    in-out property <string> connect-service: "联网获取设备码";
+    in-out property <string> setup-hint: "启用后可连接其他设备。对方访问本机时，仍需验证访问密码。";
+    in-out property <string> setup-server: "设置连接服务";
+    in-out property <string> setup-custom: "请先配置可信的连接服务，再启用设备码。";
+    in-out property <string> pause-code: "暂停设备码连接";
+    in-out property <string> mode-hint: "暂停后本机无法发起或接受设备码连接。";
+    in-out property <string> code-first: "请先启用设备码，再发起连接。";
+    in-out property <string> code-paused: "未启用设备码";
+    in-out property <string> history-hint: "成功连接后，可在这里快速重连。";
     in-out property <string> account-devices: "我的电脑";
     in-out property <string> add-device: "添加设备";
     in-out property <string> search-devices: "搜索设备";
@@ -36,16 +46,19 @@ export global WorkspaceStrings {
     in-out property <string> no-records: "暂无近期连接";
     in-out property <string> only-view: "仅观看";
     in-out property <string> account: "登录账号";
-    in-out property <string> qq-login: "QQ 邮箱登录";
-    in-out property <string> qq-intro: "首次登录自动注册。登录后可同步电脑，远程控制仍需单独验证。";
-    in-out property <string> qq-label: "QQ 邮箱";
-    in-out property <string> mail-placeholder: "QQ 号或 QQ 邮箱";
+    in-out property <string> mail-login: "邮箱登录";
+    in-out property <string> mail-intro: "首次登录自动注册。登录后可同步电脑，远程控制仍需单独验证。";
+    in-out property <string> mail-label: "邮箱地址";
+    in-out property <string> mail-placeholder: "邮箱地址或 QQ 号";
     in-out property <string> mail-code: "邮箱验证码";
     in-out property <string> six-digits: "6 位验证码";
     in-out property <string> send: "获取验证码";
     in-out property <string> resent: "重新发送";
     in-out property <string> sent: "验证码已发出，请在 5 分钟内输入。";
-    in-out property <string> invalid-mail: "请填写正确的 QQ 号或 QQ 邮箱。";
+    in-out property <string> mail-failed: "验证码邮件投递失败，请稍后重新获取。";
+    in-out property <string> mail-unconfirmed: "无法确认验证码是否发出，请稍后重试。";
+    in-out property <string> invalid-mail: "请输入有效的邮箱地址或 QQ 号。";
+    in-out property <string> mail-rejected: "此服务仅支持 QQ 邮箱，请输入 QQ 号或 QQ 邮箱。";
     in-out property <string> invalid-code: "请核对邮箱和验证码，过期后请重新获取。";
     in-out property <string> agreement: "我已阅读并同意";
     in-out property <string> accept: "请先阅读并同意用户协议和隐私政策。";
@@ -77,7 +90,6 @@ export global WorkspaceStrings {
     in-out property <string> online: "在线";
     in-out property <string> offline: "离线";
     in-out property <string> paused: "已暂停协助";
-    in-out property <string> lan-only: "仅局域网";
     in-out property <string> connecting: "正在连接";
     in-out property <string> checking: "在线状态待核验";
     in-out property <string> computer: "电脑名称";
@@ -96,7 +108,7 @@ export global WorkspaceStrings {
     in-out property <string> cancel: "取消";
     in-out property <string> confirm: "确认移除";
     in-out property <string> pc-name: "例如，家里电脑";
-    in-out property <string> id-needed: "使用账号连接需要在两端启用千里目 ID 服务。局域网可直接输入 IP。";
+    in-out property <string> id-needed: "请在两台设备上启用千里目设备码，再连接我的电脑。";
     in-out property <string> sync-info: "选择在线电脑后仍需验证远控密码。";
     in-out property <string> settings: "设置";
     in-out property <string> all-label: "全部";
@@ -190,19 +202,19 @@ export component EmailFields inherits Rectangle {
         if !root.busy && root.sent && root.stage == 15 { verification.focus(); }
     }
     changed stage => {
-        if root.stage == 16 { address.focus(); }
+        if root.stage == 16 || root.stage == 21 { address.focus(); }
         if root.stage == 17 && root.sent { verification.focus(); }
         if root.stage == 18 { consent.focus(); }
     }
-    Caption { x: 0px; y: 0px; height: 19px; color: WorkbenchStyle.text; font-weight: 600; text: WorkspaceStrings.qq-label; }
+    Caption { x: 0px; y: 0px; height: 19px; color: WorkbenchStyle.text; font-weight: 600; text: WorkspaceStrings.mail-label; }
     address := RoundedLineEdit {
         x: 0px; y: 24px; width: parent.width; height: 42px;
-        normal-outline-color: root.stage == 16 ? #be3345 : #bfcde1;
+        normal-outline-color: (root.stage == 16 || root.stage == 21) ? #be3345 : #bfcde1;
         text <=> root.email;
         placeholder-text: WorkspaceStrings.mail-placeholder;
         enabled: !root.busy;
         font-size: 15px; tint-opacity: 0;
-        edited => { root.code = ""; root.action("edit-email"); }
+        edited => { root.code = ""; root.agreed = false; root.action("edit-email"); }
         accepted => { if root.sent || !send.enabled { verification.focus(); } else { send.focus(); } }
     }
     Caption { x: 0px; y: 77px; height: 19px; color: WorkbenchStyle.text; font-weight: 600; text: WorkspaceStrings.mail-code; }
@@ -258,6 +270,8 @@ export component ComputerDirectory inherits Rectangle {
     in property <bool> has-local;
     in property <bool> publishing;
     in property <bool> id-ready;
+    in property <bool> show-activation;
+    in property <bool> activation-ready;
     in property <string> feedback;
     in property <string> suggested-label;
     in-out property <string> query;
@@ -295,7 +309,7 @@ export component ComputerDirectory inherits Rectangle {
         }
         WorkbenchButton {
             x: (parent.width - self.width)/2; y: parent.height/2 + 69px; width: 180px; height: 40px;
-            primary: true; text: WorkspaceStrings.qq-login; clicked => { root.action("login", ""); }
+            primary: true; text: WorkspaceStrings.mail-login; clicked => { root.action("login", ""); }
         }
     }
     if root.signed: Rectangle {
@@ -329,9 +343,18 @@ export component ComputerDirectory inherits Rectangle {
             }
         }
         Caption {
-            x: 2px; y: 45px; height: 38px; width: parent.width;
+            x: 2px; y: 45px; height: 38px;
+            width: parent.width - (root.show-activation ? enable.width + 14px : 2px);
             text: root.notice; wrap: word-wrap;
             color: root.feedback != "" || root.status > 2 ? #924718 : WorkbenchStyle.muted-text;
+        }
+        enable := WorkbenchButton {
+            visible: root.show-activation;
+            x: parent.width - self.width; y: 46px; height: 36px;
+            width: min(182px, max(115px, self.content-width + 14px));
+            text: WorkspaceStrings.enable-code; primary: true;
+            enabled: root.show-activation && root.activation-ready && !root.busy;
+            clicked => { root.action("enable-code", ""); }
         }
         table := FlatSurface {
             x: 0px; y: 88px; width: parent.width; height: parent.height - self.y;
@@ -378,7 +401,7 @@ export component ComputerDirectory inherits Rectangle {
                     }
                     Caption {
                         x: table.state; width: table.action-x - self.x - 4px; height: parent.height;
-                        text: pc.state == "online" ? WorkspaceStrings.online : pc.state == "lan" ? WorkspaceStrings.lan-only
+                        text: pc.state == "online" ? WorkspaceStrings.online : pc.state == "lan" ? WorkspaceStrings.code-paused
                             : pc.state == "paused" ? WorkspaceStrings.paused : pc.state == "connecting" ? WorkspaceStrings.connecting
                             : pc.state == "unverified" ? WorkspaceStrings.checking : WorkspaceStrings.offline;
                         color: pc.state == "online" ? #087651 : WorkbenchStyle.muted-text;
@@ -389,8 +412,8 @@ export component ComputerDirectory inherits Rectangle {
                     }
                     if !pc.local && pc.state == "online": WorkbenchButton {
                         x: table.action-x; y: 13px; width: 90px; height: 32px;
-                        primary: true; text: root.id-ready ? WorkspaceStrings.connect : WorkspaceStrings.settings;
-                        enabled: !root.busy;
+                        primary: true; text: root.id-ready || root.show-activation ? WorkspaceStrings.connect : WorkspaceStrings.settings;
+                        enabled: !root.busy && !root.show-activation;
                         clicked => { root.action(root.id-ready ? "resolve" : "settings", pc.id); }
                     }
                     SurfaceSeparator { x: 12px; y: 57px; width: parent.width - 24px; height: 1px; outline-color: #edf1f7; }

@@ -1,5 +1,10 @@
 package cn.qianlimu.account;
 
+import jakarta.mail.Message;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeBodyPart;
+import jakarta.mail.internet.MimeMultipart;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -10,10 +15,12 @@ import java.time.Clock;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.HtmlUtils;
 
 @Component
 class MailDelivery {
@@ -81,6 +88,8 @@ class MailDelivery {
                 if (!address.endsWith("@qianlimu.test")) throw Problem.invalid();
                 if (preview != null) preview.deliver(address, action, code);
                 else writeTestMessage("收件人 " + address + "\n" + subject + "\n" + content);
+            } else if (settings.sendsMail() && "resend".equals(settings.smtpUser())) {
+                sendVerification(address, action, code, subject, content);
             } else if (settings.sendsMail()) {
                 SimpleMailMessage message = new SimpleMailMessage();
                 message.setFrom(settings.smtpFrom());
@@ -97,6 +106,29 @@ class MailDelivery {
             log.warn("邮件提交失败，异常类型 {}", error.getClass().getSimpleName());
             throw new Problem(503, "mail_failed", "暂时无法投递验证码，请稍后重试");
         }
+    }
+
+    // 保留纯文本供不显示 HTML 的邮箱使用。模板不加载远程图片或脚本，也不包含用户资料。
+    private void sendVerification(String address, String action, String code, String subject, String content)
+            throws IOException, MessagingException {
+        if (!code.matches("[0-9]{6}")) throw Problem.invalid();
+        String encoding = StandardCharsets.UTF_8.name();
+        String html = new ClassPathResource("mail/verification.html").getContentAsString(StandardCharsets.UTF_8)
+                .replace("{{action}}", HtmlUtils.htmlEscape(action, encoding))
+                .replace("{{code}}", code);
+        var message = sender.createMimeMessage();
+        message.setFrom(new InternetAddress(settings.smtpFrom(), "千里目远程桌面", encoding));
+        message.setRecipient(Message.RecipientType.TO, new InternetAddress(address, true));
+        message.setSubject(subject, encoding);
+        var parts = new MimeMultipart("alternative");
+        var textPart = new MimeBodyPart();
+        textPart.setText(content, encoding);
+        parts.addBodyPart(textPart);
+        var htmlPart = new MimeBodyPart();
+        htmlPart.setText(html, encoding, "html");
+        parts.addBodyPart(htmlPart);
+        message.setContent(parts);
+        sender.send(message);
     }
 
     // 仅在本机演示模式写入专用测试信箱，不向浏览器或服务日志返回验证码。

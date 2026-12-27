@@ -11,6 +11,9 @@ on:
       - "LICENSE"
       - "PRIVACY.md"
       - "apps/harmony/**"
+      - "apps/rtc/**"
+      - ".github/actions/rtc-profile/**"
+      - ".github/actions/minirtc-fork/**"
       - "apps/desktop/**"
       - "apps/android/licenses/**"
       - "apps/ios/CrossDeskMobile/Resources/ThirdPartyLicenses.json"
@@ -29,6 +32,7 @@ defaults:
     shell: bash
 
 env:
+  QIANLIMU_RTC_PROFILE: ${{ github.workspace }}/build/rtc-profile
   XMAKE_MIN_VERSION: "3.1.1"
   HARMONY_CLT_VERSION: "26.0.0.821"
   # This public mirror repackages the Linux CLI as a split tar archive.
@@ -61,6 +65,9 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.13"
+
+      - name: 生成设备码连接配置
+        uses: ./.github/actions/rtc-profile
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -136,7 +143,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: apps/harmony/.native/packages
-          key: harmony-${{ matrix.client }}-ubuntu24.04-x64-${{ env.HARMONY_CLT_SHA256 }}-xmake${{ env.XMAKE_MIN_VERSION }}-${{ hashFiles('apps/harmony/native/xmake.lua', 'deps/submodules/minirtc/xmake.lua', 'deps/submodules/minirtc/thirdparty/**') }}
+          key: harmony-${{ matrix.client }}-ubuntu24.04-x64-${{ env.HARMONY_CLT_SHA256 }}-xmake${{ env.XMAKE_MIN_VERSION }}-${{ hashFiles('apps/harmony/native/xmake.lua', 'apps/rtc/profile.lua', 'deps/submodules/minirtc/xmake.lua', 'deps/submodules/minirtc/thirdparty/**') }}
 
       - name: Set up Rust for the desktop runtime
         if: matrix.client == 'desktop'

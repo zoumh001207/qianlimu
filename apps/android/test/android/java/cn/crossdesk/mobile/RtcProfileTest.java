@@ -98,7 +98,7 @@ public class RtcProfileTest {
     }
 
     private static TextView presetButton(View root) {
-        return find(root, L10n.tr("填入千里目公网内测地址"));
+        return find(root, L10n.tr("使用千里目连接服务"));
     }
 
     private void offline(MainActivity activity) {
@@ -109,7 +109,7 @@ public class RtcProfileTest {
 
     @Test public void previewDoesNotConnectOrSaveUntilConfirmed() {
         String preset = NativeSession.publicServerPreset();
-        if (enabled("qlmExpectPublic")) assertTrue(preset.matches("[0-9.]+:19099"));
+        if (enabled("qlmExpectPublic")) assertTrue(DeviceCode.hasPreset(preset) && preset.endsWith(":19099"));
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
                 View root = open(activity);
@@ -137,6 +137,77 @@ public class RtcProfileTest {
                 assertEquals(Integer.parseInt(endpoint[1]), settings.getInt("port", -1));
                 // 拒绝联网授权后，即使已经保存服务器，也不能创建连接。
                 assertNull(field(activity, "signaling"));
+            });
+        }
+    }
+
+    @Test public void onlyAcceptNineDigitsAndTrustTheBundledService() {
+        assertEquals("123456789", DeviceCode.compact("１２３　456 ７８９"));
+        for (String bad : new String[]{"", "12345678", "1234567890", "123.456.789", "localhost:52888",
+                "192.168.1.100:52888", "123-456-789", "12345678x", "1.2.3.4:56789"}) {
+            assertFalse(DeviceCode.valid(DeviceCode.compact(bad)));
+        }
+        assertTrue(DeviceCode.hasPreset("rtc.example.test:19099"));
+        for (String bad : new String[]{"", "https://example.test:19099", "example.test:0", "test:65536",
+                "-a.example:80", "host:80/path", "example..test:8080", "host:080"}) {
+            assertFalse(DeviceCode.hasPreset(bad));
+        }
+    }
+
+    @Test public void dismissingActivationKeepsDraftAndDoesNotRegister() {
+        assumeTrue(DeviceCode.hasPreset(NativeSession.publicServerPreset()));
+        assertTrue(settings.edit().putBoolean("networkConsent", true).commit());
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                var editor = (android.widget.EditText) field(activity, "remote");
+                editor.setText("123456789");
+                editor.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+                var first = (android.app.AlertDialog) field(activity, "codeServiceDialog");
+                assertTrue(first.isShowing());
+                editor.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+                assertSame(first, field(activity, "codeServiceDialog"));
+                first.cancel();
+                offline(activity);
+                assertNull(field(activity, "session"));
+                assertNull(field(activity, "passwordDialog"));
+                assertEquals("123 456 789", editor.getText().toString());
+            });
+        }
+    }
+
+    @Test public void passwordStartsMaskedAndMaintainsSelectionWhileToggling() {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                Dialog privacy = (Dialog) field(activity, "privacyDialog");
+                if (privacy != null && privacy.isShowing()) click(find(privacy.getWindow().getDecorView(), L10n.tr("暂不同意")));
+                try {
+                    var method = MainActivity.class.getDeclaredMethod("passwordSheet", String.class, String.class, boolean.class, boolean.class);
+                    method.setAccessible(true);
+                    method.invoke(activity, "123456789", "", false, false);
+                } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+                Dialog dialog = (Dialog) field(activity, "passwordDialog");
+                View root = dialog.getWindow().getDecorView();
+                var fields = new java.util.ArrayList<View>();
+                root.findViewsWithText(fields, L10n.tr("访问密码"), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+                var password = (android.widget.EditText) fields.stream()
+                        .filter(v -> v instanceof android.widget.EditText).findFirst().orElseThrow();
+                assertTrue(password.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod);
+                password.setText("sample");
+                password.setSelection(1, 4);
+                var buttons = new java.util.ArrayList<View>();
+                root.findViewsWithText(buttons, L10n.tr("显示密码"), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+                View toggle = buttons.get(0);
+                click(toggle);
+                assertNull(password.getTransformationMethod());
+                assertEquals(L10n.tr("隐藏密码"), toggle.getContentDescription());
+                click(toggle);
+                assertTrue(password.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod);
+                assertEquals(L10n.tr("显示密码"), toggle.getContentDescription());
+                assertEquals("sample", password.getText().toString());
+                assertEquals(1, password.getSelectionStart());
+                assertEquals(4, password.getSelectionEnd());
+                dialog.dismiss();
+                assertNull(field(activity, "session"));
             });
         }
     }
@@ -246,10 +317,12 @@ public class RtcProfileTest {
         assertTrue(settings.edit().putBoolean("networkConsent", true).commit());
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
-                View root = open(activity);
-                click(presetButton(root));
+                // 实测新用户从首页启用，不经过服务器设置。
+                click(find((View) field(activity, "root"), L10n.tr("启用设备码")));
                 offline(activity);
-                click(find(root, L10n.tr("完成")));
+                var activation = (android.app.AlertDialog) field(activity, "codeServiceDialog");
+                assertTrue(activation.isShowing());
+                click(activation.getButton(android.app.AlertDialog.BUTTON_POSITIVE));
             });
             AtomicBoolean loggedIn = new AtomicBoolean();
             long deadline = SystemClock.elapsedRealtime() + 35000;

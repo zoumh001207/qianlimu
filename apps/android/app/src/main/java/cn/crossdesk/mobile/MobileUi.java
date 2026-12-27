@@ -207,9 +207,17 @@ final class MobileUi {
         return v;
     }
     View iconButton(String icon,String label,Runnable click) {
-        FrameLayout box=new FrameLayout(context);box.setBackground(background(SURFACE,10));
-        Icon glyph=new Icon(context,icon,INK);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER);box.addView(glyph,p);
-        box.setContentDescription(label);box.setClickable(true);box.setFocusable(true);box.setOnClickListener(v->click.run());return box;
+        return iconButton(new Icon(context, icon, INK), label, view -> click.run());
+    }
+    View iconButton(Icon glyph, String label, View.OnClickListener click) {
+        FrameLayout box = new FrameLayout(context);
+        box.setBackground(background(SURFACE, 10));
+        box.addView(glyph, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        box.setContentDescription(label);
+        box.setClickable(true);
+        box.setFocusable(true);
+        box.setOnClickListener(click);
+        return box;
     }
     Icon icon(String name,int color) { return new Icon(context,name,color); }
     void gap(LinearLayout parent,int height){parent.addView(new View(context),new LinearLayout.LayoutParams(1,dp(height)));}

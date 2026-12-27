@@ -22,19 +22,35 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** 账号登录只向用户选择的 HTTPS 站点发送随机安装标识，不接触远程桌面凭据。 */
 final class MobileAccountClient {
+    enum MailIssue { NONE, QQ_ONLY, DELIVERY_FAILED }
+
     static final class Failure extends IOException {
         final int status;
         final int retryAfter;
+        final MailIssue mailIssue;
         // 仅在协议异常时供当前请求的所有者回收已签发的凭据。不写入错误信息或序列化数据。
         final transient String discardToken;
         Failure(int status) { this(status, null); }
         Failure(int status, String header) { this(status, header, null); }
         private Failure(int status, String header, String discardToken) {
+            this(status, header, discardToken, MailIssue.NONE);
+        }
+        private Failure(int status, String header, String discardToken, MailIssue issue) {
             super("账号请求失败");
             this.status = status;
             this.discardToken = discardToken;
+            this.mailIssue = issue;
             int seconds = header != null && header.matches("[0-9]{1,9}") ? Integer.parseInt(header) : 0;
-            retryAfter = status == 429 ? (seconds > 0 ? Math.min(seconds, 3600) : 60) : 0;
+            retryAfter = status == 429 ? (seconds > 0 ? Math.min(seconds, 3600) : 60)
+                    : issue == MailIssue.DELIVERY_FAILED ? Math.min(seconds, 3600) : 0;
+        }
+
+        // 只保留约定的错误类型，不显示或持久化服务端的任意文字。
+        static Failure mail(int status, String header, JSONObject body) {
+            Object error = body.opt("error");
+            MailIssue issue = status == 503 && "mail_failed".equals(error) ? MailIssue.DELIVERY_FAILED
+                    : status == 400 && "qq_only".equals(error) ? MailIssue.QQ_ONLY : MailIssue.NONE;
+            return new Failure(status, header, null, issue);
         }
     }
 
@@ -211,10 +227,18 @@ final class MobileAccountClient {
     }
 
     static String mailbox(String input) throws Failure {
-        if (input == null) throw new Failure(0);
-        String value = normalDigits(input.trim()).toLowerCase(Locale.ROOT);
+        if (input == null || input.length() > 512) throw new Failure(0);
+        String ascii = normalDigits(input);
+        for (int i = 0; i < ascii.length(); i++) {
+            if (ascii.charAt(i) < 32 || ascii.charAt(i) > 126) throw new Failure(0);
+        }
+        String value = ascii.trim().toLowerCase(Locale.ROOT);
         if (value.matches("[0-9]{5,12}")) value += "@qq.com";
-        if (!value.matches("[a-z0-9][a-z0-9._+-]{0,63}@(qq\\.com|qianlimu\\.test)")) throw new Failure(0);
+        if (value.length() > 254 || value.indexOf('@') > 64 ||
+                !value.matches("[a-z0-9_+%-]+(?:\\.[a-z0-9_+%-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}") ||
+                (!value.endsWith("@qianlimu.test") && value.matches(".*\\.(?:test|invalid|example|localhost)$"))) {
+            throw new Failure(0);
+        }
         return value;
     }
 
@@ -311,7 +335,9 @@ final class MobileAccountClient {
             conn.setInstanceFollowRedirects(false);
             conn.setUseCaches(false);
             conn.setConnectTimeout(5000);
-            conn.setReadTimeout(5500);
+            // 发码须等待邮件服务确认，其他请求仍使用短超时。
+            boolean sending = url.endsWith("/client/email/request");
+            conn.setReadTimeout(sending ? 18000 : 5500);
             conn.setRequestProperty("X-Qlm-Request", "1");
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("Accept-Encoding", "identity");
@@ -325,32 +351,48 @@ final class MobileAccountClient {
                 try (OutputStream output = conn.getOutputStream()) { output.write(bytes); }
             }
             int status = conn.getResponseCode();
-            if (status != 200) throw new Failure(status, conn.getHeaderField("Retry-After"));
             String type = conn.getContentType();
+            if (status != 200) {
+                String header = conn.getHeaderField("Retry-After");
+                if (sending && (status == 400 || status == 503) && conn.getContentLength() <= 2048) {
+                    InputStream stream = conn.getErrorStream();
+                    if (stream != null) {
+                        JSONObject detail;
+                        try { detail = readJson(stream, type, 2048); }
+                        catch (IOException | JSONException invalid) { throw new Failure(status, header); }
+                        throw Failure.mail(status, header, detail);
+                    }
+                }
+                throw new Failure(status, header);
+            }
             int limit = url.endsWith("/client/computers") ? 16384 : 8192;
             if (conn.getContentLength() > limit) throw new Failure(0);
-            try (InputStream input = conn.getInputStream(); ByteArrayOutputStream buf = new ByteArrayOutputStream()) {
-                byte[] block = new byte[1024];
-                int size;
-                while ((size = input.read(block)) != -1) {
-                    if (buf.size() + size > limit) throw new Failure(0);
-                    buf.write(block, 0, size);
-                }
-                if (buf.size() == 0) return new JSONObject();
-                if (type == null || !type.split(";", 2)[0].trim().equalsIgnoreCase("application/json"))
-                    throw new Failure(0);
-                // 严格解码，拒绝不完整的 UTF-8 和对象之后的第二段内容。
-                try {
-                    String source = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(buf.toByteArray())).toString();
-                    JSONTokener reader = new JSONTokener(source);
-                    if (!(reader.nextValue() instanceof JSONObject value) || reader.nextClean() != 0) throw new Failure(0);
-                    return value;
-                } catch (CharacterCodingException error) {
-                    throw new Failure(0);
-                }
-            }
+            return readJson(conn.getInputStream(), type, limit);
         } finally {
             conn.disconnect();
+        }
+    }
+
+    private static JSONObject readJson(InputStream stream, String type, int limit) throws IOException, JSONException {
+        try (InputStream input = stream; ByteArrayOutputStream buf = new ByteArrayOutputStream()) {
+            byte[] block = new byte[1024];
+            int size;
+            while ((size = input.read(block)) != -1) {
+                if (buf.size() + size > limit) throw new Failure(0);
+                buf.write(block, 0, size);
+            }
+            if (buf.size() == 0) return new JSONObject();
+            if (type == null || !type.split(";", 2)[0].trim().equalsIgnoreCase("application/json"))
+                throw new Failure(0);
+            // 严格解码，拒绝不完整的 UTF-8 和对象之后的第二段内容。
+            try {
+                String source = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(buf.toByteArray())).toString();
+                JSONTokener reader = new JSONTokener(source);
+                if (!(reader.nextValue() instanceof JSONObject value) || reader.nextClean() != 0) throw new Failure(0);
+                return value;
+            } catch (CharacterCodingException error) {
+                throw new Failure(0);
+            }
         }
     }
 }

@@ -350,6 +350,11 @@ class AccountApiTest {
         for (String email : List.of("a@other.com", "a@qq.com.org", "foo..b@qq.com", "x@qq.com\r\nbcc:b@qq.com", "xx@.qq.com", "@qq.com")) {
             assertThat(call("email/request", Map.of("email", email, "purpose", "login"), null).getStatus()).isEqualTo(400);
         }
+        // QQ 专用环境下，客户端不可绕开网页的收件范围限制。
+        var rejected = call("client/email/request", Map.of("email", "member@163.com", "platform", "android",
+                "installation", "mail-scope-fixture-001"), null);
+        assertThat(rejected.getStatus()).isEqualTo(400);
+        assertThat(parse(rejected).path("error").asText()).isEqualTo("qq_only");
         assertThat(inbox).isEmpty();
         String code = send(EMAIL);
         assertThat(call("email/login", Map.of("email", EMAIL, "code", code), null).getStatus()).isEqualTo(400);

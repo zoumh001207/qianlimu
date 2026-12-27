@@ -36,7 +36,7 @@ function load(name){
     setInterval:fn=>{intervals.set(++timerId,fn);return timerId;},clearInterval:id=>intervals.delete(id),
     require:name=>{
       if(name==='@kit.RemoteCommunicationKit')return {rcp:{createSession(){throw Error('未授权的账号请求');}}};
-      if(name==='libcrossdesk.so')return {default:{mobileCommand:s=>commands.push(JSON.parse(s)),mobilePoll:()=>JSON.stringify(events.splice(0))}};
+      if(name==='libcrossdesk.so')return {default:{mobileServerPreset:()=> 'signal.example:9099',mobileCommand:s=>commands.push(JSON.parse(s)),mobilePoll:()=>JSON.stringify(events.splice(0))}};
       if(name==='@kit.AbilityKit')return {bundleManager:{BundleFlag:{GET_BUNDLE_INFO_DEFAULT:0},getBundleInfoForSelfSync:()=>({versionName:'1.6.1'})}};
       if(name==='@kit.ArkUI')return {display:{getDefaultDisplaySync:()=>({width:1080,height:2400})},promptAction:{showToast(){}}};
       if(name==='@kit.ArkTS')return {util:{TextDecoder:{create:()=>({decodeWithStream:()=> 'Privacy policy'})},TextEncoder:class{encodeInto(s){return Buffer.from(s);}}}};
@@ -51,15 +51,24 @@ const context={cacheDir:'/private/cache',filesDir:'/private',resourceManager:{ge
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 function feed(c,event){events.push({session:c.session,...event});c.poll();}
 (async()=>{
+  preferences.set('lastRemote','192.168.0.1:52888');
   const c=new MobileController(context);await flush();assert.equal(commands.length,0);assert.equal(platforms[0].versionCalls,undefined);
   assert.equal(c.state.modal,'consent');await c.consent();await flush();
-  assert.equal(c.scope(),'lan');
+  assert.equal(c.scope(),'offline');assert.equal(c.state.remote,'');
   assert(!commands.some(c=>c.op==='start'));
   c.resume();await flush();await c.checkLocal(true);
   assert.equal(platforms[0].versionCalls,undefined);
-  await c.requestConnection('987654321');assert.notEqual(c.state.modal,'password');
+  for(const bad of ['192.168.1.20:52888','[::1]:52888','office.example','1234567899','123.456.789']){
+    await c.requestConnection(bad);assert.equal(c.state.modal,'');
+  }
+  await c.requestConnection('９８７ 654 321');assert.equal(c.state.modal,'enableDeviceCode');
+  await c.requestConnection('111222333');assert.equal(c.state.remote,'987654321');
+  c.state.modal='';assert.equal(c.state.remote,'987654321');
   assert(!commands.some(c=>c.op==='start'));
-  c.saveSettings('signal.example','9099');await flush();
+  await c.requestConnection(c.state.remote);c.activate();c.activate();await flush();
+  assert.equal(commands.filter(c=>c.op==='start').length,1);
+  assert.equal(c.state.remote,'987654321');assert.equal(c.state.modal,'password');
+  c.state.modal='';
   assert(commands.some(c=>c.op==='start'));const start=commands.find(c=>c.op==='start');assert.equal(start.identity,'');
   assert.equal(start.server,'signal.example');
   feed(c,{type:'identity',identity:'123456789@secret'});await flush();
@@ -69,6 +78,10 @@ function feed(c,event){events.push({session:c.session,...event});c.poll();}
   feed(c,{type:'signal',status:1,controller:false,generation:1,id:'123456789'});
   assert.equal(c.state.signal,1);assert(commands.some(c=>c.op==='signal'&&c.message.type==='announcements_list'));
   assert.equal(c.state.playRemoteAudio,true);c.setRemoteAudioDefault(false);
+  for(const bad of ['123456789','10.0.0.1:9099','example.com','9876543210']){
+    await c.requestConnection(bad);assert.equal(c.state.modal,'');
+  }
+  assert(!commands.some(c=>c.op==='connect'));
   await c.requestConnection('987654321');assert.equal(c.state.modal,'password');c.state.remember=true;c.begin('correct');
   const connect=commands.filter(c=>c.op==='connect').at(-1);assert.equal(connect.password,'correct');assert.equal(c.state.password,'');
   feed(c,{type:'data',connection:connect.connection,message:{type:3,host_info:{host_name:'Early desktop',platform:'windows',app_version:'1.6.1',supports_video_settings:true,displays:[{name:'Early display'}]}}});
@@ -93,9 +106,32 @@ function feed(c,event){events.push({session:c.session,...event});c.poll();}
   const second=commands.filter(c=>c.op==='connect').at(-1);
   feed(c,{type:'connection',connection:connect.connection,status:1});assert(!c.state.ready); // Superseded session.
   feed(c,{type:'connection',connection:second.connection,status:6});assert.equal(c.state.modal,'password');assert.match(c.state.notice,/密码错误/);
+  // 点选自己的电脑仍需核对设备码并输入密码，不能直接使用这台电脑保存的密码。
+  const computer={id:'22222222-1111-4444-8888-111111111111',label:'工作机',platform:'Windows',state:'online',deadline:time+60999};
+  let selections=0;
+  const pick=async()=>{selections++;return '987654321';};
+  const originalResolve=c.account.resolve, originalCanSelect=c.account.canSelect;
+  c.account.resolve=pick;c.account.canSelect=item=>item===computer;
+  c.navigate('account');await c.connectComputer(computer);
+  assert.equal(c.state.page,'home');assert.equal(c.state.modal,'password');assert.equal(c.state.password,'');
+  assert.equal(c.state.remember,false);assert.equal(c.state.remote,'987654321');assert.equal(selections,1);
+  c.navigate('account');let pending;
+  c.account.resolve=()=>new Promise(resolve=>{pending=resolve;});
+  const late=c.connectComputer(computer);c.navigate('home');pending('123123123');await late;
+  assert.equal(c.state.modal,'');assert.equal(c.state.remote,'987654321');
+  c.account.resolve=pick;
   const previousSession=c.session;c.saveSettings('private.example','9443');await flush();
-  assert.equal(c.scope(),'private.example:9443');assert.equal(c.state.recent.length,0);
+  assert.equal(c.scope(),'private.example:9443');assert.equal(c.state.recent.length,0);assert.equal(c.state.remote,'');
   feed(c,{session:previousSession,type:'identity',identity:'000000000@stale'});assert.notEqual(c.state.identity,'000000000');
+  c.navigate('account');await c.connectComputer(computer);
+  assert.equal(c.state.modal,'');assert.equal(selections,1);
+  c.saveSettings('','9099');await flush();c.navigate('account');await c.connectComputer(computer);
+  assert.equal(c.state.modal,'enableDeviceCode');assert.equal(selections,1);
+  c.cancelActivation();c.state.modal='';assert.equal(c.state.server,'');
+  await c.connectComputer(computer);c.activate();await flush();
+  assert.equal(c.scope(),'signal.example:9099');assert.equal(c.state.page,'home');
+  assert.equal(c.state.modal,'password');assert.equal(c.state.remote,'987654321');assert.equal(selections,2);
+  c.account.resolve=originalResolve;c.account.canSelect=originalCanSelect;
   c.setPreviews(true);assert(c.state.previews);c.revoke();await flush();assert(!c.state.consent);assert(c.store.cleared);
   const calls=platforms[0].versionCalls;c.resume();await c.checkLocal(true);assert.equal(platforms[0].versionCalls,calls);
   c.destroy();assert.equal(intervals.size,0);

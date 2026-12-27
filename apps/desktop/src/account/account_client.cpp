@@ -78,10 +78,25 @@ std::string Mailbox(std::string value) {
   if (value.size() >= 5 && value.size() <= 12 && value.find_first_not_of("0123456789") == std::string::npos)
     value += "@qq.com";
   for (auto& c : value) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-  auto at = value.find('@');
-  if (at == 0 || at > 64 || (value.substr(at) != "@qq.com" && value.substr(at) != "@qianlimu.test") ||
-      value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789._+-") != at ||
-      std::string_view("._+-").find(value[0]) != std::string_view::npos) return {};
+  const auto at = value.find('@');
+  if (!at || at > 64 || value.size() > 254 || value.front() == '.' || value[at - 1] == '.' ||
+      value.find("..") != std::string::npos ||
+      value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789._+%-") != at) return {};
+  // 只为隔离测试信箱保留 .test；正式收件范围仍由服务端策略决定。
+  auto domain = std::string_view(value).substr(at + 1);
+  if (domain == "qianlimu.test") return value;
+  if (domain.find('.') == std::string_view::npos) return {};
+  while (true) {
+    const auto dot = domain.find('.');
+    if (dot == std::string_view::npos) break;
+    const auto label = domain.substr(0, dot);
+    if (label.empty() || label.size() > 63 || label.front() == '-' || label.back() == '-' ||
+        label.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != std::string_view::npos) return {};
+    domain.remove_prefix(dot + 1);
+  }
+  if (domain.size() < 2 || domain.size() > 63 || domain == "test" || domain == "example" ||
+      domain == "invalid" || domain == "localhost" ||
+      domain.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string_view::npos) return {};
   return value;
 }
 
@@ -337,7 +352,7 @@ void Client::EditEmail(std::string email) {
       !ticket_.empty()) return;
   const auto now = Clock::now();
   const auto address = Mailbox(std::move(email));
-  // 从成功投递的回执恢复该地址的计时。服务端的整体限流仍适用于全部收件人。
+  // 按收件地址恢复倒计时。只有成功的回执才包含验证码期限和协议版本。
   std::erase_if(receipts_, [now](const auto& item) {
     return item.second.retry <= now && item.second.expires <= now;
   });
@@ -345,9 +360,11 @@ void Client::EditEmail(std::string email) {
   agreement_.clear();
   email_until_ = {};
   retry_mail_ = mail_limit_;
+  bool failed = false;
   if (const auto found = receipts_.find(address); found != receipts_.end()) {
     const auto& receipt = found->second;
     retry_mail_ = std::max(retry_mail_, receipt.retry);
+    failed = receipt.expires == Clock::time_point{} && receipt.retry > now;
     if (receipt.expires > now) {
       email_ = address;
       agreement_ = receipt.agreement;
@@ -356,7 +373,8 @@ void Client::EditEmail(std::string email) {
   }
   view_.resend_after = retry_mail_ > now ? static_cast<int>(std::chrono::ceil<std::chrono::seconds>(retry_mail_ - now).count()) : 0;
   view_.email_ready = !email_.empty();
-  view_.stage = mail_limit_ > now ? Stage::RateLimited : view_.email_ready ? Stage::EmailSent : Stage::Idle;
+  view_.stage = mail_limit_ > now ? Stage::RateLimited : failed ? Stage::MailFailed :
+      view_.email_ready ? Stage::EmailSent : Stage::Idle;
 }
 
 void Client::SendEmail(std::string email) {
@@ -650,10 +668,12 @@ void Client::Launch(Operation op, Clock::time_point now) {
          label = view_.device_label, ca_bundle = ca_bundle_, payload = std::move(payload_),
          email = email_]() mutable -> Response {
       httplib::Client http(origin);
+      // 验证码接口在邮件提交结束后才响应。只对该操作延长等待，不重放可能已发出的请求。
+      const bool sending_mail = op == Operation::SendEmail;
       http.set_connection_timeout(3, 0);
-      http.set_read_timeout(4, 0);
+      http.set_read_timeout(sending_mail ? 18 : 4, 0);
       http.set_write_timeout(3, 0);
-      http.set_max_timeout(6500);
+      http.set_max_timeout(sending_mail ? 22000 : 6500);
       http.set_follow_location(false);
       http.set_decompress(false);
 #ifdef CPPHTTPLIB_OPENSSL_SUPPORT
@@ -724,9 +744,11 @@ void Client::Launch(Operation op, Clock::time_point now) {
       };
       auto result = http.send(request);
       Erase(request.body);
+      response.read_failed = !result && result.error() == httplib::Error::Read;
       if (result) {
         response.status = result->status;
-        if (response.status == 429) {
+        if (response.status == 429 || (sending_mail && response.status == 503)) {
+          if (response.status == 503) response.retry_after = 0s;
           const auto value = result->get_header_value("Retry-After");
           unsigned int seconds = 0;
           const auto end = value.data() + value.size();
@@ -785,6 +807,31 @@ void Client::Consume(Response response, Clock::time_point now) {
   if (op_ == Operation::SendEmail || op_ == Operation::SignIn) {
     if (cancel_ && (op_ == Operation::SendEmail || response.status != 200)) { Reset(Stage::Idle); return; }
     if (response.status != 200) {
+      if (op_ == Operation::SendEmail && (response.status == 400 || response.status == 503)) {
+        // 仅识别约定的错误码，服务端的原始提示不会直接显示在客户端。
+        const auto error = nlohmann::json::parse(response.body, nullptr, false);
+        if (response.status == 400 && error.contains("error") && error["error"] == "qq_only") {
+          Erase(email_);
+          view_.stage = Stage::MailboxRejected;
+          return;
+        }
+        if (response.status == 503 && error.contains("error") && error["error"] == "mail_failed") {
+          if (response.retry_after > 0s) {
+            retry_mail_ = now + response.retry_after;
+            receipts_[email_] = {retry_mail_, {}, {}};
+            view_.resend_after = static_cast<int>(response.retry_after.count());
+          }
+          Erase(email_);
+          view_.stage = Stage::MailFailed;
+          return;
+        }
+      }
+      if (op_ == Operation::SendEmail && (response.read_failed || response.status == 408 ||
+          response.status == 502 || response.status == 504 || response.status == 524)) {
+        Erase(email_);
+        view_.stage = Stage::MailUnconfirmed;
+        return;
+      }
       if (response.status == 429) {
         mail_limit_ = now + response.retry_after;
         retry_mail_ = std::max(retry_mail_, mail_limit_);

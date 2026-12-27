@@ -57,7 +57,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
           <button class="contents-toggle" hidden type="button" aria-controls="page-contents" aria-expanded="false">
             本页目录<svg class="ico " aria-hidden="true"><use href="#i-arrow"/></svg>
           </button>
-          <nav id="page-contents" class="contents" aria-label="使用教程目录"><strong>本页目录</strong><a href="#install">准备客户端</a><a href="#lan">同一局域网直连</a><a href="#remote">跨网络使用设备 ID</a><a href="#account">用同一 QQ 邮箱连接自己的电脑</a><a href="#permission">怎样安全地结束协助</a><a href="#faq">常见问题</a></nav>
+          <nav id="page-contents" class="contents" aria-label="使用教程目录"><strong>本页目录</strong><a href="#install">准备客户端</a><a href="#lan">同一局域网直连</a><a href="#remote">跨网络使用设备 ID</a><a href="#account">用同一邮箱连接自己的电脑</a><a href="#permission">怎样安全地结束协助</a><a href="#faq">常见问题</a></nav>
         </aside>
         <article><p class="lead">已安装客户端？选择你的连接方式。</p>
 <nav class="connection-paths" aria-label="选择连接方式">
@@ -135,21 +135,22 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   <p class="callout"><svg class="ico " aria-hidden="true"><use href="#i-info"/></svg><span>内测连接受网络和服务容量影响。无需将电脑的直连端口暴露到公网，也请勿为排查问题关闭系统安全保护。</span></p>
 </section>
 <section>
-  <h2 id="account">用同一 QQ 邮箱连接自己的电脑</h2>
-  <p>适用于带有「我的电脑」的客户端和配套账号服务。只用 IP 或识别码连接时，无需登录。使用其他人的电脑时，请先征得对方同意。</p>
+  <h2 id="account">用同一邮箱连接自己的电脑</h2>
+  <p>适用于带有「我的电脑」的客户端和配套账号服务。只用设备码连接时，无需登录。使用其他人的电脑时，请先征得对方同意。</p>
   <ol>
-    <li>在目标 Windows 电脑打开千里目，选择「我的设备 → 我的电脑」。输入自己的 QQ 号或 QQ 邮箱，获取并填写 6 位验证码。阅读<a href="/terms/">用户协议</a>和<a href="/privacy/">隐私政策</a>，同意后登录。首次验证成功会自动注册。</li>
-    <li>选择「加入我的电脑」，核对名称并确认。如果这台电脑只用来协助别人，选「仅作控制端」。登录不会自动改变连接模式。</li>
+    <li>在目标电脑打开千里目，点击「登录账号」。输入完整邮箱地址或 QQ 号，获取并填写 6 位验证码。阅读<a href="/terms/">用户协议</a>和<a href="/privacy/">隐私政策</a>，同意后登录。首次验证成功会自动注册。</li>
+    <li>选择「加入我的电脑」，核对名称并确认。如果这台电脑只用来协助别人，选「仅作控制端」。登录不会自动授予远程控制权限。</li>
     <li>在另一台 Windows 电脑进入「我的设备 → 我的电脑」，或在 Android 进入「我的 → 我的电脑」，用同一邮箱登录。在列表中选择在线电脑，按提示完成远控验证。网页可管理电脑，发起连接请用客户端。</li>
-    <li>只显示局域网状态时，可用 IP 直连。需要跨网时按<a href="#remote">上面的步骤</a>启用千里目信令。电脑退出后，重新登录并选择「恢复同步」。若状态暂时无法确认，请核对两端联网设置并刷新。</li>
+    <li>如果电脑显示离线，请确认两端都已启用设备码连接并允许联网。电脑退出后，重新登录并选择「恢复同步」。若状态暂时无法确认，请核对联网设置并刷新。</li>
   </ol>
+  <p>已有账号请继续使用原邮箱登录。要换邮箱，请先用原账号登录<a href="/account/">账号中心</a>，在「账号安全」中更换邮箱，依次验证原邮箱和新邮箱。直接用未绑定的新邮箱登录会注册独立账号。</p>
   <p>「我的电脑」里的上次更新时间表示设备最近一次报告状态的时间。在 Windows 的「连接记录」里，可以查看上次使用时间，点星标收藏常用的主控记录。收藏保存在本机，不会把临时协助过的设备加入账号。</p>
   <div class="account-codes">
     <h3>分清三种号码</h3>
     <dl>
-      <div><dt>6 位邮箱验证码</dt><dd>用来验证 QQ 邮箱。只在自己发起的登录或身份验证界面填写。</dd></div>
+      <div><dt>6 位邮箱验证码</dt><dd>用来验证邮箱地址。只在自己发起的登录或身份验证界面填写。</dd></div>
       <div><dt>8 位设备登录码</dt><dd>在客户端申请，用于网页确认账号登录。先核对设备名称和平台，再确认授权。</dd></div>
-      <div><dt>远程设备 ID</dt><dd>用于找到要连接的电脑。连接时仍要按对方设置完成验证。</dd></div>
+      <div><dt>9 位设备码</dt><dd>用于找到要连接的电脑。连接时仍要按对方设置完成验证。</dd></div>
     </dl>
     <div class="actions">
       <a class="next" href="/account/"><svg class="ico " aria-hidden="true"><use href="#i-user"/></svg> 登录账号中心 <svg class="ico " aria-hidden="true"><use href="#i-right"/></svg></a>
@@ -174,7 +175,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   <h2 id="faq">常见问题</h2>
   <details><summary>在同一个 Wi-Fi 下，为什么仍然连不上？</summary><p>确认被控端已启动，IP、端口与当前显示一致。访客网络可能隔离设备，多网卡电脑要选对地址。可请网络管理员核对设备间是否允许通信。</p></details>
   <details><summary>画面卡住或经常断开怎么办？</summary><p>先检查两端网络。在 ID 模式下，可在两端「设置」临时启用「强制中继连接」，对照不同中继传输方式的表现。Windows 需保存设置。测试后关闭强制中继，恢复自动选路。此设置不影响局域网 IP 直连。</p></details>
-  <details><summary>收不到 QQ 邮箱验证码怎么办？</summary><p>核对地址并检查垃圾邮件。验证码 5 分钟内有效，只能用于申请时选择的操作。发送后请至少等待 60 秒再试。若页面要求等待更久，请按倒计时操作。</p></details>
+  <details><summary>收不到邮箱验证码怎么办？</summary><p>先核对邮箱地址和登录页标注的收件范围。QQ 用户可直接输入 5 至 12 位 QQ 号，其他邮箱请填写完整地址。请检查收件箱与垃圾邮件，使用最新一封邮件中的验证码。验证码 5 分钟内有效，发送后请至少等待 60 秒再试。若页面要求等待更久，请按倒计时操作。</p></details>
   <details><summary>设备码已失效或填错怎么办？</summary><p>回到本人客户端重新发起登录，使用新显示的设备码。若已误授权，请在「登录设备」取消待领取授权或移除设备，并核对「审计日志」。</p></details>
   <details><summary>如何删除记录、注销账号或投诉？</summary><p><a href="/support/#close">自助注销</a>会清理在线账号记录。其他服务数据和本地文件需要分别处理。可查看<a href="/support/#delete">数据删除说明</a>或<a href="/support/#report">发起投诉</a>。</p></details>
 </section>
@@ -391,14 +392,14 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 <p class="callout"><svg class="ico " aria-hidden="true"><use href="#i-key"/></svg><span><strong>远程连接可能让对方看到屏幕、操作设备和收发文件。</strong> 只连接本人拥有或已获明确授权的设备。如遇陌生人索要访问密码、验证码或要求开通远控，请拒绝并断开连接。</span></p>
 <section>
   <h2 id="scope">服务范围</h2>
-  <p>官网提供产品介绍、客户端下载、教程和服务支持。千里目客户端可在局域网直接连接，也可按需使用公网信令和中继。账号中心提供 QQ 邮箱登录、电脑列表、设备登记、登录记录和会话管理。</p>
-  <p>使用局域网直连无需注册或开通公网服务。仅在选择联网功能时，才需要相应服务。自建或第三方提供的服务适用对应运营者的约定，请先核对服务地址。</p>
+  <p>官网提供产品介绍、客户端下载、教程和服务支持。千里目客户端通过设备码连接，使用信令和按需中继服务。部分旧版支持局域网直连。账号中心提供邮箱登录、电脑列表、设备登记、登录记录和会话管理。</p>
+  <p>使用设备码连接无需注册，连接双方需允许联网并完成远控验证。自建或第三方提供的服务适用对应运营者的约定，请先核对服务地址。</p>
   <p>本页说明现有服务安排。账号中心登录时显示的账号服务条款版本为 <code>2026-12-15.1</code>。查看本页不会创建账号或替你作出同意。对具体条款有疑问，可先<a href="/support/#feedback">请求解释</a>。</p>
 </section>
 <section>
   <h2 id="accounts">账号和设备</h2>
-  <p>请使用本人有权管理的 QQ 邮箱。按页面提示阅读协议和隐私政策，自主勾选并完成验证。首次登录自动创建账号。请妥善管理邮箱和已登录设备，切勿向他人提供验证码、设备码、访问密码或登录凭据。</p>
-  <p>客户端可以直接用邮箱验证码登录，也可以用设备码在浏览器确认登录。请核对自己发起的请求、设备名称和平台。仅在有权管理的电脑上确认「加入我的电脑」，加入后同账号可查看电脑信息和状态。</p>
+  <p>请使用本人有权管理的邮箱。按页面提示阅读协议和隐私政策，自主勾选并完成验证。首次登录自动创建账号。请妥善管理邮箱和已登录设备，切勿向他人提供验证码、设备码、访问密码或登录凭据。</p>
+  <p>客户端可以直接用邮箱验证码登录，也可以用 8 位登录码在浏览器确认登录。请核对自己发起的请求、设备名称和平台。仅在有权管理的电脑上确认「加入我的电脑」，加入后同账号可查看电脑信息和状态。</p>
   <p><strong>登录账号和加入电脑都不会授予远程控制权限。</strong> 在客户端选择在线电脑后，仍须完成远控验证。退出账号、移除电脑或登录设备不会中止已经建立的独立远程会话，结束协助请主动断开。</p>
   <p>你可以在「登录与安全」更换邮箱、导出资料或撤销会话。若发现异常登录，请及时核查「活动记录」、退出不可信会话并联系项目组。</p>
 </section>
@@ -444,31 +445,31 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
           <button class="contents-toggle" hidden type="button" aria-controls="page-contents" aria-expanded="false">
             本页目录<svg class="ico " aria-hidden="true"><use href="#i-arrow"/></svg>
           </button>
-          <nav id="page-contents" class="contents" aria-label="隐私政策目录"><strong>本页目录</strong><a href="#visit">访问网站和发邮件</a><a href="#account">QQ 邮箱和登录设备</a><a href="#sessions">远程会话与可选联网</a><a href="#local">本机数据与权限</a><a href="#providers">服务提供方和处理地点</a><a href="#retention">保存和删除规则</a><a href="#choices">你的选择和权利</a><a href="#protect">信息保护与政策更新</a></nav>
+          <nav id="page-contents" class="contents" aria-label="隐私政策目录"><strong>本页目录</strong><a href="#visit">访问网站和发邮件</a><a href="#account">邮箱和登录设备</a><a href="#sessions">远程会话与可选联网</a><a href="#local">本机数据与权限</a><a href="#providers">服务提供方和处理地点</a><a href="#retention">保存和删除规则</a><a href="#choices">你的选择和权利</a><a href="#protect">信息保护与政策更新</a></nav>
         </aside>
-        <article><div class="revision">2026 年 12 月 15 日修订并生效 · 版本 2026-12-15.1</div>
-<p class="lead">本页适用于千里目官网、QQ 邮箱账号中心、千里目客户端（Windows、Android、macOS、Linux），以及项目组提供的可选信令和中继服务。运营方对外名称为千里目项目组。个人信息相关事项请联系 <a href="mailto:498735193@qq.com">498735193@qq.com</a>。</p>
-<p class="callout"><svg class="ico " aria-hidden="true"><use href="#i-info"/></svg><span><strong>只用局域网直连时，无需注册或启用公网连接。</strong> 官网、账号中心和部分联网服务使用境外基础设施，实际运营主体及境外托管详情尚待核实。请在选择联网功能前阅读<a href="#providers">服务提供方和处理地点</a>。</span></p>
+        <article><div class="revision">2026 年 12 月 27 日更新 · 账号协议版本 2026-12-15.1</div>
+<p class="lead">本页适用于千里目官网、账号中心、千里目客户端（Windows、Android、macOS、Linux），以及项目组提供的可选信令和中继服务。运营方对外名称为千里目项目组。个人信息相关事项请联系 <a href="mailto:498735193@qq.com">498735193@qq.com</a>。</p>
+<p class="callout"><svg class="ico " aria-hidden="true"><use href="#i-info"/></svg><span><strong>使用设备码连接无需注册账号。</strong> 官网、账号中心和部分联网服务使用境外基础设施，实际运营主体及境外托管详情尚待核实。请在选择联网功能前阅读<a href="#providers">服务提供方和处理地点</a>。</span></p>
 <section>
   <h2 id="visit">访问网站和发邮件</h2>
   <p>浏览页面时，浏览器会向网站和网络接入服务发送 IP 地址、请求路径、时间、浏览器类型等请求信息，用于传输页面、防止滥用和排查故障。官网介绍页无需登录，未接入广告追踪或第三方行为统计脚本。官网首页和在线体验只根据本站配置中的会话提示切换登录入口，不读取你的昵称或设备列表。</p>
   <p>点击写邮件只会请求打开邮件应用。复制模板时，浏览器按你的操作将公开文本写入剪贴板。只有你自行发送邮件后，项目组才收到发件地址、主题、正文及你选择的附件，用于回复问题反馈、投诉或提供帮助。请勿发送访问密码、验证码或未脱敏日志。</p>
 </section>
 <section>
-  <h2 id="account">QQ 邮箱和登录设备</h2>
+  <h2 id="account">邮箱和登录设备</h2>
   <ul>
-    <li><strong>发送验证码与注册</strong>需要 QQ 邮箱地址。服务通过 QQ 邮箱发送验证邮件，核对一次性验证码。首次登录成功会生成账号标识，保存验证后的邮箱、昵称、协议版本及确认时间。</li>
+    <li><strong>发送验证码与注册</strong>需要可收信的邮箱地址。你申请验证码后，账号中心会通过<a href="#providers">发信服务商</a>向你填写的邮箱发送一次性验证码。首次登录成功会生成账号标识，保存验证后的邮箱、昵称、协议版本及确认时间。</li>
     <li><strong>维持登录</strong>依赖必要的会话 Cookie。客户端在进程内存中持有登录令牌，关闭进程后不保留该令牌。会话可以从网页撤销。账号服务地址和安装标识可保存在设备上。</li>
     <li><strong>登录设备</strong>在你主动发起登录时处理设备名称、平台和随机安装标识，保存标识摘要及登记和访问时间。若选择浏览器确认，还会处理临时设备码和授权状态。邮箱验证码与申请它的登录入口关联。</li>
     <li><strong>我的电脑</strong>在你主动选择加入或恢复同步后，电脑会定期提交名称或备注、连接状态、时间和用于核对设备身份的公钥与签名。服务保存与账号关联的电脑记录、公钥摘要和最近报告时间。同一账号的设备可看到名称、平台和状态。仅作控制端无需加入。</li>
     <li><strong>选择在线电脑</strong>需要启用千里目 ID 连接。账号服务用识别码和公钥的组合摘要与信令在线摘要核对，匹配后才保留当前识别码。仅在同账号客户端请求连接并再次核对在线状态后返回识别码，仍须单独验证远控权限。网页不展示识别码。</li>
     <li><strong>防止滥用</strong>需要短期处理请求来源、邮箱或账号标识等限流信息，以摘要作为限流键。登录、退出、修改身份及设备操作等事件用于安全核对。</li>
   </ul>
-  <p>账号服务不接收系统密码、远控访问密码、远程画面、剪贴板或会话文件。拒绝提供邮箱将无法使用邮箱登录，仍可使用局域网直连。账号中心当前未开放微信登录。</p>
+  <p>账号服务不接收系统密码、远控访问密码、远程画面、剪贴板或会话文件。拒绝提供邮箱将无法使用邮箱登录，仍可使用设备码连接。账号中心当前未开放微信登录。</p>
 </section>
 <section>
   <h2 id="sessions">远程会话与可选联网</h2>
-  <p><strong>局域网直连。</strong> 连接双方处理网络地址、端口、设备身份、指纹与访问验证信息，用于识别和连接目标设备。默认的仅 IP 直连模式不向公共信令或中继服务器登记设备。</p>
+  <p><strong>旧版局域网直连。</strong> 连接双方处理网络地址、端口、设备身份、指纹与访问验证信息，用于识别和连接目标设备。旧版客户端的仅 IP 直连模式不向公共信令或中继服务器登记设备。</p>
   <p><strong>跨网络连接（内测服务）。</strong> 主动启用后，信令服务为设备登记、寻找设备和协商连接处理设备标识、公钥、在线状态、平台、版本、地址、时间和诊断信息。需要中继时，服务使用有时限的凭据转发会话数据。中继不提供录像或文件归档。使用自选服务时，请另行核实该运营者的处理规则。</p>
   <p><strong>会话内容。</strong> 获得授权后，连接双方会按实际使用功能传输画面、音频、键鼠操作、剪贴板内容及文件。接收方可能保存传来的内容。请在连接前关闭涉及私人或工作机密的窗口，不需要的功能请保持关闭，完成后断开连接。</p>
 </section>
@@ -483,10 +484,11 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   <p>以下设施分别参与网络传输、账号验证或连接服务。只使用本地直连且不访问网站、账号及公网连接服务时，无需向这些在线服务提交邮箱或登记在线账号。</p>
   <ul>
     <li><strong>Cloudflare</strong> 为本站提供 DNS、HTTPS 接入和代理转发，可能在不同国家或地区的节点处理来源 IP、请求头、访问路径和经其代理的请求内容。更多说明见 <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener noreferrer">Cloudflare 隐私政策</a>。</li>
-    <li><strong>QQ 邮箱</strong> 用于发送验证码、接收和回复邮件。发信及收信服务商处理邮箱地址、投递信息和邮件内容。已送达的邮件受对应邮箱的保存和删除设置影响。</li>
+    <li><strong>Resend</strong> 由 Plus Five Five, Inc. 运营。使用 Resend 发送验证码时，该公司会处理你的邮箱地址、含验证码的邮件内容和投递信息。邮件从日本东京发出。根据其<a href="https://resend.com/docs/dashboard/domains/regions" rel="noopener noreferrer">区域说明</a>，邮件元数据和日志保存在美国。千里目不启用邮件打开和点击追踪。详见 <a href="https://resend.com/legal/privacy-policy" rel="noopener noreferrer">Resend 隐私政策</a>。</li>
+    <li><strong>收件邮箱服务商</strong> 会处理收件地址、验证码邮件内容及投递信息。已送达的邮件受所选邮箱的保存和删除设置影响。QQ 邮箱也可作为备用发信服务，项目组通过 QQ 邮箱接收和回复你的来信。</li>
     <li><strong>境外托管</strong> 用于提供官网、账号和联网连接服务。相关请求、账号数据、联网设备记录及必要的连接流量可能在中国大陆境外处理。实际运营主体、托管商、具体地区及境外接收方详情尚待核实。可通过<a href="/support/#delete">个人信息请求</a>咨询或行使权利。</li>
   </ul>
-  <p>如不希望使用这些服务，请避免提交邮箱、发起设备登记或开启公网连接。可继续使用客户端的局域网直连。查阅本页或勾选一般服务条款不代替依法需要的单独同意。</p>
+  <p>如不希望使用这些服务，请避免提交邮箱、发起设备登记或开启公网连接。仅需放弃账号服务时，可使用设备码连接，仍需联网并单独验证访问权限。查阅本页或勾选一般服务条款不代替依法需要的单独同意。</p>
 </section>
 <section>
   <h2 id="retention">保存和删除规则</h2>

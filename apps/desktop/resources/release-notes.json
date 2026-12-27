@@ -1,74 +1,74 @@
 {
   "zh-CN": [
-    "1.7.12 更新内容",
-    "首页集中显示本机信息和连接入口，最近连接中只显示真实的桌面预览。",
-    "设备列表中，没有预览图的电脑和手机会显示对应的设备图标。",
-    "桌面端和 Android 优化了邮箱登录，验证码输入有误时会在表单内提示。"
+    "1.7.13 更新内容",
+    "输入 9 位设备码和访问密码即可连接，无需填写 IP 或端口。",
+    "登录后可在「我的电脑」查看在线设备，远程访问仍需单独验证。",
+    "支持完整邮箱地址和 QQ 号，验证码发送失败时会提示如何重试。"
   ],
   "en-US": [
-    "What’s New in 1.7.12",
-    "The home screen puts this device’s details next to the connection controls. Recent connections show only actual desktop previews.",
-    "Computers and phones without a preview now use a device icon.",
-    "Desktop and Android now show verification code errors directly in the email sign-in form."
+    "What’s New in 1.7.13",
+    "Connect with a nine-digit device code and an access password.",
+    "Sign in to see your online computers. Remote access still requires separate verification.",
+    "Enter an email address or a QQ number. If delivery fails, the app explains how to retry."
   ],
   "zh-Hant": [
-    "1.7.12 更新內容",
-    "首頁集中顯示本機資訊和連線入口，最近連線中只顯示實際的桌面預覽。",
-    "裝置清單中，沒有預覽圖的電腦和手機會顯示各自的裝置圖示。",
-    "桌面版和 Android 改善了電子郵件登入流程，驗證碼輸入有誤時會在表單中提示。"
+    "1.7.13 更新內容",
+    "輸入 9 位裝置碼和存取密碼即可連線，無需填寫 IP 或連接埠。",
+    "登入後可在「我的電腦」查看線上裝置，遠端存取仍須另外驗證。",
+    "支援完整電子郵件地址和 QQ 號碼，驗證碼寄送失敗時會提示如何重試。"
   ],
   "ru-RU": [
-    "Что нового в версии 1.7.12",
-    "На главном экране сведения об этом устройстве и параметры подключения расположены рядом. В недавних подключениях видны только реальные снимки рабочего стола.",
-    "Если снимка нет, в списке отображается значок компьютера или телефона.",
-    "При входе по электронной почте на компьютере и в Android ошибки ввода кода видны прямо в форме."
+    "Что нового в версии 1.7.13",
+    "Для подключения введите девятизначный код устройства и пароль доступа.",
+    "После входа видны компьютеры в сети. Удалённый доступ требует отдельной проверки.",
+    "Укажите электронную почту или номер QQ. При сбое отправки кода появится подсказка."
   ],
   "ja": [
-    "1.7.12 の更新内容",
-    "ホームにこの端末の情報と接続操作をまとめました。最近の接続には実際のデスクトップ画像だけを表示します。",
-    "プレビューのない端末には、パソコンやスマートフォンのアイコンを表示します。",
-    "デスクトップ版と Android 版では、メールでのログイン時に確認コードの入力エラーをフォーム内で確認できます。"
+    "1.7.13 の更新内容",
+    "9 桁のデバイスコードとアクセス用パスワードで接続できます。",
+    "ログインするとオンラインのパソコンを確認できます。リモートアクセスには別途認証が必要です。",
+    "メールアドレスまたは QQ 番号を入力できます。確認コードを送信できない場合は再試行の手順を表示します。"
   ],
   "ko": [
-    "1.7.12 업데이트 내용",
-    "홈 화면에 이 기기의 정보와 연결 기능을 모았습니다. 최근 연결에는 실제 데스크톱 미리 보기만 표시됩니다.",
-    "미리 보기가 없는 기기는 목록에서 컴퓨터 또는 휴대전화 아이콘으로 표시됩니다.",
-    "데스크톱과 Android에서 이메일로 로그인할 때 인증 코드 입력 오류를 로그인 양식에서 바로 확인할 수 있습니다."
+    "1.7.13 업데이트 내용",
+    "9자리 기기 코드와 접속 비밀번호로 연결할 수 있습니다.",
+    "로그인하면 온라인 컴퓨터를 볼 수 있습니다. 원격 접속 시에는 별도 인증이 필요합니다.",
+    "이메일 주소나 QQ 번호를 입력하세요. 인증 코드 전송에 실패하면 재시도 방법을 안내합니다."
   ],
   "de": [
-    "Neuerungen in 1.7.12",
-    "Die Startseite bündelt Geräteinformationen und Verbindungsoptionen. Bei den letzten Verbindungen sehen Sie nur echte Desktop-Vorschauen.",
-    "Für Geräte ohne Vorschau erscheint ein Computer- oder Telefonsymbol.",
-    "Auf dem Desktop und unter Android werden Fehler bei der Codeeingabe direkt im Formular zur E-Mail-Anmeldung angezeigt."
+    "Neuerungen in 1.7.13",
+    "Verbinden Sie sich mit dem neunstelligen Gerätecode und dem Zugangspasswort.",
+    "Nach der Anmeldung sehen Sie Ihre Computer, die online sind. Der Fernzugriff erfordert eine eigene Bestätigung.",
+    "Geben Sie Ihre E-Mail-Adresse oder QQ-Nummer ein. Bei Versandfehlern erhalten Sie Hinweise zum erneuten Versuch."
   ],
   "fr": [
-    "Nouveautés de la version 1.7.12",
-    "L’accueil regroupe les informations de cet appareil et les commandes de connexion. Les connexions récentes affichent uniquement les aperçus réels du bureau.",
-    "Une icône indique le type d’appareil, ordinateur ou téléphone, quand aucun aperçu n’est disponible.",
-    "Sur ordinateur et Android, les erreurs de saisie du code apparaissent directement dans le formulaire de connexion par e-mail."
+    "Nouveautés de la version 1.7.13",
+    "Connectez-vous avec le code à neuf chiffres de l’appareil et le mot de passe d’accès.",
+    "Une fois connecté, vous voyez vos ordinateurs en ligne. L’accès à distance nécessite une vérification distincte.",
+    "Saisissez votre adresse e-mail ou votre numéro QQ. En cas d’échec de l’envoi du code, une aide vous guide pour réessayer."
   ],
   "es": [
-    "Novedades de la versión 1.7.12",
-    "La pantalla de inicio reúne los datos del dispositivo y los controles de conexión. Las conexiones recientes solo muestran vistas previas reales del escritorio.",
-    "Si no hay vista previa, se muestra un icono de ordenador o teléfono en la lista.",
-    "En el escritorio y en Android, los errores al introducir el código aparecen en el formulario de inicio de sesión por correo electrónico."
+    "Novedades de la versión 1.7.13",
+    "Conéctate con el código de nueve dígitos del dispositivo y la contraseña de acceso.",
+    "Inicia sesión para ver tus equipos en línea. El acceso remoto requiere una verificación adicional.",
+    "Introduce tu correo electrónico o número de QQ. Si falla el envío del código, verás cómo volver a intentarlo."
   ],
   "pt-BR": [
-    "Novidades da versão 1.7.12",
-    "A tela inicial reúne as informações do dispositivo e os controles de conexão. As conexões recentes mostram apenas prévias reais da área de trabalho.",
-    "Quando não há prévia, a lista exibe um ícone de computador ou celular.",
-    "No computador e no Android, os erros de digitação do código aparecem no próprio formulário de login por e-mail."
+    "Novidades da versão 1.7.13",
+    "Conecte-se com o código de nove dígitos do dispositivo e a senha de acesso.",
+    "Entre para ver seus computadores online. O acesso remoto exige uma verificação separada.",
+    "Informe seu e-mail ou número QQ. Se o envio do código falhar, o aplicativo mostrará como tentar novamente."
   ],
   "tr": [
-    "1.7.12 sürümündeki yenilikler",
-    "Ana ekranda cihaz bilgileri ve bağlantı seçenekleri bir arada. Son bağlantılarda yalnızca gerçek masaüstü önizlemeleri gösterilir.",
-    "Önizlemesi olmayan cihazlar listede bilgisayar veya telefon simgesiyle gösterilir.",
-    "Masaüstü ve Android sürümlerinde e-posta ile oturum açarken kod giriş hatalarını doğrudan formda görebilirsiniz."
+    "1.7.13 sürümündeki yenilikler",
+    "Dokuz haneli cihaz kodu ve erişim parolasıyla bağlanın.",
+    "Çevrimiçi bilgisayarlarınızı görmek için oturum açın. Uzaktan erişim için ayrı doğrulama gerekir.",
+    "E-posta adresinizi veya QQ numaranızı girin. Kod gönderilemezse nasıl yeniden deneyeceğiniz gösterilir."
   ],
   "he": [
-    "מה חדש בגרסה 1.7.12",
-    "מסך הבית מרכז את פרטי המכשיר ואת אפשרויות החיבור. בחיבורים האחרונים מוצגות רק תצוגות מקדימות אמיתיות של שולחן העבודה.",
-    "בהיעדר תצוגה מקדימה יופיע ברשימה סמל של מחשב או של טלפון.",
-    "במחשב ובמכשירי Android, שגיאות בהקלדת קוד האימות מופיעות ישירות בטופס הכניסה בדוא״ל."
+    "מה חדש בגרסה 1.7.13",
+    "אפשר להתחבר באמצעות קוד מכשיר בן תשע ספרות וסיסמת גישה.",
+    "לאחר הכניסה אפשר לראות אילו מחשבים מחוברים. הגישה מרחוק מחייבת אימות נפרד.",
+    "אפשר להזין כתובת דוא״ל או מספר QQ. אם שליחת הקוד נכשלת, יוצגו הוראות לניסיון חוזר."
   ]
 }

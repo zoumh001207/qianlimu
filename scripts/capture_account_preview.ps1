@@ -14,41 +14,41 @@ foreach ($path in @((Join-Path $root 'build'), $qa, $snapshots)) {
     if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw '输出目录不能为符号链接或目录联接。' }
 }
 $scenes = @(
-    'main-lan-recent,0,portal-home,1.5'
-    'main-lan-workspace,0,assist-wide,1.25'
-    'main-lan-devices,0,devices-compact,1.5'
-    'main-lan-workspace-devices,0,devices-wide,1.25'
-    'main-lan-workspace-history,0,history-wide,1.25'
-    'main-lan-workspace-join,0,join-wide,1.25'
-    'main-lan-computer-empty,0,devices-empty,1.5'
-    'main-lan-signed-out,0,devices-sign-in,1.5'
-    'main-lan-account-email,0,login-qq,1.5'
-    'main-lan-account-email-sent,0,login-code,1.5'
-    'main-lan-account,0,portal-intro,1.5'
-    'main-lan-account-named,0,portal-named,1.5'
-    'main-lan-account-name-error,0,portal-name-error,1.5'
-    'main-lan-account-checked,0,portal-checked,1.5'
-    'main-lan-account-qq,0,portal-qq,1.5'
-    'main-lan-account-disabled,0,portal-disabled,1.5'
-    'main-lan-account-edited,0,portal-edited,1.5'
-    'main-lan-account-wait,0,portal-wait,1.5'
-    'main-lan-account-ready,0,portal-ready,1.5'
-    'main-lan-account-confirming,0,portal-confirming,1.5'
-    'main-lan-account-error,0,portal-error,1.5'
-    'main-lan-account-slow,0,portal-slow,1.5'
-    'main-lan-account-capacity,0,portal-capacity,1.5'
-    'main-lan,0,portal-empty,2'
+    'main-code-recent,0,portal-home,1.5'
+    'main-code-workspace,0,assist-wide,1.25'
+    'main-code-devices,0,devices-compact,1.5'
+    'main-code-workspace-devices,0,devices-wide,1.25'
+    'main-code-workspace-history,0,history-wide,1.25'
+    'main-code-workspace-join,0,join-wide,1.25'
+    'main-code-computer-empty,0,devices-empty,1.5'
+    'main-code-signed-out,0,devices-sign-in,1.5'
+    'main-code-account-email,0,login-qq,1.5'
+    'main-code-account-email-sent,0,login-code,1.5'
+    'main-code-account,0,portal-intro,1.5'
+    'main-code-account-named,0,portal-named,1.5'
+    'main-code-account-name-error,0,portal-name-error,1.5'
+    'main-code-account-checked,0,portal-checked,1.5'
+    'main-code-account-qq,0,portal-qq,1.5'
+    'main-code-account-disabled,0,portal-disabled,1.5'
+    'main-code-account-edited,0,portal-edited,1.5'
+    'main-code-account-wait,0,portal-wait,1.5'
+    'main-code-account-ready,0,portal-ready,1.5'
+    'main-code-account-confirming,0,portal-confirming,1.5'
+    'main-code-account-error,0,portal-error,1.5'
+    'main-code-account-slow,0,portal-slow,1.5'
+    'main-code-account-capacity,0,portal-capacity,1.5'
+    'main-code,0,portal-empty,2'
 )
 if ($AllLanguages) {
     $langs = Get-Content -LiteralPath (Join-Path $root 'localization\catalog.json') -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
     for ($i = 1; $i -lt $langs.languages.Count; $i++) {
-        $scenes += "main-lan-account-wait,$i,portal-lang-$i,1"
-        $scenes += "main-lan-account-email,$i,login-qq-$i,1"
-        $scenes += "main-lan-devices,$i,devices-compact-$i,1"
-        $scenes += "main-lan-account,$i,portal-edit-$i,1.25"
-        $scenes += "main-lan-account-checked,$i,portal-checked-$i,1"
-        $scenes += "main-lan-account-name-error,$i,portal-name-error-$i,1"
-        $scenes += "main-lan-account-capacity,$i,portal-capacity-$i,1"
+        $scenes += "main-code-account-wait,$i,portal-lang-$i,1"
+        $scenes += "main-code-account-email,$i,login-qq-$i,1"
+        $scenes += "main-code-devices,$i,devices-compact-$i,1"
+        $scenes += "main-code-account,$i,portal-edit-$i,1.25"
+        $scenes += "main-code-account-checked,$i,portal-checked-$i,1"
+        $scenes += "main-code-account-name-error,$i,portal-name-error-$i,1"
+        $scenes += "main-code-account-capacity,$i,portal-capacity-$i,1"
     }
 }
 $keep = @{}

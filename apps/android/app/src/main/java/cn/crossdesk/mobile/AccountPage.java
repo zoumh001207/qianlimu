@@ -122,7 +122,7 @@ final class AccountPage {
         LinearLayout identity = ui.column();
         identity.setPadding(ui.dp(13), 0, 0, 0);
         String title = profile != null ? profile.nickname() : challenge != null
-                ? L10n.tr("设备码") : advanced ? ui.context.getString(R.string.app_name) : L10n.tr("QQ 邮箱登录");
+                ? L10n.tr("设备码") : advanced ? ui.context.getString(R.string.app_name) : L10n.tr("邮箱登录");
         TextView name = ui.text(title, compact ? 24 : 20, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true);
         name.setMaxLines(2);
@@ -153,7 +153,7 @@ final class AccountPage {
         header.addView(card, ui.size(-1, -2));
         TextView intro = ui.text(profile != null ? L10n.tr("已登录千里目。账号登录不会授予远程控制权限。")
                 : token != null ? L10n.tr("正在确认登录…")
-                : challenge == null ? L10n.tr("首次登录自动注册。用同一账号查看电脑，局域网直连无需登录。")
+                : challenge == null ? L10n.tr("首次登录自动注册。登录后可以查看我的电脑，使用设备码连接无需登录。")
                 : L10n.tr("在浏览器中输入设备码，核对后确认登录。请勿转发。"), 14, false);
         intro.setTextColor(MobileUi.SECONDARY);
         intro.setGravity(Gravity.START);
@@ -309,7 +309,7 @@ final class AccountPage {
         ui.gap(screen, 16);
         screen.addView(ui.primary(L10n.tr("获取设备码"), this::start), ui.size(-1, 50));
         screen.addView(ui.action(L10n.tr("打开账号中心"), MobileUi.BLUE, () -> begin(Action.OPEN)));
-        screen.addView(ui.action(L10n.tr("使用此服务登录 QQ 邮箱"), MobileUi.BLUE, () -> {
+        screen.addView(ui.action(L10n.tr("使用此服务登录"), MobileUi.BLUE, () -> {
             try {
                 serverDraft = MobileAccountClient.checkedOrigin(address.getText().toString());
                 deviceDraft = MobileAccountClient.checkedLabel(deviceName.getText().toString());
@@ -350,9 +350,8 @@ final class AccountPage {
             target.setPadding(0, ui.dp(10), 0, 0);
             screen.addView(target);
         }
-        mailAddress = inputField(fieldTitle("QQ 邮箱"), mailDraft, L10n.tr("QQ 号或 QQ 邮箱"),
+        mailAddress = inputField(fieldTitle("邮箱地址"), mailDraft, L10n.tr("邮箱地址或 QQ 号"),
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        mailAddress.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});
         mailAddress.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
         mailAddress.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
         mailAddress.setTextDirection(View.TEXT_DIRECTION_LTR);
@@ -474,7 +473,7 @@ final class AccountPage {
         resendAfter = Math.max(mailLimit, receipt == null ? 0 : receipt.retryAt());
         mailChallenge = receipt == null || receipt.expiresAt() <= now ? null : receipt.challenge();
         codeUntil = mailChallenge == null ? 0 : receipt.expiresAt();
-        if (receipt != null) installDraft = receipt.installation();
+        if (receipt != null && receipt.challenge() != null) installDraft = receipt.installation();
     }
 
     private void setMailBusy(boolean sending, boolean login) {
@@ -535,7 +534,7 @@ final class AccountPage {
             addressValue = MobileAccountClient.mailbox(mailAddress.getText().toString());
         } catch (MobileAccountClient.Failure invalid) {
             mailAddress.requestFocus();
-            mailAddress.setError(L10n.tr("请输入 QQ 号或 QQ 邮箱"));
+            mailAddress.setError(L10n.tr("请输入有效的邮箱地址或 QQ 号。"));
             return;
         }
         final String code = verificationCode.getText().toString();
@@ -580,6 +579,7 @@ final class AccountPage {
             emailRequest = true;
             mailSubmitting = login;
             if (!login) {
+                agreed.setChecked(false);
                 receipts.remove(addressValue);
                 mailChallenge = null;
                 codeUntil = 0;
@@ -772,7 +772,7 @@ final class AccountPage {
         screen.addView(row, ui.size(-1, -2));
         if (computers == null || computers.isEmpty()) {
             String info = computers == null ? (note.isEmpty() ? "正在同步电脑…" : "暂时无法查看电脑，请刷新重试。")
-                    : "在电脑端用相同 QQ 邮箱登录，选择「加入我的电脑」。手机仅作控制端。";
+                    : "在电脑端用同一邮箱登录，选择「加入我的电脑」。手机仅作控制端。";
             var empty = ui.text(L10n.tr(info), 14, false);
             empty.setTextColor(MobileUi.SECONDARY);
             empty.setPadding(ui.dp(16),ui.dp(18),ui.dp(16),ui.dp(18));
@@ -785,7 +785,7 @@ final class AccountPage {
             var item = ui.row();
             ui.card(item, 14);
             item.setPadding(ui.dp(14),ui.dp(10),ui.dp(8),ui.dp(10));
-            boolean online = computer.available() && SystemClock.elapsedRealtime() - directoryReadAt < computer.validForMs();
+            boolean online = fresh(computer);
             item.addView(ui.icon("display", online ? MobileUi.BLUE : MobileUi.SECONDARY), ui.size(24, 24));
             var names = ui.column();
             names.setPadding(ui.dp(12),0,ui.dp(6),0);
@@ -796,7 +796,7 @@ final class AccountPage {
             names.addView(name, ui.size(-1,-2));
             String state = switch (computer.state()) {
                 case "online" -> online ? "在线" : "等待刷新";
-                case "lan" -> "仅局域网";
+                case "lan" -> "未启用设备码";
                 case "paused" -> "已暂停协助";
                 case "connecting" -> "正在连接";
                 case "unverified" -> "在线状态待核验";
@@ -850,20 +850,32 @@ final class AccountPage {
         }, ignored -> {});
     }
 
+    private boolean fresh(MobileAccountClient.Computer computer) {
+        return computer.available() && SystemClock.elapsedRealtime() - directoryReadAt < computer.validForMs();
+    }
+
     private void resolve(MobileAccountClient.Computer computer) {
         if (busy || !foreground || token == null || profile == null || !host.hasNetworkConsent() || expireIfNeeded()) return;
-        if (computers == null || !computers.contains(computer) || !computer.available()
-                || SystemClock.elapsedRealtime() - directoryReadAt >= computer.validForMs()) {
+        if (computers == null || !computers.contains(computer) || !fresh(computer)) {
             refreshComputers();
             return;
         }
-        if (!host.accountNetworkReady(true)) return;
+        if (!host.accountNetworkReady()) {
+            host.enableAccountNetwork(() -> resolve(computer));
+            return;
+        }
         String current = token;
         var client = api;
         directoryRequest = true;
         perform(() -> client.resolve(current, computer), peer -> {
-            if (foreground && screen != null && current.equals(token) && !expireIfNeeded()
-                    && host.hasNetworkConsent()) host.connectAccountComputer(peer);
+            if (!foreground || screen == null || !current.equals(token) || expireIfNeeded()
+                    || !host.accountNetworkReady()) return;
+            // 弱网下解析结果可能晚于在线凭据到期。先刷新目录，让用户重新确认目标。
+            if (computers == null || !computers.contains(computer) || !fresh(computer)) {
+                refreshComputers();
+                return;
+            }
+            host.connectAccountComputer(peer);
         }, ignored -> {});
     }
 
@@ -961,12 +973,14 @@ final class AccountPage {
                 int retry = e instanceof MobileAccountClient.Failure f ? f.retryAfter : 0;
                 String discard = e instanceof MobileAccountClient.Failure f ? f.discardToken : null;
                 boolean malformed = e instanceof org.json.JSONException || (code == 0 && e instanceof MobileAccountClient.Failure);
+                var issue = e instanceof MobileAccountClient.Failure f ? f.mailIssue : MobileAccountClient.MailIssue.NONE;
+                boolean timeout = e instanceof java.net.SocketTimeoutException;
                 main.post(() -> {
                     if (destroyed || owner != worker) return;
                     // 错误响应里可能已有服务端签发的会话。只能在原授权仍生效时向原站点撤销。
                     if (discard != null) {
                         if (sequence == generation && !expireIfNeeded())
-                            invalidate(L10n.tr("无法连接账号服务。请检查服务地址与启动状态，局域网直连仍可使用。"));
+                            invalidate(L10n.tr("无法连接账号服务。请检查网络或稍后重试，也可以直接使用设备码连接。"));
                         if (host.hasNetworkConsent()) revoke(source, discard);
                         return;
                     }
@@ -980,13 +994,26 @@ final class AccountPage {
                         render();
                         schedule();
                     } else if (mailing) {
-                        if (retry > 0) mailLimit = Math.max(mailLimit, SystemClock.elapsedRealtime() + retry * 1000L);
+                        if (!mailSubmitting && issue == MobileAccountClient.MailIssue.DELIVERY_FAILED && retry > 0) {
+                            // 投递失败只限制该地址，不生成可用于登录的验证码回执。
+                            resendAfter = SystemClock.elapsedRealtime() + retry * 1000L;
+                            receipts.put(mailDraft, new Receipt(null, "", resendAfter, 0));
+                        } else if (code == 429 && retry > 0) {
+                            mailLimit = Math.max(mailLimit, SystemClock.elapsedRealtime() + retry * 1000L);
+                        }
                         mailError = L10n.tr(switch (code) {
-                            case 400 -> "请核对邮箱和验证码，过期后请重新获取。";
+                            case 400 -> mailSubmitting ? "请核对邮箱和验证码，过期后请重新获取。"
+                                    : issue == MobileAccountClient.MailIssue.QQ_ONLY ? "此服务仅支持 QQ 邮箱，请输入 QQ 号或 QQ 邮箱。"
+                                    : "请核对邮箱地址和当前服务支持的邮箱类型。";
+                            case 503 -> issue == MobileAccountClient.MailIssue.DELIVERY_FAILED
+                                    ? "验证码邮件投递失败，请稍后重新获取。" : "无法连接账号服务，请检查网络后重试。";
+                            case 408, 502, 504, 524 -> mailSubmitting ? "无法连接账号服务，请检查网络后重试。"
+                                    : "无法确认验证码是否发出，请稍后重试。";
                             case 409 -> "设备数量已达上限。请先在账号中心移除不用的设备。";
                             case 429 -> "请求过于频繁，请稍后再试。";
                             case 404 -> "当前站点尚未开通客户端邮箱登录，可试用设备码登录。";
-                            default -> "无法连接账号服务，请检查网络后重试。";
+                            default -> !mailSubmitting && (timeout || malformed)
+                                    ? "无法确认验证码是否发出，请稍后重试。" : "无法连接账号服务，请检查网络后重试。";
                         });
                         setMailBusy(false, mailSubmitting);
                         if (mailSubmitting && verificationCode != null) {
@@ -996,7 +1023,7 @@ final class AccountPage {
                     } else if (malformed && (challenge != null || token != null)) {
                         String oldToken = token;
                         var pending = challenge;
-                        invalidate(L10n.tr("无法连接账号服务。请检查服务地址与启动状态，局域网直连仍可使用。"));
+                        invalidate(L10n.tr("无法连接账号服务。请检查网络或稍后重试，也可以直接使用设备码连接。"));
                         if (host.hasNetworkConsent()) {
                             if (pending != null) cancelTicket(api, pending.ticket());
                             if (oldToken != null) revoke(api, oldToken);
@@ -1011,7 +1038,7 @@ final class AccountPage {
                         if (code == 429) note = L10n.tr("请求过于频繁，请稍后再试。");
                         else if (code == 503) note = L10n.tr("账号服务暂未开通登录。");
                         else note = token == null
-                                ? L10n.tr("无法连接账号服务。请检查服务地址与启动状态，局域网直连仍可使用。")
+                                ? L10n.tr("无法连接账号服务。请检查网络或稍后重试，也可以直接使用设备码连接。")
                                 : L10n.tr("暂时无法确认登录状态，稍后将自动重试。");
                         long now = SystemClock.elapsedRealtime();
                         retryAt = retry > 0 ? now + retry * 1000L : 0;

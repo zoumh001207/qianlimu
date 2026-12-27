@@ -260,8 +260,6 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
     main->set_signal_connected(true);
     main->set_account_stage(3);
     main->set_account_nickname("林知夏");
-    main->set_ip_direct_enabled(false);
-    main->set_lan_mode(false);
     main->window().set_size(slint::LogicalSize({float(size.width), float(size.height)}));
     main->show();
     screen.Settle();
@@ -345,17 +343,16 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
     screen.Click(size.width - size.gutter - 90, size.width == 1156 ? 193 : size.width == 942 ? 179 : 165);
     if (!Check(opened == 1, "文件管理器入口应只打开所选会话一次")) return false;
     main->set_work_page(0);
-    main->set_ip_direct_enabled(true);
-    main->set_lan_mode(true);
-    main->set_lan_listening(true);
-    main->set_lan_listener_ip("192.168.101.112");
-    main->set_lan_new_password("123456");
-    auto addresses = std::make_shared<slint::VectorModel<slint::SharedString>>(
-        std::vector<slint::SharedString>{"192.168.101.112", "192.168.1.105"});
-    main->set_lan_interfaces(addresses);
-    main->set_lan_interface_labels(addresses);
+    main->set_self_hosted_enabled(true);
+    main->set_can_change_ip_only(true);
+    main->set_server_host("rtc.example.test");
+    main->set_server_port("19099");
+    main->set_id_connections_blocked(true);
+    main->set_signal_connected(false);
+    main->set_account_stage(0);
+    main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>());
     screen.Settle();
-    if (!SaveWorkspace(screen, key + "-lan")) return false;
+    if (!SaveWorkspace(screen, key + "-setup")) return false;
     main->hide();
   }
 
@@ -379,8 +376,6 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
     main->set_local_id("862 459 731");
     main->set_local_password("426835");
     main->set_signal_connected(true);
-    main->set_ip_direct_enabled(false);
-    main->set_lan_mode(false);
     main->set_account_stage(3);
     main->set_account_nickname("林知夏");
     std::vector<RecentConnection> devices(3);
@@ -479,6 +474,17 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       main->set_directory_account(true);
       screen.Settle();
       if (!SaveWorkspace(screen, key + "-computers")) return false;
+      rows.front().state = "lan";
+      main->set_account_computers(std::make_shared<slint::VectorModel<crossdesk::ui::ComputerRow>>(rows));
+      main->set_computer_network(false);
+      main->set_computer_preset(true);
+      main->set_can_change_ip_only(true);
+      main->set_id_connections_blocked(true);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-computers-paused")) return false;
+      main->set_id_connections_blocked(false);
+      main->set_computer_network(true);
+      main->set_computer_preset(false);
       main->set_directory_account(false);
       main->set_work_page(2);
       screen.Settle();
@@ -499,7 +505,7 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       screen.Click(1053, 112);
       if (!Check(main->get_work_page() == 0, "新建传输返回连接验证页")) return false;
     }
-    main->set_current_version("1.7.12");
+    main->set_current_version("1.7.13");
     main->set_mute_local_audio_available(true);
     main->set_lock_on_disconnect_available(true);
     main->set_pause_video_when_minimized(true);
@@ -550,22 +556,31 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       main->set_settings_open(false);
     }
     main->set_work_page(0);
-    main->set_ip_direct_enabled(true);
-    main->set_lan_mode(true);
-    main->set_lan_listening(true);
-    main->set_lan_listener_ip("192.168.101.112");
-    auto addresses = std::make_shared<slint::VectorModel<slint::SharedString>>(
-        std::vector<slint::SharedString>{"192.168.101.112", "192.168.1.105"});
-    main->set_lan_interfaces(addresses);
-    main->set_lan_interface_labels(addresses);
-    main->set_lan_new_password("123456");
+    main->set_self_hosted_enabled(true);
+    main->set_can_change_ip_only(true);
+    main->set_server_host("rtc.example.test");
+    main->set_server_port("19099");
+    main->set_id_connections_blocked(true);
+    main->set_signal_connected(false);
+    main->set_account_stage(0);
+    main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>());
     screen.Settle();
-    if (!SaveWorkspace(screen, key + "-lan")) return false;
+    if (!SaveWorkspace(screen, key + "-setup")) return false;
     if (start.width == 1440) {
-      main->set_account_stage(0);
-      main->set_id_connections_blocked(true);
-      main->set_signal_connected(false);
-      main->set_recent_connections(std::make_shared<slint::VectorModel<RecentConnection>>());
+      int activated = 0, requests = 0;
+      main->on_enable_device_code([&]() { ++activated; });
+      main->on_connect_requested([&](slint::SharedString) { ++requests; });
+      // 填写设备码不能绕过首次联网许可，必须由用户显式启用。
+      main->set_remote_id_input("326 485 710");
+      screen.Settle();
+      screen.Click(900, 304);
+      if (!Check(requests == 0 && activated == 0 && !main->get_connection_input_error().empty(),
+                 "未启用时应提示用户，不能发起请求")) return false;
+      screen.Click(452, 304);
+      if (!Check(activated == 1 && requests == 0, "单击启用应仅申请一次设备码")) return false;
+      main->set_id_connections_blocked(false);
+      main->set_signal_connected(true);
+      main->set_remote_id_input("");
       main->set_library_total(0);
       main->set_library_online(0);
       main->set_library_favorites(0);
@@ -584,6 +599,14 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       main->set_account_stage(16);
       screen.Settle();
       if (!SaveWorkspace(screen, key + "-mail-error")) return false;
+      main->set_account_stage(19);
+      main->set_account_resend_after(52);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-mail-failed")) return false;
+      main->set_account_stage(20);
+      main->set_account_resend_after(0);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-mail-unconfirmed")) return false;
       main->set_account_open(false);
     }
     main->hide();
@@ -662,11 +685,18 @@ bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   });
   screen.Click(50, height - 30);
   screen.Settle();
-  if (!Check(main->get_account_open() && !main->get_account_advanced(), "未能打开 QQ 邮箱登录")) return false;
+  if (!Check(main->get_account_open() && !main->get_account_advanced(), "未能打开 邮箱登录")) return false;
   screen.Click(width / 2, height / 2 - 27);
-  type("12345678");
+  type("person+desk@sub.example.org");
   screen.Click(width / 2 + 130, height / 2 + 44);
-  if (!Check(sends == 1 && main->get_account_email_input() == "12345678", "填写邮箱并请求验证码")) return false;
+  if (!Check(sends == 1 && main->get_account_email_input() == "person+desk@sub.example.org", "填写邮箱并请求验证码")) return false;
+  // 发信失败时，服务端给出的倒计时也要禁止重复点按，不能将其视为投递成功。
+  main->set_account_stage(19);
+  main->set_account_resend_after(52);
+  screen.Settle();
+  screen.Click(width / 2 + 130, height / 2 + 44);
+  if (!Check(sends == 1 && !main->get_account_email_ready(), "投递失败时重复发送或错误启用验证码")) return false;
+  main->set_account_stage(15);
   main->set_account_resend_after(30);
   main->set_account_email_ready(true);
   screen.Click(width / 2 + 130, height / 2 + 44);
@@ -676,6 +706,12 @@ bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   screen.Click(width / 2 + 92, height / 2 + 174);
   if (!Check(sends == 1 && logins == 1 && main->get_account_agreed() &&
              main->get_account_mail_code() == "456789", "验证码和协议确认")) return false;
+  // 改用其他邮箱时，不沿用刚才输入的验证码和协议确认。
+  main->set_account_stage(21);
+  screen.Settle();
+  type("x");
+  if (!Check(main->get_account_mail_code().empty() && !main->get_account_agreed() &&
+             main->get_account_email_input() != "person+desk@sub.example.org", "切换收件地址应清空验证码与协议选择")) return false;
   main->set_account_open(false);
   screen.Settle();
   if (!Check(main->get_account_mail_code().empty() && main->get_account_email_input().empty() &&
@@ -695,6 +731,25 @@ bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   if (!Check(main->get_work_page() == 1 && requests == 0, "导航不应自动连接")) return false;
   screen.Click(344, 86);
   if (!Check(main->get_directory_account() && requests == 0, "切换到同步电脑不应发起连接")) return false;
+  int activations = 0;
+  main->on_enable_device_code([&]() { ++activations; });
+  main->set_computer_network(false);
+  main->set_computer_preset(true);
+  main->set_can_change_ip_only(true);
+  main->set_id_connections_blocked(true);
+  screen.Settle();
+  screen.Click(width - 78, 284);
+  if (!Check(activations == 0 && requests == 0 && !main->get_settings_open(),
+             "未授权时点选在线电脑不能启用服务、跳转设置或解析设备码")) return false;
+  screen.Click(width - 80, 188);
+  if (!Check(activations == 1 && requests == 0, "账号页可单独启用设备码，不能自动连接电脑")) return false;
+  main->set_computer_preset(false);
+  screen.Settle();
+  screen.Click(width - 80, 188);
+  if (!Check(activations == 1, "自建服务器不提供账号设备启用按钮")) return false;
+  main->set_id_connections_blocked(false);
+  main->set_computer_network(true);
+  screen.Settle();
   screen.Click(width - 72, 144);
   screen.Settle();
   if (!Check(main->get_computer_editing() == 1, "点击加入必须先确认")) return false;

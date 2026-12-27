@@ -200,6 +200,23 @@ public class AccountPageTest {
         return page;
     }
 
+    @Test public void mailSupportsGeneralAddressesAndNumericQq() throws Exception {
+        assertEquals("studio+1@sub.example.org", MobileAccountClient.mailbox(" Studio+１@Sub.Example.ORG "));
+        assertEquals("12345678@qq.com", MobileAccountClient.mailbox("１２３４５６７８"));
+        assertEquals("name@163.com", MobileAccountClient.mailbox("NAME@163.com"));
+        var delivery = MobileAccountClient.Failure.mail(503, "53",
+                new org.json.JSONObject().put("error", "mail_failed"));
+        assertEquals(MobileAccountClient.MailIssue.DELIVERY_FAILED, delivery.mailIssue);
+        assertEquals(53, delivery.retryAfter);
+        var unrelated = MobileAccountClient.Failure.mail(503, "53",
+                new org.json.JSONObject().put("error", "disabled"));
+        assertEquals(MobileAccountClient.MailIssue.NONE, unrelated.mailIssue);
+        assertEquals(0, unrelated.retryAfter);
+        var scope = MobileAccountClient.Failure.mail(400, null,
+                new org.json.JSONObject().put("error", "qq_only"));
+        assertEquals(MobileAccountClient.MailIssue.QQ_ONLY, scope.mailIssue);
+    }
+
     @Test public void emailStartsLocallyAndCannotSubmitWithoutFreshCodeAndConsent() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
@@ -215,7 +232,7 @@ public class AccountPageTest {
                 assertFalse(agree.isChecked());
                 assertFalse(email.isSaveEnabled());
                 assertFalse(code.isSaveEnabled());
-                email.setText("example@example.org");
+                email.setText("example@-host.org");
                 assertTrue(action(root(activity), "获取验证码").performClick());
                 assertNotNull(email.getError());
                 email.setText("12345678");
@@ -283,6 +300,49 @@ public class AccountPageTest {
                 assertNull(field(page, "computers"));
                 assertNull(find(root(activity), "测试电脑"));
                 assertNotNull(field(page, "mailAddress"));
+            });
+        }
+    }
+
+    @Test public void lateDirectoryResolutionRefreshesInsteadOfOpeningPasswordDialog() {
+        String preset = NativeSession.publicServerPreset();
+        assumeTrue(DeviceCode.hasPreset(preset));
+        AtomicInteger resolved = new AtomicInteger();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(AccountPageTest::enter);
+            scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+                if (url.endsWith("/poll")) return accepted(300);
+                if (url.endsWith("/logout")) return new org.json.JSONObject();
+                if (url.endsWith("/computers/resolve")) {
+                    resolved.incrementAndGet();
+                    return new org.json.JSONObject().put("peer", "123456789");
+                }
+                assertTrue(url.endsWith("/me"));
+                return testProfile();
+            }));
+            await(scenario, "等待账号目录", p -> field(p, "computers") != null && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                // 只在内存模拟已选服务，不启动真实信令或访问公网。
+                int split = preset.indexOf(':');
+                assign(activity, "host", preset.substring(0, split));
+                assign(activity, "port", Integer.parseInt(preset.substring(split + 1)));
+                var page = page(activity);
+                var computer = new MobileAccountClient.Computer("12345678-1234-1234-1234-123456789abc",
+                        "测试电脑", "windows", "online", 15000L, 0L);
+                assign(page, "computers", java.util.Collections.singletonList(computer));
+                assign(page, "directoryReadAt", SystemClock.elapsedRealtime());
+                invoke(page, "render");
+                assertTrue(action(root(activity), "连接").performClick());
+                // 确保在主线程处理返回结果前超过在线有效期。
+                assign(page, "directoryReadAt", SystemClock.elapsedRealtime() - 16000L);
+            });
+            await(scenario, "过期结果应触发重新同步", p -> resolved.get() == 1
+                    && !(boolean) field(p, "busy") && field(p, "computers") instanceof java.util.List<?> rows
+                    && rows.isEmpty());
+            scenario.onActivity(activity -> {
+                assertEquals("account", field(activity, "page"));
+                assertNull(field(activity, "passwordDialog"));
+                assign(activity, "host", "");
             });
         }
     }
@@ -835,7 +895,7 @@ public class AccountPageTest {
             assertFalse(settings.getBoolean("networkConsent", true));
             assertNotNull(command(root(activity), "快速连接"));
             assertNotNull(command(root(activity), "添加设备"));
-            TextView status = action(root(activity), "仅 IP 直连");
+            TextView status = action(root(activity), DeviceCode.hasPreset(NativeSession.publicServerPreset()) ? "启用设备码" : "设置连接服务");
             assertTrue(status.isClickable() && status.isFocusable());
             assertTrue(status.getHeight() >= Math.round(48 * activity.getResources().getDisplayMetrics().density));
             assertTrue(command(root(activity), "连接").getHeight() >= Math.round(
@@ -1022,18 +1082,18 @@ public class AccountPageTest {
             });
             await(scenario, "同意后未能读取登录方式", p -> field(p, "checked") != null);
             scenario.onActivity(activity -> {
-                assertEquals(MobileAccountClient.LoginMethods.QQ, field(page(activity), "checked"));
+                assertEquals(MobileAccountClient.LoginMethods.EMAIL, field(page(activity), "checked"));
                 assertEquals("客厅平板", ((EditText) field(page(activity), "deviceName")).getText().toString());
                 assertNull(field(page(activity), "challenge"));
                 assertNull(field(page(activity), "token"));
                 assertTrue(account.getAll().isEmpty());
-                TextView methods = action(root(activity), "支持 QQ 邮箱登录");
+                TextView methods = action(root(activity), "支持邮箱登录");
                 assertEquals(View.VISIBLE, methods.getVisibility());
                 assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, methods.getAccessibilityLiveRegion());
             });
             capture("checked");
             scenario.onActivity(activity -> {
-                TextView methods = action(root(activity), "支持 QQ 邮箱登录");
+                TextView methods = action(root(activity), "支持邮箱登录");
                 EditText address = (EditText) field(page(activity), "address");
                 address.append("1");
                 assertNull(field(page(activity), "checked"));

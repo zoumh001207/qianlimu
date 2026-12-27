@@ -34,14 +34,19 @@ public class WorkspaceRenderingTest {
         SharedPreferences prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
         String id = "526918370";
         try {
-            RecentConnections.Visit event = history.save(server, id, "工作室", "macos", false, "", "");
+            JSONObject legacy = new JSONObject().put("id", "192.168.1.20:52888").put("name", "旧设备");
+            prefs.edit().putString(key, new JSONArray().put(legacy).toString()).commit();
+            assertEquals(0, history.list(server).length());
+            RecentConnections.Visit event = history.save(server, id, "工作室", "macos", false, "");
             history.edit(server, id, "主机", java.util.Collections.singleton("工作"));
             event.finish();
             JSONObject row = history.list(server).getJSONObject(0);
+            assertEquals(1, history.list(server).length());
+            assertEquals("旧设备", new JSONArray(prefs.getString(key, "[]")).getJSONObject(1).getString("name"));
             assertTrue(row.getLong("connectedAt") > 0);
             assertTrue(row.getLong("connectedSeconds") >= 0);
 
-            RecentConnections.Visit pending = history.save(server, id, "工作室", "macos", false, "", "");
+            RecentConnections.Visit pending = history.save(server, id, "工作室", "macos", false, "");
             assertTrue(history.clearHistory(server));
             pending.finish();
             row = history.list(server).getJSONObject(0);
@@ -260,9 +265,10 @@ public class WorkspaceRenderingTest {
                     .put("connectedSeconds", new long[]{1783, 653, 4312, 325}[i]));
             states.put(new JSONObject().put("id", numbers[i]).put("online", i != 2));
         }
+        fixtures.put(new JSONObject().put("id", "192.168.1.80:52888").put("name", "已停用的旧地址"));
         JSONObject presence = new JSONObject().put("type", "presence").put("devices", states);
         prefs.edit().putString("host", HOST).putInt("port", 9099).putBoolean("networkConsent", false)
-                .remove("lastRemote").putString(KEY, fixtures.toString()).commit();
+                .putString("lastRemote", "192.168.1.80:52888").putString(KEY, fixtures.toString()).commit();
         try (var scene = ActivityScenario.launch(MainActivity.class)) {
             scene.onActivity(activity -> {
                 Dialog privacy = (Dialog) field(activity, "privacyDialog");
@@ -277,7 +283,8 @@ public class WorkspaceRenderingTest {
                 assertNotNull(find(root(activity), names[2], false));
                 EditText remote = (EditText) field(activity, "remote");
                 assertTrue(remote.getText().toString().isEmpty());
-                assertEquals(L10n.tr("设备 ID、IP 或域名"), remote.getHint().toString());
+                assertNull(find(root(activity), "已停用的旧地址", false));
+                assertEquals(L10n.tr("输入对方的 9 位设备码"), remote.getHint().toString());
                 assertEquals(remote.getHint().toString(), remote.getContentDescription().toString());
             });
             capture("devices");
@@ -352,6 +359,17 @@ public class WorkspaceRenderingTest {
                 assertTrue("软键盘收起后个人页应占满可用高度", profile.getHeight() > activity.getWindow().getDecorView().getHeight() * .78);
                 click(root(activity), "设备");
                 var entry = (EditText) field(activity, "remote");
+                // 不应从地址中截取九位数字，也不能因此打开联网确认或密码弹窗。
+                for (String bad : new String[]{"123.456.789", "192.168.1.80:52888", "1234567890", "home.local"}) {
+                    entry.setText(bad);
+                    assertEquals(bad, entry.getText().toString());
+                    click(root(activity), "连接");
+                    assertNotNull(entry.getError());
+                    assertNull(field(activity, "session"));
+                    assertNull(field(activity, "passwordDialog"));
+                }
+                entry.setText("１２３　456 ７８９");
+                assertEquals("123 456 789", entry.getText().toString());
                 entry.setText("123456789");
                 assertEquals("123 456 789", entry.getText().toString());
                 click(root(activity), "清空输入");

@@ -47,10 +47,8 @@ class DeviceController {
     private String address(HttpServletRequest req, String email) {
         if (req.getHeader("Authorization") != null) throw Problem.forbidden();
         if (settings.delivery().equals("disabled")) throw Problem.disabled();
-        var address = mail.address(email);
-        if (!settings.delivery().equals("outbox") && !address.endsWith("@qq.com"))
-            throw new Problem(400, "qq_only", "请输入以 @qq.com 结尾的 QQ 邮箱");
-        return address;
+        // 客户端和网页共用邮箱策略，演示信箱与仅 QQ 模式仍由服务端强制隔离。
+        return mail.address(email);
     }
 
     @PostMapping("/client/email/request")

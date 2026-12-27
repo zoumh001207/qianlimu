@@ -204,7 +204,7 @@ function showLoginIntent() {
   $('login-title').textContent = device ? '登录并确认设备' : '登录千里目';
   $('login-intent').hidden = !(device || returnToAdmin);
   $('intent-copy').textContent = device ?
-    '先登录账号，下一步再输入客户端显示的 8 位设备码。请只确认自己的设备。' :
+    '先登录账号，下一步再输入客户端显示的 8 位登录码。请只确认自己的设备。' :
     (returnToAdmin ? '登录后将返回管理端，由服务端核对管理权限。' : '');
 }
 function continueToAdmin() {
@@ -223,7 +223,7 @@ function wireLoginForm() {
     event.preventDefault();
     const hint = input.validity.customError ? input.validationMessage :
       input.id === 'email' ? (state.config?.testMailbox ? '请输入完整的测试邮箱地址。' :
-        state.config?.qqOnly ? '请填写 QQ 号或以 @qq.com 结尾的邮箱。' : '请输入完整的邮箱地址。') :
+        state.config?.qqOnly ? '请填写 QQ 号或以 @qq.com 结尾的邮箱。' : '请输入完整的邮箱地址或 QQ 号。') :
       input.id === 'code' ? '请输入邮件中的 6 位数字验证码。' : '请先阅读并同意用户协议和隐私政策。';
     fieldFeedback(input, hint);
     if (!focusScheduled) {
@@ -456,12 +456,18 @@ async function change(path, data, text) {
   }
   if (stillOpen && !dialog.open) message(text);
 }
+function asciiDigits(value) {
+  return value.replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xff10));
+}
 function wireMailbox(input) {
-  // 纯数字 QQ 号在确认输入时补全。邮箱别名保留手动补全按钮，输入期间不发信。
+  // 地址过长时提示用户修改，不静默截断为另一个可收信的地址。
+  input.removeAttribute('maxlength');
+  const acceptsNumber = () => state.config?.email && !state.config.testMailbox;
   const finishNumber = () => {
-    const number = input.value.trim();
-    if (state.config?.email && state.config.qqOnly && !state.config.testMailbox && /^[0-9]{5,12}$/.test(number)) {
-      input.value = number + '@qq.com';
+    let value = asciiDigits(input.value.trim());
+    if (acceptsNumber() && /^[0-9]{5,12}$/.test(value)) value += '@qq.com';
+    if (input.value !== value) {
+      input.value = value;
       input.dispatchEvent(new Event('input',{bubbles:true}));
     }
   };
@@ -471,7 +477,7 @@ function wireMailbox(input) {
   });
   const suffix = button('@qq.com','inline mail-suffix',() => {
     if (suffix.hidden) return;
-    input.value = input.value.trim() + '@qq.com';
+    input.value = asciiDigits(input.value.trim()) + '@qq.com';
     input.dispatchEvent(new Event('input',{bubbles:true}));
     input.focus();
   });
@@ -481,16 +487,19 @@ function wireMailbox(input) {
   input.autocapitalize = 'none';
   input.spellcheck = false;
   const update = () => {
-    const value = input.value.trim();
-    const allow = state.config?.email && state.config.qqOnly && !state.config.testMailbox;
-    suffix.hidden = !(allow && value.length <= 64 && /^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*$/i.test(value));
+    const value = asciiDigits(input.value.trim());
+    const number = /^[0-9]{5,12}$/.test(value);
+    const alias = value.length <= 64 && /^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*$/i.test(value);
+    suffix.hidden = !(acceptsNumber() && (number || (state.config.qqOnly && alias)));
+    const malformed = value.length > 254 || value.indexOf('@') > 64 ||
+      (value.includes('@') && !/^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(value));
+    input.setCustomValidity(malformed ? '请检查邮箱地址的格式和长度。' : '');
   };
   input.addEventListener('input', update);
   input.form?.addEventListener('reset', () => queueMicrotask(update));
   update();
 }
 function numericCode(input) {
-  const digits = value => value.replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xff10));
   // 部分浏览器会把分组验证码作为一次自动填充，而不会触发粘贴事件。
   // 先读取完整值再校验，避免截断第七位后误把错误的前六位提交。
   input.removeAttribute('maxlength');
@@ -499,7 +508,7 @@ function numericCode(input) {
   const normalized = text => text.replace(/[\s-]/g,'');
   input.addEventListener('input', event => {
     if (event.isComposing || input.disabled || input.readOnly) return;
-    const value = digits(input.value).trim();
+    const value = asciiDigits(input.value).trim();
     if (value.length > 16) {
       input.value = '';
       input.setCustomValidity('请只填写邮件中的 6 位验证码');
@@ -511,7 +520,7 @@ function numericCode(input) {
   });
   input.addEventListener('paste', event => {
     if (!event.clipboardData || input.disabled || input.readOnly) return;
-    const text = digits(event.clipboardData.getData('text/plain').trim());
+    const text = asciiDigits(event.clipboardData.getData('text/plain').trim());
     event.preventDefault();
     if (!complete.test(text)) {
       input.value = '';
@@ -590,6 +599,7 @@ function wireCode(el, email, code, purpose) {
     receipt = null;
     code.value = '';
     code.setCustomValidity('');
+    if (purpose === 'login') $('agreed').checked = false;
     sync();
   };
   if (email) email.addEventListener('input', changed);
@@ -726,7 +736,7 @@ function showLogin() {
     '核对邮箱地址，查看收件箱和垃圾邮件。倒计时结束后可以重发，请使用最新一封邮件中的验证码。';
   $('wechat-note').textContent = '';
   $('mail-label').textContent = c.testMailbox ? '测试邮箱' : (c.qqOnly ? 'QQ 邮箱' : '邮箱地址');
-  $('email').placeholder = c.testMailbox ? '例如 demo@qianlimu.test' : (c.qqOnly ? '输入 QQ 号或 QQ 邮箱' : '请输入邮箱地址');
+  $('email').placeholder = c.testMailbox ? '例如 demo@qianlimu.test' : (c.qqOnly ? '输入 QQ 号或 QQ 邮箱' : '邮箱地址或 QQ 号');
   const unavailable = !c.email && !c.wechat;
   $('mail-inputs').hidden = $('login-go').hidden = !c.email;
   $('login-form').hidden = unavailable;
@@ -735,7 +745,7 @@ function showLogin() {
   $('check-availability').hidden = !unavailable;
   $('login-note').textContent = c.testMailbox ? '仅限 @qianlimu.test 测试邮箱。验证码写入测试信箱，不会发送真实邮件。' :
     c.localQq ? '账号只保存在这台电脑，发送验证码需要联网。' :
-    (unavailable ? '局域网直连仍可使用，请在千里目客户端连接已获授权的设备。' : '');
+    (unavailable ? '你仍可在千里目客户端使用设备码连接已获授权的电脑。' : '');
   $('wx-go').classList.toggle('solo', !c.email && c.wechat);
   $('wx-go').disabled = !c.wechat;
   for (const id of ['email','code','login-go']) $(id).disabled = !c.email;
@@ -845,7 +855,7 @@ function rename(device,computer = false) {
 const computerStates = {online:'在线',lan:'仅局域网',connecting:'正在连接',paused:'已暂停协助',unverified:'待核验',offline:'离线'};
 const computerHints = {
   online:'在千里目客户端选择这台电脑即可发起连接。',
-  lan:'电脑仅允许局域网直连，请在同一网络内使用 IP。',
+  lan:'这台电脑正在使用旧版连接方式，请在电脑上启用设备码连接。',
   connecting:'电脑正在连接信令服务。',
   paused:'电脑已暂停 ID 协助。',
   unverified:'暂时无法核对在线状态，请稍后刷新。',
@@ -874,7 +884,7 @@ function showEnrollment() {
   const steps = tag('ol',undefined,'join-steps');
   for (const [title,text] of [
     ['在目标电脑打开千里目','请选择你有权使用的电脑。打开客户端，点击左侧「登录账号」。'],
-    ['登录同一账号','使用与当前网页相同的 QQ 邮箱完成验证，核对账号 ID ' + state.me.userId + '。'],
+    ['登录同一账号','使用与当前网页相同的邮箱完成验证，核对账号 ID ' + state.me.userId + '。'],
     ['选择「加入我的电脑」','确认电脑名称后点击加入。电脑会同步到这里和同账号的客户端。仅用来发起连接时，选择「仅作控制端」。']
   ]) {
     const item = tag('li');
@@ -901,7 +911,7 @@ function saveComputerName(pc,name) {
   });
 }
 function removeComputer(pc) {
-  confirmAction('从我的电脑移除？','移除「' + pc.label + '」后，这台电脑将停止同步。账号仍保持登录，局域网直连与已有远控会话不受影响。',
+  confirmAction('从我的电脑移除？','移除「' + pc.label + '」后，这台电脑将停止同步。账号仍保持登录，已有远控会话不受影响。',
     '确认移除',() => updateProfile('computers/remove',{id:pc.id,expectedLabel:pc.label},(me,outcome) => {
       if (me.computers?.some(item => item.id === pc.id)) return '原电脑仍在列表中，请核对后再试';
       if (me.computers?.some(item => item.label === pc.label)) return '另有同名电脑，请核对当前列表';
@@ -1278,7 +1288,7 @@ function revokeSession(id,deviceId) {
 }
 function revoke(id,title,startedAt,deviceId) {
   const prompt = id === 'others' ? '其他浏览器和客户端将退出，待领取的设备授权也会取消。' :
-    deviceId ? '只退出本次登录并停止同步，保留设备名称、登记记录和电脑名称。局域网直连不受影响。' :
+    deviceId ? '只退出本次登录并停止同步，保留设备名称、登记记录和电脑名称。已建立的远控连接不受影响。' :
     '请核对登录设备和时间。退出后，该会话需要重新登录。';
   confirmAction(id === 'others' ? '退出其他会话？' : '退出此会话？',prompt,'确认退出',
     () => revokeSession(id,deviceId));
@@ -1596,7 +1606,7 @@ function changeMailbox() {
   });
   const qq = state.config.qqOnly && !state.config.testMailbox;
   const mail = field(form,qq ? '新 QQ 邮箱' : '新邮箱地址','change-address',
-    state.config.testMailbox ? '例如 next@qianlimu.test' : (qq ? '请输入新的 QQ 邮箱' : '请输入新邮箱地址'),'email',254);
+    state.config.testMailbox ? '例如 next@qianlimu.test' : (qq ? '请输入新的 QQ 邮箱' : '新邮箱地址或 QQ 号'),'email',254);
   const makeCode = old => {
     const title = old ? '原邮箱验证码' : '新邮箱验证码';
     const code = field(form,old ? title + ' · ' + me.email : title,
@@ -1636,7 +1646,7 @@ function emailPrompt(purpose) {
   let email,code,confirmation;
   if (!close) {
     const qq = state.config.qqOnly && !state.config.testMailbox;
-    email = field(form,qq ? 'QQ 邮箱' : '邮箱地址','bind-mail',qq ? '请输入 QQ 邮箱' : '请输入邮箱地址','email',254);
+    email = field(form,qq ? 'QQ 邮箱' : '邮箱地址','bind-mail',state.config.testMailbox ? '例如 demo@qianlimu.test' : (qq ? '请输入 QQ 邮箱' : '邮箱地址或 QQ 号'),'email',254);
   }
   if (!close || me.email) {
     code = field(form,close ? '验证码将发送至 '+me.email : '验证码','verify-code','6 位验证码','text',6);
@@ -1654,7 +1664,7 @@ function deviceInput(input) {
   input.pattern = group + '-?' + group;
   input.autocapitalize = 'characters';
   input.spellcheck = false;
-  const invalid = '请核对 8 位设备码，其中不包含数字 0、1 或字母 I、O。';
+  const invalid = '请核对 8 位登录码，其中不包含数字 0、1 或字母 I、O。';
   input.addEventListener('input', () => {
     const original = input.value;
     if (/^[A-Za-z0-9]{0,4}-?[A-Za-z0-9]{0,4}$/.test(original)) {
@@ -1721,7 +1731,7 @@ function confirmDevice(input, detail, start) {
   const code = tag('bdi',input.code);
   code.dir = 'ltr';
   code.id = 'pair-value';
-  codeBox.append(tag('span','核对客户端设备码'),code,remaining);
+  codeBox.append(tag('span','核对客户端登录码'),code,remaining);
   panel.append(device,codeBox);
   if (detail.registeredLabel) {
     // 已登记的名称由当前账号维护，与设备本次申请的名称分开呈现。
@@ -1738,8 +1748,8 @@ function confirmDevice(input, detail, start) {
   identity.append(tag('bdi',state.me.nickname),number);
   account.append(tag('span','将登录的账号'),identity);
   const safety = tag('p',detail.registeredLabel ?
-    '重新登录会保留已登记的名称，并替换这台设备的旧会话。请核对本人发起的设备码，登录不会授予远程控制权限。' :
-    '请确认登录由你本人发起，且设备码完全一致。登录账号不会授予远程控制权限。','pair-tip');
+    '重新登录会保留已登记的名称，并替换这台设备的旧会话。请核对本人发起的登录码，登录不会授予远程控制权限。' :
+    '请确认登录由你本人发起，且登录码完全一致。登录账号不会授予远程控制权限。','pair-tip');
   safety.id = 'pair-tip';
   root.append(panel,account,safety);
   const description = detail.registeredLabel ? 'pair-check pair-alias pair-account pair-tip' : 'pair-check pair-account pair-tip';
@@ -1753,7 +1763,7 @@ function confirmDevice(input, detail, start) {
     clearTimeout(reviewTimer);
     code.remove();
     codeBox.firstElementChild.textContent = '本次确认已结束';
-    remaining.textContent = '设备码已过期或已取消，请重新获取。';
+    remaining.textContent = '登录码已过期或已取消，请重新获取。';
     remaining.classList.add('danger');
     remaining.setAttribute('role','alert');
     const retry = button('重新输入','primary',addDevice);
@@ -1812,8 +1822,8 @@ function addDevice() {
   pairing = true;
   showSection('devices');
   if (needsVerification()) return;
-  openModal('输入设备码');
-  root.append(tag('p','在自己的千里目客户端打开「设备码登录与服务设置」，把客户端显示的 8 位设备码填在下方。'));
+  openModal('输入 8 位登录码');
+  root.append(tag('p','在自己的千里目客户端打开「设备码登录与服务设置」，在下方填写 8 位登录码。远程连接使用的 9 位设备码不能在这里登录。'));
   const {form,actions} = actionForm('核对设备', async () => {
     const input = {code:code.value.trim().toUpperCase()};
     const challenge = modalNumber;
@@ -1822,7 +1832,7 @@ function addDevice() {
     if (!dialog.open || modalNumber !== challenge || input.code !== code.value.trim().toUpperCase()) return;
     confirmDevice(input,detail,start);
   });
-  const code = field(form,'设备码','pair-code','XXXX-XXXX','text',9);
+  const code = field(form,'登录码','pair-code','XXXX-XXXX','text',9);
   deviceInput(code);
   form.append(actions);
   code.focus();
@@ -1933,21 +1943,21 @@ function documentPage(key) {
   const contact = c.operator && c.contact ? c.operator + ' · ' + c.contact : '当前为千里目开发预览，未开放线上运营。';
   if (key === 'help') {
     openModal('账号中心使用帮助');
-    root.append(tag('h3','局域网需要登录吗？'),tag('p','无需注册。打开千里目客户端，通过局域网地址和直连密码即可连接获准使用的设备。'),
+    root.append(tag('h3','连接电脑需要先登录吗？'),tag('p','无需注册。打开千里目客户端，输入对方的 9 位设备码，再验证访问密码。请只连接获准使用的设备。'),
       tag('h3','如何使用同一个账号？'),tag('p',wx ? '先用原来的方式登录，再到「账号安全」绑定其他方式。用尚未绑定的微信或邮箱直接登录，可能会创建独立账号。千里目不会自动合并账号。' :
-        (c.localQq ? '请在本机同一 Windows 用户下使用原来的 QQ 邮箱登录。账号不会自动同步到其他电脑。' : '请始终使用同一个邮箱登录。首次验证自动注册，之后验证即可回到原账号。')),
+        (c.localQq ? '请在本机同一 Windows 用户下使用原来的 QQ 邮箱登录。账号不会自动同步到其他电脑。' : '首次验证会自动注册。已有账号请用原邮箱登录。要改用其他邮箱，请先登录并在「账号安全」更换邮箱，以保留原有电脑。')),
       tag('h3','如何添加电脑？'),tag('p','在目标电脑用同一邮箱登录千里目，选择「加入我的电脑」。在手机或另一台电脑打开「我的电脑」，选择在线电脑并验证远控密码。'),
-      tag('h3','设备码有什么用？'),tag('p','如果使用设备码登录，请到「登录设备」输入客户端显示的设备码并核对名称。确认登录后仍需在电脑上选择是否加入。'),
+      tag('h3','登录码和设备码有什么区别？'),tag('p','在「登录设备」输入客户端显示的 8 位登录码并核对设备名称，用来确认账号登录。9 位设备码只用于远程连接。'),
       tag('h3','怎样找到一台设备？'),tag('p','登记多台设备后，可以输入名称或平台，再按登录状态筛选。搜索只在本页进行，待领取授权会单独列出。改名或移除前请核对设备和时间。如果资料已变化，请查看最新结果后再操作。'),
       tag('h3','确认后还要做什么？'),tag('p','请保持客户端打开，等待它自动读取资料。领取后两分钟内没有确认，凭据会过期。恢复网络后，可以在上次核对时间旁点「刷新」，查看最新设备状态。'),
-      tag('h3','退出登录和移除设备有什么区别？'),tag('p','退出登录保留设备名称和登记记录。移除设备还会释放名额并撤销该设备待领取的授权。这两项操作都不会中断局域网直连。'),
+      tag('h3','退出登录和移除设备有什么区别？'),tag('p','退出登录保留设备名称和登记记录。移除设备还会释放名额并撤销该设备待领取的授权。这两项操作都不会中断已建立的远控连接。'),
       tag('h3','没有收到验证码？'),tag('p',c.testMailbox ? '演示环境使用 @qianlimu.test 测试地址。请查看预览启动窗口中的测试信箱，未向外部地址投递。' : '请核对邮箱拼写和垃圾邮件目录。验证码 5 分钟有效，仅能使用一次。发送后请等待 60 秒再试。'),
       tag('h3','登录方式变更'),tag('p','在「账号安全」中选择「更换邮箱」，分别验证原邮箱和新邮箱，确认后其他会话将退出。'+(wx ? '若无法使用原邮箱，已绑定微信的用户可先用微信复核，解除旧邮箱后再绑定新邮箱。' : '请保持原邮箱可收信。')));
   } else if (key === 'terms') {
     openModal('千里目用户协议');
     root.append(tag('p','版本 '+c.agreement+' · '+contact),
-      tag('h3','服务范围'),tag('p','账号中心提供登录、身份绑定、设备登记和会话管理。使用本地直连不要求创建账号。'),
-      tag('h3','账号与权限'),tag('p',(wx ? '请使用本人管理的邮箱和微信账号。' : '请使用本人管理的邮箱。')+'请勿透露验证码、设备码、直连密码或登录凭据。不得使用千里目连接未经许可的设备。'),
+      tag('h3','服务范围'),tag('p','账号中心提供登录、身份绑定、设备登记和会话管理。使用设备码连接不要求创建账号。'),
+      tag('h3','账号与权限'),tag('p',(wx ? '请使用本人管理的邮箱和微信账号。' : '请使用本人管理的邮箱。')+'请勿透露验证码、登录码、访问密码或登录凭据。不得使用千里目连接未经许可的设备。'),
       tag('h3','设备管理'),tag('p','登录后可查看同账号电脑。主动加入后会同步名称和状态，远程控制仍需独立验证。移除电脑会停止同步，移除登录设备还会撤销对应账号会话。'),
       tag('h3','退出与注销'),tag('p','你可随时退出其他登录会话。在「账号安全」完成验证后可注销账号，注销后无法恢复。'));
   } else {
@@ -1956,7 +1966,7 @@ function documentPage(key) {
       tag('h3','登录信息'),tag('p','使用邮箱登录会保存已验证的邮箱地址。'+binding+(wx ? '如选择微信授权登录，将向微信开放平台请求授权并保留微信身份标识的摘要，用于识别账号。' : '')),
       tag('h3','设备与访问记录'),tag('p','仅在主动确认登录时，登记设备名称、平台、随机安装标识摘要和访问时间。账号服务不接收屏幕内容、剪贴板、远程控制密码或系统密码。'),
       tag('h3','我的电脑'),tag('p','主动加入后保存电脑名称、关联设备、公钥摘要和最近报告时间，定期核对状态和签名。启用千里目 ID 时，服务核对识别码与设备公钥，匹配后保存当前识别码。只有同账号客户端选择在线电脑时才会获得识别码。退出发布会话即清理连接信息，移除电脑还会清理该关联。'),
-      tag('h3','使用期限'),tag('p',(wx ? '邮箱验证码、设备码和微信授权状态' : '邮箱验证码和设备码')+'最多可用 5 分钟。浏览器会话最长 12 小时。设备领取凭据后需在两分钟内确认，确认后的有效期从领取时起算，最长 7 天。登录活动保留 30 天。为限制滥用，来源地址、邮箱等限流键以摘要形式短期保存。过期数据定期清理。'),
+      tag('h3','使用期限'),tag('p',(wx ? '邮箱验证码、登录码和微信授权状态' : '邮箱验证码和登录码')+'最多可用 5 分钟。浏览器会话最长 12 小时。设备领取凭据后需在两分钟内确认，确认后的有效期从领取时起算，最长 7 天。登录活动保留 30 天。为限制滥用，来源地址、邮箱等限流键以摘要形式短期保存。过期数据定期清理。'),
       tag('h3','你的选择'),tag('p','你可以下载账号资料、修改昵称、管理设备和登录方式、撤销登录或注销账号。下载文件由你自行保管。注销会删除当前服务中的资料、设备关联和活动记录。若要咨询数据处理情况，请联系运营方。'));
   }
   // 只有随官网发布的账号页包含这些链接。本机预览不向公网跳转。

@@ -64,6 +64,27 @@ class TestConfiguration(unittest.TestCase):
         self.assertFalse(self.problems("both"))
         self.assertTrue(self.problems("disabled"))
 
+    def test_resend_modes_check_smtp_identity_and_recipient_scope(self):
+        self.live(wechat=False)
+        self.assertTrue(self.problems("resend"))
+        self.app.update(QLM_SMTP_HOST="smtp.resend.com", QLM_SMTP_PORT="2587", QLM_SMTP_USER="resend",
+                        QLM_SMTP_PASSWORD="re_" + secrets.token_hex(17)[:33], QLM_SMTP_FROM="no-reply@mail.qianlimu.cn")
+        self.assertFalse(self.problems("resend"))
+        self.assertFalse(self.problems("resend", QLM_QQ_ONLY="false"))
+        self.assertFalse(self.problems("current"))
+        self.assertTrue(self.problems("resend-wechat"))
+        self.app.update(QLM_WECHAT_ID="wx" + secrets.token_hex(8), QLM_WECHAT_SECRET=secrets.token_hex(16))
+        self.assertFalse(self.problems("resend-wechat"))
+        self.assertFalse(self.problems("resend-wechat", QLM_QQ_ONLY="false"))
+        for field, bad in (("QLM_DELIVERY", "disabled"), ("QLM_QQ_ONLY", "off"), ("QLM_SMTP_HOST", "smtp.qq.com"),
+                           ("QLM_SMTP_USER", "other"), ("QLM_SMTP_PORT", "25"), ("QLM_SMTP_PASSWORD", "invalid"),
+                           ("QLM_SMTP_FROM", "bad@user@mail.qianlimu.cn")):
+            with self.subTest(field=field):
+                problems = self.problems("resend-wechat", **{field: bad})
+                self.assertTrue(problems)
+                for key in ("QLM_SMTP_PASSWORD", "QLM_WECHAT_SECRET", "QLM_SMTP_FROM"):
+                    self.assertNotIn(self.app[key], " ".join(problems))
+
     def test_authority_and_proxy(self):
         self.live()
         self.assertFalse(self.problems(QLM_TRUSTED_PROXY="2001:db8::a"))

@@ -28,9 +28,9 @@ namespace {
 using crossdesk::ConfigCenter;
 using Mode = ConfigCenter::CONNECTION_MODE;
 
-bool IsDirectOnly(const ConfigCenter& config) {
-  return config.IsIpDirectOnly() && config.IsIpDirectEnabled() &&
-         config.GetConnectionMode() == Mode::DIRECT_IP && config.GetDefaultServerHost().empty();
+bool IsPaused(const ConfigCenter& config) {
+  return config.IsIpDirectOnly() && !config.IsIpDirectEnabled() &&
+         config.GetConnectionMode() == Mode::DEVICE_ID && config.GetDefaultServerHost().empty();
 }
 
 bool Check(bool ok, const char* message) {
@@ -42,7 +42,7 @@ bool Run(const std::filesystem::path& directory) {
   // 仅使用独立临时配置，全程不发起网络连接。
   const auto path = directory / "config.ini";
   ConfigCenter config(path);
-  bool ok = Check(IsDirectOnly(config), "首次启动应仅允许 IP 直连");
+  bool ok = Check(IsPaused(config), "首次启动暂停设备码联网，且没有 IP 监听");
   ok &= Check(config.IsRequireFullSrtp(), "首次启动应默认要求全 SRTP");
   ok &= Check(config.SetRequireFullSrtp(false) == 0 && !config.IsRequireFullSrtp() &&
               !ConfigCenter(path).IsRequireFullSrtp(), "关闭全 SRTP 要求后重新读取仍关闭");
@@ -65,26 +65,27 @@ bool Run(const std::filesystem::path& directory) {
       "ip_direct_only=true\nenable_self_hosted=false\nsignal_server_host=\nsignal_server_port=0\n";
   std::ofstream(legacy) << empty_host;
   ConfigCenter old(legacy);
-  ok &= Check(has_preset(old) && IsDirectOnly(old) && old.SetNetworkAccess(true, false) == 0 &&
-              !ConfigCenter(legacy).IsIpDirectOnly() && ConfigCenter(legacy).IsIpDirectEnabled() &&
+  ok &= Check(has_preset(old) && IsPaused(old) && old.SetNetworkAccess(false, false) == 0 &&
+              !ConfigCenter(legacy).IsIpDirectOnly() && !ConfigCenter(legacy).IsIpDirectEnabled() &&
               ConfigCenter(legacy).GetConnectionMode() == Mode::DEVICE_ID,
-              "升级旧安装后可一次保存双模式并直接显示 ID，重新读取时仍生效");
-  ok &= Check(old.ApplySharedHostConfig(empty_host, nullptr, true) == 0 && IsDirectOnly(old) &&
+              "升级旧安装后可一次保存并启用设备码，重新读取时仍生效");
+  ok &= Check(old.ApplySharedHostConfig(empty_host, nullptr, true) == 0 && IsPaused(old) &&
               has_preset(old), "空白的旧版机器配置不能清除预设或自动打开 ID");
   ConfigCenter frontend(directory / "frontend.ini");
   ok &= Check(frontend.ApplySharedHostConfig(old.ExportSharedHostConfig(false, false), nullptr, true) == 0 &&
               has_preset(frontend) && !frontend.IsIpDirectOnly() && !frontend.IsIpDirectEnabled() &&
               frontend.GetConnectionMode() == Mode::DEVICE_ID, "机器配置支持仅 ID 模式");
-  ok &= Check(frontend.ApplySharedHostConfig(empty_host) == 0 && IsDirectOnly(frontend) &&
-              has_preset(frontend), "异步收到旧空配置后必须回到直连");
+  ok &= Check(frontend.ApplySharedHostConfig(empty_host) == 0 && IsPaused(frontend) &&
+              has_preset(frontend), "异步收到旧空配置后必须暂停设备码联网");
   ok &= Check(frontend.MirrorHostIpPolicy(false, true) == 0 &&
               frontend.GetConnectionMode() == Mode::DEVICE_ID &&
               ConfigCenter(directory / "frontend.ini").GetConnectionMode() == Mode::DEVICE_ID,
-              "安装版收到双模式确认后应优先展示 ID");
-  ok &= Check(frontend.SetConnectionMode(Mode::DIRECT_IP) == 0 &&
-              frontend.MirrorHostIpPolicy(false, true) == 0 &&
-              ConfigCenter(directory / "frontend.ini").GetConnectionMode() == Mode::DIRECT_IP,
-              "双模式下手动选择 IP 后，服务心跳和重启不能重置选择");
+              "安装版收到旧版确认后只展示设备码");
+  ok &= Check(frontend.SetConnectionMode(Mode::DIRECT_IP) != 0 &&
+              frontend.SetNetworkAccess(true, true) != 0 && frontend.SetNetworkAccess(true, false) != 0 &&
+              frontend.MirrorHostIpPolicy(false, true) == 0 && !frontend.IsIpDirectEnabled() &&
+              ConfigCenter(directory / "frontend.ini").GetConnectionMode() == Mode::DEVICE_ID,
+              "旧版界面、服务心跳和重启不能恢复 IP 连接");
   ok &= Check(old.SetSelfHosted(false) == 0 && !ConfigCenter(legacy).IsSelfHosted() &&
               ConfigCenter(legacy).GetSignalServerHost() == qianlimu::rtc::kHost &&
               frontend.ApplySharedHostConfig(old.ExportSharedHostConfig(), nullptr, true) == 0 &&
@@ -93,7 +94,7 @@ bool Run(const std::filesystem::path& directory) {
                               "signal_server_host=signal.example.test", "ip_direct_only=false"}) {
     std::ofstream(legacy) << "[Settings]\n" << partial << '\n';
     ConfigCenter incomplete(legacy);
-    ok &= Check(!incomplete.IsSelfHosted() && IsDirectOnly(incomplete),
+    ok &= Check(!incomplete.IsSelfHosted() && IsPaused(incomplete),
                 "残缺地址和过时的联网授权不得替换为公网预设");
   }
   // 已保存旧香港机预设地址的用户自动迁移到域名，启用状态保持；其他端口不迁移。
@@ -108,7 +109,7 @@ bool Run(const std::filesystem::path& directory) {
                            "signal_server_host=189.24.71.159\nsignal_server_port=9443\n";
   ok &= Check(ConfigCenter(legacy).GetSignalServerHost() == "189.24.71.159",
               "非预设端口的自建地址不得被迁移改写");
-  ok &= Check(config.SetSelfHosted(false) == 0, "预设允许在直连模式下关闭");
+  ok &= Check(config.SetSelfHosted(false) == 0, "预设允许在暂停联网时关闭");
 #else
   ok &= Check(!config.IsSelfHosted() && config.GetSignalServerHost().empty(),
               "离线构建不能提供公网预设");
@@ -128,42 +129,57 @@ bool Run(const std::filesystem::path& directory) {
 #ifndef QIANLIMU_RTC_PRESET
   ok &= Check(config.SetSelfHosted(true) != 0, "空白地址不能打开自托管开关");
 #endif
-  ok &= Check(config.MirrorHostIpPolicy(false, false) == 0 && IsDirectOnly(config),
+  ok &= Check(config.MirrorHostIpPolicy(false, false) == 0 && IsPaused(config),
               "服务端策略不得绕过本地地址校验");
   ok &= Check(config.SetServerEndpoint("wss://signal.example.test:9443/ws", 9099) == 0 &&
-              config.GetSignalServerPort() == 9443 && config.SetSelfHosted(true) == 0 && IsDirectOnly(config),
+              config.GetSignalServerPort() == 9443 && config.SetSelfHosted(true) == 0 && IsPaused(config),
               "保存自建地址不应自动启用 ID");
-  ok &= Check(config.SetNetworkAccess(true, false) == 0 && config.SetConnectionMode(Mode::DEVICE_ID) == 0 &&
-              config.SetSelfHosted(false) != 0, "显式切换后才允许 ID，清除设置前需先返回直连");
+  ok &= Check(config.SetNetworkAccess(false, false) == 0 && config.SetConnectionMode(Mode::DEVICE_ID) == 0 &&
+              config.SetSelfHosted(false) != 0, "显式切换后才允许 ID，清除设置前需先暂停");
   ConfigCenter saved(path);
   ok &= Check(saved.IsSelfHosted() && !saved.IsIpDirectOnly() && saved.GetConnectionMode() == Mode::DEVICE_ID &&
               saved.GetSignalServerHost() == config.GetSignalServerHost() && saved.GetSignalServerPort() == 9443,
               "重新启动后应保留显式自建设置");
-  ok &= Check(saved.SetNetworkAccess(true, true) == 0 && saved.SetSelfHosted(false) == 0 &&
-              IsDirectOnly(ConfigCenter(path)), "关闭自建服务后需保持 IP 直连");
+  ok &= Check(saved.SetNetworkAccess(false, true) == 0 && saved.SetSelfHosted(false) == 0 &&
+              IsPaused(ConfigCenter(path)), "关闭自建服务后需保持离线");
   auto snapshot = saved.ExportSharedHostConfig(false, false);
-  ok &= Check(config.ApplySharedHostConfig(snapshot, nullptr, true) == 0 && IsDirectOnly(config),
-              "导入未配置服务器的共享策略时应保持 IP 直连");
-  // 内测包仅预填自建端点，首次启动、明确启用 ID、再切回直连要能完整往返。
+  ok &= Check(config.ApplySharedHostConfig(snapshot, nullptr, true) == 0 && IsPaused(config),
+              "导入未配置服务器的共享策略时应保持离线");
+  // 内测包只预填端点，联网授权可以启用和撤回。
   std::ofstream(path) << "[Settings]\nenable_ip_direct=true\nip_direct_only=true\nconnection_mode=ip\n"
                          "enable_self_hosted=true\nsignal_server_host=192.0.2.10\nsignal_server_port=19099\n";
   ConfigCenter preset(path);
   auto matches = [&] {
     return preset.MatchesSignalPreset("192.0.2.10", 19099, "192.0.2.10", 19099);
   };
-  ok &= Check(!matches(), "只预填地址不得使用账号设备的识别码");
-  ok &= Check(preset.IsSelfHosted() && IsDirectOnly(preset) &&
+  ok &= Check(preset.HasSignalPreset("192.0.2.10", 19099) &&
+              !preset.HasSignalPreset("192.0.2.11", 19099) &&
+              !preset.HasSignalPreset("192.0.2.10", 19100) && !matches(),
+              "只有保存的服务完全匹配时才可显示启用按钮，授权前仍不得解析账号设备");
+  ok &= Check(preset.IsSelfHosted() && IsPaused(preset) &&
               preset.GetSignalServerHost() == "192.0.2.10" && preset.GetSignalServerPort() == 19099,
               "预填内测地址时不得自动打开公网 ID 连接");
-  ok &= Check(preset.SetNetworkAccess(true, false) == 0 && preset.SetConnectionMode(Mode::DEVICE_ID) == 0 &&
+  ok &= Check(preset.SetNetworkAccess(false, false) == 0 && preset.SetConnectionMode(Mode::DEVICE_ID) == 0 &&
               !ConfigCenter(path).IsIpDirectOnly() && matches(), "用户选择 ID 后应可使用预填地址");
   ok &= Check(!preset.MatchesSignalPreset("192.0.2.10", 19099, "192.0.2.11", 19099) &&
               !preset.MatchesSignalPreset("192.0.2.10", 19099, "192.0.2.10", 19100) &&
               !preset.MatchesSignalPreset("192.0.2.11", 19099, "192.0.2.11", 19099) &&
               !preset.MatchesSignalPreset("192.0.2.10", 19100, "192.0.2.10", 19100),
               "预填、配置和当前信令的主机或端口不同，不能跨服务器连接同一识别码");
-  ok &= Check(preset.SetNetworkAccess(true, true) == 0 && IsDirectOnly(ConfigCenter(path)) &&
-              ConfigCenter(path).IsSelfHosted() && !matches(), "切回局域网后应停用 ID，保留用户选择的服务器");
+  ok &= Check(preset.SetNetworkAccess(false, true) == 0 && IsPaused(ConfigCenter(path)) &&
+              ConfigCenter(path).IsSelfHosted() && !matches(), "暂停联网后应停用 ID，保留用户选择的服务器");
+  // 即使旧版用户最后选了 IP 页签，仍保留其 ID 授权，禁止从机器快照恢复监听。
+  const auto dual_path = directory / "dual.ini";
+  std::ofstream(dual_path) << "[Settings]\nenable_ip_direct=true\nip_direct_only=false\nconnection_mode=ip\n"
+                              "enable_self_hosted=true\nsignal_server_host=example.test\nsignal_server_port=9443\n";
+  ConfigCenter dual(dual_path);
+  ok &= Check(!dual.IsIpDirectOnly() && !dual.IsIpDirectEnabled() && dual.GetConnectionMode() == Mode::DEVICE_ID &&
+              ConfigCenter(dual_path).GetSignalServerHost() == "example.test", "升级后保留自建服务和已有联网授权");
+  ConfigCenter mirror(directory / "mirror.ini");
+  ok &= Check(mirror.ApplySharedHostConfig(dual.ExportSharedHostConfig(false, true), nullptr, true, true) == 0 &&
+              !mirror.IsIpDirectEnabled() && !mirror.IsIpDirectOnly() &&
+              mirror.SetNetworkAccess(false, true) == 0 && IsPaused(mirror),
+              "请求导出旧双模式时仍不开放 IP，撤销后两个入口均关闭");
   using Relay = ConfigCenter::TURN_MODE;
   ok &= Check(preset.SetTurnMode(Relay::DISABLED) == 0 && preset.SetRelayChoice(false, 1) == 0 &&
               ConfigCenter(path).GetTurnMode() == Relay::DISABLED, "保存其他设置时应保留原有禁用策略");
@@ -172,7 +188,7 @@ bool Run(const std::filesystem::path& directory) {
     ok &= Check(preset.SetRelayChoice(true, index) == 0, "选择中继传输失败");
     ConfigCenter reloaded(path);
     ok &= Check(reloaded.IsForceRelay() && reloaded.GetRelayTransportIndex() == index &&
-                reloaded.GetTurnMode() == transports[index] && IsDirectOnly(reloaded),
+                reloaded.GetTurnMode() == transports[index] && IsPaused(reloaded),
                 "中继传输设置须保留，不能隐式打开 ID");
   }
   ok &= Check(preset.SetRelayChoice(true, -1) != 0 && preset.SetRelayChoice(true, 3) != 0 &&
@@ -184,7 +200,7 @@ bool Run(const std::filesystem::path& directory) {
     std::ofstream(path) << "[Settings]\nconnection_mode=id\nenable_ip_direct=false\nip_direct_only=false\n"
                            "enable_self_hosted=true\nsignal_server_port=9099\nsignal_server_host=" << invalid << '\n';
     ConfigCenter broken(path);
-    ok &= Check(IsDirectOnly(broken) && !broken.IsSelfHosted() && broken.SetSelfHosted(true) != 0,
+    ok &= Check(IsPaused(broken) && !broken.IsSelfHosted() && broken.SetSelfHosted(true) != 0,
                 "空白或格式错误的服务器设置不得启用 ID");
   }
   return ok;

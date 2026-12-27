@@ -34,11 +34,6 @@ struct RecentConnection: Codable, Identifiable, Equatable {
     var platform: RemoteHostPlatform
 
     var id: String { remoteID }
-    var boundFingerprint: String? {
-        guard let fingerprint, fingerprint.utf8.count == 64,
-              fingerprint.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
-        return fingerprint
-    }
     var displayName: String { alias.isEmpty ? hostName : alias }
 
     init(remoteID: String, displayName: String, lastConnectedAt: Date,
@@ -136,6 +131,10 @@ struct ConnectionHistory: Equatable {
     }
 
     func load() -> [RecentConnection] {
+        storedRecords().filter { DeviceCode.valid($0.remoteID) }
+    }
+
+    private func storedRecords() -> [RecentConnection] {
         guard let data = UserDefaults.standard.data(forKey: key),
               let records = try? JSONDecoder().decode([RecentConnection].self, from: data)
         else { return [] }
@@ -144,7 +143,10 @@ struct ConnectionHistory: Equatable {
 
     @discardableResult
     func save(_ records: [RecentConnection]) -> Bool {
-        guard let data = try? JSONEncoder().encode(records) else { return false }
+        // 隐藏的旧记录随原文件保留，保存设备码或清除缩略图时不丢失历史。
+        let existing = Set(records.map(\.id))
+        let hidden = storedRecords().filter { !DeviceCode.valid($0.id) && !existing.contains($0.id) }
+        guard let data = try? JSONEncoder().encode(records + hidden) else { return false }
         UserDefaults.standard.set(data, forKey: key)
         return true
     }
@@ -153,7 +155,7 @@ struct ConnectionHistory: Equatable {
         for key in UserDefaults.standard.dictionaryRepresentation().keys
             where key.hasPrefix(prefix) {
             let history = Self(key: key)
-            var records = history.load()
+            var records = history.storedRecords()
             guard records.contains(where: { $0.thumbnailFileName != nil }) else { continue }
             for index in records.indices { records[index].thumbnailFileName = nil }
             history.save(records)

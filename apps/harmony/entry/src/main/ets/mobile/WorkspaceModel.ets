@@ -15,9 +15,16 @@ export enum WorkspaceSection {
   Profile
 }
 
-// 仅去掉纯数字设备码的分隔空格，域名和 IPv6 地址交给原连接模块校验。
+// 只合并数字及其分组空格，粘贴地址或超长数字时保留原文供用户修正。
 export function workspaceDeviceId(value: string): string {
-  return /^[0-9 ]+$/.test(value) ? value.replace(/ /g, '') : value;
+  if (!/^[0-9０-９ \t\n\r　]*$/.test(value)) return value;
+  let digits = '';
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= 48 && code <= 57) digits += value.charAt(i);
+    else if (code >= 0xFF10 && code <= 0xFF19) digits += String(code - 0xFF10);
+  }
+  return digits.length <= 9 ? digits : value;
 }
 
 export function workspaceFormattedId(value: string): string {

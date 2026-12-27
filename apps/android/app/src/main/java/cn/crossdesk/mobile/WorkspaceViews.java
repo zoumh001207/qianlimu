@@ -149,21 +149,11 @@ final class WorkspaceViews {
     LinearLayout connectPanel(LinearLayout parent, boolean watch, Runnable expand,
                               java.util.function.Consumer<Boolean> change) {
         FrameLayout card = new FrameLayout(context);
-        card.setBackground(ui.background(0xFF102744, 16));
+        card.setBackground(ui.background(0xFF1748B8, 16));
         card.setClipToOutline(true);
-        // 背景不参与测量，横屏或大字体时由真实控件决定面板高度。
-        ImageView peak = new ImageView(context) {
-            @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                setMeasuredDimension(MeasureSpec.getSize(widthSpec), resolveSize(0, heightSpec));
-            }
-        };
-        peak.setImageResource(R.drawable.desk_peak);
-        peak.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        peak.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.addView(peak, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout form = ui.column();
         form.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFA0A2042, 0xE1123460, 0x91143B68}));
+                new int[]{0xFF1646AF, 0xFF205CD8}));
         form.setPadding(dp(15), dp(8), dp(15), dp(16));
         LinearLayout heading = ui.row();
         String title = L10n.tr("快速连接");
@@ -186,7 +176,7 @@ final class WorkspaceViews {
                 boolean chosen = value == (index == 1);
                 TextView item = options[index];
                 item.setSelected(chosen);
-                item.setBackground(ripple(chosen ? 0xFFF8FBFF : 0x90091120, 8));
+                item.setBackground(ripple(chosen ? 0xFFF8FBFF : 0x4204287E, 8));
                 item.setTextColor(chosen ? 0xFF173D81 : Color.WHITE);
             }
         };

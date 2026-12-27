@@ -32,15 +32,20 @@ class EmailCodes {
         this.clock = clock;
     }
 
+    static boolean reserved(String email) {
+        return email.endsWith(".test") || email.endsWith(".invalid") ||
+                email.endsWith(".example") || email.endsWith(".localhost");
+    }
+
     String address(String supplied) {
         if (supplied == null) throw Problem.invalid();
         String email = supplied.strip().toLowerCase(Locale.ROOT);
-        if (email.length() > 254 || email.indexOf('@') > 64 || !ADDRESS.matcher(email).matches()) {
+        if (supplied.chars().anyMatch(Character::isISOControl) || email.length() > 254 || email.indexOf('@') > 64 || !ADDRESS.matcher(email).matches()) {
             throw new Problem(400, "invalid_email", "请输入有效的邮箱地址");
         }
         if (settings.delivery().equals("outbox")) {
             if (!email.endsWith("@qianlimu.test")) throw new Problem(400, "test_only", "演示环境仅接收 @qianlimu.test 测试邮箱");
-        } else if (email.endsWith(".test") || email.endsWith(".invalid")) {
+        } else if (reserved(email)) {
             throw new Problem(400, "invalid_email", "请使用真实可收信的邮箱地址");
         } else if (settings.qqOnly() && !email.endsWith("@qq.com")) {
             throw new Problem(400, "qq_only", "请输入以 @qq.com 结尾的 QQ 邮箱");

@@ -72,15 +72,16 @@ target_end()
 if is_plat("iphoneos") then
     includes(path.join(source_dir, "deps/submodules/minirtc/thirdparty/openssl"))
     add_requires("openssl3 3.3.2", {system = false, configs = {shared = false}})
-    -- MiniRTC patches the TLS socket layout. Both static archives must use its recipe.
-    includes(path.join(source_dir, "deps/submodules/minirtc/thirdparty/websocketpp"))
-    includes(path.join(source_dir, "libs/controller/mobile_direct.lua"))
-    add_requires("asio 1.32.0", "websocketpp 0.8.2", {system = false})
+    local mobile_profile = os.getenv("QIANLIMU_RTC_PROFILE")
     target("crossdesk_mobile_trust")
-        add_mobile_direct_connection(source_dir)
+        if mobile_profile and mobile_profile ~= "" then
+            add_includedirs(mobile_profile)
+            add_defines("QIANLIMU_RTC_PRESET=1")
+        end
         set_kind("static")
         add_packages("nlohmann_json", "openssl3")
         add_includedirs(path.join(source_dir, "libs/controller/include"), path.join(wire_dir, "include"))
+        add_files(path.join(source_dir, "libs/controller/src/mobile_signal_preset.cpp"))
         add_files(path.join(source_dir, "libs/controller/src/mobile_device_trust.cpp"))
         add_files(path.join(source_dir, "libs/controller/src/mobile_game_layout.cpp"))
         add_files(path.join(source_dir, "apps/desktop/src/gui/runtime/cursor_image_decode.cpp"), {defines = "CROSSDESK_MOBILE_CURSOR_DECODER"})

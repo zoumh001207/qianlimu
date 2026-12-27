@@ -91,10 +91,10 @@ def run(browser):
         submit()
         expect(page.locator("#login")).to_be_visible()
 
-    def configured_methods(email, wechat):
+    def configured_methods(email, wechat, qq_only=True):
         # 仅改变测试页读到的开关，便于逐项核对不同登录方式的显示及协议确认。
         def configure(route):
-            flags = {**original_config, "email":email, "wechat":wechat}
+            flags = {**original_config, "email":email, "wechat":wechat, "qqOnly":qq_only}
             route.fulfill(status=200, json=flags)
         page.route(ORIGIN + "/api/v1/config", configure, times=1)
         page.reload(wait_until="networkidle")
@@ -124,11 +124,33 @@ def run(browser):
             page.goto(ORIGIN + "/", wait_until="networkidle")
         assert config.value.ok
         original_config = config.value.json()
+        # 模拟通用收件策略，输入、补全、换邮箱均不访问真实发件服务。
+        configured_methods(True, False, qq_only=False)
+        expect(page.locator("#mail-label")).to_have_text("邮箱地址")
+        email_field = page.locator("#email")
+        email_field.fill("studio")
+        expect(page.locator(".mail-suffix")).to_be_hidden()
+        email_field.fill("１２３４５６７８")
+        email_field.press("Enter")
+        expect(email_field).to_have_value("12345678@qq.com")
+        expect(page.locator("#send-code")).to_be_focused()
+        page.locator("#code").fill("123456")
+        page.locator("#agreed").check()
+        email_field.fill("studio+one@sub.example.org")
+        expect(page.locator(".mail-suffix")).to_be_hidden()
+        expect(page.locator("#code")).to_have_value("")
+        expect(page.locator("#agreed")).not_to_be_checked()
+        email_field.press("Enter")
+        expect(page.locator("#send-code")).to_be_focused()
+        email_field.fill("a" * 65 + "@example.org")
+        email_field.press("Enter")
+        expect(page.locator("#email-error")).to_be_visible()
+        assert not attempts
         configured_methods(False, False)
         expect(page.locator("#intro")).to_contain_text("暂未开放")
         expect(page.locator("#login-form")).to_be_hidden()
         expect(page.locator("#wx-go")).to_be_hidden()
-        expect(page.locator("#login-note")).to_contain_text("局域网直连")
+        expect(page.locator("#login-note")).to_contain_text("设备码连接")
         page.screenshot(path=Path(ARTIFACTS) / "login-disabled.png", animations="disabled")
         page.locator("#check-availability").click()
         expect(page.locator("#mail-label")).to_have_text("QQ 邮箱")

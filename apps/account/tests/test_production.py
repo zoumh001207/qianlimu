@@ -1,5 +1,5 @@
 """验证千里目正式配置工具，不连接网络或真实邮箱、微信，容器操作均为替身。"""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import copy
 import getpass
 import io
@@ -17,6 +17,10 @@ DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 sys.path.insert(0, str(DEPLOY))
 import production as prod
 import upgrade
+
+
+def resend_key():
+    return "re_" + secrets.token_hex(17)[:33]
 
 
 def resolved(values):
@@ -83,6 +87,9 @@ class ProductionTest(unittest.TestCase):
                 upgrade.verify_app_mounts(mounts, value)
         with patch.object(upgrade, "LIVE", False), self.assertRaises(upgrade.Refused):
             upgrade.verify_app_mounts([jar,index], path)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "摘要目录权限和归属检查适用于 Linux")
+    def test_index_directory_rejects_wrong_permissions_and_links(self):
         with patch.object(upgrade.os, "geteuid", return_value=0):
             wrong = self.root / "rtc-presence"
             wrong.mkdir(mode=0o700)
@@ -143,18 +150,132 @@ class ProductionTest(unittest.TestCase):
                 prod.parse(data)
 
     def test_all_modes_sanitize_output(self):
+        modes = []
+
         def render(*, candidate):
-            return resolved(prod.parse(candidate.read_bytes()))
+            values = prod.parse(candidate.read_bytes())
+            modes.append(prod.mode(values))
+            return resolved(values)
         output = io.StringIO()
-        with patch.object(upgrade, "settings_check", side_effect=render) as check, redirect_stdout(output):
+        with patch.object(upgrade, "settings_check", side_effect=render), redirect_stdout(output):
             prod.rehearse()
-        self.assertEqual(check.call_count, 3)
+        self.assertCountEqual(modes, ("qq", "wechat", "both", "resend", "resend-wechat"))
         self.assertNotIn("qianlimu.invalid", output.getvalue())
         self.assertNotIn("@qq.com", output.getvalue())
+        self.assertNotIn("re_", output.getvalue())
         self.assertFalse(list(self.root.iterdir()))
         for mode, values in (("qq", self.qq), ("wechat", self.wx), ("both", self.both)):
             with patch.object(upgrade, "settings_check", return_value=resolved(values)):
                 self.assertEqual(prod.verify(values, None), mode)
+
+    def test_resend_provider_uses_hidden_input_and_preserves_recipient_policy(self):
+        sender, key = "no-reply@mail.qianlimu.cn", resend_key()
+        for mode in ("resend", "resend-wechat"):
+            output = io.StringIO()
+            with self.subTest(mode=mode), patch("builtins.input", side_effect=[sender, self.wx["QLM_WECHAT_ID"]]), \
+                 patch.object(prod, "ask_secret", side_effect=[key, self.wx["QLM_WECHAT_SECRET"]]), \
+                 redirect_stdout(output), redirect_stderr(output):
+                values = prod.provider(self.common, mode)
+                base = self.common if mode == "resend" else self.wx
+                self.assertEqual(values, dict(base, QLM_DELIVERY="smtp", QLM_QQ_ONLY="true",
+                                              QLM_SMTP_HOST="smtp.resend.com", QLM_SMTP_PORT="2587",
+                                              QLM_SMTP_USER="resend", QLM_SMTP_FROM=sender, QLM_SMTP_PASSWORD=key))
+                with patch.object(upgrade, "settings_check", return_value=resolved(values)):
+                    self.assertEqual(prod.verify(values, None), mode)
+                self.assertNotIn(key, output.getvalue())
+                self.assertNotIn(self.wx["QLM_WECHAT_SECRET"], output.getvalue())
+
+    def test_resend_rejects_invalid_sender_and_key_without_disclosure(self):
+        sender, key = "no-reply@mail.qianlimu.cn", resend_key()
+        for bad in ("no-reply", "x@y@z.cn", "<x>@mail.qlm.cn", "x@127.0.0.1", "x@localhost", "x@mail.invalid",
+                    "x@example.com", "x@mail..qlm.cn", "x@mail.qlm.cn\r\nBcc: attacker@qlm.cn"):
+            with self.subTest(sender=bad):
+                with self.assertRaises(upgrade.Refused) as exc:
+                    prod.with_resend(self.common, bad, key)
+                self.assertNotIn(key, str(exc.exception))
+        for bad in ("", "re_short", key[3:], key + "\n", key + "$"):
+            with self.assertRaises(upgrade.Refused) as exc:
+                prod.with_resend(self.common, sender, bad)
+            if bad:
+                self.assertNotIn(bad, str(exc.exception))
+        rehearsal = prod.with_resend(self.common, "x@mail.invalid", key, rehearsal=True)
+        with patch.object(upgrade, "settings_check", return_value=resolved(rehearsal)):
+            self.assertEqual(prod.verify(rehearsal, None, rehearsal=True), "resend")
+            with self.assertRaises(upgrade.Refused):
+                prod.verify(rehearsal, None)
+
+    def test_resend_config_cannot_redirect_credentials(self):
+        values = prod.with_resend(self.common, "no-reply@mail.qianlimu.cn", resend_key())
+        # 回切 QQ 或手工修改配置时，不能把 Resend 密钥当作 QQ 授权码发送。
+        key = values["QLM_SMTP_PASSWORD"]
+        with self.assertRaises(upgrade.Refused):
+            prod.with_qq(values, self.qq["QLM_SMTP_FROM"], key)
+        wrong = dict(self.qq, QLM_SMTP_PASSWORD=key)
+        with patch.object(upgrade, "settings_check", return_value=resolved(wrong)), self.assertRaises(upgrade.Refused):
+            prod.verify(wrong, None)
+        for field, replacement in (("QLM_SMTP_HOST", "smtp.qq.com"), ("QLM_SMTP_HOST", "smtp.resend.com.other.cn"),
+                                   ("QLM_SMTP_USER", "other"), ("QLM_SMTP_PORT", "25"), ("QLM_QQ_ONLY", "no"),
+                                   ("QLM_SMTP_PASSWORD", self.qq["QLM_SMTP_PASSWORD"])):
+            bad = dict(values, **{field: replacement})
+            with self.subTest(field=field), patch.object(upgrade, "settings_check", return_value=resolved(bad)):
+                with self.assertRaises(upgrade.Refused) as exc:
+                    prod.verify(bad, None)
+                self.assertNotIn(bad["QLM_SMTP_PASSWORD"], str(exc.exception))
+
+    def test_resend_migration_rotation_and_rollback(self):
+        self.both["QLM_ADMIN_EMAILS"] = "first@qq.com,second@qq.com"
+        def render(*, candidate):
+            return resolved(prod.parse(candidate.read_bytes()))
+
+        # 只替换 Linux 的权限和目录刷盘操作，读写临时配置仍走正式的检查和原子替换。
+        with patch.object(upgrade, "settings_check", side_effect=render), patch.object(upgrade, "sync_dir"), \
+             patch.object(upgrade, "owned", side_effect=lambda path, **kwargs: path.stat()):
+            self.env.write_bytes(prod.serialize(self.both))
+            sender = "no-reply@mail.qianlimu.cn"
+            migrated = prod.with_resend(self.both, sender, resend_key())
+            self.assertEqual(prod.save(migrated, self.both), "resend-wechat")
+            self.assertEqual(prod.read_env(), migrated)
+            self.assertTrue(self.env.read_bytes().endswith(b"QLM_ADMIN_EMAILS=first@qq.com,second@qq.com\n"))
+            # 变更收件范围独立于发件凭据。原 QQ 用户、管理员和微信配置不能受影响。
+            general = prod.with_recipients(migrated, "all")
+            self.assertEqual(general, dict(migrated, QLM_QQ_ONLY="false"))
+            self.assertEqual(prod.save(general, migrated), "resend-wechat")
+            self.assertEqual(prod.read_env(), general)
+            self.assertEqual(prod.with_resend(general, sender, resend_key())["QLM_QQ_ONLY"], "false")
+            with self.assertRaises(upgrade.Refused):
+                prod.save(dict(migrated, QLM_SMTP_PASSWORD=resend_key()), general)
+            with self.assertRaises(upgrade.Refused):
+                prod.with_recipients(self.both, "all")
+            self.assertEqual(prod.save(prod.with_recipients(general, "qq"), general), "resend-wechat")
+            self.assertEqual(prod.read_env(), migrated)
+            for bad in (self.wx, dict(migrated, QLM_ADMIN_EMAILS="other@qq.com"),
+                        {k:v for k,v in migrated.items() if k != "QLM_ADMIN_EMAILS"}):
+                with self.assertRaises(upgrade.Refused):
+                    prod.save(bad, migrated)
+            rotated = prod.with_resend(migrated, sender, resend_key())
+            self.assertEqual(prod.save(rotated, migrated), "resend-wechat")
+            self.assertNotEqual(migrated["QLM_SMTP_PASSWORD"], rotated["QLM_SMTP_PASSWORD"])
+            for change in ({"QLM_SMTP_FROM": "other@mail.qianlimu.cn"}, {"QLM_SECRET": secrets.token_urlsafe(48)},
+                           {"QLM_DB_PASSWORD": secrets.token_hex(32)}, {"QLM_WECHAT_ID": "wx" + secrets.token_hex(8)}):
+                with self.assertRaises(upgrade.Refused):
+                    prod.save(dict(rotated, **change), rotated)
+                self.assertEqual(prod.read_env(), rotated)
+            rollback = prod.with_qq(rotated, self.qq["QLM_SMTP_FROM"], self.qq["QLM_SMTP_PASSWORD"])
+            self.assertEqual(prod.save(rollback, rotated), "both")
+            self.assertEqual(prod.read_env(), self.both)
+            other = prod.with_qq(self.wx, "other@qq.com", secrets.token_hex(12))
+            with self.assertRaises(upgrade.Refused):
+                prod.save(other, rollback)
+            self.assertEqual(list(self.root.iterdir()), [self.env])
+
+    def test_legacy_admin_extension_is_optional_and_strict(self):
+        base = prod.serialize(self.qq)
+        line = b"QLM_ADMIN_EMAILS=a@qq.com\n"
+        self.assertEqual(prod.serialize(prod.parse(base + line)), base + line)
+        for raw in (line + base, base + line + line, base + b"QLM_ADMIN_EMAILS=admin#x\n",
+                    base + b"QLM_ADMIN_EMAILS=a@qq.com\nADMIN=other\n"):
+            with self.assertRaises(upgrade.Refused):
+                prod.parse(raw)
 
     def test_invalid_settings_cannot_escape(self):
         for change in ({"QLM_DELIVERY":"outbox"}, {"QLM_QQ_ONLY":"false"}, {"QLM_SMTP_HOST":"other.qq.com"},

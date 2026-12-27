@@ -143,6 +143,7 @@ class ConfigCenter {
   SlintBackendPreference GetSlintBackend() const;
   CONNECTION_MODE GetConnectionMode() const;
   bool IsIpDirectEnabled() const;
+  // 兼容旧版服务的策略位。true 表示暂停设备码联网，任何状态都不开启 IP 监听。
   bool IsIpDirectOnly() const { return ip_direct_only_.load(); }
   VIDEO_ENCODE_FORMAT GetVideoEncodeFormat() const;
   int GetVideoEncodeFormatIndex() const;
@@ -172,6 +173,7 @@ class ConfigCenter {
   bool HasValidSignalingProxy() const { return ValidProxySettings(GetProxySettings()); }
   std::string GetSignalServerHost() const;
   int GetSignalServerPort() const;
+  bool HasSignalPreset(std::string_view preset_host, int preset_port) const;
   bool MatchesSignalPreset(std::string_view preset_host, int preset_port,
                            std::string_view active_host, int active_port) const;
   std::string GetDefaultServerHost() const;
@@ -210,8 +212,7 @@ class ConfigCenter {
                                      std::optional<bool> enable_ip = {}) const;
   // The protected machine snapshot is authoritative for the SYSTEM host.
   // The caller must successfully publish it before changing live policy.
-  void UsePersistedHostIpPolicy(bool only, std::optional<bool> enable_ip = {}) {
-    if (enable_ip) enable_ip_direct_ = *enable_ip;
+  void UsePersistedHostIpPolicy(bool only, std::optional<bool> = {}) {
     ip_direct_only_ = only || !IsSelfHosted();
   }
   int MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip = {});
@@ -228,8 +229,6 @@ class ConfigCenter {
   const char* section_ = "Settings";
 
   LANGUAGE language_ = LANGUAGE::SYSTEM;
-  CONNECTION_MODE connection_mode_ = CONNECTION_MODE::DIRECT_IP;
-  bool enable_ip_direct_ = true;
   std::atomic<bool> ip_direct_only_{true};
   std::atomic<bool> desktop_realtime_rate_control_{true};
   VIDEO_ENCODE_FORMAT video_encode_format_ = VIDEO_ENCODE_FORMAT::H265;

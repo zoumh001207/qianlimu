@@ -82,12 +82,6 @@ struct ContentView: View {
             set: { if !$0 { session.dismissConnectionFailure() } }
         )) {
             Button(NSLocalizedString("复制最近故障信息", comment: "")) { session.copyDiagnostics(lastFailure: true) }
-            if let change = session.hostKeyChange {
-                Button(NSLocalizedString("连接新设备", comment: "")) {
-                    session.requestedPasswordPrompt = .init(target: change.target, expectedKey: change.observed)
-                }
-                Button(NSLocalizedString("复制指纹", comment: "")) { UIPasteboard.general.string = change.expected + "\n" + change.observed }
-            }
             if let retry = session.rejectedPasswordPrompt {
                 Button(NSLocalizedString("重试", comment: "")) { session.requestedPasswordPrompt = retry }
             }
@@ -258,6 +252,7 @@ enum WorkspaceStyle {
 private struct ConnectionHomeView: View {
     @EnvironmentObject private var account: AccountSession
     @State private var accountPresented = false
+    @State private var accountTarget: (owner: String, peer: String, until: ContinuousClock.Instant)?
     @State private var entryHint = false
     @State private var guideVisible = false
 
@@ -266,13 +261,23 @@ private struct ConnectionHomeView: View {
         guard session.hasNetworkConsent else { session.showPrivacyNotice(); return }
         accountPresented = true
     }
+
+    private func finishAccountSelection() {
+        defer { accountTarget = nil }
+        guard let target = accountTarget, account.activeAccount == target.owner, target.until > .now,
+              session.usesOfficialService, session.canStartConnection else { return }
+        section = .devices
+        connectOrPromptForPassword(for: target.peer, viewOnly: session.connectViewOnly, forcePrompt: true)
+    }
     @EnvironmentObject private var appUpdates: AppUpdateChecker
     @ObservedObject var session: RemoteSessionModel
     @FocusState private var remoteIDFocused: Bool
     @State private var passwordPromptVisible = false
     @State private var promptRemoteID = ""
     @State private var promptViewOnly = false
-    @State private var replacementKey: String?
+    @State private var showCodeActivation = false
+    @State private var codeAfterActivation = ""
+    @State private var activationViewOnly = false
     @State private var promptPassword = ""
     @State private var promptRememberPassword = false
     @State private var groupFilter: String?
@@ -295,15 +300,13 @@ private struct ConnectionHomeView: View {
     @State private var draftViewOnly = false
 
     private var trimmedRemoteID: String {
-        session.remoteID.trimmingCharacters(in: .whitespacesAndNewlines)
+        DeviceCode.compact(session.remoteID)
     }
 
     private var groupedRemoteID: Binding<String> {
         Binding(
-            get: { formatRemoteID(session.remoteID) },
-            set: { value in
-                session.remoteID = value.allSatisfy { $0.isNumber || $0 == " " } ? value.replacingOccurrences(of: " ", with: "") : value
-            }
+            get: { DeviceCode.formatted(session.remoteID) },
+            set: { session.remoteID = DeviceCode.compact($0) }
         )
     }
 
@@ -375,17 +378,36 @@ private struct ConnectionHomeView: View {
         } message: { group in
             Text(verbatim: group.name + "\n" + NSLocalizedString("组内设备和连接记录将保留。", comment: ""))
         }
-        .sheet(isPresented: $accountPresented) {
-            AccountCenter().presentationDragIndicator(.visible)
+        .sheet(isPresented: $accountPresented, onDismiss: finishAccountSelection) {
+            AccountCenter(session: session) { peer, item in
+                guard accountPresented, let owner = account.activeAccount, session.usesOfficialService else { return }
+                accountTarget = (owner, peer, item.until)
+                accountPresented = false
+            }
+            .presentationDragIndicator(.visible)
         }
         .onValueChange(of: session.hasNetworkConsent) { allowed in
-            if !allowed { accountPresented = false }
+            if !allowed {
+                accountTarget = nil
+                accountPresented = false
+                showCodeActivation = false
+                codeAfterActivation = ""
+            }
+        }
+        .alert(NSLocalizedString("启用设备码", comment: ""), isPresented: $showCodeActivation) {
+            Button(NSLocalizedString("取消", comment: ""), role: .cancel) { codeAfterActivation = "" }
+            Button(NSLocalizedString("启用设备码", comment: "")) {
+                guard session.customServer == nil, session.hasNetworkConsent else { codeAfterActivation = ""; return }
+                session.enableDeviceCode()
+            }
+        } message: {
+            Text(NSLocalizedString("启用后将连接千里目服务。连接电脑仍需对方的访问密码。", comment: ""))
         }
         .onValueChange(of: session.remoteID) { _ in entryHint = false }
         .alert(NSLocalizedString("体验指南", comment: ""), isPresented: $guideVisible) {
             Button(NSLocalizedString("确定", comment: "")) {}
         } message: {
-            Text(NSLocalizedString("在电脑上打开千里目，输入电脑上显示的设备码或 IP 地址，再按提示完成验证。", comment: ""))
+            Text(NSLocalizedString("在电脑上打开千里目，然后在这里输入电脑的 9 位设备码和访问密码。", comment: ""))
         }
         .sheet(isPresented: $optionsVisible, onDismiss: finishOptions) {
             connectionOptions
@@ -397,7 +419,7 @@ private struct ConnectionHomeView: View {
             }
             .allowsHitTesting(false)
         }
-        .sheet(isPresented: $passwordPromptVisible) {
+        .sheet(isPresented: $passwordPromptVisible, onDismiss: { promptPassword = "" }) {
             PasswordPromptView(remoteID: promptRemoteID,
                                password: $promptPassword,
                                rememberPassword: $promptRememberPassword) {
@@ -405,8 +427,7 @@ private struct ConnectionHomeView: View {
                 passwordPromptVisible = false
                 session.remoteID = promptRemoteID
                 session.connect(password: promptPassword,
-                                rememberPassword: promptRememberPassword, viewOnly: promptViewOnly,
-                                replacement: replacementKey)
+                                rememberPassword: promptRememberPassword, viewOnly: promptViewOnly)
             }
             .presentationDetents([.height(340)])
             .presentationDragIndicator(.visible)
@@ -414,7 +435,7 @@ private struct ConnectionHomeView: View {
         .onValueChange(of: session.requestedPasswordPrompt) { prompt in
             guard let prompt else { return }
             session.requestedPasswordPrompt = nil
-            connectOrPromptForPassword(for: prompt.target, viewOnly: session.viewOnly, replacement: prompt.expectedKey)
+            connectOrPromptForPassword(for: prompt.target, viewOnly: session.viewOnly, forcePrompt: true)
         }
         .sheet(item: $groupDevice) { device in
             RecentGroupEditor(device: device, groups: recentGroups) { groups in
@@ -434,6 +455,12 @@ private struct ConnectionHomeView: View {
             submitted = false
             query = ""
             onlineOnly = false
+            // 切换到已确认的预设后再打开密码输入，绝不沿用其他服务的密码。
+            let target = codeAfterActivation
+            codeAfterActivation = ""
+            if DeviceCode.valid(target), let server = session.customServer, server == SignalServerConfiguration.preset {
+                connectOrPromptForPassword(for: target, viewOnly: activationViewOnly, forcePrompt: true)
+            }
         }
         .onValueChange(of: recentGroups) { groups in
             if let groupFilter, !groupFilter.isEmpty, !groups.contains(groupFilter) {
@@ -557,7 +584,7 @@ private struct ConnectionHomeView: View {
                     .alert(NSLocalizedString("使用帮助", comment: ""), isPresented: $showingWorkspaceHelp) {
                         Button(NSLocalizedString("确定", comment: "")) {}
                     } message: {
-                        Text(NSLocalizedString("在电脑上打开千里目，输入电脑上显示的设备码或 IP 地址，再按提示完成验证。", comment: ""))
+                        Text(NSLocalizedString("在电脑上打开千里目，然后在这里输入电脑的 9 位设备码和访问密码。", comment: ""))
                     }
                 }
             }
@@ -597,7 +624,7 @@ private struct ConnectionHomeView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(verbatim: account.profile?.nickname ?? NSLocalizedString("登录账号", comment: ""))
                             .font(.headline).lineLimit(2).privacySensitive()
-                        Text(NSLocalizedString(account.profile == nil ? "QQ 邮箱登录" : "我的电脑", comment: ""))
+                        Text(NSLocalizedString(account.profile == nil ? "邮箱登录" : "我的电脑", comment: ""))
                             .font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
                     }
                     Spacer(minLength: 0)
@@ -659,7 +686,9 @@ private struct ConnectionHomeView: View {
             .padding(.horizontal, 14)
             .background(.white, in: RoundedRectangle(cornerRadius: 18))
             HStack {
-                if session.hasNetworkConsent {
+                if session.hasNetworkConsent && session.customServer == nil && SignalServerConfiguration.preset != nil {
+                    activationButton
+                } else if session.hasNetworkConsent {
                     signalStatusBadge
                 } else {
                     Button { session.showPrivacyNotice() } label: { signalStatusBadge }
@@ -713,6 +742,21 @@ private struct ConnectionHomeView: View {
         .accessibilityValue(choices[index])
     }
 
+    private var activationButton: some View {
+        Button {
+            let code = trimmedRemoteID
+            codeAfterActivation = DeviceCode.valid(code) && section == .devices ? code : ""
+            activationViewOnly = session.connectViewOnly
+            remoteIDFocused = false
+            showCodeActivation = true
+        } label: {
+            Label(NSLocalizedString("启用设备码", comment: ""), systemImage: "network")
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .disabled(!session.canStartConnection)
+    }
+
     private var signalStatusBadge: some View {
         HStack(spacing: 6) {
             if session.hasNetworkConsent {
@@ -752,8 +796,7 @@ private struct ConnectionHomeView: View {
     }
 
     private var targetHint: String {
-        session.customServer == nil ? NSLocalizedString("IP 或域名", comment: "") :
-            NSLocalizedString("输入 9 位设备码", comment: "")
+        NSLocalizedString("输入对方的 9 位设备码", comment: "")
     }
 
     private var connectionOptions: some View {
@@ -766,8 +809,10 @@ private struct ConnectionHomeView: View {
                     Image(systemName: "xmark").frame(width: 44, height: 44)
                 }.accessibilityLabel(NSLocalizedString("取消", comment: ""))
             }
-            TextField(NSLocalizedString("设备 ID、IP 或域名", comment: ""), text: $targetDraft)
-                .keyboardType(.asciiCapable)
+            TextField(targetHint, text: Binding(
+                get: { DeviceCode.formatted(targetDraft) },
+                set: { targetDraft = DeviceCode.compact($0) }))
+                .keyboardType(.numberPad)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .padding(.horizontal, 15).frame(height: 52)
                 .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 13))
@@ -835,7 +880,7 @@ private struct ConnectionHomeView: View {
             }
             HStack(spacing: 0) {
                 TextField(targetHint, text: groupedRemoteID)
-                    .keyboardType(.asciiCapable)
+                    .keyboardType(.numberPad)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .font(.body.weight(.medium)).monospacedDigit()
                     .focused($remoteIDFocused)
@@ -863,16 +908,24 @@ private struct ConnectionHomeView: View {
                     .allowsHitTesting(false)
             }
             if entryHint { Text(targetHint).font(.footnote).foregroundStyle(.white) }
+            if session.customServer == nil && session.hasNetworkConsent {
+                if SignalServerConfiguration.preset != nil {
+                    activationButton.foregroundStyle(.white)
+                } else {
+                    NavigationLink(value: HomeDestination.settings) {
+                        Label(NSLocalizedString("设置连接服务", comment: ""), systemImage: "gearshape")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.white).frame(minHeight: 44)
+                    }
+                }
+            } else if session.hasNetworkConsent && !session.signalConnected {
+                Text(session.signalStatus).font(.footnote).foregroundStyle(.white)
+            }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 15).padding(.top, 8).padding(.bottom, 16)
-        .background {
-            Image("WorkspacePeak").resizable().scaledToFill().accessibilityHidden(true)
-                .overlay(LinearGradient(colors: [Color(red: 0.04, green: 0.12, blue: 0.26).opacity(0.98),
-                                                 Color(red: 0.07, green: 0.20, blue: 0.38).opacity(0.86),
-                                                 Color(red: 0.08, green: 0.23, blue: 0.41).opacity(0.64)],
-                                        startPoint: .leading, endPoint: .trailing))
-        }
+        .background(LinearGradient(colors: [Color(red: 0.09, green: 0.27, blue: 0.69),
+                                             Color(red: 0.13, green: 0.36, blue: 0.85)],
+                                   startPoint: .leading, endPoint: .trailing))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
@@ -1081,7 +1134,7 @@ private struct ConnectionHomeView: View {
                     recentCard(first, featured: true, width: width, history: false)
                 } else {
                     placeholder(title: NSLocalizedString("还没有连接记录", comment: ""),
-                        description: NSLocalizedString("在电脑上打开千里目，输入电脑上显示的设备码或 IP 地址，再按提示完成验证。", comment: ""), width: width)
+                        description: NSLocalizedString("在电脑上打开千里目，然后在这里输入电脑的 9 位设备码和访问密码。", comment: ""), width: width)
                 }
             }
             if searching || history || session.recentConnections.count > 1 {
@@ -1224,41 +1277,39 @@ private struct ConnectionHomeView: View {
         .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
-    private func connectOrPromptForPassword(for identifier: String, viewOnly: Bool, replacement: String? = nil) {
+    private func connectOrPromptForPassword(for identifier: String, viewOnly: Bool, forcePrompt: Bool = false) {
         guard !passwordPromptVisible, session.canStartConnection else { return }
-        guard session.hasNetworkConsent else {
-            remoteIDFocused = false
-            session.showPrivacyNotice()
-            return
-        }
-        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = DeviceCode.compact(identifier)
         guard !trimmed.isEmpty else {
             remoteIDFocused = true
             return
         }
         remoteIDFocused = false
+        guard DeviceCode.valid(trimmed) else {
+            _ = session.connectionTarget(trimmed)
+            return
+        }
+        guard session.hasNetworkConsent else {
+            session.showPrivacyNotice()
+            return
+        }
+        if session.customServer == nil && SignalServerConfiguration.preset != nil {
+            codeAfterActivation = trimmed
+            activationViewOnly = viewOnly
+            showCodeActivation = true
+            return
+        }
         guard let target = session.connectionTarget(trimmed) else { return }
         session.remoteID = target
-        if replacement == nil, let saved = session.savedCredential(for: target) {
+        if !forcePrompt, let saved = session.savedCredential(for: target) {
             session.connect(password: saved, rememberPassword: true, viewOnly: viewOnly, saved: true)
             return
         }
-        replacementKey = replacement
         promptViewOnly = viewOnly
         promptRemoteID = target
         promptPassword = ""
         promptRememberPassword = session.remembersPassword(for: target)
         passwordPromptVisible = true
-    }
-
-    private func formatRemoteID(_ value: String) -> String {
-        guard value.count <= 9, value.allSatisfy({ $0.isNumber }) else { return value }
-        let digits = Array(value)
-        return stride(from: 0, to: digits.count, by: 3)
-            .map { start in
-                String(digits[start..<min(start + 3, digits.count)])
-            }
-            .joined(separator: " ")
     }
 }
 
@@ -1285,7 +1336,6 @@ private struct RecentConnectionCard: View {
     }
 
     private var status: String {
-        if connection.remoteID.contains(":") { return "IP" }
         return online ? NSLocalizedString("在线", comment: "") : NSLocalizedString("离线", comment: "")
     }
 
@@ -1339,7 +1389,7 @@ private struct RecentConnectionCard: View {
             Button(NSLocalizedString("取消", comment: ""), role: .cancel) {}
             Button(NSLocalizedString("保存", comment: "")) { rename(nameDraft) }
         } message: {
-            Text(connection.remoteID.contains(":") ? connection.remoteID : "ID \(connection.remoteID)")
+            Text(DeviceCode.formatted(connection.remoteID))
         }
     }
 
@@ -1512,7 +1562,7 @@ private struct PasswordPromptView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(NSLocalizedString("连接远程桌面", comment: ""))
                         .font(.title2.bold())
-                    Text(remoteID.contains(":") ? remoteID : String(format: NSLocalizedString("对端 ID  %1$@", comment: ""), remoteID))
+                    Text(NSLocalizedString("设备码", comment: "") + "  " + DeviceCode.formatted(remoteID))
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -1523,6 +1573,7 @@ private struct PasswordPromptView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title2)
                         .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(NSLocalizedString("关闭", comment: ""))
             }
@@ -1530,9 +1581,9 @@ private struct PasswordPromptView: View {
             HStack(spacing: 10) {
                 Group {
                     if passwordVisible {
-                        TextField(NSLocalizedString(remoteID.contains(":") ? "IP 直连密码" : "访问密码", comment: ""), text: $password)
+                        TextField(NSLocalizedString("访问密码", comment: ""), text: $password)
                     } else {
-                        SecureField(NSLocalizedString(remoteID.contains(":") ? "IP 直连密码" : "访问密码", comment: ""), text: $password)
+                        SecureField(NSLocalizedString("访问密码", comment: ""), text: $password)
                     }
                 }
                 .keyboardType(.asciiCapable)
@@ -1546,6 +1597,7 @@ private struct PasswordPromptView: View {
                 } label: {
                     Image(systemName: passwordVisible ? "eye.slash" : "eye")
                         .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel(passwordVisible ? NSLocalizedString("隐藏密码", comment: "") : NSLocalizedString("显示密码", comment: ""))
             }
@@ -1575,7 +1627,7 @@ private struct PasswordPromptView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
             }
-            .disabled(remoteID.contains(":") && password.range(of: "^[A-Za-z0-9]{6}$", options: .regularExpression) == nil)
+            .disabled(password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || password.utf8.count > 128 || password.contains("@") || password.utf8.contains(0))
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.roundedRectangle(radius: 10))
         }
@@ -1672,6 +1724,7 @@ private struct ServerSettingsView: View {
     @ObservedObject private var pictureInPicture: RemotePictureInPicture
     @State private var profileDeviceID = ""
     @State private var serverConfigurationExpanded = false
+    @State private var codeEnabled: Bool
     @State private var usesCustomServer: Bool
     @State private var customServerHost: String
     @State private var proxyRemoteSession: Bool
@@ -1710,9 +1763,11 @@ private struct ServerSettingsView: View {
         _proxyRemoteSession = State(initialValue: session.proxyRemoteSession)
         _proxyAddress = State(initialValue: session.signalingProxy)
         let server = session.customServer
-        _usesCustomServer = State(initialValue: server != nil)
-        _customServerHost = State(initialValue: server?.host ?? "")
-        _customServerPort = State(initialValue: server.map { String($0.signalPort) } ?? "")
+        let needsCustom = SignalServerConfiguration.preset == nil || (server != nil && server != SignalServerConfiguration.preset)
+        _codeEnabled = State(initialValue: server != nil)
+        _usesCustomServer = State(initialValue: needsCustom)
+        _customServerHost = State(initialValue: needsCustom ? (server?.host ?? "") : "")
+        _customServerPort = State(initialValue: needsCustom ? (server.map { String($0.signalPort) } ?? "9099") : "9099")
     }
 
     private var profileKey: String? { session.profileKey(for: profileDeviceID) }
@@ -1801,8 +1856,11 @@ private struct ServerSettingsView: View {
             Toggle(NSLocalizedString("强制中继连接", comment: ""), isOn: $session.forceRelay)
                 .disabled(session.isConnecting || session.isConnected)
             DisclosureGroup(isExpanded: $serverConfigurationExpanded) {
-                Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)
-                if usesCustomServer {
+                Toggle(NSLocalizedString("启用设备码", comment: ""), isOn: $codeEnabled)
+                if codeEnabled && SignalServerConfiguration.preset != nil {
+                    Toggle(NSLocalizedString("使用自定义服务器", comment: ""), isOn: $usesCustomServer)
+                }
+                if codeEnabled && usesCustomServer {
                     LabeledContent(NSLocalizedString("地址", comment: "")) {
                         TextField(NSLocalizedString("填写服务器地址", comment: ""), text: $customServerHost)
                             .textInputAutocapitalization(.never)
@@ -1836,9 +1894,10 @@ private struct ServerSettingsView: View {
                 }
             } label: {
                 HStack {
-                    Text(NSLocalizedString("服务器", comment: ""))
+                    Text(NSLocalizedString("设置连接服务", comment: ""))
                     Spacer()
-                    Text(usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("仅 IP 直连", comment: ""))
+                    Text(!codeEnabled ? NSLocalizedString("未启用设备码", comment: "") :
+                            usesCustomServer ? NSLocalizedString("自定义", comment: "") : NSLocalizedString("千里目", comment: ""))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -1852,9 +1911,7 @@ private struct ServerSettingsView: View {
                     .foregroundStyle(.orange)
             }
             VStack(spacing: 4) {
-                Text(!session.hasNetworkConsent ? NSLocalizedString("完成隐私授权后登记本机身份", comment: "") : session.localIdentity.isEmpty
-                     ? NSLocalizedString("正在获取本机 ID…", comment: "")
-                     : String(format: NSLocalizedString("本机 ID  %1$@", comment: ""), String(describing: session.localIdentity)))
+                Text(identitySummary)
                     .monospacedDigit()
                     .textSelection(.enabled)
                 Text(NSLocalizedString("本设备仅作为控制端使用，无访问密码", comment: ""))
@@ -1933,8 +1990,11 @@ private struct ServerSettingsView: View {
                 validateAndApplyServerConfiguration()
             }
         }
-        .onValueChange(of: usesCustomServer) { isCustom in
-            if !isCustom { useDefaultServer() }
+        .onValueChange(of: codeEnabled) { enabled in
+            if !enabled || !usesCustomServer { validateAndApplyServerConfiguration() }
+        }
+        .onValueChange(of: usesCustomServer) { custom in
+            if !custom { validateAndApplyServerConfiguration() }
         }
         .onValueChange(of: focusedServerField) { field in
             if field == nil { validateAndApplyServerConfiguration() }
@@ -1954,12 +2014,13 @@ private struct ServerSettingsView: View {
         }
     }
 
-    private func useDefaultServer() {
-        serverConfigurationError = nil
-        focusedServerField = nil
-        customServerHost = ""
-        customServerPort = ""
-        validateAndApplyServerConfiguration()
+    private var identitySummary: String {
+        if !session.hasNetworkConsent { return NSLocalizedString("完成隐私授权后登记本机身份", comment: "") }
+        if session.customServer == nil { return NSLocalizedString("未启用设备码", comment: "") }
+        if session.localIdentity.isEmpty {
+            return session.signalHasError ? session.signalStatus : NSLocalizedString("正在获取设备码…", comment: "")
+        }
+        return NSLocalizedString("本机设备码", comment: "") + "  " + DeviceCode.formatted(session.localIdentity)
     }
 
     private func validateAndApplyServerConfiguration() {
@@ -1967,19 +2028,25 @@ private struct ServerSettingsView: View {
             serverConfigurationError = NSLocalizedString("请检查代理地址和账号设置。", comment: "")
             return
         }
-        guard usesCustomServer else {
+        guard codeEnabled else {
             serverConfigurationError = nil
             session.setNetworkSettings(server: nil, proxy: proxy, full: proxyRemoteSession)
             return
         }
+        if !usesCustomServer, let preset = SignalServerConfiguration.preset {
+            serverConfigurationError = nil
+            session.setNetworkSettings(server: preset, proxy: proxy, full: proxyRemoteSession)
+            return
+        }
         let host = customServerHost.trimmingCharacters(in: .whitespacesAndNewlines)
         let port = customServerPort.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !host.isEmpty else {
-            serverConfigurationError = NSLocalizedString("请输入服务器地址，或关闭“使用自定义服务器”。", comment: "")
+        guard !host.isEmpty, host.utf8.count <= 253, !host.contains(where: { $0.isWhitespace || "/@?#".contains($0) }),
+              !host.utf8.contains(0) else {
+            serverConfigurationError = NSLocalizedString("请输入有效的服务器地址和端口", comment: "")
             return
         }
         guard let portNumber = Int(port), (1...65535).contains(portNumber) else {
-            serverConfigurationError = NSLocalizedString("请输入 1–65535 范围内的端口，或关闭“使用自定义服务器”。", comment: "")
+            serverConfigurationError = NSLocalizedString("请输入有效的服务器地址和端口", comment: "")
             return
         }
         serverConfigurationError = nil

@@ -1,6 +1,8 @@
 package cn.qianlimu.account;
 
 import jakarta.mail.Session;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMultipart;
 import jakarta.mail.internet.MimeMessage;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -73,7 +75,8 @@ class MailTransportTest {
         return new String(Base64.getDecoder().decode(auth), StandardCharsets.UTF_8);
     }
 
-    private static MimeMessage receive(ServerSocket server, Mode mode, AtomicBoolean authenticated) throws Exception {
+    private static MimeMessage receive(ServerSocket server, Mode mode, AtomicBoolean authenticated,
+                                       AccountSettings settings) throws Exception {
         try (Socket peer = server.accept()) {
             peer.setSoTimeout(7500);
             if (mode != Mode.IMPLICIT) {
@@ -108,12 +111,12 @@ class MailTransportTest {
                 after.send("250 AUTH LOGIN");
                 assertThat(after.in.readLine()).isEqualTo("AUTH LOGIN");
                 after.send("334 VXNlcm5hbWU6");
-                assertThat(decode(after.in.readLine())).isEqualTo("sender@example.invalid");
+                assertThat(decode(after.in.readLine())).isEqualTo(settings.smtpUser());
                 after.send("334 UGFzc3dvcmQ6");
-                assertThat(decode(after.in.readLine())).isEqualTo("synthetic-mail-password");
+                assertThat(decode(after.in.readLine())).isEqualTo(settings.smtpPassword());
                 authenticated.set(true);
                 after.send("235 ok");
-                assertThat(after.in.readLine()).startsWith("MAIL FROM:<sender@example.invalid>");
+                assertThat(after.in.readLine()).startsWith("MAIL FROM:<" + settings.smtpFrom() + ">");
                 after.send("250 ok");
                 assertThat(after.in.readLine()).isEqualTo("RCPT TO:<" + RECIPIENT + ">");
                 after.send("250 ok");
@@ -135,10 +138,13 @@ class MailTransportTest {
 
     private void exercise(Mode mode, String purpose, String action) throws Exception {
         boolean success = mode == Mode.IMPLICIT || mode == Mode.UPGRADE;
+        // 用虚构密钥模拟 Resend 的 2587 配置，SMTP 用户名与实际发件地址不同。
+        boolean resend = mode == Mode.UPGRADE;
         var settings = new AccountSettings(URI.create("https://account.example.invalid"),
                 "mail-transport-unit-test-only-never-used-in-production", "smtp", directory, true,
-                "127.0.0.1", mode == Mode.IMPLICIT ? 465 : 587, "sender@example.invalid",
-                "synthetic-mail-password", "sender@example.invalid", "", "", "qa@example.invalid", "联测", "");
+                "127.0.0.1", mode == Mode.IMPLICIT ? 465 : 2587, resend ? "resend" : "sender@example.invalid",
+                resend ? "re_synthetic_test_only" : "synthetic-mail-password",
+                "sender@example.invalid", "", "", "qa@example.invalid", "联测", "");
         var delivery = new MailDelivery(settings, java.time.Clock.systemUTC(), Optional.empty());
         var sender = (JavaMailSenderImpl) ReflectionTestUtils.getField(delivery, "sender");
         assertThat(sender).isNotNull();
@@ -152,20 +158,42 @@ class MailTransportTest {
              var socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             socket.setSoTimeout(8000);
             sender.setPort(socket.getLocalPort());
-            var received = tasks.submit(() -> receive(socket, mode, auth));
+            var received = tasks.submit(() -> receive(socket, mode, auth, settings));
             if (success) {
                 delivery.deliver(RECIPIENT, "001793", purpose);
                 var message = received.get(10, TimeUnit.SECONDS);
                 assertThat(message.getSubject()).isEqualTo("千里目远程桌面 · " + action);
+                assertThat(message.getFrom()).hasSize(1);
+                var from = (InternetAddress) message.getFrom()[0];
+                assertThat(from.getAddress()).isEqualTo(settings.smtpFrom());
+                assertThat(message.getSubject()).doesNotContain("001793");
                 assertThat(message.getAllRecipients()).hasSize(1);
                 assertThat(message.getAllRecipients()[0].toString()).isEqualTo(RECIPIENT);
-                assertThat(message.getContent().toString()).contains(action, "001793", "5 分钟")
-                        .doesNotContain("synthetic-mail-password", settings.secret());
+                String text;
+                if (resend) {
+                    assertThat(from.getPersonal()).isEqualTo("千里目远程桌面");
+                    assertThat(message.isMimeType("multipart/alternative")).isTrue();
+                    var alternatives = (MimeMultipart) message.getContent();
+                    assertThat(alternatives.getCount()).isEqualTo(2);
+                    assertThat(alternatives.getBodyPart(0).isMimeType("text/plain")).isTrue();
+                    text = alternatives.getBodyPart(0).getContent().toString();
+                    assertThat(alternatives.getBodyPart(1).isMimeType("text/html")).isTrue();
+                    String html = alternatives.getBodyPart(1).getContent().toString();
+                    assertThat(html).contains(action, "5 分钟", "仅可使用一次", "请勿转发")
+                            .containsOnlyOnce("001793")
+                            .doesNotContain("{{", "http:", "https:", "<script", "<img", "href=", RECIPIENT,
+                                    settings.smtpPassword(), settings.secret());
+                } else {
+                    assertThat(message.isMimeType("text/plain")).isTrue();
+                    text = message.getContent().toString();
+                }
+                assertThat(text).contains(action, "001793", "5 分钟")
+                        .doesNotContain(settings.smtpPassword(), settings.secret());
             } else {
                 assertThatThrownBy(() -> delivery.deliver(RECIPIENT, "001793", purpose))
                         .isInstanceOfSatisfying(Problem.class, e -> {
                             assertThat(e.status).isEqualTo(503);
-                            assertThat(e.getMessage()).doesNotContain(RECIPIENT, "001793", "synthetic-mail-password");
+                            assertThat(e.getMessage()).doesNotContain(RECIPIENT, "001793", settings.smtpPassword());
                         });
                 assertThat(received.get(10, TimeUnit.SECONDS)).isNull();
             }
@@ -177,9 +205,13 @@ class MailTransportTest {
         exercise(Mode.IMPLICIT, "login", "注册或登录千里目");
     }
 
-    @Test void startTlsDeliversCloseAndBindMessages() throws Exception {
+    @Test void startTlsDeliversMessagesWithResendCredentials() throws Exception {
+        exercise(Mode.UPGRADE, "login", "注册或登录千里目");
         exercise(Mode.UPGRADE, "close", "永久注销千里目账号");
         exercise(Mode.UPGRADE, "bind", "为当前账号绑定邮箱");
+        exercise(Mode.UPGRADE, "change_old", "更换千里目登录邮箱并验证原邮箱");
+        exercise(Mode.UPGRADE, "change_new", "更换千里目登录邮箱并验证新邮箱");
+        exercise(Mode.UPGRADE, "verify", "重新验证千里目账号");
     }
 
     @Test void noCredentialsSentToServerWithoutTls() throws Exception {

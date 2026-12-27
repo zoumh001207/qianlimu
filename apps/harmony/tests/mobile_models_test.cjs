@@ -23,6 +23,8 @@ assert.equal(workspace.workspaceWideWidth, 760);
 assert.equal(workspace.workspaceMaximumWidth, 1200);
 assert.equal(workspace.workspaceFormattedId('526918370'), '526 918 370');
 assert.equal(workspace.workspaceDeviceId('526 918 370'), '526918370');
+assert.equal(workspace.workspaceDeviceId('５２６　９１８ 370'), '526918370');
+assert.equal(workspace.workspaceDeviceId(' １２３４５６７８９０ '), ' １２３４５６７８９０ ');
 for (const value of ['192.168.1.1:9876', '[::1]:9876', 'office.local', 'abc 123']) {
   assert.equal(workspace.workspaceDeviceId(value), value);
   assert.equal(workspace.workspaceFormattedId(value), value);

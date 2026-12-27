@@ -1,7 +1,8 @@
-import { MobileAccount } from './AccountModel';
+import { AccountComputer, MobileAccount } from './AccountModel';
 import { AccountService } from './AccountService';
 import { RemoteShortcuts } from './RemoteShortcuts';
 import { tr } from './Localization';
+import { workspaceDeviceId } from './WorkspaceModel';
 import { RemoteDisplayResolutions, RemoteResolutionStore, ResolutionDisplay, ResolutionMode, ResolutionRequest, ResolutionPreference, resolutionLabel } from './RemoteDisplayResolutions';
 import { RemotePrivacyScreen, PrivacyStatus } from './RemotePrivacyScreen';
 import bridge from 'libcrossdesk.so';
@@ -24,7 +25,7 @@ interface Command {
   displayResolutions?: ResolutionPreference[];
   displayId?: number; displayKey?: string; width?: number; height?: number;
   op: string; session?: number; connection?: number; server?: string; port?: number; proxy?: string; fullProxy?: boolean; identity?: string;
-  logs?: string; certificates?: string; directory?: string; previewDirectory?: string; remote?: string; password?: string; expectedKey?: string; saved?: boolean; version?: string;
+  logs?: string; certificates?: string; directory?: string; previewDirectory?: string; remote?: string; password?: string; version?: string;
   id?: string; x?: number; y?: number; flag?: number; scroll?: number; code?: number; down?: boolean;
   index?: number; muted?: boolean; visible?: boolean; text?: string; message?: Object; quality?: number; frameRate?: number;
   preference?: number; blockLocalInput?: boolean; request?: number; path?: string; name?: string; body?: string; local?: boolean;
@@ -67,7 +68,6 @@ export class MobileState {
   supportsNativePen: boolean = false;
   supportsRelativeMouse: boolean = false;
   trustFingerprint: string = '';
-  changedHostKey: boolean = false;
   page: string = 'home';
   consent: boolean = false;
   privacyAvailable: boolean = false;
@@ -190,8 +190,6 @@ export class MobileController {
   private starting: boolean = false;
   private signalGeneration: number = -1;
   private pendingPassword: string = '';
-  private expectedKey: string = '';
-  private savedCredential: boolean = false;
   private connectingId: string = '';
   private sendingFile: boolean = false;
   private serviceAvailable: boolean = false;
@@ -220,6 +218,7 @@ export class MobileController {
   private previewAttempts: number = 0;
   private uiEpoch: number = 0;
   private passwordLookupEpoch?: number;
+  private pendingComputer?: AccountComputer;
   private privacy: string = '';
   constructor(context: common.UIAbilityContext) {
     this.context = context; this.store = new MobileStore(context);
@@ -232,7 +231,9 @@ export class MobileController {
     this.state.consent = this.store.flag('consent'); this.state.server = this.store.text('server', '');
     this.state.signalingProxy = this.store.text('signalingProxy');
     this.state.proxyRemoteSession = this.store.flag('proxyRemoteSession');
-    this.state.port = this.store.text('port', '9099'); this.state.remote = this.store.text('lastRemote');
+    this.state.port = this.store.text('port', '9099');
+    const previous = workspaceDeviceId(this.store.text('lastRemote'));
+    this.state.remote = this.state.server && /^[0-9]{9}$/.test(previous) ? previous : '';
     this.selectProfile('');
     this.state.forceRelay = this.store.flag('forceRelay', false);
     this.state.playRemoteAudio = this.store.flag('playRemoteAudio', true);
@@ -263,7 +264,7 @@ export class MobileController {
     if (!this.state.consent) this.state.modal = 'consent'; else this.resume();
   }
   private send(command: Command): void { bridge.mobileCommand(JSON.stringify(command)); }
-  scope(): string { return this.state.server ? MobileStore.scope(this.state.server, Number(this.state.port)) : 'lan'; }
+  scope(): string { return this.state.server ? MobileStore.scope(this.state.server, Number(this.state.port)) : 'offline'; }
   now(): number { return systemDateTime.getUptime(systemDateTime.TimeType.STARTUP, false); }
   toast(text: string): void { if (this.foreground) promptAction.showToast({ message: text, duration: 3000 }); else this.state.notice = text; }
   async consent(): Promise<void> {
@@ -288,6 +289,7 @@ export class MobileController {
     else this.state.modal = 'consent';
   }
   background(): void {
+    if (this.pendingComputer) { this.pendingComputer = undefined; this.state.modal = ''; }
     this.stopMicrophone();
     this.foreground = false; this.uiEpoch++; this.release(); this.platform.background(); this.syncAccount();
     this.localVersionRequest = this.remoteVersionRequest = 0; this.checkingLocal = false; this.inbox.connect(false);
@@ -296,21 +298,20 @@ export class MobileController {
   destroy(): void { this.foreground = false; this.account.destroy(); this.end(''); this.stopSignal(); this.platform.dispose(); if (this.timer >= 0) clearTimeout(this.timer); this.timer = -1; }
   private async ensureSignal(): Promise<void> {
     if (!this.foreground || !this.state.consent || this.started || this.starting) return;
-    const directOnly = !this.state.server;
-    if (directOnly) {
-      this.state.signalText = tr("仅 IP 直连");
-      // 只有用户发起 IP 连接后，才初始化本地身份和媒体组件。
-      if (!this.state.connecting) return;
+    if (!this.state.server) {
+      this.state.signalText = tr("未启用设备码");
+      this.state.signal = -1;
+      return;
     }
     this.starting = true; const session = ++this.session, scope = this.scope();
     try {
-      let identity = directOnly ? '' : await this.store.secret(`identity:${scope}`);
+      let identity = await this.store.secret(`identity:${scope}`);
       const trustKey = await this.store.trustKey();
       // A public ID alone is not a login credential. Discard legacy incomplete records.
       if (identity && !/^[0-9]{9}@.+$/.test(identity)) { await this.store.removeSecret(`identity:${scope}`); identity = ''; }
       if (session !== this.session || !this.foreground || !this.state.consent) return;
-      this.state.signalText = directOnly ? tr("仅 IP 直连") : tr("正在连接…");
-      this.state.signal = directOnly ? -1 : 0;
+      this.state.signalText = tr("正在获取设备码…");
+      this.state.signal = 0;
       this.started = true;
       this.send({ op: 'start', session: session, server: this.state.server, port: Number(this.state.port), proxy: this.state.signalingProxy, fullProxy: this.state.proxyRemoteSession, identity: identity,
         trustKey: trustKey, logs: this.context.cacheDir, certificates: '/etc/security/certificates', directory: this.store.directory,
@@ -329,8 +330,44 @@ export class MobileController {
     this.presence.connect(false, this.now()); this.inbox.connect(false); this.platform.cancelRequests();
     this.localVersionRequest = this.remoteVersionRequest = 0; this.checkingLocal = false;
   }
-  reconnect(): void { if (!this.state.consent) { this.state.modal = 'consent'; return; } this.stopSignal(); this.ensureSignal(); }
+  preset(): string {
+    const server = bridge.mobileServerPreset();
+    const port = Number(server.slice(server.lastIndexOf(':') + 1));
+    return /^[a-zA-Z0-9.-]{1,253}:[0-9]{1,5}$/.test(server) && port >= 1 && port <= 65535 ? server : '';
+  }
+  requestActivation(): void {
+    if (this.state.connecting || this.state.ready || this.state.modal) return;
+    if (!this.state.consent) { this.state.modal = 'consent'; return; }
+    this.pendingComputer = undefined;
+    this.state.modal = this.preset() ? 'enableDeviceCode' : 'setupService';
+  }
+  activate(): void {
+    if (this.state.modal !== 'enableDeviceCode' || !this.state.consent || this.state.server) return;
+    const service = this.preset();
+    if (!service) { this.state.modal = 'setupService'; return; }
+    const computer = this.pendingComputer;
+    if (this.state.page === 'account' && (!computer || !this.account.canSelect(computer))) {
+      this.pendingComputer = undefined; this.state.modal = '';
+      this.toast(tr("无法确认电脑在线，请刷新后重试。"));
+      return;
+    }
+    const target = this.state.remote;
+    const port = service.lastIndexOf(':');
+    try {
+      if (!this.saveSettings(service.slice(0, port), service.slice(port + 1))) return;
+    } catch { this.toast(tr("无法保存连接设置，请重试。")); return; }
+    if (computer) { this.connectComputer(computer); return; }
+    this.navigate('home');
+    this.state.remote = target;
+    if (/^[0-9]{9}$/.test(target)) this.requestConnection(target);
+  }
+  reconnect(): void {
+    if (!this.state.server) { this.requestActivation(); return; }
+    if (!this.state.consent) { this.state.modal = 'consent'; return; }
+    this.stopSignal(); this.ensureSignal();
+  }
   saveSettings(server: string, port: string, proxy: string = this.state.signalingProxy, full: boolean = this.state.proxyRemoteSession): boolean {
+    const fromAccount = this.state.page === 'account' && this.pendingComputer !== undefined;
     server = server.trim(); const number = Number(port);
     if (server.length > 253 || /[\s/@?#]/.test(server) || !Number.isInteger(number) || number < 1 || number > 65535) {
       this.toast(tr("请输入有效的服务器地址和端口")); return false;
@@ -346,10 +383,13 @@ export class MobileController {
       this.store.put('server', server); this.store.put('port', port); this.store.put('signalingProxy', normalized);
       this.state.server = server; this.state.port = port; this.state.signalingProxy = normalized;
       this.end(''); this.stopSignal();
-      if (serverChanged) { this.state.recentFilter = undefined; this.inbox.reset(); this.history(); }
+      if (serverChanged) {
+        this.state.remote = ''; this.store.put('lastRemote', '');
+        this.state.recentFilter = undefined; this.inbox.reset(); this.history();
+      }
       this.ensureSignal();
     }
-    this.navigate('settings');
+    this.navigate(fromAccount ? 'account' : 'settings');
     return true;
   }
   private syncAccount(): void {
@@ -357,6 +397,7 @@ export class MobileController {
   }
   navigate(page: string): void {
     if (page === 'account' && !this.state.consent) { this.state.modal = 'consent'; return; }
+    this.pendingComputer = undefined;
     if (page === 'settings') this.selectProfile('');
     this.uiEpoch++; this.state.page = page; this.state.modal = ''; this.syncAccount();
   }
@@ -394,7 +435,7 @@ export class MobileController {
   }
   history(): void {
     const values = this.store.recent(this.scope()), now = this.now();
-    const ids = values.filter((d: RecentDevice) => !d.id.includes(':')).map((d: RecentDevice) => d.id);
+    const ids = values.map((d: RecentDevice) => d.id);
     this.presence?.watch(ids, now);
     this.state.recent = values.filter((d: RecentDevice) => this.presence?.online(d.id, now))
       .concat(values.filter((d: RecentDevice) => !this.presence?.online(d.id, now)));
@@ -415,17 +456,48 @@ export class MobileController {
   async deleteRecent(id: string): Promise<void> {
     try { await this.store.delete(this.scope(), id); this.history(); } catch { this.toast(tr("记录或密码删除失败，请重试")); }
   }
+  cancelActivation(): void { this.pendingComputer = undefined; }
+
+  canUseAccountDevices(): boolean {
+    const preset = this.preset();
+    return preset.length > 0 && (!this.state.server || this.state.server + ':' + this.state.port === preset);
+  }
+
+  async connectComputer(item: AccountComputer): Promise<void> {
+    if (!this.foreground || this.state.page !== 'account' || this.state.modal || this.state.connecting ||
+        this.state.ready || !this.state.consent || this.account.view.loading || !this.account.canSelect(item)) return;
+    if (!this.canUseAccountDevices()) {
+      this.toast(tr("账号设备仅支持千里目连接服务。请在设置中切换服务后重试。"));
+      return;
+    }
+    if (!this.state.server) {
+      this.pendingComputer = item;
+      this.state.modal = 'enableDeviceCode';
+      return;
+    }
+    const epoch = this.uiEpoch;
+    const peer = await this.account.resolve(item);
+    // 页面、账号或连接服务变化后，丢弃在途的结果。账号选机一律要求核对目标和访问密码。
+    if (!/^[1-9][0-9]{8}$/.test(peer) || epoch !== this.uiEpoch || !this.foreground ||
+        !this.state.consent || this.state.page !== 'account' || this.state.modal || !this.state.server ||
+        !this.canUseAccountDevices() || !this.account.canSelect(item) || this.state.ready || this.state.connecting) return;
+    if (peer === this.state.identity) { this.toast(tr("不能连接本机")); return; }
+    this.navigate('home');
+    this.state.remote = peer;
+    this.state.viewOnly = this.state.connectViewOnly;
+    this.state.remember = false;
+    this.state.password = ''; this.state.notice = ''; this.state.modal = 'password';
+  }
+
   async requestConnection(id: string, viewOnly: boolean = this.state.connectViewOnly): Promise<void> {
-    if (this.state.connecting || this.state.ready || this.state.modal === 'password' || this.passwordLookupEpoch === this.uiEpoch) return;
-    id = id.trim(); if (/^[0-9 ]+$/.test(id)) id = id.replace(/ /g, ''); this.state.remote = id;
-    if (!this.state.server && /^[0-9]{9}$/.test(id)) {
-      this.toast(tr("先保存自托管服务器设置，再启用 ID 连接。")); return;
-    }
-    if (!/^[0-9]{9}$/.test(id)) {
-      const endpoint = bridge.mobileDirectEndpoint(id);
-      if (!endpoint) { this.toast(tr("请输入设备 ID、IP 或域名")); return; }
-      id = endpoint; this.state.remote = endpoint;
-    }
+    if (this.state.connecting || this.state.ready || this.state.modal === 'password' ||
+        this.state.modal === 'enableDeviceCode' || this.passwordLookupEpoch === this.uiEpoch) return;
+    id = workspaceDeviceId(id);
+    this.state.remote = id;
+    if (id.length === 0 && !this.state.server) { this.requestActivation(); return; }
+    if (!/^[0-9]{9}$/.test(id)) { this.toast(tr("请输入有效的 9 位设备码")); return; }
+    if (id === this.state.identity) { this.toast(tr("不能连接本机")); return; }
+    if (!this.state.server) { this.state.connectViewOnly = viewOnly; this.requestActivation(); return; }
     if (!this.state.consent) { this.state.modal = 'consent'; return; }
     const epoch = ++this.uiEpoch, scope = this.scope();
     this.state.viewOnly = viewOnly;
@@ -433,34 +505,24 @@ export class MobileController {
     this.state.password = ''; this.state.notice = '';
     const record = this.store.recent(scope).find((d: RecentDevice) => d.id === id);
     this.state.remember = record?.remember ?? false;
-    const fingerprint = record?.fingerprint ?? '';
-    this.expectedKey = /^[0-9a-f]{64}$/.test(fingerprint) ? fingerprint : '';
-    this.state.changedHostKey = false;
     let password = '', notice = '';
     try {
-      if (id.includes(':') && bridge.mobileDirectEndpoint(id, true)) {
-        if (record?.credentialRef && record.remember && /^[0-9a-f]{64}$/.test(this.expectedKey)) {
-          const secret = await this.store.secret(`domain-v1:${scope}:${id}:${record.credentialRef}`);
-          if (secret.startsWith(this.expectedKey + ':') && /^[A-Za-z0-9]{6}$/.test(secret.substring(65))) {
-            password = secret.substring(65);
-          }
-        }
-      } else { password = await this.store.secret(`password:${scope}:${id}`); }
+      if (this.state.remember) password = await this.store.secret(`password:${scope}:${id}`);
     }
     catch { notice = tr("已保存密码无法读取，请重新输入"); }
     finally { if (this.passwordLookupEpoch === epoch) this.passwordLookupEpoch = undefined; }
     if (epoch !== this.uiEpoch || !this.foreground || !this.state.consent || this.state.remote !== id) return;
-    if (password) { this.state.remember = true; this.startConnection(password, true); return; }
+    if (password) { this.state.remember = true; this.startConnection(password); return; }
     this.state.notice = notice; this.state.modal = 'password';
   }
   begin(password: string): void {
     if (this.state.modal === 'password') this.startConnection(password);
   }
-  private startConnection(password: string, saved: boolean = false): void {
-    this.savedCredential = saved;
-    if (this.state.connecting || this.state.ready) return;
-    if (!this.state.consent || (!/^[0-9]{9}$/.test(this.state.remote) &&
-        (!bridge.mobileDirectEndpoint(this.state.remote) || !/^[A-Za-z0-9]{6}$/.test(password))) || !password || password.length > 128 || password.includes('@')) { this.toast(tr("请输入有效的访问密码")); return; }
+  private startConnection(password: string): void {
+    if (this.state.connecting || this.state.ready || !this.state.consent || !this.state.server) return;
+    if (!/^[0-9]{9}$/.test(this.state.remote)) { this.toast(tr("请输入有效的 9 位设备码")); return; }
+    if (this.state.remote === this.state.identity) { this.state.modal = ''; this.state.password = ''; this.toast(tr("不能连接本机")); return; }
+    if (!password || password.length > 128 || password.includes('@')) { this.toast(tr("请输入有效的访问密码")); return; }
     this.joinSent = false; this.connection++; this.connectingId = this.state.remote; this.pendingPassword = password;
     this.resolutionScope = this.scope();
     this.state.deliveryStatus = '';
@@ -481,8 +543,9 @@ export class MobileController {
   private joinSent: boolean = false;
   private joinIfReady(): void {
     if (!this.state.connecting || this.joinSent || !this.started ||
-        (!this.connectingId.includes(':') && (this.state.signal !== 1 || !this.state.identity))) return;
-    this.joinSent = true; this.send({ op: 'connect', connection: this.connection, remote: this.connectingId, password: this.pendingPassword, expectedKey: this.expectedKey, saved: this.savedCredential,
+        this.state.signal !== 1 || !this.state.identity) return;
+    if (this.connectingId === this.state.identity) { this.end(tr("不能连接本机")); return; }
+    this.joinSent = true; this.send({ op: 'connect', connection: this.connection, remote: this.connectingId, password: this.pendingPassword,
       forceRelay: this.state.forceRelay, viewOnly: this.state.viewOnly,
       displayResolutions: this.resolutionStore.load(this.resolutionScope, this.connectingId) });
   }
@@ -916,20 +979,13 @@ export class MobileController {
     else if (e.type === 'joinDelivery' && this.state.connecting) {
       this.state.deliveryStatus = e.text ?? '';
     } else if (e.type === 'connection') {
-      if (e.status === 1 && !this.state.ready) this.connected(e.detail ?? '');
-      else if (e.detail?.startsWith('HostKeyChanged:')) {
-        const key = e.detail.substring(15), previous = this.expectedKey;
-        this.end(''); this.expectedKey = key; this.state.remote = this.connectingId;
-        this.state.changedHostKey = true;
-        this.state.notice = tr("设备身份已变化。核对以下公钥指纹后，重新输入密码。") + '\n' + previous + '\n↓\n' + key;
-        this.state.modal = 'password';
-      } else if (e.status === 4 && e.detail) this.end(e.detail.split('\n').map((line: string) => tr(line)).join('\n'));
+      if (e.status === 1 && !this.state.ready) this.connected();
+      else if (e.status === 4 && e.detail) this.end(e.detail.split('\n').map((line: string) => tr(line)).join('\n'));
       else if (e.status === 6) {
         this.end(''); this.state.remote = this.connectingId; this.state.notice = tr("访问密码错误，请重新输入"); this.state.modal = 'password';
       } else if ((e.status ?? 0) >= 3) {
         const reasons = ['', '', '', tr("连接已断开"), tr("连接失败"), tr("远端已关闭连接"), tr("访问密码错误"), tr("找不到该设备 ID"), tr("远端当前不可用"), tr("无法通过代理取得中继地址")];
         if (e.status === 8 && this.state.deliveryStatus === 'failed') this.end(tr("对端未响应，请确认设备在线后重试。"));
-        else if (e.status === 4 && this.connectingId.includes(':')) this.end(tr("IP 直连失败，请检查电脑的直连地址和网络。"));
         else this.end(reasons[e.status ?? 0] ?? tr("连接已结束"));
       }
     } else if (e.type === 'ended') this.end(e.reason ?? '');
@@ -995,7 +1051,7 @@ export class MobileController {
     if (this.state.identity) this.inbox.configure(`${this.scope()}:${this.state.identity}`);
     this.inbox.connect(this.state.signal === 1 && this.foreground && this.state.consent);
   }
-  private connected(fingerprint: string): void {
+  private connected(): void {
     this.state.ready = true; this.state.connecting = false; this.state.modal = ''; this.state.page = 'session';
     const device: RecentDevice = { id: this.connectingId, name: this.state.hostName || this.connectingId,
       platform: this.state.platform, remember: this.state.remember, preview: '', alias: '', groups: [] };
@@ -1005,7 +1061,7 @@ export class MobileController {
     this.visit = device;
     this.visitScope = scope;
     this.visitStarted = this.now();
-    this.store.saveRecent(scope, device, password, fingerprint).then(() => {
+    this.store.saveRecent(scope, device, password).then(() => {
       if (device.connectedSeconds !== undefined) this.saveVisit(scope, device);
       if (connection === this.connection && scope === this.scope()) {
         this.historySaved = true;

@@ -174,7 +174,7 @@ class SiteChecks(unittest.TestCase):
                     url = urlsplit(urljoin(site.ORIGIN + "/" + name, ref))
                     self.assertEqual(url.scheme, "https")
                     if url.hostname != urlsplit(site.ORIGIN).hostname:
-                        self.assertIn(url.hostname, {"github.com", "lucide.dev", "www.cloudflare.com"})
+                        self.assertIn(url.hostname, {"github.com", "lucide.dev", "www.cloudflare.com", "resend.com"})
                         self.assertEqual(tag, "a")
                         continue
                     if url.path.startswith("/dl/"):
@@ -374,6 +374,18 @@ class SiteChecks(unittest.TestCase):
             headers["Content-Type"] = "text/html"
             with self.assertRaises(ValueError):
                 verify_downloads.verify_file(item, full=False)
+
+    def test_privacy_explains_verification_mail_providers(self):
+        privacy = self.pages["privacy/index.html"]
+        self.assertIn(("a", "https://resend.com/legal/privacy-policy"), privacy.refs)
+        self.assertIn(("a", "https://resend.com/docs/dashboard/domains/regions"), privacy.refs)
+        self.assertIn("向你填写的邮箱发送一次性验证码", privacy.active)
+        self.assertIn("收件邮箱服务商", privacy.active)
+        guide = self.pages["guide/index.html"].active
+        self.assertIn("完整邮箱地址或 QQ 号", guide)
+        for text in ("6 位邮箱验证码", "8 位设备登录码", "9 位设备码", "依次验证原邮箱和新邮箱"):
+            self.assertIn(text, guide)
+        self.assertNotIn("服务通过 QQ 邮箱发送验证邮件", privacy.active)
 
     def test_no_other_real_mailboxes_in_static_content(self):
         # 复用的账号脚本含离线演示地址。除保留的 .test 地址外，只允许公示的联系邮箱。

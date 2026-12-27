@@ -547,14 +547,14 @@ final class LocalizationKeys {
         IDS.put("需要启用千里目的 ID 连接", R.string.text_a6dfea6733e4f81c);
         IDS.put("请在服务器设置中填入千里目公网内测地址并保存，再回来选择电脑。", R.string.text_50d10090631086ee);
         IDS.put("当前版本未配置千里目信令。仍可在首页输入局域网 IP 直连。", R.string.text_6ea69d0a14d2a84f);
-        IDS.put("QQ 邮箱登录", R.string.text_59840952fd894719);
+        IDS.put("邮箱登录", R.string.text_788b131a9a0ab06e);
         IDS.put("首次登录自动注册。用同一账号查看电脑，局域网直连无需登录。", R.string.text_098f301e7d78d9c5);
         IDS.put("在网页管理账号", R.string.text_4cf39a3df8cbf4cd);
-        IDS.put("使用此服务登录 QQ 邮箱", R.string.text_c362ccf46cfb1f80);
+        IDS.put("使用此服务登录", R.string.text_be3628f7206f77d4);
         IDS.put("使用千里目官方服务", R.string.text_3a7b811935fd2887);
         IDS.put("自定义服务", R.string.text_a438204251240d88);
-        IDS.put("QQ 邮箱", R.string.text_83f1a32cb9c60176);
-        IDS.put("QQ 号或 QQ 邮箱", R.string.text_8fc470f1f63657ad);
+        IDS.put("邮箱地址", R.string.text_2e412e03837f7df0);
+        IDS.put("邮箱地址或 QQ 号", R.string.text_f4d4ac1bf756a8de);
         IDS.put("邮箱验证码", R.string.text_3acdd163e67a08cf);
         IDS.put("6 位验证码", R.string.text_f0b7e00f07dbc816);
         IDS.put("我已阅读并同意", R.string.text_d7ce794d0b865b91);
@@ -563,14 +563,14 @@ final class LocalizationKeys {
         IDS.put("设备码登录与服务设置", R.string.text_3d8f686a37e9555b);
         IDS.put("获取验证码", R.string.text_3b91d186d44ec881);
         IDS.put("重新发送", R.string.text_9287ac799e545bb0);
-        IDS.put("请输入 QQ 号或 QQ 邮箱", R.string.text_95f14ccfccc430ca);
+        IDS.put("请输入有效的邮箱地址或 QQ 号。", R.string.text_f43f2fe9401b0c47);
         IDS.put("请为这个邮箱重新获取验证码", R.string.text_b6aab3075131c523);
         IDS.put("请输入 6 位验证码", R.string.text_baa2c631952fedfb);
         IDS.put("请先阅读并同意协议", R.string.text_1bdd189b52a95569);
         IDS.put("刷新", R.string.text_aee88743413144a2);
         IDS.put("正在同步电脑…", R.string.text_e44828a66cfe461b);
         IDS.put("暂时无法查看电脑，请刷新重试。", R.string.text_8666cbcc3d738577);
-        IDS.put("在电脑端用相同 QQ 邮箱登录，选择「加入我的电脑」。手机仅作控制端。", R.string.text_428469ca5aba91da);
+        IDS.put("在电脑端用同一邮箱登录，选择「加入我的电脑」。手机仅作控制端。", R.string.text_48c9a3e15258146d);
         IDS.put("等待刷新", R.string.text_1d50fa7450fdde7b);
         IDS.put("仅局域网", R.string.text_08e344b45aa36ad4);
         IDS.put("已暂停协助", R.string.text_f3f0a7e85d4f1108);
@@ -579,6 +579,10 @@ final class LocalizationKeys {
         IDS.put("电脑状态已变化，请刷新后重试。", R.string.text_dfbd1813ebe68351);
         IDS.put("未能同步电脑，稍后将自动重试。", R.string.text_9d08f684a604d862);
         IDS.put("请核对邮箱和验证码，过期后请重新获取。", R.string.text_94a664ce7957d2aa);
+        IDS.put("此服务仅支持 QQ 邮箱，请输入 QQ 号或 QQ 邮箱。", R.string.text_645a3dc98c8cb3b0);
+        IDS.put("验证码邮件投递失败，请稍后重新获取。", R.string.text_e62c4afa29bbf1d6);
+        IDS.put("无法确认验证码是否发出，请稍后重试。", R.string.text_e0a42e6ead10e0e2);
+        IDS.put("请核对邮箱地址和当前服务支持的邮箱类型。", R.string.text_3e64dc30379bbb89);
         IDS.put("当前站点尚未开通客户端邮箱登录，可试用设备码登录。", R.string.text_e512cf295c2ed56b);
         IDS.put("无法连接账号服务，请检查网络后重试。", R.string.text_0db5ae3c0cef0b79);
         IDS.put("账号请求失败", R.string.text_819881b8c2128f1c);
@@ -636,6 +640,22 @@ final class LocalizationKeys {
         IDS.put("轻点单击，滑动移动", R.string.text_0195b667a794b9e2);
         IDS.put("双指滚动，捏合缩放", R.string.text_b82990d57b165c73);
         IDS.put("横屏", R.string.text_055a6b3a3de7a788);
+        IDS.put("输入对方的 9 位设备码", R.string.text_6ac3199f33ad150e);
+        IDS.put("启用设备码", R.string.text_79ae06c3f416ed56);
+        IDS.put("设置连接服务", R.string.text_992eb5801e1e6d08);
+        IDS.put("请先配置可信的连接服务，再启用设备码。", R.string.text_13edc9b5285bca06);
+        IDS.put("未启用设备码", R.string.text_102fa47049d86b72);
+        IDS.put("在电脑上打开千里目，然后在这里输入电脑的 9 位设备码和访问密码。", R.string.text_fbbfc8c5864dc847);
+        IDS.put("启用后将连接千里目服务。连接电脑仍需对方的访问密码。", R.string.text_620b6f6f9fdda760);
+        IDS.put("使用千里目连接服务", R.string.text_25eec6d989fc7b2e);
+        IDS.put("账号设备仅支持千里目连接服务。请在设置中切换服务后重试。", R.string.text_60c40e816348ceb3);
+        IDS.put("不能连接本机", R.string.text_7900f009ddbe2b07);
+        IDS.put("设备码  {0}", R.string.text_2177ec431497c755);
+        IDS.put("本机设备码  {0}", R.string.text_50014619937658ec);
+        IDS.put("正在获取设备码…", R.string.text_7d76b3f208bd8810);
+        IDS.put("首次登录自动注册。登录后可以查看我的电脑，使用设备码连接无需登录。", R.string.text_a9471eed6774fa4b);
+        IDS.put("无法连接账号服务。请检查网络或稍后重试，也可以直接使用设备码连接。", R.string.text_e4bec09d122f148a);
+        IDS.put("隐藏密码", R.string.text_dd1d07bd9ceb7f82);
     }
     private LocalizationKeys() {}
 }

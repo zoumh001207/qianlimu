@@ -111,6 +111,21 @@ def build_native(native, xmake, env, *, mobile=False):
     run([xmake, '-P', APP / 'native', '-y', 'crossdesk_harmony_mobile' if mobile else 'minirtc'],
         cwd=APP / 'native', env=env)
 
+    if not mobile:
+        # PC 的界面由另一个 CMake 工程编译。只缓存这次原生库实际使用的公开服务参数，
+        # 分开运行 --native-only 和 --hap-only 时也能与同一套信令校验配套。
+        cache_desktop_preset(env)
+
+
+def cache_desktop_preset(env):
+    header = CACHE / 'desktop-rtc/qianlimu_rtc_profile.h'
+    profile = env.get('QIANLIMU_RTC_PROFILE')
+    if profile:
+        header.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(Path(profile) / header.name, header)
+    else:
+        header.unlink(missing_ok=True)
+
 
 @contextmanager
 def build_lock():

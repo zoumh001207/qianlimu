@@ -64,12 +64,37 @@ struct Fixture {
       ++mail_requests;
       auto body = nlohmann::json::parse(request.body);
       assert(!body.contains("code") && !body.contains("agreement"));
+      if (body.at("email") == "failed@qq.com" || body.at("email") == "fail-no-wait@qq.com") {
+        response.status = 503;
+        if (body.at("email") == "failed@qq.com") {
+          // 模拟上游投递超时，覆盖旧版的 4 秒读取和 6.5 秒总时限。
+          std::this_thread::sleep_for(7500ms);
+          response.set_header("Retry-After", "52");
+        }
+        response.set_content(R"({"error":"mail_failed","message":"服务端提示不应直接显示"})", "application/json");
+        return;
+      }
+      if (body.at("email") == "disabled@qq.com") {
+        response.status = 503;
+        response.set_content(R"({"error":"disabled"})", "application/json");
+        return;
+      }
+      if (body.at("email") == "uncertain@qq.com") {
+        response.status = 504;
+        return;
+      }
       if (body.at("email") == "limited@qq.com") {
         response.status = 429;
         response.set_header("Retry-After", "90");
         return;
       }
-      assert(body.at("email") == "12345678@qq.com" || body.at("email") == "studio@qq.com");
+      if (body.at("email") == "restricted@163.com") {
+        response.status = 400;
+        response.set_content(R"({"error":"qq_only"})", "application/json");
+        return;
+      }
+      assert(body.at("email") == "12345678@qq.com" || body.at("email") == "studio@qq.com" ||
+             body.at("email") == "studio+one@sub.example.org");
       response.set_content(R"({"expiresIn":300,"retryAfter":60,"agreement":"2026.12"})", "application/json");
     });
     server.Post("/api/v1/client/email/login", [&](const auto& request, auto& response) {
@@ -212,8 +237,8 @@ struct Fixture {
   }
 };
 
-void Wait(Client& client, Stage desired, int shift = 0) {
-  const auto until = Client::Clock::now() + 6s;
+void Wait(Client& client, Stage desired, int shift = 0, std::chrono::seconds timeout = 6s) {
+  const auto until = Client::Clock::now() + timeout;
   while (client.view().stage != desired && Client::Clock::now() < until) {
     client.Tick(Client::Clock::now()+std::chrono::seconds(shift));
     std::this_thread::sleep_for(4ms);
@@ -276,7 +301,7 @@ int TestHttps(const std::string& origin, std::string_view mode) {
   client.CheckService();
   if (mode == "--https-trusted") {
     Wait(client, Stage::Idle);
-    assert(client.view().methods == LoginMethods::Qq && !std::filesystem::exists(dir));
+    assert(client.view().methods == LoginMethods::Email && !std::filesystem::exists(dir));
     client.Start("书房电脑 🌟");
   }
   if (mode != "--https-trusted") {
@@ -317,9 +342,9 @@ int TestDirectory(const std::string& origin, bool controller) {
     return HostStatus{"online", "123456789", identity.PublicKey(),
                       [&](std::string_view text) { return identity.Sign(text); }};
   });
-  client.SendEmail("not-a-qq-address");
+  client.SendEmail("not-an-email-address");
   assert(client.view().stage == Stage::InvalidEmail);
-  const std::string address = "hostfixture@qq.com";
+  const std::string address = "host+fixture@sub.example.org";
   client.SendEmail(address);
   Wait(client, Stage::EmailSent);
   assert(client.view().email_ready);
@@ -751,5 +776,50 @@ int main(int argc, char** argv) {
   mail.Cancel();
   mail.EditEmail("12345678");
   assert(!mail.view().email_ready && !mail.view().resend_after);
+
+  // 发信失败不授予验证码登录状态，也不能把同一收件地址的重试时间转嫁给其他邮箱。
+  mail.SendEmail("failed@qq.com");
+  Wait(mail, Stage::MailFailed, 0, 12s);
+  assert(!mail.view().email_ready && mail.view().resend_after == 52);
+  mail.EditEmail("studio@qq.com");
+  assert(mail.view().stage == Stage::Idle && mail.view().resend_after == 0);
+  mail.EditEmail("FAILED@QQ.COM");
+  assert(mail.view().stage == Stage::MailFailed && mail.view().resend_after > 0);
+  mail.SendEmail("failed@qq.com");
+  assert(!ClientTestPeer::Busy(mail) && f.mail_requests == 4);
+  mail.SignIn("failed@qq.com", "123456", true);
+  assert(mail.view().stage == Stage::InvalidMailCode && f.mail_logins == 1);
+  mail.SendEmail("fail-no-wait@qq.com");
+  Wait(mail, Stage::MailFailed);
+  assert(!mail.view().resend_after && !mail.view().email_ready);
+  mail.SendEmail("disabled@qq.com");
+  Wait(mail, Stage::Unavailable);
+  mail.SendEmail("uncertain@qq.com");
+  Wait(mail, Stage::MailUnconfirmed);
+  assert(!mail.view().email_ready && !ClientTestPeer::Busy(mail) && f.mail_requests == 7);
+  mail.SendEmail("studio@qq.com");
+  Wait(mail, Stage::EmailSent);
+  assert(mail.view().email_ready && f.mail_requests == 8);
+  mail.EditEmail("failed@qq.com");
+  assert(!mail.view().email_ready && mail.view().stage == Stage::MailFailed);
+  mail.Cancel();
+  // 不合法的地址只在本机报错，换地址后旧的验证码与倒计时不能串用。
+  for (const auto* invalid : {"missing", ".first@host.org", "last.@host.org", "a..b@host.org",
+                              "a@-host.org", "a@host-.org", "a@host", "a@host.1", "a@host.invalid",
+                              "a@host.test", "a@host.localhost", "a@host.org\r\n", "a@@host.org"}) {
+    mail.SendEmail(invalid);
+    assert(mail.view().stage == Stage::InvalidEmail && f.mail_requests == 8);
+  }
+  mail.SendEmail(std::string(65, 'a') + "@host.org");
+  assert(mail.view().stage == Stage::InvalidEmail && f.mail_requests == 8);
+  mail.SendEmail(" Studio+One@Sub.Example.ORG ");
+  Wait(mail, Stage::EmailSent);
+  assert(mail.view().email_ready && f.mail_requests == 9);
+  mail.EditEmail("restricted@163.com");
+  assert(!mail.view().email_ready && !mail.view().resend_after);
+  mail.SendEmail("restricted@163.com");
+  Wait(mail, Stage::MailboxRejected);
+  assert(!mail.view().email_ready && f.mail_requests == 10);
+  mail.Cancel();
   std::cout << "账号客户端验证完成，未向外部服务器发出请求。\n";
 }

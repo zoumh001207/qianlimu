@@ -8,6 +8,7 @@ export interface AccountResult {
   status: number;
   retryAfter: number;
   payload: string;
+  mailIssue?: string;
 }
 
 interface EmailRequest {
@@ -58,6 +59,14 @@ interface Directory {
   serverTime: number;
 }
 
+interface ComputerSelection {
+  id: string;
+}
+
+interface AccountTarget {
+  peer: string;
+}
+
 export interface AccountComputer {
   id: string;
   label: string;
@@ -92,9 +101,13 @@ function normalize(value: string): string {
 }
 
 export function accountMailbox(raw: string): string {
-  let value = normalize(raw.trim()).toLowerCase();
+  if (raw.length > 512) return '';
+  const ascii = normalize(raw);
+  if (/[^\x20-\x7e]/.test(ascii)) return '';
+  let value = ascii.trim().toLowerCase();
   if (/^[0-9]{5,12}$/.test(value)) value += '@qq.com';
-  return /^[a-z0-9][a-z0-9._+-]{0,63}@qq\.com$/.test(value) ? value : '';
+  if (value.length > 254 || value.indexOf('@') > 64 || /\.(?:test|invalid|example|localhost)$/.test(value)) return '';
+  return /^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(value) ? value : '';
 }
 
 function displayable(value: string): boolean {
@@ -141,7 +154,7 @@ export function accountStatus(item: AccountComputer, now: number): string {
     case 'paused': return '已暂停协助';
     case 'unverified': return '等待刷新';
     case 'connecting': return '正在连接';
-    case 'lan': return '仅 IP 直连';
+    case 'lan': return '未启用设备码';
     default: return '离线';
   }
 }
@@ -179,6 +192,10 @@ export class MobileAccount {
       this.installation = '';
       this.service.stop();
       try { this.saveInstallation(''); } catch { /* 吊销后仍以已清空的内存状态为准。 */ }
+    }
+    if (!active && this.view.loading === 'resolving') {
+      this.sequence++;
+      this.view.loading = '';
     }
     if (this.visible && !showing) {
       this.sequence++;
@@ -250,7 +267,7 @@ export class MobileAccount {
   }
 
   editEmail(value: string): void {
-    if (this.view.loading || value === this.view.email || value.length > 128) return;
+    if (this.view.loading || value === this.view.email) return;
     this.view.email = normalize(value);
     this.view.code = '';
     this.view.agreed = false;
@@ -276,11 +293,31 @@ export class MobileAccount {
   }
 
   private fail(response: AccountResult): void {
+    if (this.view.loading === 'sending') {
+      if (response.status === 400 && response.mailIssue === 'qq_only') {
+        this.view.message = '此服务仅支持 QQ 邮箱，请输入 QQ 号或 QQ 邮箱。';
+        return;
+      }
+      if (response.status === 503 && response.mailIssue === 'mail_failed') {
+        const now = this.clock();
+        if (seconds(response.retryAfter, 3600)) {
+          // 本地址暂缓重新发送，空协议和到期时间确保它不能用于登录。
+          this.receipts.set(this.view.email, { agreement: '', retry: now + response.retryAfter * 1000, expires: now });
+        }
+        this.view.message = '验证码邮件投递失败，请稍后重新获取。';
+        return;
+      }
+      if ([408, 502, 504, 524].includes(response.status)) {
+        this.view.message = '无法确认验证码是否发出，请稍后重试。';
+        return;
+      }
+    }
     if (seconds(response.retryAfter, 3600) || response.status === 429) {
       this.retryAt = this.clock() + (seconds(response.retryAfter, 3600) ? response.retryAfter : 60) * 1000;
     }
     if (response.status === 401 || response.status === 403) this.clear('登录状态已失效，请重新连接。');
-    else if (response.status === 400) this.view.message = '请核对邮箱和验证码，过期后请重新获取。';
+    else if (response.status === 400) this.view.message = this.view.loading === 'sending' ?
+      '请核对邮箱地址和当前服务支持的邮箱类型。' : '请核对邮箱和验证码，过期后请重新获取。';
     else if (response.status === 409) this.view.message = '设备数量已达上限。请先在账号中心移除不用的设备。';
     else if (response.status === 429) this.view.message = '请求过于频繁，请稍后再试。';
     else this.view.message = this.token ? '未能同步电脑，稍后将自动重试。' : '无法连接账号服务，请检查网络后重试。';
@@ -308,10 +345,11 @@ export class MobileAccount {
     this.tick();
     if (!this.usable() || this.token || this.view.resend) return;
     const email = accountMailbox(this.view.email);
-    if (!email) { this.view.message = '请输入 QQ 号或 QQ 邮箱'; return; }
+    if (!email) { this.view.message = '请输入有效的邮箱地址或 QQ 号。'; return; }
     this.view.email = email;
     this.receipts.delete(email);
     this.view.code = '';
+    this.view.agreed = false;
     const started = this.clock();
     const step = this.begin('sending');
     try {
@@ -325,9 +363,8 @@ export class MobileAccount {
       }
       this.receipts.set(email, { agreement: delivery.agreement, retry: this.clock() + delivery.retryAfter * 1000,
         expires: started + delivery.expiresIn * 1000 });
-      this.view.agreed = false;
     } catch {
-      if (step === this.sequence) this.view.message = '无法连接账号服务，请检查网络后重试。';
+      if (step === this.sequence) this.view.message = '无法确认验证码是否发出，请稍后重试。';
     } finally { this.finish(step); }
   }
 
@@ -347,7 +384,7 @@ export class MobileAccount {
     this.tick();
     if (!this.usable() || this.token || this.view.limited) return;
     const email = accountMailbox(this.view.email);
-    if (!email) { this.view.message = '请输入 QQ 号或 QQ 邮箱'; return; }
+    if (!email) { this.view.message = '请输入有效的邮箱地址或 QQ 号。'; return; }
     const ticket = this.receipts.get(email);
     if (!ticket || !ticket.agreement || !this.view.remaining) { this.view.message = '请为这个邮箱重新获取验证码'; return; }
     if (!/^[0-9]{6}$/.test(this.view.code)) { this.view.message = '请输入 6 位验证码'; return; }
@@ -412,6 +449,41 @@ export class MobileAccount {
       if (step === this.sequence) this.view.message = '未能同步电脑，稍后将自动重试。';
     } finally {
       if (step === this.sequence && this.view.message) { this.view.devices = []; this.view.checked = false; }
+      this.finish(step);
+    }
+  }
+
+  // 仅允许选择本次账号列表中的在线电脑，已失效的目录快照不能发起请求。
+  canSelect(item: AccountComputer): boolean {
+    const now = this.clock();
+    return !!this.token && this.consent && this.foreground && this.visible && now < this.expires &&
+      now >= this.retryAt && this.view.checked && item.state === 'online' && now < item.deadline &&
+      this.view.devices.some((current: AccountComputer) => current.id === item.id && current.state === 'online' &&
+        current.deadline === item.deadline && current.label === item.label && current.platform === item.platform);
+  }
+
+  async resolve(item: AccountComputer): Promise<string> {
+    if (!this.usable() || !this.canSelect(item)) return '';
+    const step = this.begin('resolving');
+    try {
+      const selection: ComputerSelection = { id: item.id };
+      const res = await this.service.send('computers/resolve', JSON.stringify(selection), this.token);
+      if (step !== this.sequence || !this.foreground) return '';
+      if ([400, 403, 404, 409].includes(res.status) || !this.canSelect(item)) {
+        this.view.message = "无法确认电脑在线，请刷新后重试。";
+        return '';
+      }
+      if (res.status !== 200) { this.fail(res); return ''; }
+      const target = JSON.parse(res.payload) as AccountTarget;
+      if (!target || typeof target.peer !== 'string' || !/^[1-9][0-9]{8}$/.test(target.peer)) {
+        this.view.message = "无法确认电脑在线，请刷新后重试。";
+        return '';
+      }
+      return target.peer;
+    } catch {
+      if (step === this.sequence) this.view.message = '未能同步电脑，稍后将自动重试。';
+      return '';
+    } finally {
       this.finish(step);
     }
   }

@@ -14,6 +14,10 @@ SCRIPT_DIR="${0:A:h}"
 IOS_DIR="${SCRIPT_DIR:h}"
 REPO_DIR="${IOS_DIR:h:h}"
 MINIRTC_DIR="${REPO_DIR}/deps/submodules/minirtc"
+# 使用内置服务时同时替换信令校验实现，不修改 MiniRTC 子模块。
+if [[ -n "${QIANLIMU_RTC_PROFILE:-}" ]]; then
+  MINIRTC_DIR="${IOS_DIR}/native"
+fi
 CONFIG_NAME="${CONFIGURATION:-Debug}"
 MODE="${CONFIG_NAME:l}"
 MINIRTC_ENABLE_AOM="${MINIRTC_ENABLE_AOM:-false}"
@@ -111,6 +115,9 @@ run_xmake() {
   # Match desktop repository selection: use Xmake defaults unless explicitly
   # overridden by the caller. Only compiled iOS packages use a separate cache.
   local xmake_env=()
+  if [[ -n "${QIANLIMU_RTC_PROFILE:-}" ]]; then
+    xmake_env+=("QIANLIMU_RTC_PROFILE=${QIANLIMU_RTC_PROFILE}")
+  fi
   if [[ -n "${XMAKE_GLOBALDIR:-}" ]]; then
     xmake_env+=("XMAKE_GLOBALDIR=${XMAKE_GLOBALDIR}")
   fi
@@ -166,7 +173,7 @@ fi
 # Still configure on every invocation: Xmake must see manifest edits and restore
 # the iOS configuration if MiniRTC was built standalone for another platform.
 CONFIG_SIGNATURE="$(print -r -- "${XMAKE_BIN}" "${XMAKE_DEVELOPER_DIR}" \
-  "${XMAKE_HOST_PATH}" \
+  "${XMAKE_HOST_PATH}" "${QIANLIMU_RTC_PROFILE:-}" \
   "${MODE}" "${ARCH_NAME}" "${SDK_NAME}" "${APPLE_DEVICE}" "16.0" "${XMAKE_PKG_INSTALLDIR}" "${MINIRTC_ENABLE_AOM}" "${XMAKE_GLOBALDIR:-}" "${XMAKE_MAIN_REPO:-}"
   run_xmake --version | sed -n '1p'
   DEVELOPER_DIR="${XMAKE_DEVELOPER_DIR}" xcodebuild -version

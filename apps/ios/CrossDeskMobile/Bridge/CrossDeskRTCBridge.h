@@ -178,9 +178,8 @@ typedef struct {
 + (NSString *)diagnosticReport:(NSString *)host port:(NSInteger)port lastFailure:(BOOL)failure
     NS_SWIFT_NAME(diagnosticReport(_:port:lastFailure:));
 + (NSString *)historyEndpoint:(NSString *)host port:(NSInteger)port NS_SWIFT_NAME(historyEndpoint(_:port:));
-+ (BOOL)isDomainEndpoint:(NSString *)input NS_SWIFT_NAME(isDomainEndpoint(_:));
++ (nullable NSString *)deviceCodeService NS_SWIFT_NAME(deviceCodeService());
 + (nullable NSString *)normalizedProxy:(NSString *)input full:(BOOL)full NS_SWIFT_NAME(normalizedProxy(_:full:));
-+ (nullable NSString *)directEndpoint:(NSString *)input NS_SWIFT_NAME(directEndpoint(_:));
 + (nullable NSDictionary<NSString *, NSString *> *)deviceTrustInfoForDeviceID:(NSString *)deviceID;
 
 @property(nonatomic, weak, nullable) id<CrossDeskRTCBridgeDelegate> delegate;
@@ -215,8 +214,6 @@ typedef struct {
 
 - (void)connectToRemoteID:(NSString *)remoteID
                  password:(NSString *)password
-              expectedKey:(NSString *)expectedKey
-                    saved:(BOOL)saved
                forceRelay:(BOOL)forceRelay
        displayResolutions:(NSData *)displayResolutions;
 - (void)disconnect;

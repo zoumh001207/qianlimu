@@ -75,7 +75,7 @@ try {
     'cursor_position_test', 'video_callback_lifetime_test', 'windows_unattended_policy_test',
     'slint_ui_smoke_test', 'slint_popup_render_test'
   )
-  # 联网内测仅接受显式生成的配置，独立输出，不污染默认的局域网包。
+  # 预设服务使用独立输出目录，避免覆盖仅使用自建服务的构建。
   Set-QianLiMuBuildVariable 'QIANLIMU_RTC_PROFILE' $null
   # 让资源编译器识别共享图标和版本模板的变化，只对当前构建生效。
   $windowsResources = Join-Path $root 'apps\desktop\resources\windows'

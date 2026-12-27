@@ -47,7 +47,7 @@ def main():
     with upgrade.exclusive():
         upgrade.local_project()
         values = prod.read_env()
-        upgrade.require(prod.verify(values, None) == "qq", "预期只提供 QQ 邮箱登录")
+        upgrade.require(prod.verify(values, None) in ("qq", "resend"), "预期只提供邮箱登录")
         account = prod.containers()
         upgrade.require(set(account) == {"account", "db"}, "正式服务未就绪")
         ident = upgrade.run(["docker", "ps", "-q", "--no-trunc", "--filter",

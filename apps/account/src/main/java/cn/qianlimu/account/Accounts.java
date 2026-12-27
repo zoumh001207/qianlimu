@@ -198,7 +198,7 @@ class Accounts {
     boolean emailEnabled(String address) {
         if (address == null || settings.delivery().equals("disabled")) return false;
         if (settings.delivery().equals("outbox")) return address.endsWith("@qianlimu.test");
-        return !settings.qqOnly() || address.endsWith("@qq.com");
+        return !EmailCodes.reserved(address) && (!settings.qqOnly() || address.endsWith("@qq.com"));
     }
 
     // 重新核验只允许使用当前账号已有的身份。成功后轮换当前会话，避免旧凭据一同获得权限。

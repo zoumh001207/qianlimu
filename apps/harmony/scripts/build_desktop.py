@@ -46,15 +46,9 @@ def write_json(path, value):
 
 def write_about_resources(output, version):
     """Supply the embedded catalog required by the shared desktop About UI."""
-    def git(directory, *args):
-        try:
-            return subprocess.check_output(['git', '-C', str(directory), *args],
-                                           text=True, stderr=subprocess.DEVNULL).strip()
-        except (OSError, subprocess.CalledProcessError):
-            return ''
-
-    revision = git(ROOT, 'rev-parse', 'HEAD')
-    mini = git(ROOT / 'deps/submodules/minirtc', 'rev-parse', 'HEAD')
+    # 和移动端共用源码基线校验，离线快照不能被误标成正式版本。
+    from generate_mobile_resources import notices_module
+    revision, mini, snapshot = notices_module().source_revisions()
     repository = 'https://github.com/zoumh001207/qianlimu'
     source = repository + (f'/tree/{revision}' if revision else '')
     gpl = {'title': 'GNU GPL v3', 'text': (ROOT / 'LICENSE').read_text()}
@@ -85,7 +79,7 @@ def write_about_resources(output, version):
             components.append(item)
             seen.add(name)
     components.sort(key=lambda item: (item['id'] != 'qianlimu', item['name'].lower()))
-    data = json.dumps({'components': components, 'revision': revision[:12],
+    data = json.dumps({'components': components, 'revision': revision[:12], 'isSnapshot': snapshot,
                        'sourceURL': source,
                        'buildURL': f'{repository}/blob/{revision or "main"}/apps/harmony/README.md'},
                       ensure_ascii=False, sort_keys=True).encode()
@@ -308,6 +302,11 @@ target_include_directories(slint_desktop PRIVATE
   {quote(ROOT / 'apps/desktop/src/gui/assets/fonts')})
 target_link_libraries(slint_desktop PRIVATE slint_cpp ace_napi.z hilog_ndk.z EGL GLESv3 native_window)
 '''
+    # 仅与已编入 MiniRTC 的服务配套使用。未指定预设的构建继续支持自建服务。
+    rtc = native_build.CACHE / 'desktop-rtc'
+    if (rtc / 'qianlimu_rtc_profile.h').is_file():
+        cmake += f'target_include_directories(slint_desktop PRIVATE {quote(rtc)})\n'
+        cmake += 'target_compile_definitions(slint_desktop PRIVATE QIANLIMU_RTC_PRESET=1)\n'
     cmake += f'set(CROSSDESK_ROOT {quote(ROOT)})\nset(SLINT_DESKTOP_DEPS {quote(deps)})\nset(CROSSDESK_VERSION "{args.version}")\ninclude({quote(PORT / "CMakeLists.txt")})\n'
     write(PROJECT / 'entry/src/main/cpp/CMakeLists.txt', cmake)
     run([studio / 'tools/ohpm/bin/ohpm', 'install'], cwd=PROJECT, env=env)

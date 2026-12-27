@@ -16,7 +16,7 @@ namespace qianlimu::account {
 enum class Stage {
   Idle, Starting, Waiting, SignedIn, Unreachable, Expired, InvalidOrigin,
   Unavailable, SigningOut, Offline, Cancelling, RateLimited, SignedOutLocally, DeviceLimit, InvalidLabel,
-  EmailSent, InvalidEmail, InvalidMailCode, AgreementRequired
+  EmailSent, InvalidEmail, InvalidMailCode, AgreementRequired, MailFailed, MailUnconfirmed, MailboxRejected
 };
 
 // 只呈现本地预设的登录方式。服务器返回的运营方文字不会进入客户端界面。
@@ -103,6 +103,7 @@ class Client {
     int status = 0;
     std::string body;
     std::chrono::seconds retry_after{60};
+    bool read_failed = false;
   };
   void Launch(Operation op, Clock::time_point now = Clock::now());
   void SetDeadline(std::chrono::seconds lifetime);
@@ -128,7 +129,7 @@ class Client {
   std::string ticket_;
   std::string token_;
   std::string payload_, email_, agreement_, context_, resolved_peer_;
-  // 只在本次登录面板保留投递回执，不缓存用户输入的验证码。
+  // 仅在本次登录面板保留回执。失败时只记录重试期限，不保留验证码或可登录的凭据。
   struct MailReceipt {
     Clock::time_point retry, expires;
     std::string agreement;

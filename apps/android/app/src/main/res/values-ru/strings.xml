@@ -542,14 +542,14 @@
     <string name="text_a6dfea6733e4f81c" formatted="false">"Включите подключение по ID QianLiMu"</string>
     <string name="text_50d10090631086ee" formatted="false">"Укажите адрес бета-сервера QianLiMu в настройках сервера, сохраните и снова выберите ПК."</string>
     <string name="text_6ea69d0a14d2a84f" formatted="false">"Сигнальный сервер QianLiMu не задан. Для связи по локальной сети введите IP на главной странице."</string>
-    <string name="text_59840952fd894719" formatted="false">"Вход через почту QQ"</string>
+    <string name="text_788b131a9a0ab06e" formatted="false">"Вход по почте"</string>
     <string name="text_098f301e7d78d9c5" formatted="false">"При первом входе создаётся аккаунт. Войдите для просмотра ПК. Для связи по LAN вход не нужен."</string>
     <string name="text_4cf39a3df8cbf4cd" formatted="false">"Управление аккаунтом на сайте"</string>
-    <string name="text_c362ccf46cfb1f80" formatted="false">"Вход через почту QQ на этом сервере"</string>
+    <string name="text_be3628f7206f77d4" formatted="false">"Войти через эту службу"</string>
     <string name="text_3a7b811935fd2887" formatted="false">"Использовать сервер QianLiMu"</string>
     <string name="text_a438204251240d88" formatted="false">"Другой сервер"</string>
-    <string name="text_83f1a32cb9c60176" formatted="false">"Почта QQ"</string>
-    <string name="text_8fc470f1f63657ad" formatted="false">"Номер или почта QQ"</string>
+    <string name="text_2e412e03837f7df0" formatted="false">"Электронная почта"</string>
+    <string name="text_f4d4ac1bf756a8de" formatted="false">"Адрес почты или номер QQ"</string>
     <string name="text_3acdd163e67a08cf" formatted="false">"Код из письма"</string>
     <string name="text_f0b7e00f07dbc816" formatted="false">"6 цифр"</string>
     <string name="text_d7ce794d0b865b91" formatted="false">"Я принимаю"</string>
@@ -558,14 +558,14 @@
     <string name="text_3d8f686a37e9555b" formatted="false">"Код и настройки сервера"</string>
     <string name="text_3b91d186d44ec881" formatted="false">"Получить код"</string>
     <string name="text_9287ac799e545bb0" formatted="false">"Повторить"</string>
-    <string name="text_95f14ccfccc430ca" formatted="false">"Введите номер или адрес почты QQ"</string>
+    <string name="text_f43f2fe9401b0c47" formatted="false">"Введите действительный адрес почты или номер QQ."</string>
     <string name="text_b6aab3075131c523" formatted="false">"Запросите новый код на этот адрес"</string>
     <string name="text_baa2c631952fedfb" formatted="false">"Введите 6 цифр из письма"</string>
     <string name="text_1bdd189b52a95569" formatted="false">"Прочтите и примите условия"</string>
     <string name="text_aee88743413144a2" formatted="false">"Обновить"</string>
     <string name="text_e44828a66cfe461b" formatted="false">"Синхронизация ПК…"</string>
     <string name="text_8666cbcc3d738577" formatted="false">"ПК недоступны. Обновите список."</string>
-    <string name="text_428469ca5aba91da" formatted="false">"Войдите с тем же адресом QQ на ПК и выберите «Добавить ПК». С телефона можно только управлять."</string>
+    <string name="text_48c9a3e15258146d" formatted="false">"Войдите на компьютере с тем же адресом почты и выберите «Добавить в мои компьютеры». Телефон может только управлять другими устройствами."</string>
     <string name="text_1d50fa7450fdde7b" formatted="false">"Ожидание обновления"</string>
     <string name="text_08e344b45aa36ad4" formatted="false">"Только LAN"</string>
     <string name="text_f3f0a7e85d4f1108" formatted="false">"Пауза"</string>
@@ -574,6 +574,10 @@
     <string name="text_dfbd1813ebe68351" formatted="false">"Состояние ПК изменилось. Обновите список и повторите попытку."</string>
     <string name="text_9d08f684a604d862" formatted="false">"Ошибка синхронизации. Скоро повторим попытку."</string>
     <string name="text_94a664ce7957d2aa" formatted="false">"Проверьте адрес и код. Если срок истёк, запросите новый код."</string>
+    <string name="text_645a3dc98c8cb3b0" formatted="false">"Здесь доступна только почта QQ. Введите номер QQ или адрес QQ Mail."</string>
+    <string name="text_e62c4afa29bbf1d6" formatted="false">"Не удалось доставить письмо с кодом. Запросите новый код позже."</string>
+    <string name="text_e0a42e6ead10e0e2" formatted="false">"Не удалось подтвердить отправку кода. Повторите попытку позже."</string>
+    <string name="text_3e64dc30379bbb89" formatted="false">"Проверьте адрес почты и список доменов, доступных в этом сервисе."</string>
     <string name="text_e512cf295c2ed56b" formatted="false">"Сервер ещё не поддерживает вход по почте. Используйте код устройства."</string>
     <string name="text_0db5ae3c0cef0b79" formatted="false">"Не удалось подключиться к сервису аккаунтов. Проверьте сеть и повторите попытку."</string>
     <string name="text_819881b8c2128f1c" formatted="false">"Ошибка запроса к сервису аккаунтов"</string>
@@ -631,4 +635,20 @@
     <string name="text_0195b667a794b9e2" formatted="false">"Касание — щелчок, свайп — движение"</string>
     <string name="text_b82990d57b165c73" formatted="false">"Прокрутка двумя пальцами, щипок для масштаба"</string>
     <string name="text_055a6b3a3de7a788" formatted="false">"Альбомная"</string>
+    <string name="text_6ac3199f33ad150e" formatted="false">"Введите 9 цифр кода"</string>
+    <string name="text_79ae06c3f416ed56" formatted="false">"Включить код устройства"</string>
+    <string name="text_992eb5801e1e6d08" formatted="false">"Настроить подключение"</string>
+    <string name="text_13edc9b5285bca06" formatted="false">"Сначала настройте доверенный сервис подключения."</string>
+    <string name="text_102fa47049d86b72" formatted="false">"Код выключен"</string>
+    <string name="text_fbbfc8c5864dc847" formatted="false">"Откройте QianLiMu на компьютере. Введите здесь 9 цифр кода, а затем пароль доступа."</string>
+    <string name="text_620b6f6f9fdda760" formatted="false">"Будет установлено подключение к QianLiMu. Для доступа к компьютеру нужен пароль."</string>
+    <string name="text_25eec6d989fc7b2e" formatted="false">"Использовать QianLiMu"</string>
+    <string name="text_60c40e816348ceb3" formatted="false">"Устройства аккаунта работают только с сервисом QianLiMu. Выберите его в настройках."</string>
+    <string name="text_7900f009ddbe2b07" formatted="false">"Нельзя подключиться к этому устройству"</string>
+    <string name="text_2177ec431497c755" formatted="false">"Код устройства  {0}"</string>
+    <string name="text_50014619937658ec" formatted="false">"Мой код  {0}"</string>
+    <string name="text_7d76b3f208bd8810" formatted="false">"Получение кода…"</string>
+    <string name="text_a9471eed6774fa4b" formatted="false">"При первом входе создаётся аккаунт для раздела «Мои компьютеры». По коду можно подключаться без входа."</string>
+    <string name="text_e4bec09d122f148a" formatted="false">"Сервис аккаунтов недоступен. Проверьте сеть, повторите попытку позже или подключитесь по коду."</string>
+    <string name="text_dd1d07bd9ceb7f82" formatted="false">"Скрыть пароль"</string>
 </resources>

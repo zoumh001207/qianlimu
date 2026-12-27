@@ -19,7 +19,7 @@ export interface RecentDevice {
   historyCleared?: boolean;
   sessionPreferences?: SessionPreferences;
   id: string; name: string; alias: string; groups: string[];
-  platform: string; remember: boolean; preview: string; credentialRef?: string; fingerprint?: string;
+  platform: string; remember: boolean; preview: string;
 }
 export class MobileStore {
   private static trustLoading?: Promise<string>;
@@ -95,7 +95,7 @@ export class MobileStore {
   recent(scope: string): RecentDevice[] {
     try {
       const entries = JSON.parse(this.text(`recent:${scope}`, '[]')) as RecentDevice[];
-      return entries.filter((d: RecentDevice) => typeof d.id === 'string' && (/^[0-9]{9}$/.test(d.id) || (d.id.includes(':') && bridge.mobileDirectEndpoint(d.id) === d.id)) && typeof d.name === 'string').slice(0, 20)
+      return entries.filter((d: RecentDevice) => !!d && typeof d.id === 'string' && /^[0-9]{9}$/.test(d.id) && typeof d.name === 'string').slice(0, 20)
         .map((d: RecentDevice) => {
           d.alias = typeof d.alias === 'string' ? d.alias : '';
           d.groups = Array.isArray(d.groups) ? d.groups : [];
@@ -104,6 +104,12 @@ export class MobileStore {
           return d;
         });
     } catch { return []; }
+  }
+  private persistRecent(scope: string, entries: RecentDevice[]): void {
+    // 旧地址不展示、不参与重连。更新设备码记录时仍保留旧版使用的本地数据。
+    const old = JSON.parse(this.text(`recent:${scope}`, '[]')) as RecentDevice[];
+    const archived = old.filter((d: RecentDevice) => !!d && typeof d.id === 'string' && d.id.includes(':'));
+    this.put(`recent:${scope}`, JSON.stringify(entries.concat(archived)));
   }
   private mutations: Map<string, number> = new Map();
   private historyVersions: Map<string, number> = new Map();
@@ -117,7 +123,7 @@ export class MobileStore {
   clearHistory(scope: string): void {
     const entries = this.recent(scope);
     for (const device of entries) this.clearVisit(device);
-    this.put(`recent:${scope}`, JSON.stringify(entries));
+    this.persistRecent(scope, entries);
     this.historyVersions.set(scope, (this.historyVersions.get(scope) ?? 0) + 1);
   }
 
@@ -126,29 +132,19 @@ export class MobileStore {
     const device = entries.find((d: RecentDevice) => d.id === visit.id);
     if (!device || device.historyCleared || !visit.connectedAt || device.connectedAt !== visit.connectedAt) return;
     device.connectedSeconds = visit.connectedSeconds;
-    this.put(`recent:${scope}`, JSON.stringify(entries));
+    this.persistRecent(scope, entries);
   }
   private revision(scope: string, id: string): number {
     const key = scope + '/' + id, next = (this.mutations.get(key) ?? 0) + 1;
     this.mutations.set(key, next); return next;
   }
-  async saveRecent(scope: string, device: RecentDevice, password: string, fingerprint: string = ''): Promise<void> {
+  async saveRecent(scope: string, device: RecentDevice, password: string): Promise<void> {
+    if (!/^[0-9]{9}$/.test(device.id)) throw new Error(tr("请输入有效的 9 位设备码"));
     const revision = this.revision(scope, device.id);
     const historyVersion = this.historyVersions.get(scope) ?? 0;
-    const domain = device.id.includes(':') && !!bridge.mobileDirectEndpoint(device.id, true);
-    if (domain && device.remember) {
-      if (!/^[0-9a-f]{64}$/.test(fingerprint)) throw new Error(tr("直连证书无效"));
-      device.credentialRef = util.generateRandomUUID();
-      device.fingerprint = fingerprint;
-      await this.saveSecret(`domain-v1:${scope}:${device.id}:${device.credentialRef}`, fingerprint + ':' + password);
-    } else if (!domain) {
-      if (device.remember) await this.saveSecret(`password:${scope}:${device.id}`, password);
-      else await this.removeSecret(`password:${scope}:${device.id}`);
-    }
-    if (this.mutations.get(scope + '/' + device.id) !== revision) {
-      if (device.credentialRef) await this.removeSecret(`domain-v1:${scope}:${device.id}:${device.credentialRef}`);
-      return;
-    }
+    if (device.remember) await this.saveSecret(`password:${scope}:${device.id}`, password);
+    else await this.removeSecret(`password:${scope}:${device.id}`);
+    if (this.mutations.get(scope + '/' + device.id) !== revision) return;
     const old = this.recent(scope), previous = old.find((d: RecentDevice) => d.id === device.id);
     // 等待凭据存储时也可能收到清空操作。仍保留设备和凭据，但不能写回清空过的连接时间。
     if ((this.historyVersions.get(scope) ?? 0) !== historyVersion) this.clearVisit(device);
@@ -158,15 +154,8 @@ export class MobileStore {
     device.sessionPreferences = previous?.sessionPreferences;
     if (device.name === device.id && previous) device.name = previous.name;
     const next = [device, ...old.filter((d: RecentDevice) => d.id !== device.id)].slice(0, 20);
-    try {
-      this.put(`recent:${scope}`, JSON.stringify(next));
-    } catch (error) {
-      if (device.credentialRef) await this.removeSecret(`domain-v1:${scope}:${device.id}:${device.credentialRef}`);
-      throw error as Error;
-    }
-    if (previous?.credentialRef) await this.removeSecret(`domain-v1:${scope}:${device.id}:${previous.credentialRef}`);
+    this.persistRecent(scope, next);
     for (const dropped of old.filter((d: RecentDevice) => !next.some((n: RecentDevice) => n.id === d.id))) {
-      if (dropped.credentialRef) await this.removeSecret(`domain-v1:${scope}:${dropped.id}:${dropped.credentialRef}`);
       await this.removeSecret(`password:${scope}:${dropped.id}`); this.removePreview(dropped.preview);
     }
   }
@@ -175,7 +164,7 @@ export class MobileStore {
     const device = entries.find((d: RecentDevice) => d.id === id);
     if (!device) return false;
     device.sessionPreferences = settings;
-    this.put(`recent:${scope}`, JSON.stringify(entries));
+    this.persistRecent(scope, entries);
     return true;
   }
   metadata(scope: string, id: string, name: string, platform: string): void {
@@ -184,7 +173,7 @@ export class MobileStore {
     if (!device) return;
     if (name && name.trim()) device.name = name.trim();
     device.platform = platform;
-    this.put(`recent:${scope}`, JSON.stringify(entries));
+    this.persistRecent(scope, entries);
   }
   editRecent(scope: string, id: string, alias?: string, groups?: string[]): void {
     const entries = this.recent(scope);
@@ -192,7 +181,7 @@ export class MobileStore {
     if (!device) return;
     if (alias !== undefined) device.alias = alias.trim();
     if (groups !== undefined) device.groups = Array.from(new Set<string>(groups)).sort();
-    this.put(`recent:${scope}`, JSON.stringify(entries));
+    this.persistRecent(scope, entries);
   }
   deleteGroup(scope: string, group: string): void {
     if (!group) return;
@@ -201,13 +190,13 @@ export class MobileStore {
     entries.forEach((device: RecentDevice) => {
       device.groups = device.groups.filter((name: string) => name !== group);
     });
-    this.put(`recent:${scope}`, JSON.stringify(entries));
+    this.persistRecent(scope, entries);
   }
   async delete(scope: string, id: string): Promise<void> {
+    if (!/^[0-9]{9}$/.test(id)) return;
     this.revision(scope, id);
-    const old = this.recent(scope), ref = old.find((d: RecentDevice) => d.id === id)?.credentialRef;
-    this.put(`recent:${scope}`, JSON.stringify(old.filter((d: RecentDevice) => d.id !== id)));
-    if (ref) await this.removeSecret(`domain-v1:${scope}:${id}:${ref}`);
+    const old = this.recent(scope);
+    this.persistRecent(scope, old.filter((d: RecentDevice) => d.id !== id));
     await this.removeSecret(`password:${scope}:${id}`);
     this.removePreview(old.find((d: RecentDevice) => d.id === id)?.preview ?? '');
   }
@@ -261,7 +250,7 @@ export class MobileStore {
       if (!valid() || epoch !== this.previewEpoch || !this.flag('previews') || !this.flag('consent')) return false;
       const entries = this.recent(scope), target = entries.find((d: RecentDevice) => d.id === id); if (!target) return false;
       fs.renameSync(temporary, destination); temporary = ''; target.preview = destination;
-      this.put(`recent:${scope}`, JSON.stringify(entries));
+      this.persistRecent(scope, entries);
       return true;
     } finally {
       if (output) fs.closeSync(output); if (pixel) pixel.release(); packer.release();

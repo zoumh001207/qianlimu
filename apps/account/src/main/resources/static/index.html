@@ -96,7 +96,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
             <path d="m181 106 3 3 6-7" stroke="white" stroke-width="2"/>
           </svg>
         </div>
-        <div class="scene-note"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg><span>登录不会自动授权远控。局域网直连无需登录。</span></div>
+        <div class="scene-note"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg><span>登录后可同步电脑，远程控制仍需单独验证。</span></div>
       </section>
       <section class="login-content" aria-labelledby="login-title">
         <div class="login-heading">
@@ -110,10 +110,10 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
         <p id="wechat-note" role="status"></p>
         <form id="login-form">
           <div id="mail-inputs">
-            <label for="email" id="mail-label">QQ 邮箱</label>
+            <label for="email" id="mail-label">邮箱地址</label>
             <div class="field">
               <svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>
-              <input id="email" type="email" name="email" aria-describedby="email-error" enterkeyhint="next" required maxlength="254" autocomplete="email" placeholder="请输入 QQ 邮箱" spellcheck="false" autocapitalize="none">
+              <input id="email" type="email" name="email" aria-describedby="email-error" enterkeyhint="next" required maxlength="254" autocomplete="email" placeholder="邮箱地址或 QQ 号" spellcheck="false" autocapitalize="none">
             </div>
             <p class="field-error" id="email-error" hidden></p>
             <div class="code-caption">
@@ -128,7 +128,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
             <p class="field-error" id="code-error" hidden></p>
             <div class="delivery-tips" id="delivery-tips" hidden>
               <p id="delivery-copy">核对邮箱地址，再查看收件箱和垃圾邮件。倒计时结束后可以重发，请使用最新一封邮件中的验证码。</p>
-              <p>邮箱验证码只用于登录。请勿填入远控验证码或设备码。</p>
+              <p>邮箱验证码只用于登录。请勿填入访问密码或设备码。</p>
             </div>
           </div>
           <div class="consent">
@@ -281,8 +281,8 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
             <svg class="empty-phone"><use href="#i-phone"/></svg>
           </div>
           <h2>还没有登录设备</h2>
-          <p>打开千里目客户端，使用同一 QQ 邮箱登录。<br>也可以在客户端获取 8 位登录码，在这里核对设备。</p>
-          <button id="empty-add" class="secondary">输入设备码</button>
+          <p>打开千里目客户端，使用同一邮箱登录。<br>也可以在客户端获取 8 位登录码，在这里核对设备。</p>
+          <button id="empty-add" class="secondary">输入 8 位登录码</button>
         </div>
       </section>
       <section id="security" hidden>

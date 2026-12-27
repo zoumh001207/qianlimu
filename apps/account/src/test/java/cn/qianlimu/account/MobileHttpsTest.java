@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:mobile;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
         "qlm.secret=unit-test-only-never-used-in-a-real-environment-04",
-        "qlm.delivery=smtp", "qlm.smtp-host=127.0.0.1", "qlm.smtp-port=1", "qlm.smtp-password=unused",
+        "qlm.delivery=smtp", "qlm.qq-only=false", "qlm.smtp-host=127.0.0.1", "qlm.smtp-port=1", "qlm.smtp-password=unused",
         "qlm.smtp-from=test@example.invalid", "qlm.smtp-user=unused", "qlm.operator=本机联测",
         "qlm.public-contact=test@example.invalid", "qlm.wechat-id=", "qlm.wechat-secret=",
         "server.address=127.0.0.1", "server.ssl.enabled=true", "server.ssl.key-store-type=PKCS12"
@@ -156,7 +156,7 @@ class MobileHttpsTest {
     void signedDesktopPublishesToPhoneAndDesktopAndUnbindingInvalidatesBoth() throws Exception {
         var codes = new java.util.concurrent.LinkedBlockingQueue<String>();
         Mockito.doAnswer(call -> codes.offer(call.getArgument(1)))
-                .when(delivery).deliver(Mockito.eq("hostfixture@qq.com"), Mockito.anyString(), Mockito.eq("login"));
+                .when(delivery).deliver(Mockito.eq("host+fixture@sub.example.org"), Mockito.anyString(), Mockito.eq("login"));
         String classpath = compileClient();
         Process desktop = DesktopHttpsFlow.directory(tls, origin);
         Process phone = null, controller = null;
@@ -172,7 +172,7 @@ class MobileHttpsTest {
             desktopIn.write(code + "\n");
             desktopIn.flush();
             assertThat(desktopOut.readLine()).isEqualTo("joined");
-            var web = accounts.authorize(accounts.login("email", "hostfixture@qq.com", null), true);
+            var web = accounts.authorize(accounts.login("email", "host+fixture@sub.example.org", null), true);
             assertThat(activePlatforms(web)).containsExactly(
                     System.getProperty("os.name").startsWith("Windows") ? "windows" : "linux");
             // 三个客户端各有独立的安装标识、凭据和临时目录。仅在本测试库中跳过再次发信前的冷却。
@@ -235,6 +235,8 @@ class MobileHttpsTest {
         var codes = new java.util.concurrent.LinkedBlockingQueue<String>();
         Mockito.doAnswer(call -> codes.offer(call.getArgument(1)))
                 .when(delivery).deliver(Mockito.eq("phonefixture@qq.com"), Mockito.anyString(), Mockito.eq("login"));
+        Mockito.doThrow(new Problem(503, "mail_failed", "模拟投递失败"))
+                .when(delivery).deliver(Mockito.eq("undelivered@example.org"), Mockito.anyString(), Mockito.eq("login"));
         var phone = start(compileClient(), "mail");
         try (var output = phone.inputReader(StandardCharsets.US_ASCII);
              var input = phone.outputWriter(StandardCharsets.US_ASCII)) {

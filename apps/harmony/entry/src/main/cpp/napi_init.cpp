@@ -19,22 +19,9 @@ napi_value NormalizeProxy(napi_env env, napi_callback_info info) {
   if (url) napi_create_string_utf8(env, url->data(), url->size(), &result);
   return result;
 }
-napi_value DirectEndpoint(napi_env env, napi_callback_info info) {
-  napi_value args[2], result;
-  size_t count = 2, size = 0;
-  bool domain_only = false;
-  char input[261]{};
-  std::string endpoint;
-  if (napi_get_cb_info(env, info, &count, args, nullptr, nullptr) == napi_ok &&
-      count >= 1 &&
-      (count == 1 ||
-       napi_get_value_bool(env, args[1], &domain_only) == napi_ok) &&
-      napi_get_value_string_utf8(env, args[0], nullptr, 0, &size) == napi_ok &&
-      size < sizeof(input) &&
-      napi_get_value_string_utf8(env, args[0], input, sizeof(input), &size) ==
-          napi_ok)
-    endpoint = crossdesk::harmony::MobileDirectEndpoint(
-        std::string(input, size), domain_only);
+napi_value ServerPreset(napi_env env, napi_callback_info) {
+  napi_value result;
+  const auto endpoint = crossdesk::harmony::MobileServerPreset();
   napi_create_string_utf8(env, endpoint.data(), endpoint.size(), &result);
   return result;
 }
@@ -113,7 +100,7 @@ napi_value CursorPixels(napi_env env, napi_callback_info) {
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor properties[] = {
     {"mobileNormalizeProxy", nullptr, NormalizeProxy, nullptr, nullptr, nullptr, napi_default, nullptr},
-    {"mobileDirectEndpoint", nullptr, DirectEndpoint, nullptr, nullptr, nullptr, napi_default, nullptr},
+    {"mobileServerPreset", nullptr, ServerPreset, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileGenerateTrustKey", nullptr, TrustKey, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileTrustInfo", nullptr, TrustInfo, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"mobileDiagnosticReport", nullptr, DiagnosticReport, nullptr, nullptr, nullptr, napi_default, nullptr},

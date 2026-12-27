@@ -535,28 +535,23 @@ int RunCaptureMode(
     window->window().set_size(size);
   }
   // Workbench states use the same rendered components and demo-only data.
-  if (options.page.starts_with("main-lan")) {
+  if (options.page.starts_with("main-code")) {
     // 只向界面注入示例数据，截图过程不读取本机配置，也不建立连接。
-    window->set_ip_direct_enabled(true);
-    window->set_id_connections_blocked(true);
-    window->set_lan_mode(true);
-    const auto sample_addresses = std::make_shared<slint::VectorModel<slint::SharedString>>(
-        std::vector<slint::SharedString>{"192.168.1.36", "10.0.0.12"});
-    window->set_lan_interfaces(sample_addresses);
-    window->set_lan_interface_labels(sample_addresses);
-    window->set_lan_listener_ip("192.168.1.36");
-    window->set_lan_listener_port("52888");
-    window->set_lan_local_port("52888");
-    window->set_lan_listening(true);
-    window->set_lan_new_password("123456");
-    window->set_signal_connected(false);
+    window->set_self_hosted_enabled(true);
+    window->set_can_change_ip_only(true);
+    window->set_server_host("rtc.example.test");
+    window->set_server_port("19099");
+    window->set_id_connections_blocked(options.page == "main-code-setup");
+    window->set_signal_connected(!window->get_id_connections_blocked());
+    window->set_local_id("862 459 731");
+    window->set_local_password("426835");
 #ifdef CROSSDESK_VERSION
     window->set_current_version(CROSSDESK_VERSION);
 #endif
     window->set_remote_id_input("");
     window->set_connection_input_error("");
     std::vector<crossdesk::ui::RecentConnection> devices;
-    if (options.page.starts_with("main-lan-workspace")) {
+    if (options.page.starts_with("main-code-workspace")) {
       window->set_display_width(1440);
       window->set_display_height(900);
       window->set_usable_width(1440);
@@ -596,77 +591,71 @@ int RunCaptureMode(
           window->set_computer_publishing(true);
           window->set_computer_network(true);
           window->set_id_connections_blocked(false);
-          window->set_lan_mode(false);
           window->set_signal_connected(true);
         }
       }
     }
-    if (options.page.starts_with("main-lan-account")) {
-      window->set_account_advanced(!options.page.starts_with("main-lan-account-email"));
+    if (options.page.starts_with("main-code-account")) {
+      window->set_account_advanced(!options.page.starts_with("main-code-account-email"));
       window->set_account_open(true);
-      window->set_account_origin(options.page.starts_with("main-lan-account-email") ?
+      window->set_account_origin(options.page.starts_with("main-code-account-email") ?
           "https://qlm.zoumh.com" : "http://127.0.0.1:18581");
-      if (options.page == "main-lan-account-email-sent") {
+      if (options.page == "main-code-account-email-sent") {
         window->set_account_stage(15);
         window->set_account_email_ready(true);
         window->set_account_email_input("12345678@qq.com");
         window->set_account_resend_after(47);
       }
-      if (options.page == "main-lan-account-checked" || options.page == "main-lan-account-qq" ||
-          options.page == "main-lan-account-disabled" || options.page == "main-lan-account-edited") {
+      if (options.page == "main-code-account-checked" || options.page == "main-code-account-qq" ||
+          options.page == "main-code-account-disabled" || options.page == "main-code-account-edited") {
         window->set_account_checked_origin("http://127.0.0.1:18581");
-        window->set_account_methods(options.page == "main-lan-account-qq" ? 6 :
-                                    options.page == "main-lan-account-disabled" ? 7 : 1);
-        if (options.page == "main-lan-account-edited") window->set_account_origin("https://example.test");
-      } else if (options.page == "main-lan-account-wait" || options.page == "main-lan-account-slow") {
+        window->set_account_methods(options.page == "main-code-account-qq" ? 6 :
+                                    options.page == "main-code-account-disabled" ? 7 : 1);
+        if (options.page == "main-code-account-edited") window->set_account_origin("https://example.test");
+      } else if (options.page == "main-code-account-wait" || options.page == "main-code-account-slow") {
         window->set_account_stage(2);
-        window->set_account_slowed(options.page == "main-lan-account-slow");
+        window->set_account_slowed(options.page == "main-code-account-slow");
         window->set_account_code("QJHF-3BC9");
         window->set_account_device_label("Studio PC");
         window->set_account_remaining("04:56");
-      } else if (options.page == "main-lan-account-named") {
+      } else if (options.page == "main-code-account-named") {
         window->set_account_label_input("书房电脑");
-      } else if (options.page == "main-lan-account-name-error") {
+      } else if (options.page == "main-code-account-name-error") {
         window->set_account_label_input("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
         window->set_account_stage(14);
-      } else if (options.page == "main-lan-account-ready") {
+      } else if (options.page == "main-code-account-ready") {
         window->set_account_stage(3);
         window->set_account_nickname("一川");
         window->set_account_device_label("书房电脑");
         window->set_account_user_id("QM72XWV49F");
         window->set_account_until("2026-12-20 08:30");
-      } else if (options.page == "main-lan-account-confirming") {
+      } else if (options.page == "main-code-account-confirming") {
         window->set_account_stage(9);
         window->set_account_confirming(true);
         window->set_account_remaining("01:42");
-      } else if (options.page == "main-lan-account-capacity") {
+      } else if (options.page == "main-code-account-capacity") {
         window->set_account_stage(13);
-      } else if (options.page == "main-lan-account-error") {
+      } else if (options.page == "main-code-account-error") {
         window->set_account_stage(4);
       }
-    } else if (options.page == "main-lan-recent" || options.page == "main-lan-workspace" ||
+    } else if (options.page == "main-code-recent" || options.page == "main-code-workspace" ||
                options.page.ends_with("-history")) {
       const char *names[] = {"Office PC", "Studio Mac", "Home Linux"};
       const char *platforms[] = {"windows", "macos", "linux"};
       for (int index = 0; index < 3; ++index) {
         crossdesk::ui::RecentConnection device{};
-        const std::string endpoint = "192.168.1." + std::to_string(120 + index) + ":52888";
-        device.lan = true;
-        device.endpoint = endpoint.c_str();
-        device.remote_id = device.endpoint;
+        device.remote_id = slint::SharedString(std::to_string(123456780 + index));
+        device.formatted_id = slint::SharedString("123 456 " + std::to_string(780 + index));
         device.host_name = device.display_name = names[index];
         device.favorite = index == 0;
         device.last_connected = index == 0 ? "2026-12-15 12:50" : index == 1 ? "2026-12-14 16:27" : "2026-12-12 19:28";
         device.platform = platforms[index];
         devices.push_back(std::move(device));
       }
-    } else if (options.page == "main-lan-error") {
-      window->set_remote_id_input("192.168.1.120:65536");
-      window->on_lan_prepare_connect([](slint::SharedString, bool) {
-        return slint::SharedString("Invalid LAN port");
-      });
-      window->invoke_request_lan_connection(window->get_remote_id_input(), "", false, false);
-    } else if (options.page == "main-lan-incoming") {
+    } else if (options.page == "main-code-error") {
+      window->set_remote_id_input("123 456");
+      window->set_connection_input_error("请输入对方的 9 位设备码");
+    } else if (options.page == "main-code-incoming") {
       window->set_recent_incoming(true);
     }
     window->set_recent_connections(
@@ -850,12 +839,12 @@ int RunCaptureMode(
                                     options.page.rfind("settings", 0) == 0 ? 350 : 150), [&] {
         snapshot_written = (!options.page.ends_with("-join") || window->get_computer_editing() == 1) &&
             WriteWindowSnapshot(*capture_window, options.snapshot_path.c_str(),
-                                options.page.starts_with("main-lan")
+                                options.page.starts_with("main-code")
                                     ? window->get_minimum_window_height() : 0,
-                                options.page.starts_with("main-lan-account")
+                                options.page.starts_with("main-code-account")
                                     ? window->get_account_stage() : -1,
                                 window->get_spacious_workspace(),
-                                options.page.starts_with("main-lan-account-email"),
+                                options.page.starts_with("main-code-account-email"),
                                 window->get_work_page(), window->get_computer_editing() != 0);
         slint::quit_event_loop();
       });
@@ -1076,34 +1065,17 @@ bool VerifyWorkbenchActions() {
 
   // 别名和账号弹窗的独立键盘操作由有渲染帧的弹窗测试核对。
 
-  // 在仅直连模式下验证输入框、清空动作及回车路由，不发起真实连接。
+  // 暂停状态下清空输入框、回车都不能发起连接或重新启用网络。
   crossdesk::ui_localization::ApplyMainWindowStrings(window, 1);
-  window->set_ip_direct_enabled(true);
   window->set_id_connections_blocked(true);
-  window->set_lan_mode(true);
-  window->set_remote_id_input("192.168.0.30");
-  window->set_connection_input_error("Invalid LAN endpoint");
+  window->set_remote_id_input("123 456");
+  window->set_connection_input_error("请输入完整设备码");
   click(649, kHomeCardsY + 76);
-  if (!window->get_remote_id_input().empty() || !window->get_connection_input_error().empty()) {
-    std::cerr << "LAN address reset failed\n";
-    return false;
-  }
-  std::string prepared;
-  window->on_lan_prepare_connect([&](slint::SharedString address, bool) {
-    prepared = std::string(address);
-    return slint::SharedString("Invalid LAN endpoint");
-  });
-  type("192.168.0.5:52888\n");
-  if (prepared != "192.168.0.5:52888" || connections != 2 ||
-      window->get_connection_input_error().empty()) {
-    std::cerr << "LAN submission failed: address=" << prepared
-              << ", input=" << std::string(window->get_remote_id_input())
-              << ", ID requests=" << connections << ", error="
-              << std::string(window->get_connection_input_error()) << '\n';
-    return false;
-  }
-
-  window->set_lan_mode(false);
+  if (!window->get_remote_id_input().empty() || !window->get_connection_input_error().empty())
+    return failed("清空设备码");
+  type("123456789\n");
+  if (connections != 2 || window->get_connection_input_error().empty())
+    return failed("暂停时不得通过回车连接");
   window->set_id_connections_blocked(false);
   window->set_connection_input_error("");
   bool added = false;
@@ -1179,11 +1151,11 @@ int main() {
   window->set_connection_dialog_open(true);
   window->set_connection_password_required(true);
   window->set_custom_titlebar(true);
-  // 局域网和接管媒体传输的代理不应提供一个实际不会生效的传输选择。
+  // 暂停设备码和接管媒体传输的代理不应提供无效的传输选项。
   window->set_network_mode_index(1);
   window->set_force_relay_enabled(true);
   assert(!window->get_relay_transport_visible());
-  window->set_network_mode_index(2);
+  window->set_network_mode_index(0);
   assert(window->get_relay_transport_visible());
   window->set_relay_transport_index(1);
   for (int proxy : {1, 2, 3, 0}) {

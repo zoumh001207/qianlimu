@@ -204,7 +204,24 @@ public final class MobileAccountClientTest {
         if ("mail".equals(args[1]) || "directory".equals(args[1])) {
             check(MobileAccountClient.mailbox("1234567").equals("1234567@qq.com"));
             fails(0, () -> MobileAccountClient.mailbox("abc@other.example"));
-            String address = "directory".equals(args[1]) ? "hostfixture@qq.com" : "phonefixture@qq.com";
+            check(MobileAccountClient.mailbox(" Studio+one@Sub.Example.ORG ").equals("studio+one@sub.example.org"));
+            check(MobileAccountClient.mailbox("a@163.com").equals("a@163.com"));
+            check(MobileAccountClient.mailbox("demo@qianlimu.test").equals("demo@qianlimu.test"));
+            for (var invalid : List.of("a..b@host.org", "a@host-.org", "a@host", "a@host.invalid", "a@host.test",
+                    "a@@host.org", "a@host.org\r\n", "a".repeat(65) + "@host.org")) {
+                fails(0, () -> MobileAccountClient.mailbox(invalid));
+            }
+            if ("mail".equals(args[1])) {
+                // 本机模拟投递失败，移动端应读取等待时间并允许给另一个地址申请。
+                try {
+                    client.requestCode("undelivered@example.org", INSTALLATION);
+                    throw new AssertionError("投递失败却获得了成功回执");
+                } catch (MobileAccountClient.Failure failure) {
+                    check(failure.status == 503 && failure.mailIssue == MobileAccountClient.MailIssue.DELIVERY_FAILED);
+                    check(failure.retryAfter > 0 && failure.retryAfter <= 60);
+                }
+            }
+            String address = "directory".equals(args[1]) ? "host+fixture@sub.example.org" : "phonefixture@qq.com";
             var request = client.requestCode(address, INSTALLATION);
             check(!request.toString().contains(address));
             check(request.retryAfter() > 0 && request.expiresIn() == 300);
@@ -239,7 +256,7 @@ public final class MobileAccountClientTest {
         check("trusted".equals(args[1]));
         methods(origin);
         boundary(origin);
-        check(client.checkService() == MobileAccountClient.LoginMethods.QQ);
+        check(client.checkService() == MobileAccountClient.LoginMethods.EMAIL);
         var abandoned = client.start(INSTALLATION);
         client.cancel(abandoned.ticket());
         fails(404, () -> client.poll(abandoned.ticket()));

@@ -881,7 +881,9 @@ int GuiRuntime::ConnectTo(const std::string& remote_id, const char* password,
                           bool remember_password, bool bypass_presence_check,
                           RemoteSession::StartMode mode) {
   const bool background = mode.background;
-  if (!IdConnectionsAllowed()) return -1;
+  // 重连、设备墙和无人值守请求也必须经过设备码校验，不能从旧记录恢复地址连接。
+  if (!IdConnectionsAllowed() || remote_id.size() != 9 ||
+      remote_id.find_first_not_of("0123456789") != std::string::npos || remote_id == client_id_) return -1;
   const auto stale = FindRemoteSession(remote_id);
   if (background) {
     // A wall request can create the shared peer while a foreground request

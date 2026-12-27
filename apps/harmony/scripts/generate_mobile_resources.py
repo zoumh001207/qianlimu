@@ -6,7 +6,6 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import subprocess
 import shutil
 
 APP = Path(__file__).resolve().parents[1]
@@ -14,14 +13,15 @@ ROOT = APP.parents[1]
 OUTPUT = APP / 'entry/src/main/resources/rawfile'
 
 
-def git(*args, cwd=ROOT):
-    return subprocess.check_output(['git', *args], cwd=cwd, text=True).strip()
-
-
-def main(output=OUTPUT):
+def notices_module():
     spec = importlib.util.spec_from_file_location('android_notices', ROOT / 'apps/android/scripts/generate_notices.py')
     android = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(android)
+    return android
+
+
+def main(output=OUTPUT):
+    android = notices_module()
     catalog = json.loads((ROOT / 'apps/ios/CrossDeskMobile/Resources/ThirdPartyLicenses.json').read_text())
     components = [dict(c) for c in catalog['components'] if c['id'] in android.COMPONENTS | {'crossdesk'}]
     additions = json.loads((ROOT / 'apps/android/licenses/additional-notices.json').read_text())
@@ -30,8 +30,8 @@ def main(output=OUTPUT):
     components.append({'id': 'ohos-llvm', 'name': 'HarmonyOS LLVM runtime', 'license': 'Apache-2.0 WITH LLVM-exception',
         'version': 'SDK bundled', 'sourceURL': 'https://gitee.com/openharmony/third_party_llvm-project',
         'documents': [{'title': 'LLVM NOTICE', 'text': (native / 'llvm/NOTICE').read_text()}]})
-    revision = git('rev-parse', 'HEAD')
-    mini = git('rev-parse', 'HEAD', cwd=ROOT / 'deps/submodules/minirtc')
+    # 移动端共用同一份基线校验，无 Git 目录的本地快照始终标记为有改动。
+    revision, mini, snapshot = android.source_revisions()
     source = f'https://github.com/zoumh001207/qianlimu/tree/{revision}'
     notice = ('QianLiMu HarmonyOS is based on CrossDesk and is GPL-3.0-only; MiniRTC is LGPL-3.0-only. Other components retain their licenses.\n'
               'You may modify, rebuild and relink these libraries, then install a HAP signed with your own HarmonyOS key.\n'
@@ -70,7 +70,8 @@ def main(output=OUTPUT):
         asset = f'about/build/{i}.txt'; target = output / asset; target.parent.mkdir(parents=True, exist_ok=True); target.write_text(path.read_text())
         documents.append({'title': title, 'asset': asset})
     (output / 'SourceMetadata.json').write_text(json.dumps({'revision': revision, 'miniRTCRevision': mini, 'sourceURL': source,
-        'isModified': bool(git('status', '--porcelain', '--untracked-files=normal')), 'buildDocuments': documents}, ensure_ascii=False, indent=2)+'\n')
+        'isModified': snapshot or bool(android.git('status', '--porcelain', '--untracked-files=normal')),
+        'buildDocuments': documents}, ensure_ascii=False, indent=2)+'\n')
 
 
 if __name__ == '__main__':

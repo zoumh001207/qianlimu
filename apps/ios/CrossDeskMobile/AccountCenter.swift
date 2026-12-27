@@ -4,6 +4,9 @@ struct AccountCenter: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var account: AccountSession
     @Environment(\.scenePhase) private var phase
+    @ObservedObject var session: RemoteSessionModel
+    let onResolved: (String, AccountDirectory.Item) -> Void
+    @State private var pendingComputer: AccountDirectory.Item?
     @FocusState private var focus: Field?
     private enum Field { case address, code }
 
@@ -48,8 +51,24 @@ struct AccountCenter: View {
         .foregroundStyle(WorkspaceStyle.ink)
         .onAppear { account.open() }
         .onDisappear { account.close() }
+        .alert(NSLocalizedString("启用设备码", comment: ""), isPresented: Binding(
+            get: { pendingComputer != nil },
+            set: { if !$0 { pendingComputer = nil } }
+        ), presenting: pendingComputer) { item in
+            Button(NSLocalizedString("取消", comment: ""), role: .cancel) { pendingComputer = nil }
+            Button(NSLocalizedString("启用设备码", comment: "")) {
+                pendingComputer = nil
+                guard phase == .active, session.customServer == nil, account.activeAccount != nil,
+                      account.computers?.contains(item) == true, item.available(at: .now) else { return }
+                session.enableDeviceCode()
+                resolve(item)
+            }
+        } message: { _ in
+            Text(NSLocalizedString("启用后将连接千里目服务。连接电脑仍需对方的访问密码。", comment: ""))
+        }
+        .onValueChange(of: phase) { next in if next != .active { pendingComputer = nil } }
         .onValueChange(of: account.focusCode) { _ in focus = .code }
-        .onValueChange(of: account.profile?.userId) { _ in focus = nil }
+        .onValueChange(of: account.profile?.userId) { _ in focus = nil; pendingComputer = nil }
         .task(id: phase) {
             guard phase == .active else { return }
             while !Task.isCancelled {
@@ -67,14 +86,14 @@ struct AccountCenter: View {
             HStack(spacing: 12) {
                 Image("WorkspaceLogo").resizable().frame(width: 40, height: 40)
                     .clipShape(RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
-                Text(NSLocalizedString("QQ 邮箱登录", comment: ""))
+                Text(NSLocalizedString("邮箱登录", comment: ""))
                     .font(.title2.bold()).accessibilityAddTraits(.isHeader)
             }
-            Text(NSLocalizedString("首次登录自动注册。用同一账号查看电脑，局域网直连无需登录。", comment: ""))
+            Text(NSLocalizedString("首次登录自动注册。登录后可以查看我的电脑，使用设备码连接无需登录。", comment: ""))
                 .font(.subheadline).foregroundStyle(WorkspaceStyle.secondary).lineSpacing(4)
             VStack(alignment: .leading, spacing: 8) {
-                Text(NSLocalizedString("QQ 邮箱", comment: "")).font(.subheadline.bold())
-                TextField(NSLocalizedString("QQ 号或 QQ 邮箱", comment: ""), text: address)
+                Text(NSLocalizedString("邮箱地址", comment: "")).font(.subheadline.bold())
+                TextField(NSLocalizedString("邮箱地址或 QQ 号", comment: ""), text: address)
                     .textContentType(.emailAddress).keyboardType(.emailAddress)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .submitLabel(.next).focused($focus, equals: .address)
@@ -184,6 +203,16 @@ struct AccountCenter: View {
         }.font(.footnote).foregroundStyle(WorkspaceStyle.blue)
     }
 
+    private var canEnable: Bool { session.customServer == nil && SignalServerConfiguration.preset != nil }
+
+    private func resolve(_ item: AccountDirectory.Item) {
+        account.resolve(item, allowed: {
+            session.usesOfficialService && session.canStartConnection
+        }) { peer in
+            onResolved(peer, item)
+        }
+    }
+
     private var errorMessage: some View {
         Text(NSLocalizedString(account.message, comment: ""))
             .font(.subheadline).foregroundStyle(Color(red: 0.68, green: 0.16, blue: 0.11))
@@ -222,6 +251,9 @@ struct AccountCenter: View {
                 if computers.isEmpty {
                     Text(NSLocalizedString("在目标电脑上用同一账号登录，选择「加入我的电脑」。", comment: ""))
                         .font(.subheadline).foregroundStyle(WorkspaceStyle.secondary).padding(.vertical, 14)
+                } else if !session.usesOfficialService && !canEnable {
+                    Text(NSLocalizedString("账号设备仅支持千里目连接服务。请在设置中切换服务后重试。", comment: ""))
+                        .font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
                 }
                 ForEach(computers) { item in
                     let state = item.status(at: account.now)
@@ -229,11 +261,27 @@ struct AccountCenter: View {
                         Image(systemName: "desktopcomputer").foregroundStyle(WorkspaceStyle.blue)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: item.label).font(.body.weight(.medium))
-                            Text(verbatim: item.platform).font(.caption).foregroundStyle(WorkspaceStyle.secondary)
+                            HStack(spacing: 6) {
+                                Text(verbatim: item.platform).foregroundStyle(WorkspaceStyle.secondary)
+                                Text(NSLocalizedString(state, comment: "")).bold()
+                                    .foregroundStyle(item.available(at: account.now) ?
+                                        Color(red: 0.03, green: 0.42, blue: 0.32) : WorkspaceStyle.secondary)
+                            }
+                            .font(.caption)
                         }
                         Spacer()
-                        Text(NSLocalizedString(state, comment: "")).font(.caption.bold())
-                            .foregroundStyle(state == "在线" ? Color(red: 0.03, green: 0.42, blue: 0.32) : WorkspaceStyle.secondary)
+                        if item.available(at: account.now) && (session.usesOfficialService || canEnable) {
+                            Button {
+                                if canEnable { pendingComputer = item } else { resolve(item) }
+                            } label: {
+                                Text(NSLocalizedString("连接", comment: "")).font(.subheadline.bold())
+                                    .frame(minWidth: 56, minHeight: 44).padding(.horizontal, 8)
+                                    .foregroundStyle(WorkspaceStyle.blue)
+                                    .background(WorkspaceStyle.blue.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                            }
+                            .accessibilityHint(Text(verbatim: item.label))
+                            .disabled(account.busy || account.limited || !session.canStartConnection || phase != .active)
+                        }
                     }
                     .padding(.horizontal, 14).frame(minHeight: 66)
                     .background(.white, in: RoundedRectangle(cornerRadius: 12))

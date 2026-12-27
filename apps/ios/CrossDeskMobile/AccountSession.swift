@@ -3,7 +3,7 @@ import Foundation
 
 @MainActor
 final class AccountSession: ObservableObject {
-    enum Operation { case sending, verifying, refreshing }
+    enum Operation { case sending, verifying, refreshing, resolving }
     typealias Moment = ContinuousClock.Instant
     private struct Sent {
         let agreement: String
@@ -47,6 +47,10 @@ final class AccountSession: ObservableObject {
     private var canRequest: Bool { consent && foreground && visible && operation == nil }
     private var receipt: Sent? { receipts[AccountInput.mailbox(email) ?? ""] }
     var busy: Bool { operation != nil }
+    var activeAccount: String? {
+        guard consent, foreground, token != nil, let expires, expires > .now else { return nil }
+        return profile?.userId
+    }
     var hasCode: Bool { remaining > 0 }
     var limited: Bool { seconds(to: limitedUntil) > 0 }
     var retry: Int { max(seconds(to: receipt?.resendAt), seconds(to: limitedUntil)) }
@@ -73,6 +77,7 @@ final class AccountSession: ObservableObject {
     func setEnvironment(consent accepted: Bool, active: Bool) {
         let returned = !foreground && active
         foreground = active
+        if !active { cancelResolution() }
         if consent && !accepted {
             consentVersion += 1
             invalidate()
@@ -93,6 +98,7 @@ final class AccountSession: ObservableObject {
     }
 
     func close() {
+        cancelResolution()
         visible = false
         generation += 1
         operation = nil
@@ -126,7 +132,7 @@ final class AccountSession: ObservableObject {
     }
 
     func editAddress(_ value: String) {
-        guard !busy, value != email, value.utf8.count <= 128 else { return }
+        guard !busy, value != email else { return }
         email = AccountInput.normalize(value)
         code = ""
         agreed = false
@@ -161,12 +167,13 @@ final class AccountSession: ObservableObject {
         tick()
         guard canRequest, retry == 0, profile == nil else { return }
         guard let address = AccountInput.mailbox(email) else {
-            message = "请输入 QQ 号或 QQ 邮箱"
+            message = "请输入有效的邮箱地址或 QQ 号。"
             return
         }
         email = address
         receipts[address] = nil
         code = ""
+        agreed = false
         let attempt = start(.sending)
         let fields = ["email": address, "platform": "ios", "installation": installation]
         let started = now
@@ -182,7 +189,6 @@ final class AccountSession: ObservableObject {
                 receipts[address] = Sent(agreement: receipt.agreement,
                     resendAt: now.advanced(by: .seconds(receipt.retryAfter)),
                     expiresAt: started.advanced(by: .seconds(receipt.expiresIn)))
-                agreed = false
                 focusCode += 1
             } catch { fail(error, attempt: attempt) }
         }
@@ -191,7 +197,7 @@ final class AccountSession: ObservableObject {
     func signIn() {
         tick()
         guard canRequest, !limited, profile == nil else { return }
-        guard let address = AccountInput.mailbox(email) else { message = "请输入 QQ 号或 QQ 邮箱"; return }
+        guard let address = AccountInput.mailbox(email) else { message = "请输入有效的邮箱地址或 QQ 号。"; return }
         guard let sent = receipt, !sent.agreement.isEmpty, sent.expiresAt > now else {
             message = "请为这个邮箱重新获取验证码"
             return
@@ -273,15 +279,72 @@ final class AccountSession: ObservableObject {
         }
     }
 
+    private func cancelResolution() {
+        guard operation == .resolving else { return }
+        generation += 1
+        request?.cancel()
+        request = nil
+        operation = nil
+    }
+
+    // 点击和收到响应时都要检查当前目录、登录会话及连接服务，避免把账号设备交给自建服务。
+    func resolve(_ item: AccountDirectory.Item, allowed: @escaping @MainActor () -> Bool,
+                 selected: @escaping @MainActor (String) -> Void) {
+        guard canRequest, !limited, let token, let owner = activeAccount,
+              computers?.contains(item) == true, allowed() else { return }
+        guard item.available(at: .now) else {
+            message = "无法确认电脑在线，请刷新后重试。"
+            return
+        }
+        let attempt = start(.resolving)
+        request = Task {
+            defer { if generation == attempt { operation = nil } }
+            do {
+                guard generation == attempt, activeAccount == owner, allowed() else { return }
+                guard item.available(at: .now) else { throw AccountFailure(409) }
+                let body = try await service.request(.resolve, fields: ["id": item.id], token: token)
+                guard generation == attempt, activeAccount == owner, allowed(),
+                      computers?.contains(item) == true else { return }
+                let target = try JSONDecoder().decode(AccountTarget.self, from: body)
+                guard item.available(at: .now), target.valid else { throw AccountFailure(409) }
+                selected(target.peer)
+            } catch { fail(error, attempt: attempt) }
+        }
+    }
+
     private func fail(_ error: Error, attempt: Int) {
         guard generation == attempt else { return }
         let failure = error as? AccountFailure ?? AccountFailure()
+        if operation == .resolving && [400, 403, 404, 409].contains(failure.status) {
+            message = "无法确认电脑在线，请刷新后重试。"
+            return
+        }
         if operation == .refreshing { computers = nil }
+        if operation == .sending {
+            if failure.mailIssue == .qqOnly {
+                message = "此服务仅支持 QQ 邮箱，请输入 QQ 号或 QQ 邮箱。"
+                return
+            }
+            if failure.mailIssue == .deliveryFailed {
+                if let address = AccountInput.mailbox(email), failure.retryAfter > 0 {
+                    now = .now
+                    receipts[address] = Sent(agreement: "", resendAt: now.advanced(by: .seconds(failure.retryAfter)),
+                                             expiresAt: now)
+                }
+                message = "验证码邮件投递失败，请稍后重新获取。"
+                return
+            }
+            if [408, 502, 504, 524].contains(failure.status) || (error as? URLError)?.code == .timedOut {
+                message = "无法确认验证码是否发出，请稍后重试。"
+                return
+            }
+        }
         if failure.retryAfter > 0 || failure.status == 429 {
             limitedUntil = ContinuousClock.now.advanced(by: .seconds(failure.retryAfter > 0 ? failure.retryAfter : 60))
         }
         switch failure.status {
-        case 400: message = "请核对邮箱和验证码，过期后请重新获取。"
+        case 400: message = operation == .sending ? "请核对邮箱地址和当前服务支持的邮箱类型。"
+            : "请核对邮箱和验证码，过期后请重新获取。"
         case 401, 403: invalidate("登录状态已失效，请重新连接。")
         case 409: message = "设备数量已达上限。请先在账号中心移除不用的设备。"
         case 429: message = "请求过于频繁，请稍后再试。"

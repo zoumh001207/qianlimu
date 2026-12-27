@@ -124,7 +124,17 @@ inline int ApplyMainWindowStrings(
   workspace.set_start_link(Text(localization::Literal("发起连接", language)));
   workspace.set_all_devices(Text(localization::Literal("全部设备", language)));
   workspace.set_device_code(Text(localization::Literal("本机设备码", language)));
-  workspace.set_enter_code(Text(localization::Literal("请输入对方的设备码", language)));
+  workspace.set_enter_code(Text(localization::Literal("输入对方的 9 位设备码", language)));
+  workspace.set_enable_code(Text(localization::Literal("启用设备码", language)));
+  workspace.set_connect_service(Text(localization::Literal("联网获取设备码", language)));
+  workspace.set_setup_hint(Text(localization::Literal("启用后可连接其他设备。对方访问本机时，仍需验证访问密码。", language)));
+  workspace.set_setup_server(Text(localization::Literal("设置连接服务", language)));
+  workspace.set_setup_custom(Text(localization::Literal("请先配置可信的连接服务，再启用设备码。", language)));
+  workspace.set_pause_code(Text(localization::Literal("暂停设备码连接", language)));
+  workspace.set_mode_hint(Text(localization::Literal("暂停后本机无法发起或接受设备码连接。", language)));
+  workspace.set_code_first(Text(localization::Literal("请先启用设备码，再发起连接。", language)));
+  workspace.set_code_paused(Text(localization::Literal("未启用设备码", language)));
+  workspace.set_history_hint(Text(localization::Literal("成功连接后，可在这里快速重连。", language)));
   workspace.set_account_devices(Text(localization::Literal("我的电脑", language)));
   workspace.set_add_device(Text(localization::Literal("添加设备", language)));
   workspace.set_search_devices(Text(localization::Literal("搜索设备", language)));
@@ -132,16 +142,19 @@ inline int ApplyMainWindowStrings(
   workspace.set_no_records(Text(localization::Literal("暂无近期连接", language)));
   workspace.set_only_view(Text(localization::Literal("仅观看", language)));
   workspace.set_account(Text(localization::Literal("登录账号", language)));
-  workspace.set_qq_login(Text(localization::Literal("QQ 邮箱登录", language)));
-  workspace.set_qq_intro(Text(localization::Literal("首次登录自动注册。登录后可同步电脑，远程控制仍需单独验证。", language)));
-  workspace.set_qq_label(Text(localization::Literal("QQ 邮箱", language)));
-  workspace.set_mail_placeholder(Text(localization::Literal("QQ 号或 QQ 邮箱", language)));
+  workspace.set_mail_login(Text(localization::Literal("邮箱登录", language)));
+  workspace.set_mail_intro(Text(localization::Literal("首次登录自动注册。登录后可同步电脑，远程控制仍需单独验证。", language)));
+  workspace.set_mail_label(Text(localization::Literal("邮箱地址", language)));
+  workspace.set_mail_placeholder(Text(localization::Literal("邮箱地址或 QQ 号", language)));
   workspace.set_mail_code(Text(localization::Literal("邮箱验证码", language)));
   workspace.set_six_digits(Text(localization::Literal("6 位验证码", language)));
   workspace.set_send(Text(localization::Literal("获取验证码", language)));
   workspace.set_resent(Text(localization::Literal("重新发送", language)));
   workspace.set_sent(Text(localization::Literal("验证码已发出，请在 5 分钟内输入。", language)));
-  workspace.set_invalid_mail(Text(localization::Literal("请填写正确的 QQ 号或 QQ 邮箱。", language)));
+  workspace.set_mail_failed(Text(localization::Literal("验证码邮件投递失败，请稍后重新获取。", language)));
+  workspace.set_mail_unconfirmed(Text(localization::Literal("无法确认验证码是否发出，请稍后重试。", language)));
+  workspace.set_invalid_mail(Text(localization::Literal("请输入有效的邮箱地址或 QQ 号。", language)));
+  workspace.set_mail_rejected(Text(localization::Literal("此服务仅支持 QQ 邮箱，请输入 QQ 号或 QQ 邮箱。", language)));
   workspace.set_invalid_code(Text(localization::Literal("请核对邮箱和验证码，过期后请重新获取。", language)));
   workspace.set_agreement(Text(localization::Literal("我已阅读并同意", language)));
   workspace.set_accept(Text(localization::Literal("请先阅读并同意用户协议和隐私政策。", language)));
@@ -173,7 +186,6 @@ inline int ApplyMainWindowStrings(
   workspace.set_online(Text(localization::Literal("在线", language)));
   workspace.set_offline(Text(localization::Literal("离线", language)));
   workspace.set_paused(Text(localization::Literal("已暂停协助", language)));
-  workspace.set_lan_only(Text(localization::Literal("仅局域网", language)));
   workspace.set_connecting(Text(localization::Literal("正在连接", language)));
   workspace.set_checking(Text(localization::Literal("在线状态待核验", language)));
   workspace.set_updated(Text(localization::Literal("上次更新", language)));
@@ -192,7 +204,7 @@ inline int ApplyMainWindowStrings(
   workspace.set_cancel(Text(localization::Literal("取消", language)));
   workspace.set_confirm(Text(localization::Literal("确认移除", language)));
   workspace.set_pc_name(Text(localization::Literal("例如，家里电脑", language)));
-  workspace.set_id_needed(Text(localization::Literal("使用账号连接需要在两端启用千里目 ID 服务。局域网可直接输入 IP。", language)));
+  workspace.set_id_needed(Text(localization::Literal("请在两台设备上启用千里目设备码，再连接我的电脑。", language)));
   workspace.set_sync_info(Text(localization::Literal("选择在线电脑后仍需验证远控密码。", language)));
   workspace.set_settings(Text(localization::Literal("设置", language)));
   workspace.set_all_label(Text(localization::Literal("全部", language)));
@@ -265,7 +277,6 @@ inline int ApplyMainWindowStrings(
   strings.set_self_hosted_required(Text(localization::self_hosted_required[language]));
   strings.set_local_desktop(Text(localization::local_desktop[language]));
   strings.set_remote_desktop(Text(localization::remote_desktop[language]));
-  strings.set_lan_direct(Text(localization::lan_direct[language]));
   strings.set_account_center(Text(localization::account_center[language]));
   strings.set_account_intro(Text(localization::account_intro[language]));
   strings.set_account_get_code(Text(localization::account_get_code[language]));
@@ -299,7 +310,6 @@ inline int ApplyMainWindowStrings(
   strings.set_account_label_hint(Text(localization::account_label_hint[language]));
   strings.set_account_label_invalid(Text(localization::account_label_invalid[language]));
   strings.set_account_code(Text(localization::account_code[language]));
-  strings.set_lan_share_hint(Text(localization::lan_share_hint[language]));
   strings.set_clear_address(Text(localization::clear_address[language]));
   strings.set_view_only(Text(localization::Literal("仅观看", language)));
   strings.set_recent_connections(

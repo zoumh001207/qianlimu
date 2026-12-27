@@ -540,15 +540,10 @@ std::string FormatPeerId(const char* id) {
 }
 
 std::string FormatRemotePeerIdInput(std::string_view input) {
+  // 格式化只处理分组。含点号、域名或多余数字的文本保留原样，不能截成另一台电脑的设备码。
   std::string digits = gallery::Workspace::NormalizeId(std::string(input));
-  digits.erase(std::remove_if(digits.begin(), digits.end(),
-                              [](unsigned char c) {
-                                return c < '0' || c > '9';
-                              }),
-               digits.end());
-  if (digits.size() > 9) {
-    digits.resize(9);
-  }
+  if (digits.size() > 9 || digits.find_first_not_of("0123456789") != std::string::npos)
+    return std::string(input);
   if (digits.size() > 3) {
     digits.insert(3, " ");
   }
@@ -1407,7 +1402,6 @@ struct GuiApplication::StreamView {
   std::optional<VideoEdge> sensitivity_exit_edge;
   PointerMotion sensitivity_motion;
   std::string endpoint;
-  unsigned endpoint_window_number = 1;
   ConfigCenter::StreamWindowSize normal_size{1250, 764};
   std::chrono::steady_clock::time_point connected_since{};
   std::chrono::seconds elapsed{-1};
@@ -1553,6 +1547,7 @@ struct GuiApplication::SlintUi {
       std::make_shared<slint::VectorModel<ui::ComputerRow>>();
   std::string computer_query;
   bool computer_online_only = false;
+  bool computer_code_paused = false;
   bool offer_computer = false;
   slint::Timer pointer_timer;
   std::optional<RemoteAction> pending_move;
@@ -1914,7 +1909,6 @@ int GuiApplication::Run(bool login_launch) {
         (reason.empty() ? autostart_migration_error : reason) + " " + retry));
   }
 #endif
-  InitializeLan();
 #ifndef __OHOS__
   ui_->activation_receiver = std::move(activation_receiver);
 #endif
@@ -2122,11 +2116,9 @@ void GuiApplication::InitializeUi() {
     ui_->main->set_config_warning(UiText(details));
   }
   for (const auto& window : {ui_->main, ui_->wall}) {
-    window->set_ip_direct_enabled(config_center_->IsIpDirectEnabled());
+    window->set_id_connections_blocked(!IdConnectionsAllowed());
     window->set_update_server_host(kUpdateServerHost);
   }
-  ui_->main->set_lan_mode(config_center_->GetConnectionMode() ==
-                          ConfigCenter::CONNECTION_MODE::DIRECT_IP);
 #if _WIN32
   ui_->session_end.Start();
   ui_->window_shortcut.SetDeskHubCapsLockHandler(
@@ -2394,28 +2386,9 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_language_index(language_button_value_);
   main->set_slint_backend_index(static_cast<int>(config_center_->GetSlintBackend()));
   main->set_codec_index(video_encode_format_button_value_);
-  main->set_network_mode_index(config_center_->IsIpDirectOnly() ? 1 :
-                               config_center_->IsIpDirectEnabled() ? 2 : 0);
+  main->set_network_mode_index(config_center_->IsIpDirectOnly() ? 1 : 0);
   main->set_can_change_ip_only(CanChangeIpOnlyPolicy());
   main->set_settings_save_error("");
-  try {
-    bool listen_all = true;
-    if (lan_) {
-      listen_all = lan_->identity().listen_all();
-    } else {
-      const auto directory = LanDirectory();
-      if (std::filesystem::exists(directory / "identity.json")) {
-        lan::Identity identity(directory);
-        identity.Load();
-        listen_all = identity.listen_all();
-      }
-    }
-    main->set_lan_listen_all(listen_all);
-    main->set_lan_listen_all_draft(listen_all);
-  } catch (const std::exception& error) {
-    main->set_settings_save_error(
-        main->global<ui::LanStrings>().invoke_error_message(UiText(error.what())));
-  }
   main->set_force_relay_enabled(config_center_->IsForceRelay());
   main->set_relay_transport_index(config_center_->GetRelayTransportIndex());
   main->set_self_hosted_enabled(enable_self_hosted_);
@@ -2527,7 +2500,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       if (ui_->account) ui_->account->SetDirectoryVisible(false);
       return;
     }
-    // 首次打开时才读取独立服务地址，浏览首页、局域网直连和开启桌面墙都不会发起账号请求。
+    // 首次打开时才读取独立服务地址，浏览首页、输入设备码和开启桌面墙都不会发起账号请求。
     if (!ui_->account) {
       ui_->account = std::make_unique<qianlimu::account::Client>(path_manager_->GetConfigPath() / "account");
       ui_->account->SetHost([this] {
@@ -2599,15 +2572,28 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     if (action == "resolve" && AccountIdMode() && signal_connected_) account.Resolve(std::string(value));
     PollAccount();
   });
-  main->on_connection_mode_changed([this, main](bool lan_mode) {
-    if (!IdConnectionsAllowed()) return;
-    const auto mode = lan_mode ? ConfigCenter::CONNECTION_MODE::DIRECT_IP
-                               : ConfigCenter::CONNECTION_MODE::DEVICE_ID;
-    if (config_center_->SetConnectionMode(mode) != 0) {
-      LOG_WARN("Could not save connection mode preference");
-      main->set_offline_warning(UiText(
-          localization::Literal("无法保存连接模式，下次启动可能不会恢复当前模式。", localization_language_index_)));
+  main->on_enable_device_code([this, main] {
+    // 两个入口共用已保存的服务配置，不应用设置页尚未保存的改动。
+    if (main->get_work_page() != 0) {
+#ifdef QIANLIMU_RTC_PRESET
+      if (main->get_work_page() != 1 || !main->get_directory_account() ||
+          !config_center_->HasSignalPreset(qianlimu::rtc::kHost, qianlimu::rtc::kSignalPort)) return;
+#else
+      return;
+#endif
     }
+    if (IdConnectionsAllowed() || main->get_settings_open()) return;
+    if (!config_center_->IsSelfHosted()) {
+      main->set_settings_open(true);
+      main->set_self_host_settings_open(true);
+      return;
+    }
+    if (!CanChangeIpOnlyPolicy() || !SaveNetworkAccess(false, false)) {
+      main->set_offline_warning(UiText(localization::ip_only_save_failed[localization_language_index_]));
+      return;
+    }
+    main->set_connection_input_error("");
+    SyncIpOnlyPolicyUi();
   });
   main->on_toggle_gallery_fullscreen(
       [this] { ToggleGalleryFullscreen(); });
@@ -2634,12 +2620,6 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
              slint::SharedString group, bool remember) {
         return AddGalleryDevice(std::string(id), std::string(password),
                                 std::string(group), remember);
-      });
-  main->on_gallery_add_ip(
-      [this](slint::SharedString endpoint, slint::SharedString password,
-             slint::SharedString group, bool remember) {
-        return AddGalleryDevice(std::string(endpoint), std::string(password),
-                                std::string(group), remember, true);
       });
   main->on_gallery_import_recent([this](slint::SharedString group) {
     return ImportGalleryRecent(std::string(group));
@@ -2765,7 +2745,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
            uses <= TemporaryPassword::max_uses ? uses : 0;
   });
   main->on_manage_invite([this, main](slint::SharedString action, int minutes, int uses) {
-    ManageInvite(main->get_lan_mode(), std::string(action), minutes, uses);
+    ManageInvite(false, std::string(action), minutes, uses);
     SyncTemporaryPassword();
   });
   main->on_copy_password([this](slint::SharedString password) {
@@ -2790,19 +2770,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     show_password_ = !show_password_;
     main->set_password_visible(show_password_);
   });
-  main->on_reset_password([this, main](slint::SharedString value) {
-    const std::string password(value);
-    if (!main->get_lan_mode()) return RequestPasswordChange(password);
-    if (!lan::ValidPassword(password)) return false;
-    if (!LanAvailable()) return true;  // The initialization error is shown on the main view.
-    try {
-      lan_error_.clear();
-      lan_->SetPassword(password);
-      main->set_lan_password_pending(lan_->password_pending());
-    } catch (const std::exception& error) {
-      lan_error_ = error.what();
-    }
-    return true;
+  main->on_reset_password([this](slint::SharedString value) {
+    return RequestPasswordChange(std::string(value));
   });
   main->on_refresh_password([this] {
     const auto password = GenerateRandomPassword(password_saved_);
@@ -2813,126 +2782,6 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       return;
     }
     RequestPasswordChange(*password);
-  });
-  main->on_lan_select_address([this, main](slint::SharedString address) {
-    if (!LanAvailable()) {
-      main->set_lan_endpoint_error(UiText(lan_error_.empty() ? "Busy" : lan_error_));
-      return false;
-    }
-    try {
-      lan_->identity().SelectAddress(std::string(address));
-      const auto port =
-          UiText(std::to_string(lan_->PortFor(std::string(address))));
-      main->set_lan_listener_ip(address);
-      main->set_lan_listener_ipv6(std::string(address).find(':') !=
-                                  std::string::npos);
-      main->set_lan_listener_port(port);
-      main->set_lan_local_port(port);
-      main->set_lan_port_dirty(false);
-      main->set_lan_endpoint_error("");
-      return true;
-    } catch (const std::exception& error) {
-      main->set_lan_endpoint_error(UiText(error.what()));
-      return false;
-    }
-  });
-  main->on_lan_configure([this, main](slint::SharedString address,
-                                      slint::SharedString port) {
-    if (!LanAvailable()) {
-      main->set_lan_endpoint_error(UiText(lan_error_.empty() ? "Busy" : lan_error_));
-      return false;
-    }
-    try {
-      const auto port_number = lan::ParsePort(std::string(port));
-      lan_->Configure(std::string(address), port_number);
-      const auto normalized_port = UiText(std::to_string(port_number));
-      main->set_lan_listener_ip(address);
-      main->set_lan_listener_ipv6(std::string(address).find(':') !=
-                                  std::string::npos);
-      main->set_lan_listener_port(normalized_port);
-      main->set_lan_local_port(normalized_port);
-      main->set_lan_port_dirty(false);
-      lan_error_.clear();
-      main->set_lan_endpoint_error("");
-      return true;
-    } catch (const std::exception& error) {
-      main->set_lan_endpoint_error(UiText(error.what()));
-      return false;
-    }
-  });
-  main->on_lan_reset_password([this] {
-    if (LanAvailable()) {
-      lan_error_.clear();
-      lan_->ResetPassword();
-    }
-  });
-  main->on_lan_copy_text([this](slint::SharedString value) {
-    if (!SDL_SetClipboardText(std::string(value).c_str())) {
-      lan_error_ = "Cannot copy text";
-      return false;
-    }
-    return true;
-  });
-  main->on_lan_prepare_connect([this, main, gallery_window](slint::SharedString endpoint, bool use_saved_password) {
-    if (ui_->Window(!gallery_window)->get_lan_open() || lan_connecting_)
-      return UiText("Busy");
-    try {
-      const auto [address, port] = lan::ParseEndpoint(Trim(std::string(endpoint)), 52888);
-      if (!LanAvailable()) return UiText(lan_error_.empty() ? "Busy" : lan_error_);
-      if (lan::IsIpAddress(address) && !lan::IsLanPeerAddress(address, lan_->interfaces()))
-        return UiText("UnsupportedNetworkPath");
-      lan_expected_key_.clear();
-      lan_saved_password_ = false;
-      main->set_lan_key_change("");
-      main->set_lan_prompt_endpoint(UiText(lan::FormatEndpoint(address, port)));
-      main->set_lan_remote_address(UiText(address));
-      main->set_lan_remote_port(UiText(std::to_string(port)));
-      main->set_lan_retry_after(lan_->RetryAfter(address, port));
-      // History is newest first. Match both address and port, and only use
-      // the latest matching record when an endpoint has been reused.
-      for (const auto& [_, recent] : recent_connections_) {
-        if (recent.lan.address != address ||
-            recent.lan.port != port)
-          continue;
-        lan_expected_key_ = recent.lan.fingerprint;
-        const auto origin = gallery_window ? Thumbnail::ConnectionOrigin::Background
-                                           : Thumbnail::ConnectionOrigin::Foreground;
-        const auto password = use_saved_password && recent.remember_password
-            ? thumbnail_->LoadConnectionPassword(recent.remote_id, origin, lan_expected_key_) : "";
-        if (!password.empty()) {
-          lan_saved_password_ = true;
-          main->set_lan_access_password(UiText(password));
-          main->set_lan_remember_password(true);
-        }
-        break;
-      }
-      lan_error_.clear();
-      main->set_lan_message("");
-      return slint::SharedString{};
-    } catch (const std::exception& error) {
-      return UiText(error.what());
-    }
-  });
-  main->on_lan_cancel_connect([this, main] {
-    if (lan_ && lan_connecting_) lan_->Close(lan_connecting_);
-    lan_connecting_.reset();
-    main->set_lan_connecting(false);
-    lan_error_.clear();
-    main->set_lan_message("");
-  });
-  main->on_lan_connect([this, main](slint::SharedString address,
-                              slint::SharedString port,
-                              slint::SharedString password, bool remember, bool view_only) {
-    try {
-      ConnectLan(std::string(address), lan::ParsePort(std::string(port)),
-                 std::string(password), remember,
-                 {main->get_gallery_mode(), view_only});
-      if (lan_connecting_) main->set_lan_key_change("");
-    } catch (const std::exception& error) {
-      lan_error_ = error.what();
-    }
-    main->set_lan_connecting(lan_connecting_ != nullptr);
-    main->set_lan_message(UiText(lan_error_));
   });
   const auto connect = [this, main](slint::SharedString id) {
     ConnectFromUi(std::string(id), main->get_connect_view_only());
@@ -3005,8 +2854,6 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
           !unlock::EditPassword(thumbnail_->UnlockHistoryKey(remote_id), password))
         return error("无法保存密码，请检查系统凭据库后重试。");
     } else {
-      if (!row->second.lan.address.empty() && !lan::ValidPassword(password.text))
-        return error("访问密码必须为 6 位英文字母或数字，区分大小写。");
       if (password.text.empty() || password.text.size() > 6 ||
           password.text.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != std::string::npos)
         return error("请输入 1–6 位英文字母或数字密码");
@@ -3937,7 +3784,7 @@ void GuiApplication::UpdateTickInterval() {
       !ui_->batch_operations.empty() || show_connection_status_window_ ||
       !session_cleanup_tasks_.empty() || !controller_cleanup_tasks_.empty() ||
       connection_peer_cleanup_.valid() || HasActiveSession();
-  // Tray actions, instance activation and incoming LAN requests are polled here.
+  // 定时处理托盘操作与窗口激活。
   const auto interval = active ? 16ms : 100ms;
   if (ui_->timer.interval() != interval)
     ui_->timer.start(slint::TimerMode::Repeated, interval, [this] { Tick(); });
@@ -3976,136 +3823,8 @@ void GuiApplication::Tick() {
   PollReceiveFolderDialog();
   TickLocalHost();
 #endif
-  TickLan();
   TickControllerTrust();
   TickMicrophone();
-  auto& lan_dialog = ui_->Window(ui_->wall->get_lan_open());
-  if (LanAvailable()) {
-    const auto address = lan_->identity().settings().value("address", "");
-    ui_->main->set_lan_listen_all(lan_->identity().listen_all());
-    ui_->main->set_lan_password_pending(lan_->password_pending());
-    ui_->main->set_lan_listening(lan_->listening());
-    if (lan_connecting_ && lan_connecting_->authorized) {
-      lan_dialog->set_lan_open(false);
-      lan_connecting_.reset();
-    } else if (lan_connecting_ && lan_connecting_->closing) {
-      const auto& observed = lan_connecting_->observed_host_key;
-      if (!observed.empty()) {
-        lan_dialog->set_lan_key_change(
-            UiText(lan_expected_key_ + "\n↓\n" + observed));
-        lan_dialog->set_lan_access_password("");
-        lan_expected_key_ = observed;
-        lan_saved_password_ = false;
-        lan_error_ = "HostKeyChanged";
-      }
-      lan_connecting_.reset();
-    }
-    lan_dialog->set_lan_connecting(lan_connecting_ != nullptr);
-    int retry_after = 0;
-    if (lan_dialog->get_lan_open()) {
-      try {
-        retry_after = lan_->RetryAfter(
-            std::string(lan_dialog->get_lan_remote_address()),
-            lan::ParsePort(std::string(lan_dialog->get_lan_remote_port())));
-      } catch (const std::exception&) {
-        // An incomplete address has no cooldown; input validation handles it.
-      }
-    }
-    lan_dialog->set_lan_retry_after(retry_after);
-    if (auto password = lan_->TakeNewPassword(); !password.empty())
-      ui_->main->set_lan_new_password(UiText(password));
-    const auto& available_interfaces = lan_->interfaces();
-    const auto previous = ui_->main->get_lan_interfaces();
-    bool changed = !previous || previous->row_count() != available_interfaces.size();
-    for (size_t i = 0; !changed && i < available_interfaces.size(); ++i)
-      changed = std::string_view(previous->row_data(i).value()) !=
-                available_interfaces[i].address;
-    if (changed) {
-      std::vector<slint::SharedString> addresses;
-      addresses.reserve(available_interfaces.size());
-      std::vector<slint::SharedString> labels;
-      labels.reserve(available_interfaces.size());
-      for (const auto& network_interface : available_interfaces) {
-        const auto& ip = network_interface.address;
-        addresses.push_back(UiText(ip));
-        labels.push_back(
-            UiText(ip.find(':') == std::string::npos ? ip : "[" + ip + "]"));
-      }
-      ui_->main->set_lan_interface_labels(
-          std::make_shared<slint::VectorModel<slint::SharedString>>(
-              std::move(labels)));
-      ui_->main->set_lan_interfaces(
-          std::make_shared<slint::VectorModel<slint::SharedString>>(std::move(addresses)));
-    }
-    // Keep the current displayed address while it remains available, including
-    // when a previously missing preferred address returns during a port edit.
-    const auto previous_address = std::string(ui_->main->get_lan_listener_ip());
-    auto display_address = previous_address.empty() ? address : previous_address;
-    int interface_index = -1;
-    for (size_t i = 0; i < available_interfaces.size(); ++i)
-      if (available_interfaces[i].address == display_address) {
-        interface_index = static_cast<int>(i);
-        break;
-      }
-    if (interface_index < 0) {
-      interface_index = available_interfaces.empty() ? -1 : 0;
-#ifdef _WIN32
-      // 首次展示优先使用实体网卡的 IPv4。保留手选地址和所有监听接口，包括虚拟网卡。
-      if (available_interfaces.size() > 1 && lan_->identity().listen_all()) {
-        const auto physical = lan::LocalIpInterfaces(true);
-        const auto preferred = std::find_if(available_interfaces.begin(), available_interfaces.end(),
-            [&](const auto& item) {
-              return item.address.find(':') == std::string::npos &&
-                     item.address.rfind("169.254.", 0) != 0 &&
-                     std::any_of(physical.begin(), physical.end(),
-                         [&](const auto& nic) { return nic.address == item.address; });
-            });
-        if (preferred != available_interfaces.end())
-          interface_index = static_cast<int>(preferred - available_interfaces.begin());
-      }
-#endif
-      display_address = interface_index >= 0 ? available_interfaces[interface_index].address : "";
-    }
-    const auto port =
-        UiText(std::to_string(lan_->PortFor(display_address)));
-    if (previous_address != display_address) {
-      // A disappearing address must not transfer its unfinished port edit to
-      // another interface. Explicit selection commits the old edit first.
-      if (!previous_address.empty() && ui_->main->get_lan_port_dirty()) {
-        ui_->main->set_lan_access_warning_endpoint(UiText(previous_address));
-        ui_->main->set_lan_access_warning("Selected LAN interface is unavailable");
-      }
-      ui_->main->set_lan_port_dirty(false);
-      ui_->main->set_lan_endpoint_error("");
-      ui_->main->set_lan_local_port(port);
-    }
-    ui_->main->set_lan_listener_ip(UiText(display_address));
-    ui_->main->set_lan_listener_ipv6(display_address.find(':') !=
-                                     std::string::npos);
-    ui_->main->set_lan_listener_port(port);
-    ui_->main->set_lan_interface_index(interface_index);
-    ui_->main->set_lan_interface_draft_index(interface_index);
-    if (!ui_->main->get_lan_port_editing() && !ui_->main->get_lan_port_dirty())
-      ui_->main->set_lan_local_port(port);
-    ui_->main->set_lan_listener_error(UiText(
-        display_address.empty() && !lan_->identity().listen_all()
-                                ? "Selected LAN interface is unavailable"
-                                : lan_->ListenerError(display_address)));
-    // Show failures one address at a time, without interrupting edits or another
-    // dialog. A working listener must not clear another address's error.
-    if (ui_->main->get_lan_mode() && ui_->main->get_can_show_release_welcome() &&
-        !ui_->main->get_lan_port_editing() && !ui_->main->get_lan_port_dirty()) {
-      if (auto issue = lan_->TakeListenerWarning()) {
-        ui_->main->set_lan_access_warning_endpoint(
-            UiText(lan::FormatEndpoint(issue->address, issue->port)));
-        ui_->main->set_lan_access_warning(UiText(issue->error));
-      }
-    }
-  }
-  const auto lan_message = lan_error_.rfind("ConnectionFailed", 0) == 0
-                               ? std::string("ConnectionFailed")
-                               : lan_error_;
-  lan_dialog->set_lan_message(UiText(lan_message));
   PollUpdateCheck();
   PollAccount();
   HandleSessionCleanup();
@@ -4371,6 +4090,11 @@ void GuiApplication::PollAccount() {
   if (!ui_->account) return;
   auto& client = *ui_->account;
   auto& main = ui_->main;
+#ifdef QIANLIMU_RTC_PRESET
+  // 允许从账号页启用已配置的官方服务。使用自建服务时不切换，也不解析账号设备。
+  const bool preset = config_center_->HasSignalPreset(qianlimu::rtc::kHost, qianlimu::rtc::kSignalPort);
+  if (main->get_computer_preset() != preset) main->set_computer_preset(preset);
+#endif
   const bool available = AccountIdMode() && signal_connected_ && client_id_[0];
   if (main->get_computer_network() != available) main->set_computer_network(available);
   if (!available || main->get_work_page() != 1 || main->get_account_open() ||
@@ -4382,13 +4106,15 @@ void GuiApplication::PollAccount() {
   const auto& state = client.view();
   const auto query = std::string(main->get_computer_query());
   const bool online_only = main->get_computer_online_only();
+  const bool code_paused = !IdConnectionsAllowed();
   if (ui_->displayed_account == state && ui_->computer_query == query &&
-      ui_->computer_online_only == online_only) return;
+      ui_->computer_online_only == online_only && ui_->computer_code_paused == code_paused) return;
   const bool just_signed_in = state.stage == qianlimu::account::Stage::SignedIn &&
       (!ui_->displayed_account || ui_->displayed_account->user_id.empty());
   ui_->displayed_account = state;
   ui_->computer_query = query;
   ui_->computer_online_only = online_only;
+  ui_->computer_code_paused = code_paused;
   main->set_account_resend_after(state.resend_after);
   main->set_account_email_ready(state.email_ready);
   main->set_account_stage(static_cast<int>(state.stage));
@@ -4418,12 +4144,14 @@ void GuiApplication::PollAccount() {
       local = true;
       publishing = pc.publishing;
     }
-    if ((online_only && pc.state != "online") || fold(pc.label).find(needle) == std::string::npos) continue;
+    // 本机刚暂停时，账号服务上一次的在线回执可能还没过期。筛选和标签统一使用本机状态。
+    const std::string_view status = pc.self && code_paused ? std::string_view{"lan"} : pc.state;
+    if ((online_only && status != "online") || fold(pc.label).find(needle) == std::string::npos) continue;
     ui::ComputerRow row{};
     row.id = UiText(pc.id);
     row.label = UiText(pc.label);
     row.platform = UiText(pc.platform == "macos" ? "macOS" : pc.platform == "windows" ? "Windows" : "Linux");
-    row.state = UiText(pc.state);
+    row.state = UiText(status);
     if (pc.reported_at_ms > 0) row.updated = LocalDateTime(pc.reported_at_ms / 1000);
     row.local = pc.self;
     row.publishing = pc.publishing;
@@ -4735,19 +4463,7 @@ void GuiApplication::ManageInvite(bool direct, const std::string& operation, int
   if (operation == "issue" &&
       (!TemporaryPassword::ValidDuration(minutes) || !TemporaryPassword::ValidUses(uses))) return;
   if (operation != "issue" && operation != "revoke" && operation != "status") return;
-  if (direct) {
-    if (!LanAvailable()) return;
-    try {
-      if (operation == "revoke") lan_->RevokeInvite();
-      else if (operation == "issue") lan_->IssueInvite(minutes, uses);
-    } catch (const std::exception&) {
-      ui_->main->set_invite_dialog_open(false);
-      offline_warning_text_ = localization::Literal("临时密码操作失败，请确认连接正常且服务支持临时密码。",
-                                                    localization_language_index_);
-      show_offline_warning_window_ = true;
-    }
-    return;
-  }
+  if (direct) return;
   if (!IdConnectionsAllowed() || !peer_ || !signal_connected_) return;
   auto& state = cloud_invite_;
   const auto& action = operation;
@@ -4791,7 +4507,6 @@ void GuiApplication::ManageInvite(bool direct, const std::string& operation, int
 void GuiApplication::SyncTemporaryPassword() {
   const auto& main = ui_->main;
   const bool online = IdConnectionsAllowed() && peer_ && signal_connected_ && client_id_[0];
-  const bool direct = main->get_lan_mode();
   TemporaryPassword invite;
   bool pending = false;
   bool query_status = false;
@@ -4826,16 +4541,13 @@ void GuiApplication::SyncTemporaryPassword() {
     // Keep a reconnect refresh queued until any issue or revoke has finished.
     query_status = online && state.request.empty() && refresh_cloud_invite_.exchange(false);
     if (!online || query_status) state.confirmed = false;
-    if (!direct) {
-      invite = state.active;
-      pending = !state.request.empty() && state.action != "status";
-      if (!state.confirmed) invite.code.clear();
-    }
+    invite = state.active;
+    pending = !state.request.empty() && state.action != "status";
+    if (!state.confirmed) invite.code.clear();
   }
   if (query_status) ManageInvite(false, "status");
-  if (direct && lan_) invite = lan_->invite();
   const int seconds = invite.Remaining();
-  const bool available = direct ? LanAvailable() && lan_->listening() : online;
+  const bool available = online;
   main->set_invite_available(available);
   if (!available) main->set_invite_dialog_open(false);
   main->set_invite_pending(pending);
@@ -5331,7 +5043,6 @@ void GuiApplication::SyncMainWindow() {
   std::vector<slint::SharedString> recent_groups{
       tr_group("全部设备"),
       tr_group("未分组")};
-  const bool lan_mode = ui_->main->get_lan_mode();
   const bool library = ui_->main->get_work_page() == 1;
   const int history_filter = ui_->main->get_work_page() == 2 ? ui_->main->get_history_filter() : 0;
   const bool incoming = !library && ui_->main->get_recent_incoming();
@@ -5397,14 +5108,16 @@ void GuiApplication::SyncMainWindow() {
     ui_->recent_preview_images.clear();
   }
   const auto matches_view = [&](const Thumbnail::RecentConnection& connection) {
-    const bool is_lan = connection.incoming_lan || !connection.lan.address.empty();
+    // 旧直连记录留在原存储，设备页和历史页只展示设备码会话。
+    if (connection.incoming_lan || !connection.lan.address.empty() ||
+        Thumbnail::IsLanRecordId(connection.remote_id)) return false;
     if (history_filter != 0) {
       const std::string_view system = HostPlatformName(connection.platform);
       const bool mobile = system == "android" || system == "ios" || system == "harmonyos";
       const bool desktop = system == "macos" || system == "windows" || system == "linux";
       if (history_filter == 1 ? !desktop : !mobile) return false;
     }
-    return lan_mode == is_lan && incoming == !connection.controller_id.empty() &&
+    return incoming == !connection.controller_id.empty() &&
            (!favorites_only || connection.favorite) &&
            (library || incoming ||
             ui_->gallery.MatchesGroup(connection.remote_id, ui_->recent_group_filter));
@@ -5413,7 +5126,7 @@ void GuiApplication::SyncMainWindow() {
   signature_builder << history_filter << ':' << library << ':' << library_filter << ':' << library_query << '\0'
                     << save_previews << '\n'
                     << preview_size.width << ':' << preview_size.height << '\n'
-                    << lan_mode << ':' << incoming << ':' << favorites_only << '\n'
+                    << incoming << ':' << favorites_only << '\n'
                     << bool(ui_->recent_group_filter) << '\0'
                     << ui_->recent_group_filter.value_or("") << '\n';
   for (const auto& [key, connection] : recent_connections_) {
@@ -5456,7 +5169,6 @@ void GuiApplication::SyncMainWindow() {
       SDL_StepBackUTF8(item.display_name.begin(), &suffix);
     if (suffix > item.display_name.begin()) item.name_suffix = suffix;
     item.platform = UiText(HostPlatformName(connection.platform));
-    item.lan = lan_mode;
     item.incoming = incoming;
     item.favorite = !incoming && connection.favorite;
     if (connection.connected_at > 0) item.last_connected = LocalDateTime(connection.connected_at);
@@ -5466,11 +5178,7 @@ void GuiApplication::SyncMainWindow() {
       continue;
     }
     item.group_names = UiText(group_labels[connection.remote_id]);
-    if (item.lan)
-      item.endpoint = UiText(lan::FormatEndpoint(connection.lan.address,
-                                                 connection.lan.port));
-    item.online =
-        !item.lan && device_presence_cache_.IsOnline(connection.remote_id);
+    item.online = device_presence_cache_.IsOnline(connection.remote_id);
     item.connected = is_connected(connection.remote_id);
     if (save_previews && !connection.image_path.empty()) {
       const auto path = connection.image_path.string();
@@ -5518,7 +5226,7 @@ void GuiApplication::SyncMainWindow() {
       if (library_filter == 2 && !item.favorite) return true;
       return !needle.empty() &&
              normalize(std::string(item.display_name)).find(needle) == std::string::npos &&
-             normalize(std::string(item.lan ? item.endpoint : item.remote_id)).find(needle) == std::string::npos;
+             normalize(std::string(item.remote_id)).find(needle) == std::string::npos;
     });
   }
   ui_->recent_model->set_vector(std::move(model));
@@ -6066,17 +5774,7 @@ void GuiApplication::InitializeStreamWindow(StreamView& view) {
     if (ui_->gallery_control_id == view.session->remote_id_)
       ui_->gallery_previous_mouse_control = true;
   }
-  if (const auto& direct = view.session->lan_session_) {
-    view.endpoint = lan::FormatEndpoint(direct->target.address, direct->target.port);
-    // LAN permits simultaneous connections to the same address. Give each
-    // window a stable title even when the other connection closes first.
-    for (const auto& [_, other] : ui_->streams)
-      if (&view != &other && other.endpoint == view.endpoint)
-        view.endpoint_window_number = std::max(view.endpoint_window_number,
-                                               other.endpoint_window_number + 1);
-  } else {
-    view.endpoint = FormatPeerId(view.session->remote_id_.c_str());
-  }
+  view.endpoint = FormatPeerId(view.session->remote_id_.c_str());
 #if defined(__linux__) && !defined(__OHOS__)
   stream->window().set_xdg_app_id("qianlimu-remote-control");
   stream->set_custom_titlebar(ui_->main->get_custom_titlebar());
@@ -6528,7 +6226,6 @@ void GuiApplication::SyncStreamWindow(StreamView& view) {
   const auto& props = view.session;
   const auto name = SessionDisplayName(props->remote_id_);
   auto title = localization::brand_name[localization_language_index_] + " — " + (name.empty() ? view.endpoint : name + " (" + view.endpoint + ")");
-  if (view.endpoint_window_number > 1) title += " #" + std::to_string(view.endpoint_window_number);
   stream->set_session_title(UiText(title));
   stream->set_device_label(UiText(name.empty() ? view.endpoint : name));
 #if _WIN32
@@ -7780,7 +7477,7 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
   }
   // Individual settings are committed separately. Even if a later setter
   // fails, the saved endpoint and preview preference already apply.
-  if (saved || route_changed || ui_->main->get_ip_direct_enabled() != config_center_->IsIpDirectEnabled())
+  if (saved || route_changed)
     ApplySettingsFromConfig(route_changed);
   else settings_.ApplyPreviewPreference();
   if (saved) {
@@ -7862,7 +7559,8 @@ void GuiApplication::StopIdConnections() {
 
 bool GuiApplication::CanChangeIpOnlyPolicy() const {
 #if defined(__OHOS__)
-  return false;
+  // 鸿蒙桌面版也由当前界面显式控制设备码联网。
+  return true;
 #elif defined(_WIN32)
   if (managed_host_frontend_)
     return local_host_ && local_host_->Connected() && host_ip_policy_.Ready() &&
@@ -7880,12 +7578,13 @@ bool GuiApplication::CanChangeIpOnlyPolicy() const {
 }
 
 bool GuiApplication::SaveNetworkAccess(bool enable_ip, bool only) {
+  if (enable_ip) return false;
   const bool previous_only = config_center_->IsIpDirectOnly();
   if (only == previous_only && enable_ip == config_center_->IsIpDirectEnabled()) return true;
   if (only != previous_only && !CanChangeIpOnlyPolicy()) return false;
 #ifdef _WIN32
   if (managed_host_frontend_) {
-    if (!CanChangeIpOnlyPolicy() || (enable_ip && !PrepareUnattendedLan())) return false;
+    if (!CanChangeIpOnlyPolicy()) return false;
     const auto request = host_ip_policy_.Begin(only, enable_ip);
     if (!request) return false;
     if (!SendLocalHostCommand({{"op", "ip_policy"}, {"request", *request},
@@ -7927,14 +7626,10 @@ void GuiApplication::SyncIpOnlyPolicyUi() {
   }
 #endif
   auto& main = ui_->main;
-  if (main->get_id_connections_blocked() != id_blocked) {
-    main->set_id_connections_blocked(id_blocked);
-    main->invoke_set_connection_mode(id_blocked || config_center_->GetConnectionMode() ==
-                                                    ConfigCenter::CONNECTION_MODE::DIRECT_IP);
-  }
+  main->set_id_connections_blocked(id_blocked);
   ui_->wall->set_id_connections_blocked(id_blocked);
   for (const auto& window : {ui_->main, ui_->wall}) {
-    const int saved = config_center_->IsIpDirectOnly() ? 1 : config_center_->IsIpDirectEnabled() ? 2 : 0;
+    const int saved = config_center_->IsIpDirectOnly() ? 1 : 0;
     if (saved != window->get_network_mode_saved()) {
       // A reply can arrive after settings were reopened or in the other
       // window. Never turn a stale draft into an implicit restore-ID action.
@@ -8138,29 +7833,6 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
-  try {
-    const bool listen_all = main->get_lan_listen_all_draft();
-    if (LanAvailable() && main->get_ip_direct_enabled_draft()) {
-      lan_->SetListenAll(listen_all);
-    } else if (lan_) {
-      // Persist the preference without rebinding a disabled/stopping listener.
-      if (listen_all != lan_->identity().listen_all())
-        lan_->identity().SaveListenerMode(listen_all, {});
-    } else if (listen_all != main->get_lan_listen_all()) {
-      // Do not open/create an inactive identity when this preference is unchanged.
-      lan::Identity identity(LanDirectory());
-      identity.Load();
-      if (listen_all != identity.listen_all())
-        identity.SaveListenerMode(listen_all, {});
-    }
-  } catch (const std::exception& error) {
-    if (wall_changed && !previous_wall.Save(shared_wall_path))
-      LOG_ERROR("Failed to restore DeskHub settings after listener settings failure");
-    main->set_settings_tab(0);
-    main->set_settings_save_error(
-        main->global<ui::LanStrings>().invoke_error_message(UiText(error.what())));
-    return false;
-  }
   language_button_value_ =
       std::clamp(main->get_language_index(), 0, localization::kSystemLanguage);
   video_encode_format_button_value_ = std::clamp(
@@ -8197,7 +7869,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
   TickControllerTrust();
-  if (!SaveNetworkAccess(main->get_ip_direct_enabled_draft(), ip_only)) {
+  if (!SaveNetworkAccess(false, ip_only)) {
     main->set_settings_save_error(UiText(localization::ip_only_save_failed[localization_language_index_]));
     return false;
   }
@@ -8364,12 +8036,9 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
 #endif
   if (ui_) {
     ui_->localized_language = -1;
-    for (const auto& window : {ui_->main, ui_->wall})
-      window->set_ip_direct_enabled(config_center_->IsIpDirectEnabled());
     if (!ui_->main->get_settings_open()) ResetSettingsUi();
     if (!ui_->wall->get_settings_open()) ResetSettingsUi(true);
   }
-  ApplyLanSettings();
   if (changed_history) return;
   if (reconnect && !HasActiveSession()) {
     // Tick recreates the peer after asynchronous cleanup, using the committed
@@ -8397,22 +8066,6 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
 
 void GuiApplication::ConnectFromUi(const std::string& input, bool view_only, bool prompt) {
   ui_->gallery_auth_id.clear();
-  if (input.rfind("lan-", 0) == 0) {
-    if (!LanAvailable()) return;
-    if (auto existing = FindRemoteSession(input);
-        existing && existing->connection_established_) {
-      if (view_only && !existing->view_only_) SetSessionViewOnly(existing, true);
-      ShowStreamWindow(existing);
-      return;
-    }
-    for (const auto& [_, recent] : recent_connections_)
-      if (recent.remote_id == input && !recent.lan.address.empty()) {
-        ui_->main->invoke_request_lan_connection(
-            UiText(lan::FormatEndpoint(recent.lan.address, recent.lan.port)), "", false, view_only);
-        return;
-      }
-    return;
-  }
   if (!IdConnectionsAllowed()) {
     ui_->main->set_connection_input_error(UiText(localization::ip_only_id_disabled[localization_language_index_]));
     return;
@@ -8420,7 +8073,12 @@ void GuiApplication::ConnectFromUi(const std::string& input, bool view_only, boo
   const std::string remote_id = CompactPeerId(input);
   if (!gallery::Workspace::ValidId(remote_id)) {
     ui_->main->set_connection_input_error(
-        UiText(localization::Literal("请输入有效的 9 位设备 ID", localization_language_index_)));
+        UiText(localization::Literal("请输入有效的 9 位设备码", localization_language_index_)));
+    return;
+  }
+  if (remote_id == client_id_) {
+    ui_->main->set_connection_input_error(
+        UiText(localization::Literal("不能连接本机", localization_language_index_)));
     return;
   }
   ui_->main->set_connection_input_error("");
@@ -9448,10 +9106,6 @@ void GuiApplication::ShowGalleryWindow() {
 
 void GuiApplication::CloseGalleryWindow() {
   if (!ui_) return;
-  if (ui_->wall->get_lan_open()) {
-    ui_->wall->invoke_lan_cancel_connect();
-    ui_->wall->set_lan_open(false);
-  }
   ReleaseControl();
   // Snapshot all receivers, not just the current wall page/group. Include
   // requests without a live session so no queued work can reconnect on close.
@@ -9557,37 +9211,22 @@ void GuiApplication::SaveGalleryWindowState() {
 bool GuiApplication::AddGalleryDevice(const std::string& input,
                                       const std::string& password,
                                       const std::string& group,
-                                      bool remember_password, bool direct) {
+                                      bool remember_password) {
   const auto error = [this](const char* zh) {
     ui_->wall->set_gallery_notice(UiText(
         localization::Literal(zh, localization_language_index_).c_str()));
     return false;
   };
   auto updated = ui_->gallery;
-  std::string id;
-  if (direct) {
-    if (!LanAvailable()) return error("IP 连接未就绪");
-    try {
-      id = updated.RegisterLanEndpoint(Trim(input));
-    } catch (const std::exception& e) {
-      ui_->wall->set_gallery_notice(
-          ui_->wall->global<ui::LanStrings>().invoke_error_message(UiText(e.what())));
-      return false;
-    }
-    if (!lan::ValidPassword(password))
-      return error("访问密码必须为 6 位英文字母或数字，区分大小写。");
-  } else {
-    id = gallery::Workspace::NormalizeId(input);
-    if (!gallery::Workspace::ValidId(id))
-      return error("请输入有效的 9 位设备 ID");
-    if (password.empty() || password.size() > 6 ||
-        password.find_first_not_of(
-            "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") !=
-            std::string::npos)
-      return error("请输入 1–6 位英文字母或数字密码");
-    if (!signal_connected_ && !DetachedHostFrontend())
-      return error("尚未连接服务器，请稍后重试");
-  }
+  const auto id = gallery::Workspace::NormalizeId(input);
+  if (!gallery::Workspace::ValidId(id))
+    return error("请输入有效的 9 位设备码");
+  if (password.empty() || password.size() > 6 ||
+      password.find_first_not_of(
+          "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != std::string::npos)
+    return error("请输入 1–6 位英文字母或数字密码");
+  if (!IdConnectionsAllowed() || (!signal_connected_ && !DetachedHostFrontend()))
+    return error("尚未连接服务器，请稍后重试");
   using State = SlintUi::BatchOperation::State;
   for (const auto& operation : ui_->batch_operations)
     if (operation.id == id && operation.action == "connect" &&
@@ -9617,7 +9256,7 @@ bool GuiApplication::AddGalleryDevice(const std::string& input,
   operation.password = password;
   operation.remember_password = remember_password;
   ui_->batch_operations.push_back(std::move(operation));
-  if (!direct) ui_->gallery_requested_auth = id;
+  ui_->gallery_requested_auth = id;
   ui_->gallery_focus.clear();
   ui_->wall->set_gallery_group_index(0);
   const auto ids = ui_->gallery.Ids();
@@ -9635,17 +9274,7 @@ bool GuiApplication::ImportGalleryRecent(const std::string& input_group) {
     const auto device = ui_->gallery_recent_model->row_data(i);
     if (device && device->selected && !device->added &&
         !ui_->gallery.Contains(std::string(device->id))) {
-      if (device->endpoint.empty()) {
-        ids.emplace_back(device->id);
-      } else {
-        try {
-          ids.push_back(updated.RegisterLanEndpoint(std::string(device->endpoint)));
-        } catch (const std::exception& e) {
-          ui_->wall->set_gallery_notice(
-              ui_->wall->global<ui::LanStrings>().invoke_error_message(UiText(e.what())));
-          return false;
-        }
-      }
+      if (gallery::Workspace::ValidId(std::string(device->id))) ids.emplace_back(device->id);
     }
   }
   if (ids.empty()) return false;
@@ -9898,15 +9527,12 @@ void GuiApplication::GalleryAction(const std::string& action,
     int available = 0;
     for (const auto& [_, recent] : recent_connections_) {
       if (!recent.controller_id.empty()) continue;
-      const bool direct = !recent.lan.address.empty();
-      const auto id = direct ? Thumbnail::LanRecordId(recent.lan.address, recent.lan.port)
-                             : recent.remote_id;
-      if (!gallery::Workspace::ValidMemberId(id) || !seen.insert(id).second) continue;
+      const auto& id = recent.remote_id;
+      if (!recent.lan.address.empty() || !gallery::Workspace::ValidId(id) || !seen.insert(id).second) continue;
       ui::GalleryRecentDevice device{};
       device.id = UiText(id);
-      if (direct) device.endpoint = UiText(lan::FormatEndpoint(recent.lan.address, recent.lan.port));
       device.name = UiText(settings_.RecentConnectionDisplayName(recent));
-      device.online = !direct && device_presence_cache_.IsOnline(id);
+      device.online = device_presence_cache_.IsOnline(id);
       device.added = wall.Contains(id);
       device.selected = device.added;
       if (!device.added) ++available;
@@ -10403,10 +10029,7 @@ void GuiApplication::SyncGallery() {
     int available = 0, selected = 0;
     for (size_t i = 0; i < ui_->gallery_recent_model->row_count(); ++i) {
       auto device = *ui_->gallery_recent_model->row_data(i);
-      const auto props = device.endpoint.empty() ? nullptr : FindRemoteSession(std::string(device.id));
-      const bool online = device.endpoint.empty()
-          ? device_presence_cache_.IsOnline(std::string(device.id))
-          : props && props->connection_status_ == MiniRtcConnectionConnected && !props->closing_;
+      const bool online = device_presence_cache_.IsOnline(std::string(device.id));
       const bool added = ui_->gallery.Contains(std::string(device.id));
       if (device.online != online || device.added != added) {
         device.online = online;
@@ -10425,16 +10048,7 @@ void GuiApplication::SyncGallery() {
   const auto tr = [this](const char* zh) -> std::string {
     return localization::Literal(zh, localization_language_index_).c_str();
   };
-  const auto endpoint = [this](const std::string& id, const std::shared_ptr<RemoteSession>& props) {
-    const auto found = ui_->gallery.lan_endpoints.find(id);
-    if (found != ui_->gallery.lan_endpoints.end()) return found->second;
-    if (props && props->lan_session_) {
-      const auto& target = props->lan_session_->target;
-      return lan::FormatEndpoint(target.address, target.port);
-    }
-    return std::string{};
-  };
-  const auto name = [this, &endpoint](const std::string& id) {
+  const auto name = [this](const std::string& id) {
     for (const auto& [_, recent] : recent_connections_)
       if (recent.remote_id == id)
         return settings_.RecentConnectionDisplayName(recent);
@@ -10445,8 +10059,7 @@ void GuiApplication::SyncGallery() {
       std::lock_guard lock(props->remote_version_mutex_);
       device.remote_host_name = props->remote_host_name_;
     }
-    const auto label = settings_.RecentConnectionDisplayName(device);
-    return label == id && Thumbnail::IsLanRecordId(id) ? endpoint(id, props) : label;
+    return settings_.RecentConnectionDisplayName(device);
   };
   if (visible && ui_->wall->get_gallery_network_open() &&
       now - ui_->gallery_network_synced >= 1s) {
@@ -10458,7 +10071,7 @@ void GuiApplication::SyncGallery() {
     {
       std::shared_lock lock(remote_sessions_mutex_);
       for (const auto& [id, props] : remote_sessions_)
-        if (props && !props->closing_ &&
+        if (gallery::Workspace::ValidId(id) && props && !props->closing_ &&
             props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected)
           connected_ids.push_back(id);
     }
@@ -10471,10 +10084,9 @@ void GuiApplication::SyncGallery() {
         continue;
       ui::GalleryNetworkDevice device{};
       device.name = UiText(name(props->DeviceRecordId()));
-      device.id = UiText(props->lan_session_ ? endpoint(props->DeviceRecordId(), props)
-                                             : FormatPeerId(id.c_str()));
+      device.id = UiText(FormatPeerId(id.c_str()));
       const auto stats = props->net_traffic_stats_.Load();
-      const auto mode = props->lan_session_ ? MiniRtcTraversalP2P : props->traversal_mode_.load();
+      const auto mode = props->traversal_mode_.load();
       device.mode = UiText(mode == MiniRtcTraversalMode::MiniRtcTraversalP2P
           ? tr("直连")
           : mode == MiniRtcTraversalMode::MiniRtcTraversalUnknown
@@ -10541,11 +10153,14 @@ void GuiApplication::SyncGallery() {
   int running = std::count_if(
       ui_->batch_operations.begin(), ui_->batch_operations.end(),
       [](const auto& t) { return t.state == OperationState::Running; });
-  std::string next_lan_endpoint, next_lan_password;
-  bool remember_lan_password = false;
   for (auto& operation : ui_->batch_operations) {
+    if (operation.action == "connect" && !gallery::Workspace::ValidId(operation.id)) {
+      operation.state = OperationState::Finished;
+      operation.password.reset();
+      continue;
+    }
     if (!IdConnectionsAllowed() && operation.action == "connect" &&
-        !Thumbnail::IsLanRecordId(operation.id) && operation.state != OperationState::Finished) {
+        operation.state != OperationState::Finished) {
       if (config_center_->IsIpDirectOnly()) {
         operation.state = OperationState::Finished;
         operation.password.reset();
@@ -10556,29 +10171,6 @@ void GuiApplication::SyncGallery() {
       if (operation.state == OperationState::Queued) continue;
     }
     if (operation.state == OperationState::Queued && running < 4) {
-      if (operation.action == "connect" && Thumbnail::IsLanRecordId(operation.id)) {
-        if (const auto active = FindRemoteSession(operation.id)) {
-          active->wall_managed_ = true;
-          MuteRemoteAudio(active);
-        } else {
-          if (!next_lan_endpoint.empty() || lan_connecting_ || ui_->main->get_lan_open() ||
-              ui_->wall->get_lan_open() || ui_->wall->get_connection_pending() ||
-              ui_->wall->get_connection_dialog_open())
-            continue;
-          if (LanAvailable()) {
-            if (const auto found = ui_->gallery.lan_endpoints.find(operation.id);
-                found != ui_->gallery.lan_endpoints.end()) {
-              next_lan_endpoint = found->second;
-              if (operation.password) next_lan_password = std::move(*operation.password);
-              remember_lan_password = operation.remember_password;
-            }
-          } else {
-            ui_->wall->set_offline_warning(UiText(tr("IP 连接未就绪")));
-          }
-        }
-        operation.state = OperationState::Finished;
-        continue;
-      }
       operation.started = now;
       operation.state = OperationState::Running;
       ++running;
@@ -10675,9 +10267,6 @@ void GuiApplication::SyncGallery() {
   });
   // Opening the shared password dialog can re-enter the UI. Dispatch after
   // removing the queued request, outside iteration over batch_operations.
-  if (!next_lan_endpoint.empty())
-    ui_->wall->invoke_request_lan_connection(UiText(next_lan_endpoint), UiText(next_lan_password),
-                                             remember_lan_password, false);
   SaveGalleryWindowState();
 
   auto& wall = ui_->gallery;
@@ -10702,6 +10291,8 @@ void GuiApplication::SyncGallery() {
   const int group_index = std::clamp(ui_->wall->get_gallery_group_index(), 0,
                                      int(wall.groups.size()));
   auto ids = wall.Ids(group_index == 0 ? "" : wall.groups[group_index - 1]);
+  // 旧版的地址记录保留在本地文件中，不进入设备列表，也不参与批量连接。
+  std::erase_if(ids, [](const auto& id) { return !gallery::Workspace::ValidId(id); });
   if (group_index == 0) {
     std::shared_lock lock(remote_sessions_mutex_);
     std::vector<std::string> active;
@@ -10709,7 +10300,7 @@ void GuiApplication::SyncGallery() {
     for (const auto& [_, props] : remote_sessions_) {
       if (!props || props->closing_) continue;
       const auto& id = props->DeviceRecordId();
-      if (!ui_->gallery_hidden_active_ids.count(id) && seen.insert(id).second)
+      if (gallery::Workspace::ValidId(id) && !ui_->gallery_hidden_active_ids.count(id) && seen.insert(id).second)
         active.push_back(id);
     }
     std::sort(active.begin(), active.end());
@@ -10759,7 +10350,6 @@ void GuiApplication::SyncGallery() {
     tile.group_names = UiText(group_labels[id]);
     tile.selected = wall.selected.count(id);
     auto props = FindRemoteSession(id);
-    tile.endpoint = UiText(endpoint(id, props));
     for (const auto& [_, recent] : recent_connections_) {
       if (recent.remote_id != id) continue;
       tile.host_name = UiText(recent.remote_host_name);
@@ -10865,7 +10455,6 @@ void GuiApplication::SyncGallery() {
       device.id = UiText(id);
       device.name = UiText(name(id));
       const auto props = FindRemoteSession(id);
-      device.endpoint = UiText(endpoint(id, props));
       device.connected = props && !props->closing_ &&
                          props->connection_status_ == MiniRtcConnectionStatus::MiniRtcConnectionConnected;
       if (device.connected) {

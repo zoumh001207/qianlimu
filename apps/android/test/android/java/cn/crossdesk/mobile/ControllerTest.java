@@ -93,6 +93,18 @@ public class ControllerTest {
         }
     }
 
+    @Test public void rejectsEndpointsBeforeOpeningNativePeers() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        for (String value : new String[]{"192.168.1.20:52888", "[::1]:52888", "pc.example", "1234567890", "123.456.789"}) {
+            try {
+                new NativeSession(context, "127.0.0.1", 1, value, "test", null);
+                fail("旧地址、超长和带标点的输入必须在原生连接前被拒绝");
+            } catch (IllegalArgumentException expected) {
+                // 连接对象构造阶段应当拒绝非法目标。
+            }
+        }
+    }
+
     @Test public void nativePeerCanStartAndCancelRepeatedly() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         Field workerField = NativeSession.class.getDeclaredField("RTC"); workerField.setAccessible(true);
@@ -108,7 +120,7 @@ public class ControllerTest {
             public void statistics(RemoteNetworkStatistics.Snapshot value) { }
         };
         for (int i = 0; i < 3; i++) {
-            NativeSession session = new NativeSession(context, "127.0.0.1", 1, "invalid", "test", listener);
+            NativeSession session = new NativeSession(context, "127.0.0.1", 1, "123456789", "test", listener);
             session.start();
             assertTrue(worker.submit(() -> handleField.getLong(session)).get(15, TimeUnit.SECONDS) != 0);
             session.surface(null);

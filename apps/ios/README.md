@@ -1,10 +1,12 @@
 # QianLiMu (native iOS)
 
-[LAN setup](../../docs/QIANLIMU.md) · [User guide](../../docs/USER_GUIDE_EN.md#ios) · [Build and signing](#build) · [Licenses](#third-party-licenses)
+[Device code setup](../../docs/QIANLIMU.md) · [User guide](../../docs/USER_GUIDE_EN.md#ios) · [Build and signing](#build) · [Licenses](#third-party-licenses)
 
 Build and sign the native QianLiMu controller for iPhone and iPad using the instructions below.
 
-Direct IP is the default. A nine-digit device ID requires a configured self-hosted server. On the home screen, paste the address shown in its direct IP mode and use its separate direct IP password. Allow Local Network access when prompted. During a session, choose **Native touch** in the floating menu to send finger gestures to a host that supports touch input. See [direct IP connections](../../docs/USER_GUIDE_EN.md#lan-direct) and [mobile input modes](../../docs/USER_GUIDE_EN.md#mobile-input).
+Enable device codes on the host computer and in the iOS app. Enter the host’s nine-digit code on the Devices screen, then verify the access password. The devices must use the same service. To include the preset in a build, pass the absolute path from the [RTC build guide](../rtc/README.md) as `QIANLIMU_RTC_PROFILE` to the native build and Xcode. Without a preset, configure your own service in Settings. During a session, choose **Native touch** in the floating menu to send gestures to a host that supports touch input. See [mobile input modes](../../docs/USER_GUIDE_EN.md#mobile-input).
+
+If both devices use the built-in service, you can also sign in and select an online computer from **My Computers**. Check the device code and enter its access password. The app does not send account device IDs to a custom server.
 
 This target is a native MiniRTC controller. It uses the same WebSocket
 signaling, libnice ICE, SRTP/RTP and data-stream protocol as the desktop app.

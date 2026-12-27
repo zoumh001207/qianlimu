@@ -28,13 +28,12 @@
 #include "../../../../libs/controller/include/mobile_game_input.h"
 #include "../../../../libs/controller/include/mobile_cursor_presentation.h"
 #include "../../../../libs/controller/include/mobile_device_trust.h"
-#include "../../../../libs/controller/include/mobile_direct_connection.h"
+#include "../../../../libs/controller/include/mobile_signal_preset.h"
 #include "../../../../libs/controller/include/history_server_endpoint.h"
 
 namespace {
 
 using crossdesk::mobile_controller::DeviceTrustIdentity;
-using crossdesk::mobile_controller::DirectConnection;
 
 using crossdesk::ControlType;
 using crossdesk::FileTransferAck;
@@ -72,7 +71,6 @@ enum class PeerRole { Identity, Controller };
 struct CallbackContext {
   __weak CrossDeskRTCBridge *owner = nil;
   PeerRole role = PeerRole::Identity;
-  DirectConnection *direct = nullptr;
   uint64_t generation = 0;
 };
 
@@ -114,7 +112,6 @@ struct RTCState {
                                    action.type == ControlType::mouse ? kMouseStream : kKeyboardStream);
     });
   }
-  DirectConnection direct;
   std::unique_ptr<DeviceTrustIdentity> trust;
   MiniRtcPeerPtr *identity_peer = nullptr;
   MiniRtcPeerPtr *controller_peer = nullptr;
@@ -136,8 +133,7 @@ struct RTCState {
   std::string pending_remote_id;
   std::vector<crossdesk::DisplayResolutionPreference> preferred_display_resolutions;
   uint64_t pending_controller_generation = 0;
-  std::string pending_password, expected_host_key;
-  bool using_saved_password = false;
+  std::string pending_password;
   std::string transmission_id;
   std::string log_path;
   std::unordered_map<uint32_t, IncomingFile> incoming_files;
@@ -520,7 +516,6 @@ void OnConnectionState(MiniRtcConnectionStatus status, const char *remote_id,
       ![owner isControllerGenerationActive:context->generation]) {
     return;
   }
-  if (context->direct && context->direct->Status(status)) return;
   const std::string identifier(remote_id ? remote_id : "", remote_id_size);
   [owner handleConnectionState:static_cast<CrossDeskConnectionState>(status)
                        remoteID:identifier
@@ -557,6 +552,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   params.av1_encoding = false;
   params.turn_mode = MiniRtcTurnAutoUdpTcp;
   params.enable_srtp = true;
+  params.require_full_srtp = true;
   params.video_content_type = MiniRtcVideoContentType::ScreenContent;
   params.video_quality = MiniRtcVideoQuality::MiniRtcVideoQualityHigh;
   params.video_frame_rate = 60;
@@ -629,22 +625,17 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   return [NSString stringWithUTF8String:endpoint.c_str()];
 }
 
-+ (BOOL)isDomainEndpoint:(NSString *)input {
-  return DirectConnection::IsDomain(
-      std::string(input.UTF8String ?: "", [input lengthOfBytesUsingEncoding:NSUTF8StringEncoding]));
++ (nullable NSString *)deviceCodeService {
+  const auto service = crossdesk::mobile_controller::SignalServicePreset();
+  return service.empty() ? nil : [NSString stringWithUTF8String:service.c_str()];
 }
+
 + (nullable NSString *)normalizedProxy:(NSString *)input full:(BOOL)full {
   char url[MiniRtcSignalingProxyCapacity];
   const auto normalize = full ? MiniRtcNormalizeNetworkProxy : MiniRtcNormalizeSignalingProxy;
   if (normalize(input.UTF8String, [input lengthOfBytesUsingEncoding:NSUTF8StringEncoding],
                                      url, sizeof(url)) != 0) return nil;
   return [NSString stringWithUTF8String:url];
-}
-
-+ (nullable NSString *)directEndpoint:(NSString *)input {
-  const auto endpoint = DirectConnection::Endpoint(
-      std::string(input.UTF8String ?: "", [input lengthOfBytesUsingEncoding:NSUTF8StringEncoding]));
-  return endpoint.empty() ? nil : [NSString stringWithUTF8String:endpoint.c_str()];
 }
 
 + (nullable NSDictionary<NSString *, NSString *> *)deviceTrustInfoForDeviceID:(NSString *)deviceID {
@@ -677,7 +668,6 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     _state->identity_context.role = PeerRole::Identity;
     _state->controller_context.owner = self;
     _state->controller_context.role = PeerRole::Controller;
-    _state->controller_context.direct = &_state->direct;
     _rtcQueue = dispatch_queue_create("cn.qianlimu.mobile.minirtc",
                                       DISPATCH_QUEUE_SERIAL);
     dispatch_queue_set_specific(_rtcQueue, &kRTCQueueSpecificKey,
@@ -749,16 +739,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   const uint64_t networking_generation = _networkingGeneration.load();
   dispatch_async(_rtcQueue, ^{
     if (networking_generation != self->_networkingGeneration.load()) return;
+    if (host_value.empty()) return;
     const bool unchanged = self->_state->signal_host == host_value &&
                            self->_state->signal_port == signalPort &&
                            self->_state->signaling_proxy == proxy_value &&
                            self->_state->proxy_remote_session == bool(full) &&
-                           (host_value.empty() ? self->_state->trust != nullptr
-                                               : self->_state->identity_peer != nullptr);
-    if (!host_value.empty()) {
-      const OSStatus migration_status = MigrateLegacyIdentityCredentials();
-      [self reportIdentityStorageStatus:migration_status];
-    }
+                           self->_state->identity_peer != nullptr;
+    [self reportIdentityStorageStatus:MigrateLegacyIdentityCredentials()];
     if (unchanged) {
       if (IsReusableIdentity(self->_state->identity_with_password)) {
         NSString *value = [NSString stringWithUTF8String:self->_state->identity_with_password.c_str()];
@@ -789,8 +776,6 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       return;
     }
 
-    // 直连同样需要本机可信设备密钥，不需要读取信令账号或创建登录连接。
-    if (host_value.empty()) return;
     NSString *cached = nil;
     OSStatus load_status = LoadIdentityCredential(
         IdentityCredentialAccount(trimmed, signalPort), &cached);
@@ -1007,8 +992,6 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 
 - (void)connectToRemoteID:(NSString *)remoteID
                  password:(NSString *)password
-              expectedKey:(NSString *)expectedKey
-                    saved:(BOOL)saved
                forceRelay:(BOOL)forceRelay
        displayResolutions:(NSData *)displayResolutions {
   std::vector<crossdesk::DisplayResolutionPreference> preferences;
@@ -1021,13 +1004,10 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
       stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
   NSString *cleanPassword = [password
       stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-  const char *identifier_c_string = cleanID.UTF8String;
-  const char *password_c_string = cleanPassword.UTF8String;
-  const std::string identifier =
-      identifier_c_string ? identifier_c_string : "";
-  const std::string password_value =
-      password_c_string ? password_c_string : "";
-  if (identifier.empty()) return;
+  const std::string identifier(cleanID.UTF8String ?: "", [cleanID lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);
+  const std::string password_value(cleanPassword.UTF8String ?: "", [cleanPassword lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);
+  if (!crossdesk::mobile_controller::ValidDeviceCode(identifier) ||
+      password_value.find('@') != std::string::npos || password_value.find('\0') != std::string::npos) return;
 
   // Invalidate queued callbacks immediately, before asynchronous teardown. A
   // canceled attempt for the same remote must not close a newly started one.
@@ -1040,11 +1020,8 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
     self->_state->preferred_display_resolutions = preferences;
     self->_state->pending_controller_generation = generation;
     self->_state->pending_password = password_value;
-    self->_state->expected_host_key = expectedKey.UTF8String ?: "";
-    self->_state->using_saved_password = saved;
     [self destroyControllerPeer];
-    if (identifier.find(':') != std::string::npos ||
-        (self->_state->identity_ready && !self->_state->identity_base.empty())) {
+    if (self->_state->identity_ready && !self->_state->identity_base.empty()) {
       [self createControllerPeer];
     }
   });
@@ -1064,7 +1041,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   dispatch_async(_rtcQueue, ^{
     const auto verify = afterBackground ? MiniRtcResumeSignal : MiniRtcVerifySignal;
     if (self->_state->identity_peer) verify(self->_state->identity_peer);
-    if (self->_state->controller_peer && self->_state->pending_remote_id.find(':') == std::string::npos)
+    if (self->_state->controller_peer)
       verify(self->_state->controller_peer);
   });
 }
@@ -1093,9 +1070,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   dispatch_async(_rtcQueue, ^{
     if (![self isControllerGenerationActive:generation] ||
         !self->_state->controller_peer || display != self->_selectedDisplay.load()) return;
-    const auto& target = self->_state->pending_remote_id;
-    const auto id = target.find(':') == std::string::npos
-        ? target : self->_state->direct.RemotePeerId();
+    const auto& id = self->_state->pending_remote_id;
     const auto stream = crossdesk::MakeDisplayStreamId(static_cast<size_t>(display));
     MiniRtcRequestRemoteVideoKeyFrame(self->_state->controller_peer, id.data(),
                                     id.size(), stream.c_str());
@@ -1275,8 +1250,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   dispatch_async(_rtcQueue, ^{
     if (![self isControllerGenerationActive:generation]) return;
     if (!request) { self->_state->microphone.Stop(); return; }
-    const auto& remote = self->_state->pending_remote_id;
-    const auto target = remote.find(':') == std::string::npos ? remote : self->_state->direct.RemotePeerId();
+    const auto& target = self->_state->pending_remote_id;
     __weak CrossDeskRTCBridge *owner = self;
     self->_state->microphone.Start(self->_state->controller_peer, target, request, windows,
         [owner, generation](uint32_t id, bool sharing, const char* error) {
@@ -1514,13 +1488,22 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
 }
 
 - (void)createControllerPeer {
-  const bool direct = _state->pending_remote_id.find(':') != std::string::npos;
-  if (_state->controller_peer || _state->pending_remote_id.empty() ||
-      (!direct && _state->identity_base.empty())) {
+  if (_state->controller_peer || !_state->identity_ready || _state->identity_base.empty() ||
+      !crossdesk::mobile_controller::ValidDeviceCode(_state->pending_remote_id)) {
     return;
   }
   const uint64_t generation = _state->pending_controller_generation;
   if (generation == 0 || generation != _controllerGenerationCounter.load()) return;
+  // 设备身份可能在用户提交访问密码之后返回，建连前再次拒绝连接本机。
+  if (_state->pending_remote_id == _state->identity_base) {
+    _state->pending_password.clear();
+    [self handleConnectionState:CrossDeskConnectionStateFailed
+                        remoteID:_state->pending_remote_id
+                      generation:generation
+                          detail:@"不能连接本机"];
+    _state->pending_remote_id.clear();
+    return;
+  }
   _state->cursor = {};
   _state->rendered_cursor.reset();
   _state->cursor_image = nil;
@@ -1529,10 +1512,9 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   _state->controller_login = "C-" + _state->identity_base;
   MiniRtcParams params = MakeParams(*_state, _state->controller_login,
                              &_state->controller_context);
-  if (!direct && _state->force_relay) params.turn_mode = MiniRtcTurnForceUdpTcp;
-  _state->controller_peer = direct ? MiniRtcCreatePeer(&params) : crossdesk::mobile_controller::CreateIdPeer(
+  if (_state->force_relay) params.turn_mode = MiniRtcTurnForceUdpTcp;
+  _state->controller_peer = crossdesk::mobile_controller::CreateIdPeer(
       params, _state->signaling_proxy, _state->proxy_remote_session);
-  MiniRtcSetDiagnosticDirectory(_state->controller_peer, CrossDeskRTCBridge.diagnosticDirectory.fileSystemRepresentation);
   if (!_state->controller_peer) {
     _activeControllerGeneration.store(0);
     [self handleConnectionState:CrossDeskConnectionStateFailed
@@ -1540,6 +1522,7 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
                       generation:generation];
     return;
   }
+  MiniRtcSetDiagnosticDirectory(_state->controller_peer, CrossDeskRTCBridge.diagnosticDirectory.fileSystemRepresentation);
 
   // This native iOS peer is controller-only and does not publish a local
   // display. Remote display receivers are created from the host's SDP.
@@ -1554,30 +1537,6 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   MiniRtcAddDataStream(_state->controller_peer, kFileFeedbackStream, true);
   MiniRtcAddDataStream(_state->controller_peer, kClipboardStream, true);
 
-  if (direct) {
-    __weak CrossDeskRTCBridge *owner = self;
-    const auto endpoint = _state->pending_remote_id;
-    dispatch_queue_t queue = _rtcQueue;
-    auto notify = [owner, queue, endpoint, generation](MiniRtcConnectionStatus status,
-                                                       const std::string &detail) {
-      NSString *info = [NSString stringWithUTF8String:detail.c_str()];
-      const std::string remote = endpoint;
-      const uint64_t attempt = generation;
-      __weak CrossDeskRTCBridge *bridge = owner;
-      dispatch_async(queue, ^{
-        [bridge handleConnectionState:static_cast<CrossDeskConnectionState>(status)
-                             remoteID:remote
-                           generation:attempt
-                               detail:info];
-      });
-    };
-    if (!_state->trust ||
-        !_state->direct.Start(_state->controller_peer, endpoint, _state->pending_password,
-                              _state->expected_host_key, _state->using_saved_password, notify))
-      notify(MiniRtcConnectionFailed, {});
-    _state->pending_password.clear();
-    return;
-  }
   if (MiniRtcInit(_state->controller_peer) != 0) {
     [self destroyControllerPeer];
     [self handleConnectionState:CrossDeskConnectionStateFailed
@@ -1587,7 +1546,13 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   }
   const std::string join_id = _state->pending_remote_id + "@" +
                               _state->pending_password;
-  MiniRtcJoinConnection(_state->controller_peer, join_id.c_str());
+  const int joined = MiniRtcJoinConnection(_state->controller_peer, join_id.c_str());
+  _state->pending_password.clear();
+  if (joined != 0) {
+    [self destroyControllerPeer];
+    [self handleConnectionState:CrossDeskConnectionStateFailed remoteID:_state->pending_remote_id generation:generation];
+    return;
+  }
 
   // Joining authenticates with "remote-id@password", while leaving is routed
   // by the remote peer ID alone (the same contract used by the desktop app).
@@ -1610,7 +1575,6 @@ MiniRtcParams MakeParams(const RTCState &state, const std::string &user_id,
   _state->game_pointer = {};
   _activeControllerGeneration.store(0);
   if (_state->controller_peer) {
-    _state->direct.Stop();
     if (!_state->transmission_id.empty()) {
       MiniRtcLeaveConnection(_state->controller_peer,
                       _state->transmission_id.c_str());

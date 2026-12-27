@@ -36,6 +36,7 @@ struct Mobile {
   @State private draftViewOnly: boolean = false;
   private homeScroller: Scroller = new Scroller();
   @State private serverExpanded: boolean = false;
+  @State private codeEnabled: boolean = false;
   @State private customServer: boolean = false;
   @State private previewToggle: boolean = false;
   @State private privacyText: string = '';
@@ -86,7 +87,8 @@ struct Mobile {
       this.editingProxy = this.state.signalingProxy;
       this.proxyRemoteSession = this.state.proxyRemoteSession;
       this.editingServer = this.state.server; this.editingPort = this.state.port;
-      this.customServer = this.state.server.length > 0;
+      this.codeEnabled = this.state.server.length > 0;
+      this.customServer = this.codeEnabled && this.state.server + ':' + this.state.port !== this.controller?.preset();
       this.previewToggle = this.state.previews;
     }
     this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseInOut }, () => this.controller?.navigate(page));
@@ -117,11 +119,21 @@ struct Mobile {
   }
   private openAnnouncement(item: AnnouncementItem): void { this.controller?.inbox.markRead(item); this.state.announcement = item; this.navigate('announcement'); }
   private saveServer(): boolean {
-    if (this.customServer && !this.editingServer.trim()) {
+    if (this.codeEnabled && this.customServer && !this.editingServer.trim()) {
       this.controller?.toast(tr("请输入有效的服务器地址和端口"));
       return false;
     }
-    const saved = this.controller?.saveSettings(this.customServer ? this.editingServer : '', this.editingPort, this.editingProxy, this.proxyRemoteSession) ?? false;
+    const preset = this.controller?.preset() ?? '';
+    if (this.codeEnabled && !this.customServer && !preset) {
+      this.controller?.toast(tr("请先配置可信的连接服务，再启用设备码。"));
+      return false;
+    }
+    const address = !this.codeEnabled ? '' : this.customServer ? this.editingServer : preset.slice(0, preset.lastIndexOf(':'));
+    const port = !this.codeEnabled ? '9099' : this.customServer ? this.editingPort : preset.slice(preset.lastIndexOf(':') + 1);
+    let saved = false;
+    try {
+      saved = this.controller?.saveSettings(address, port, this.editingProxy, this.proxyRemoteSession) ?? false;
+    } catch { this.controller?.toast(tr("无法保存连接设置，请重试。")); return false; }
     if (saved) {
       this.editingProxy = this.state.signalingProxy;
       this.proxyRemoteSession = this.state.proxyRemoteSession;
@@ -134,11 +146,17 @@ struct Mobile {
       if (this.state.disconnectLockRequest !== 0) return;
       this.state.disconnectLockFailed = false;
     }
+    if (this.state.modal === 'enableDeviceCode') this.controller?.cancelActivation();
     if (this.state.modal === 'privacyUnlock') this.controller?.dismissPrivacyUnlock();
     if (this.state.modal === 'password') { this.state.password = ''; this.showPassword = false; }
     this.previewToggle = this.state.previews; this.state.modal = '';
   }
   private confirmModal(): void {
+    if (this.state.modal === 'enableDeviceCode') { this.controller?.activate(); return; }
+    if (this.state.modal === 'setupService') {
+      this.navigate('settings'); this.serverExpanded = true; this.codeEnabled = true; this.customServer = true;
+      return;
+    }
     const modal = this.state.modal; this.state.modal = '';
     if (modal === 'revoke') this.controller?.revoke();
     if (modal === 'previews') { this.controller?.setPreviews(true); this.previewToggle = true; }
@@ -211,7 +229,7 @@ struct Mobile {
   private submitTarget(): void {
     if (!this.draftTarget.trim()) return;
     this.state.connectViewOnly = this.draftViewOnly;
-    this.state.remote = this.draftTarget.trim();
+    this.state.remote = workspaceDeviceId(this.draftTarget);
     this.dismissModal();
     this.controller?.requestConnection(this.state.remote);
   }
@@ -244,7 +262,7 @@ struct Mobile {
         Row({ space: 5 }) {
           this.ModeChoice(false)
           this.ModeChoice(true)
-         }.width('100%')
+        }.width('100%')
       } else {
         Row({ space: 5 }) {
           this.ConnectionHeading()
@@ -255,8 +273,8 @@ struct Mobile {
       }
       Row() {
         TextInput({ text: workspaceFormattedId(this.state.remote),
-          placeholder: this.state.server ? tr("设备 ID、IP 或域名") : tr("IP 或域名") })
-          .type(InputType.Normal).fontSize(15).fontWeight(500).fontColor(MobileTheme.ink)
+          placeholder: tr("输入对方的 9 位设备码") })
+          .type(InputType.Normal).enterKeyType(EnterKeyType.Go).fontSize(16).fontWeight(500).fontColor(MobileTheme.ink)
           .placeholderColor(MobileTheme.secondary).height(50).layoutWeight(1)
           .backgroundColor(Color.Transparent).padding({ left: 14, right: 2 })
           .onChange((value: string) => this.state.remote = workspaceDeviceId(value))
@@ -265,16 +283,24 @@ struct Mobile {
           MobileIconButton({ icon: 'close', iconSize: 16, iconExtent: 44, label: tr("清空输入"),
             buttonFill: '#00000000', color: MobileTheme.secondary, action: () => this.state.remote = '' })
         }
-        Button(tr("连接"), { type: ButtonType.Normal }).fontSize(15).fontWeight(600).fontColor(Color.White)
-          .height(48).padding({ left: 11, right: 11 }).constraintSize({ minWidth: 64, maxWidth: 96 })
+        Button(this.state.server || this.state.remote ? tr("连接") : tr("启用设备码"), { type: ButtonType.Normal })
+          .fontSize(15).fontWeight(600).fontColor(Color.White)
+          .labelStyle({ maxFontSize: 15, minFontSize: 11, maxLines: 2, overflow: TextOverflow.Ellipsis })
+          .height(48).padding({ left: 10, right: 10 }).constraintSize({ minWidth: 64, maxWidth: 110 })
           .margin({ right: 2 }).backgroundColor(MobileTheme.blue).borderRadius(10)
           .onClick(() => this.controller?.requestConnection(this.state.remote))
       }.width('100%').height(52).borderRadius(12).backgroundColor(Color.White)
+      if (!this.state.server) {
+        Text(tr("未启用设备码")).fontSize(13).fontColor('#E2EDFF').margin({ top: 10 })
+          .onClick(() => this.controller?.requestActivation())
+      } else if (this.state.signal !== 1) {
+        Text(this.state.signalText).fontSize(13).fontColor('#E2EDFF').margin({ top: 10 })
+          .onClick(() => this.controller?.reconnect())
+      }
     }.width('100%').alignItems(HorizontalAlign.Start)
       .padding({ left: 15, right: 15, top: 8, bottom: 16 })
-      .linearGradient({ angle: 90, colors: [['#FA0A2042', 0], ['#E1123460', 0.64], ['#A4143B68', 1]] })
-      .backgroundImage($r('app.media.workspace_peak')).backgroundImageSize(ImageSize.Cover)
-      .backgroundImagePosition(Alignment.Center).borderRadius(16).clip(true)
+      .linearGradient({ angle: 112, colors: [['#173E9A', 0], ['#2058D2', 1]] })
+      .borderRadius(16).clip(true)
   }
   @Builder
   TargetSheet() {
@@ -285,7 +311,7 @@ struct Mobile {
             .fontSize(20).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
           MobileIconButton({ icon: 'close', label: tr("取消"), iconExtent: 44, action: () => this.dismissModal() })
         }.width('100%')
-        TextInput({ text: workspaceFormattedId(this.draftTarget), placeholder: tr("设备 ID、IP 或域名") })
+        TextInput({ text: workspaceFormattedId(this.draftTarget), placeholder: tr("输入对方的 9 位设备码") })
           .type(InputType.Normal).fontSize(17).height(52).width('100%').fontColor(MobileTheme.ink)
           .padding({ left: 14, right: 14 }).backgroundColor(Color.White).borderRadius(13)
           .border({ width: 1.5, color: MobileTheme.blue }).defaultFocus(true)
@@ -333,7 +359,7 @@ struct Mobile {
     return tr("远程电脑");
   }
   private statusTitle(device: RecentDevice): string {
-    return device.id.includes(':') ? 'IP' : this.isOnline(device) ? tr("在线") : tr("离线");
+    return this.isOnline(device) ? tr("在线") : tr("离线");
   }
   private visibleRecent(): RecentDevice[] {
     const history = this.section === WorkspaceSection.History;
@@ -488,7 +514,7 @@ struct Mobile {
   DeviceOptions(device: RecentDevice) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 3.5 }) {
-        ForEach([0, 1, 2], () => { Circle().width(3).height(3).fill(MobileTheme.secondary) })
+        ForEach([0, 1, 2], () => { Row() {}.width(3).height(3).borderRadius(1.5).backgroundColor(MobileTheme.secondary) })
       }
     }.width(44).height(48).padding(0).backgroundColor(Color.Transparent)
       .accessibilityText(tr("更多操作")).onClick(() => this.recentActions(device.id))
@@ -499,7 +525,7 @@ struct Mobile {
       Stack({ alignContent: Alignment.TopStart }) {
         this.DeviceArt(device)
         Row({ space: 6 }) {
-          Circle().width(6).height(6).fill(this.isOnline(device) ? '#46FFAF' : '#DFE5F1')
+          Row() {}.width(6).height(6).borderRadius(3).backgroundColor(this.isOnline(device) ? '#46FFAF' : '#DFE5F1')
           Text(this.statusTitle(device)).fontWeight(600).fontSize(12).fontColor(Color.White)
         }.padding({ left: 10, right: 10 }).height(27.6).borderRadius(14)
           .backgroundColor('#99082242').margin({ left: 13, top: 11 })
@@ -560,7 +586,7 @@ struct Mobile {
         Text(device.alias || device.name || device.id).fontSize(15).fontWeight(600).fontColor(MobileTheme.ink)
           .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         Row({ space: 6 }) {
-          Circle().width(6).height(6).fill(this.isOnline(device) ? '#00BC8F' : '#98ADCC')
+          Row() {}.width(6).height(6).borderRadius(3).backgroundColor(this.isOnline(device) ? '#00BC8F' : '#98ADCC')
           Text(this.statusTitle(device)).fontSize(12).fontWeight(600)
             .fontColor(this.isOnline(device) ? MobileTheme.green : MobileTheme.secondary)
           Divider().vertical(true).height(11).color(MobileTheme.line)
@@ -604,7 +630,7 @@ struct Mobile {
         if (this.state.recent.length) {
           this.FeaturedDevice(this.state.recent[0])
         } else {
-          this.Placeholder(tr("还没有连接记录"), tr("在电脑上打开千里目，输入电脑上显示的设备码或 IP 地址，再按提示完成验证。"))
+          this.Placeholder(tr("还没有连接记录"), tr("在电脑上打开千里目，然后在这里输入电脑的 9 位设备码和访问密码。"))
         }
       }
       if (this.section === WorkspaceSection.History || this.searching || this.state.recent.length > 1) {
@@ -759,7 +785,7 @@ struct Mobile {
           Column({ space: 5 }) {
             Text(this.account.nickname || tr("登录账号")).fontSize(18).fontWeight(700)
               .fontColor(MobileTheme.ink).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(tr(this.account.userId ? "我的电脑" : "QQ 邮箱登录")).fontSize(14)
+            Text(tr(this.account.userId ? "我的电脑" : "邮箱登录")).fontSize(14)
               .fontColor(MobileTheme.secondary).width('100%')
           }.layoutWeight(1)
           MobileIcon({ name: 'chevron', iconExtent: 16, color: MobileTheme.secondary })
@@ -811,7 +837,7 @@ struct Mobile {
         Stack({ alignContent: Alignment.TopEnd }) {
           MobileIcon({ name: icon, iconExtent: 22, color: tab === this.section ? MobileTheme.blue : MobileTheme.secondary })
           if (tab === WorkspaceSection.Profile && (this.state.unread > 0 || this.state.update)) {
-            Circle().width(7).height(7).fill(MobileTheme.red).translate({ x: 5, y: -1 })
+            Row() {}.width(7).height(7).borderRadius(3.5).backgroundColor(MobileTheme.red).translate({ x: 5, y: -1 })
           }
         }
         Text(label).fontSize(11).fontWeight(600).fontColor(tab === this.section ? MobileTheme.blue : MobileTheme.secondary)
@@ -986,22 +1012,34 @@ struct Mobile {
         (value: boolean) => this.controller?.setForceRelay(value))
       this.Rule()
       this.SettingsRowButton({
-        label: tr("服务器"), detail: this.customServer ? tr("自定义") : tr("仅 IP 直连"), expanded: this.serverExpanded,
+        label: tr("设置连接服务"), detail: !this.codeEnabled ? tr("未启用设备码") : this.customServer ? tr("自定义") : tr("千里目"), expanded: this.serverExpanded,
         action: () => { if (this.serverExpanded) this.saveServer(); else this.serverExpanded = true; }
       })
       if (this.serverExpanded) {
         this.Rule()
         Column() {
           Row({ space: 12 }) {
-            Text(tr("使用自定义服务器")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
-            Toggle({ type: ToggleType.Switch, isOn: this.customServer }).selectedColor(MobileTheme.green)
+            Text(tr("启用设备码")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
+            Toggle({ type: ToggleType.Switch, isOn: this.codeEnabled }).selectedColor(MobileTheme.green)
               .margin(0).onChange((value: boolean) => {
-                this.customServer = value;
-                if (!value) { this.editingServer = ''; this.editingPort = '9099'; }
-              }).accessibilityText(tr("使用自定义服务器"))
+                this.codeEnabled = value;
+                if (value && !this.controller?.preset()) this.customServer = true;
+              }).accessibilityText(tr("启用设备码"))
           }.constraintSize({ minHeight: 48 }).width('100%')
+          if (this.codeEnabled && this.controller?.preset()) {
+            Row({ space: 12 }) {
+              Text(tr("使用自定义服务器")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.customServer }).selectedColor(MobileTheme.green)
+                .margin(0).onChange((value: boolean) => {
+                  this.customServer = value;
+                  if (value && this.editingServer + ':' + this.editingPort === this.controller?.preset()) {
+                    this.editingServer = ''; this.editingPort = '9099';
+                  }
+                }).accessibilityText(tr("使用自定义服务器"))
+            }.constraintSize({ minHeight: 48 }).width('100%')
+          }
           Column({ space: 12 }) {
-            if (this.customServer) {
+            if (this.codeEnabled && this.customServer) {
               this.ServerField(tr("服务器地址"), this.editingServer, 'server.example.com', InputType.Normal,
                 (value: string) => this.editingServer = value)
               this.ServerField(tr("服务器端口"), this.editingPort, '9099', InputType.Number,
@@ -1033,7 +1071,7 @@ struct Mobile {
       }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(Color.White)
         .borderRadius(26).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
       this.ServerSettings()
-      Text(this.state.identity ? tr("本机 ID  {0}", [String(workspaceFormattedId(this.state.identity))]) : this.state.signalText).fontSize(12).fontColor(MobileTheme.secondary)
+      Text(this.state.identity ? tr("本机设备码  {0}", [String(workspaceFormattedId(this.state.identity))]) : this.state.signalText).fontSize(12).fontColor(MobileTheme.secondary)
         .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 12 }).width('100%').copyOption(CopyOptions.LocalDevice)
       Text(tr("本设备仅作为控制端使用，无访问密码")).fontSize(12).fontColor(MobileTheme.secondary)
         .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 4, bottom: 16 }).width('100%')
@@ -1179,17 +1217,17 @@ struct Mobile {
     Column({ space: 14 }) {
       Row({ space: 13 }) {
         Image($r('app.media.mobile_brand')).width(40).height(40).borderRadius(10).accessibilityLevel('no')
-        Text(tr("QQ 邮箱登录")).fontSize(24).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
+        Text(tr("邮箱登录")).fontSize(24).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
       }.width('100%').margin({ top: 6 })
-      Text(tr("首次登录自动注册。用同一账号查看电脑，局域网直连无需登录。")).width('100%')
+      Text(tr("首次登录自动注册。登录后可以查看我的电脑，使用设备码连接无需登录。")).width('100%')
         .fontSize(14).lineHeight(23).fontColor(MobileTheme.secondary).margin({ bottom: 8 })
       Column({ space: 8 }) {
-        Text(tr("QQ 邮箱")).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
-        TextInput({ text: this.account.email, placeholder: tr("QQ 号或 QQ 邮箱") })
+        Text(tr("邮箱地址")).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
+        TextInput({ text: this.account.email, placeholder: tr("邮箱地址或 QQ 号") })
           .type(InputType.Email).fontSize(16).fontColor(MobileTheme.ink).placeholderColor(MobileTheme.secondary)
           .height(52).width('100%').backgroundColor(Color.White).borderRadius(10)
           .border({ width: 1, color: '#C3D4EB' }).enterKeyType(EnterKeyType.Next)
-          .accessibilityText(tr("QQ 邮箱")).onChange((email: string) => this.controller?.account.editEmail(email))
+          .accessibilityText(tr("邮箱地址")).onChange((email: string) => this.controller?.account.editEmail(email))
       }.width('100%')
       Column({ space: 8 }) {
         Text(tr("邮箱验证码")).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
@@ -1250,16 +1288,27 @@ struct Mobile {
       if (this.account.checked && !this.account.devices.length) {
         Text(tr("在目标电脑上用同一账号登录，选择「加入我的电脑」。")).fontSize(14).lineHeight(22)
           .width('100%').padding(18).fontColor(MobileTheme.secondary).backgroundColor(Color.White).borderRadius(14)
+      } else if (this.account.devices.length && !this.controller?.canUseAccountDevices()) {
+        Text(tr("账号设备仅支持千里目连接服务。请在设置中切换服务后重试。"))
+          .fontSize(14).lineHeight(22).width('100%').fontColor(MobileTheme.secondary)
       }
       ForEach(this.account.devices, (device: AccountComputer) => {
         Row({ space: 12 }) {
           MobileIcon({ name: 'display', iconExtent: 22, color: MobileTheme.blue })
           Column({ space: 4 }) {
             Text(device.label).fontSize(16).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
-            Text(device.platform).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+            Row({ space: 6 }) {
+              Text(device.platform).fontSize(13).fontColor(MobileTheme.secondary)
+              Text(tr(accountStatus(device, this.state.networkTime))).fontSize(13)
+                .fontColor(accountStatus(device, this.state.networkTime) === '在线' ? MobileTheme.green : MobileTheme.secondary)
+            }.width('100%')
           }.layoutWeight(1)
-          Text(tr(accountStatus(device, this.state.networkTime))).fontSize(13)
-            .fontColor(accountStatus(device, this.state.networkTime) === '在线' ? MobileTheme.green : MobileTheme.secondary)
+          if (accountStatus(device, this.state.networkTime) === '在线' && this.controller?.canUseAccountDevices()) {
+            Button(tr("连接"), { type: ButtonType.Normal }).height(44).borderRadius(10).fontSize(15)
+              .fontColor(MobileTheme.blue).backgroundColor('#EAF1FF')
+              .enabled(!this.account.loading && !this.account.limited)
+              .onClick(() => { this.showPassword = false; this.controller?.connectComputer(device); })
+          }
         }.width('100%').padding(15).backgroundColor(Color.White).borderRadius(12)
       }, (device: AccountComputer) => device.id + device.state + String(device.deadline) + device.label + device.platform)
       Button(tr("在网页管理账号"), { type: ButtonType.Normal }).width('100%').height(48)
@@ -1381,15 +1430,15 @@ struct Mobile {
     Scroll() {
       Column() {
         Row() {}.width(36).height(5).backgroundColor('#C6C6CB').borderRadius(3).margin({ bottom: 20 })
-        this.SheetHeader(tr("连接远程桌面"), this.state.remote.includes(':') ? this.state.remote : tr("对端 ID  {0}", [String(workspaceFormattedId(this.state.remote))]))
+        this.SheetHeader(tr("连接远程桌面"), tr("设备码  {0}", [String(workspaceFormattedId(this.state.remote))]))
         Row() {
-          TextInput({ text: this.state.password, placeholder: this.state.remote.includes(':') ? tr("IP 直连密码") : tr("访问密码") }).type(this.showPassword ? InputType.Normal : InputType.Password)
-            .showPasswordIcon(false).maxLength(128).fontSize(17).height(50).layoutWeight(1).backgroundColor(Color.Transparent)
+          TextInput({ text: this.state.password, placeholder: tr("访问密码") }).type(this.showPassword ? InputType.Normal : InputType.Password)
+            .showPasswordIcon(false).enableAutoFill(false).maxLength(128).fontSize(17).height(50).layoutWeight(1).backgroundColor(Color.Transparent)
             .padding({ left: 14, right: 4 }).onChange((value: string) => this.state.password = value).onSubmit(() => this.controller?.begin(this.state.password))
           MobileIconButton({ icon: this.showPassword ? 'eye_off' : 'eye', label: this.showPassword ? tr("隐藏密码") : tr("显示密码"), iconExtent: 44,
             action: () => this.showPassword = !this.showPassword })
         }.width('100%').backgroundColor(Color.White).borderRadius(10).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 18 })
-        if (this.state.notice && !this.state.remote.includes(':')) {
+        if (this.state.notice) {
           this.Action(tr("复制最近故障信息"), () => this.controller?.copyDiagnostics(true))
         }
         if (this.state.notice) { Text(this.state.notice).fontSize(13).fontColor(MobileTheme.red).width('100%').copyOption(CopyOptions.LocalDevice).margin({ top: 8 }) }
@@ -1401,11 +1450,13 @@ struct Mobile {
           Toggle({ type: ToggleType.Switch, isOn: this.state.remember }).selectedColor(MobileTheme.green)
             .onChange((value: boolean) => this.state.remember = value).accessibilityText(tr("保存密码"))
         }.width('100%').margin({ top: 18, bottom: 18 })
-        MobilePrimaryButton({ label: this.state.changedHostKey ? tr("连接新设备") : tr("连接"), available: this.state.password.length > 0, action: () => this.controller?.begin(this.state.password) })
+        MobilePrimaryButton({ label: tr("连接"), available: this.state.password.length > 0, action: () => this.controller?.begin(this.state.password) })
       }.padding({ left: 22, right: 22, top: 10, bottom: 22 }).width('100%')
     }.width(this.viewWidth < 600 ? '100%' : Math.min(520, this.viewWidth - 48)).constraintSize({ maxHeight: this.viewHeight * 0.92 })
       .backgroundColor(MobileTheme.background).borderRadius(24).scrollBar(BarState.Off)
       .shadow({ radius: 28, color: '#18000000', offsetY: 8 })
+      .onAppear(() => { this.showPassword = false; this.section = WorkspaceSection.Devices; })
+      .onDisAppear(() => { this.showPassword = false; })
   }
   @Builder
   PolicyText(body: string) {
@@ -1570,14 +1621,18 @@ struct Mobile {
       }.padding(20).width('100%')
     } else {
       Column({ space: 12 }) {
-        Text(this.state.modal === 'clearHistory' ? tr("清空记录") :
+        Text(this.state.modal === 'enableDeviceCode' ? tr("联网获取设备码") :
+          this.state.modal === 'setupService' ? tr("设置连接服务") :
+          this.state.modal === 'clearHistory' ? tr("清空记录") :
           this.state.modal === 'workspaceHelp' ? tr("使用帮助") :
           this.state.modal === 'deleteGroup' ? tr("删除分组") + ' · ' + this.groupToDelete :
           this.state.modal === 'notice' ? tr("连接提示") : this.state.modal === 'upgrade' ? tr("升级提示") :
           this.state.modal === 'revoke' ? tr("撤回联网授权？") : this.state.modal === 'previews' ? tr("保存远程画面预览？") : this.state.modal === 'clearPreviews' ? tr("清除预览图？") : this.state.modal === 'deleteAnnouncement' ? tr("删除公告？") : tr("删除记录？"))
           .fontSize(20).fontWeight(600).fontColor(MobileTheme.ink).textAlign(TextAlign.Center).width('100%')
-        Text(this.state.modal === 'clearHistory' ? tr("清空此服务器的连接记录？设备、分组和已保存的设置会保留。") :
-          this.state.modal === 'workspaceHelp' ? tr("在电脑上打开千里目，输入电脑上显示的设备码或 IP 地址，再按提示完成验证。") :
+        Text(this.state.modal === 'enableDeviceCode' ? tr("启用后将连接千里目服务。连接电脑仍需对方的访问密码。") :
+          this.state.modal === 'setupService' ? tr("请先配置可信的连接服务，再启用设备码。") :
+          this.state.modal === 'clearHistory' ? tr("清空此服务器的连接记录？设备、分组和已保存的设置会保留。") :
+          this.state.modal === 'workspaceHelp' ? tr("在电脑上打开千里目，然后在这里输入电脑的 9 位设备码和访问密码。") :
           this.state.modal === 'deleteGroup' ? tr("组内设备和连接记录将保留。") :
           this.state.modal === 'notice' || this.state.modal === 'upgrade' ? this.state.notice :
           this.state.modal === 'previews' ? tr("预览可能包含远程设备上的敏感内容。仅保存在本机，从下一次连接起生效，可随时关闭并清除。") :
@@ -1596,8 +1651,9 @@ struct Mobile {
           Button(tr("取消"), { type: ButtonType.Normal }).fontSize(16).fontColor(MobileTheme.blue).height(50).layoutWeight(1)
             .backgroundColor(Color.White).onClick(() => this.dismissModal())
           Divider().vertical(true).height(50).strokeWidth(0.5).color(MobileTheme.line)
-          Button(this.state.modal === 'previews' ? tr("开启") : this.state.modal === 'revoke' ? tr("撤回授权") : (this.state.modal === 'clearPreviews' || this.state.modal === 'clearHistory') ? tr("清除") : tr("删除"), { type: ButtonType.Normal })
-            .fontSize(16).fontWeight(600).fontColor(this.state.modal === 'previews' ? MobileTheme.blue : MobileTheme.red).height(50).layoutWeight(1)
+          Button(this.state.modal === 'enableDeviceCode' ? tr("启用设备码") : this.state.modal === 'setupService' ? tr("设置连接服务") :
+            this.state.modal === 'previews' ? tr("开启") : this.state.modal === 'revoke' ? tr("撤回授权") : (this.state.modal === 'clearPreviews' || this.state.modal === 'clearHistory') ? tr("清除") : tr("删除"), { type: ButtonType.Normal })
+            .fontSize(16).fontWeight(600).fontColor(this.state.modal === 'enableDeviceCode' || this.state.modal === 'setupService' || this.state.modal === 'previews' ? MobileTheme.blue : MobileTheme.red).height(50).layoutWeight(1)
             .backgroundColor(Color.White).onClick(() => this.confirmModal())
         }.width('100%')
       }

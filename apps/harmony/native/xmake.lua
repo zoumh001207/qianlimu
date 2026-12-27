@@ -33,15 +33,23 @@ if has_config("harmony_desktop_network") then
     add_requires("crossdesk-harmony-curl 8.21.0")
 end
 
-includes("../../../libs/controller/mobile_direct.lua")
+local profile = os.getenv("QIANLIMU_RTC_PROFILE")
+if profile and profile ~= "" then
+    includes("../../rtc/profile.lua")
+    qianlimu_rtc_profile(path.absolute("../../..", os.scriptdir()))
+end
 target("crossdesk_harmony_mobile")
-    add_mobile_direct_connection("../../..")
+    if profile and profile ~= "" then
+        add_includedirs(profile)
+        add_defines("QIANLIMU_RTC_PRESET=1")
+    end
     set_kind("shared")
     set_default(false)
     add_deps("minirtc")
     add_packages("nlohmann_json", "libyuv", "openssl3")
     add_files("mobile_session.cpp", "media.cpp", "audio.cpp", "../../../libs/wire/src/remote_action.cpp", "../../../libs/wire/src/file_transfer.cpp", "../../../libs/wire/src/app_version.cpp")
     add_files("../../../libs/controller/src/mobile_device_trust.cpp")
+    add_files("../../../libs/controller/src/mobile_signal_preset.cpp")
     add_files("../../../libs/controller/src/mobile_game_layout.cpp")
     add_files("../../../apps/desktop/src/gui/runtime/cursor_image_decode.cpp", {defines = "CROSSDESK_MOBILE_CURSOR_DECODER"})
     -- Export only the bridge API; bundled static dependencies are internal.

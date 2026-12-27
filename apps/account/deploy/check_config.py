@@ -11,7 +11,12 @@ from urllib.parse import urlsplit
 import upgrade
 
 
-TARGETS = ("current", "preview", "disabled", "smtp", "qq", "wechat", "both")
+RESEND_MODES = ("resend", "resend-wechat")
+RESEND_HOST = "smtp.resend.com"
+# 本站出口限制标准邮件端口，2587 使用强制 STARTTLS，仍校验证书与主机名。
+RESEND_PORT = "2587"
+RESEND_KEY = re.compile(r"re_[A-Za-z0-9_-]{20,128}")
+TARGETS = ("current", "preview", "disabled", "smtp", "qq", "wechat", "both", *RESEND_MODES)
 LOCAL = "http://127.0.0.1:18581"
 SMTP = ("QLM_SMTP_HOST", "QLM_SMTP_USER", "QLM_SMTP_PASSWORD", "QLM_SMTP_FROM")
 WX = ("QLM_WECHAT_ID", "QLM_WECHAT_SECRET")
@@ -82,8 +87,8 @@ def check_values(values, database, health, expect="current"):
     delivery = values.get("QLM_DELIVERY", "disabled")
     actual_mail = delivery == "smtp"
     actual_wx = any(values.get(key) for key in WX)
-    need_mail = actual_mail or expect in ("smtp", "qq", "both")
-    need_wx = actual_wx or expect in ("wechat", "both")
+    need_mail = actual_mail or expect in ("smtp", "qq", "both", *RESEND_MODES)
+    need_wx = actual_wx or expect in ("wechat", "both", "resend-wechat")
     real = need_mail or need_wx
     origin = values.get("QLM_ORIGIN", "")
     authority = origin_host(origin)
@@ -139,6 +144,12 @@ def check_values(values, database, health, expect="current"):
         if present("QLM_SMTP_FROM"):
             sender, _, domain = values["QLM_SMTP_FROM"].rpartition("@")
             issue(bool(re.fullmatch(r"[^<>\s@,;]{1,64}",sender) and host(domain)), "QLM_SMTP_FROM 发件地址格式无效")
+        # 只允许向 Resend 的官方 SMTP 端点提交该服务的密钥。
+        password = values.get("QLM_SMTP_PASSWORD", "")
+        if expect in RESEND_MODES or values.get("QLM_SMTP_HOST") == RESEND_HOST or RESEND_KEY.fullmatch(password):
+            issue(values.get("QLM_SMTP_HOST") == RESEND_HOST and port == RESEND_PORT
+                  and values.get("QLM_SMTP_USER") == "resend" and RESEND_KEY.fullmatch(password),
+                  "请核对 Resend 的 SMTP 地址、端口、用户名和专用密钥")
     if expect in ("qq", "both"):
         issue(values.get("QLM_QQ_ONLY", "true") == "true", "限定 QQ 邮箱时应设置 QLM_QQ_ONLY=true")
     if need_wx:

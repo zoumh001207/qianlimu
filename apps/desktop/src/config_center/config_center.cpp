@@ -70,7 +70,7 @@ SignalSettings ReadSignalSettings(const CSimpleIniA& ini, const char* section) {
   if (server.host == "189.24.71.159" && server.port == qianlimu::rtc::kSignalPort) {
     server.host = qianlimu::rtc::kHost;
   }
-  // 仅给未配置服务器的直连用户预填发行包内的地址。关掉已有服务器时保留原选择。
+  // 旧版未配置服务器时预填发行端点。已明确停用或配置过的地址保持原样。
   const std::string_view raw_port = ini.GetValue(section, "signal_server_port", "");
   if (!server.enabled && server.host.empty() && (raw_port.empty() || raw_port == "0") &&
       ini.GetBoolValue(section, "ip_direct_only", true) &&
@@ -188,7 +188,7 @@ int ConfigCenter::Load(LoadMode mode) {
       ip_direct_only_.store(true);
       require_full_srtp_.store(true);
       clipboard_sync_enabled_.store(false);
-      LOG_ERROR("Cannot read existing configuration; disabling ID connections and clipboard sync and restricting LAN access");
+      LOG_ERROR("Cannot read existing configuration; disabling remote connections and clipboard sync");
       return -1;
     }
   }
@@ -234,13 +234,14 @@ int ConfigCenter::Load(LoadMode mode) {
   language_ = LanguageFromSetting(
       ini_->GetLongValue(section_, "language", LanguageSettingValue(language_)));
 
-  enable_ip_direct_ = ini_->GetBoolValue(section_, "enable_ip_direct", true);
+  // 旧版仅 IP 的用户需明确启用联网，双模式只保留设备码。
   ip_direct_only_ = ini_->GetBoolValue(section_, "ip_direct_only", true);
-  connection_mode_ =
-      enable_ip_direct_ &&
-              std::strcmp(ini_->GetValue(section_, "connection_mode", "ip"), "ip") == 0
-          ? CONNECTION_MODE::DIRECT_IP
-          : CONNECTION_MODE::DEVICE_ID;
+  if (ini_->GetBoolValue(section_, "enable_ip_direct", true) ||
+      std::string_view(ini_->GetValue(section_, "connection_mode", "")) != "id") {
+    ini_->SetBoolValue(section_, "enable_ip_direct", false);
+    ini_->SetValue(section_, "connection_mode", "id");
+    persist_config_migration = true;
+  }
 
   // Windows selects the capture backend automatically; discard old forced choices.
   persist_config_migration |= ini_->Delete(section_, "screen_capture_method");
@@ -332,8 +333,11 @@ int ConfigCenter::Load(LoadMode mode) {
   if (!enable_self_hosted_ || !ValidServerEndpoint(signal_server_host_, signal_server_port_)) {
     enable_self_hosted_ = false;
     ip_direct_only_ = true;
-    enable_ip_direct_ = true;
-    connection_mode_ = CONNECTION_MODE::DIRECT_IP;
+    // 不完整的服务配置只能离线，避免下次修复地址时继承失效的授权。
+    if (!ini_->GetBoolValue(section_, "ip_direct_only", true)) {
+      ini_->SetBoolValue(section_, "ip_direct_only", true);
+      persist_config_migration = true;
+    }
   }
   enable_autostart_ =
       ini_->GetBoolValue(section_, "enable_autostart", enable_autostart_);
@@ -485,9 +489,8 @@ int ConfigCenter::StoreValues(
 int ConfigCenter::Save() {
   ini_->SetValue(section_, "slint_backend", SlintBackendName(GetSlintBackend()));
   ini_->SetLongValue(section_, "language", LanguageSettingValue(language_));
-  ini_->SetValue(section_, "connection_mode",
-                connection_mode_ == CONNECTION_MODE::DIRECT_IP ? "ip" : "id");
-  ini_->SetBoolValue(section_, "enable_ip_direct", enable_ip_direct_);
+  ini_->SetValue(section_, "connection_mode", "id");
+  ini_->SetBoolValue(section_, "enable_ip_direct", false);
   ini_->SetBoolValue(section_, "ip_direct_only", ip_direct_only_);
   ini_->SetBoolValue(section_, "desktop_realtime_rate_control", desktop_realtime_rate_control_.load());
   ini_->SetLongValue(section_, "video_encode_format",
@@ -558,7 +561,7 @@ int ConfigCenter::Save() {
 }
 
 std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only,
-                                                 std::optional<bool> enable_ip) const {
+                                                 std::optional<bool>) const {
   CSimpleIniA host;
   host.SetUnicode(true);
   host.SetLongValue(section_, "shared_identity_config_version", 1);
@@ -587,7 +590,7 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only,
   host.SetBoolValue(section_, "lock_on_disconnect", lock_on_disconnect_.load());
   host.SetBoolValue(section_, "enable_privacy_screen", false);
   host.SetBoolValue(section_, "save_remote_previews", false);
-  host.SetBoolValue(section_, "enable_ip_direct", enable_ip.value_or(enable_ip_direct_));
+  host.SetBoolValue(section_, "enable_ip_direct", false);
   host.SetBoolValue(section_, "shared_lan_policy", true);
   host.SetBoolValue(section_, "ip_direct_only", !IsSelfHosted() || ip_only.value_or(IsIpDirectOnly()));
   std::string contents;
@@ -596,7 +599,7 @@ std::string ConfigCenter::ExportSharedHostConfig(std::optional<bool> ip_only,
 }
 
 int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_failed,
-                                        bool import_ip_policy, bool apply_lan_availability) {
+                                        bool import_ip_policy, bool) {
   if (save_failed) *save_failed = false;
   CSimpleIniA host;
   host.SetUnicode(true);
@@ -606,13 +609,10 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   // snapshots cannot re-enable ID behind the separate policy handshake.
   const bool requested_ip_only = import_ip_policy
       ? host.GetBoolValue(section_, "ip_direct_only", true) : IsIpDirectOnly();
-  // Older hosts hardcoded enable_ip_direct=false for their headless copy.
-  const bool enable_ip = (import_ip_policy || apply_lan_availability) &&
-      host.GetBoolValue(section_, "shared_lan_policy", false)
-      ? host.GetBoolValue(section_, "enable_ip_direct", false) : enable_ip_direct_;
+  // 不从旧版服务的异步快照恢复 IP 监听或改变用户的联网选择。
   const auto signal = ReadSignalSettings(host, section_);
   const bool self_hosted = signal.enabled;
-  // 旧版 Windows 服务的空白快照也需要预填。预填只能保持直连，不能授权联网。
+  // 旧版 Windows 服务的空白快照也需要预填，预填不代表已授权。
   const bool ip_only = requested_ip_only || !self_hosted || signal.prefilled;
   const auto proxy = ReadProxy(host, section_);
   if (!ValidProxySettings(proxy)) return -1;
@@ -642,7 +642,7 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
   const auto directory = config_path_.parent_path();
   if (!ImportProxyCredential(proxy, directory, host.GetValue(section_, "network_proxy_sealed", ""))) return -1;
 #endif
-  if (StoreValues({{"enable_ip_direct", enable_ip ? "true" : "false"},
+  if (StoreValues({{"enable_ip_direct", "false"}, {"connection_mode", "id"},
                    {"ip_direct_only", ip_only ? "true" : "false"},
                    {"enable_self_hosted", self_hosted ? "true" : "false"},
                    {"signaling_proxy", proxy.mode == ProxyMode::SignalingOnly ? proxy.url : ""},
@@ -666,7 +666,6 @@ int ConfigCenter::ApplySharedHostConfig(const std::string& contents, bool* save_
     return -1;
   }
   ip_direct_only_ = ip_only;
-  enable_ip_direct_ = enable_ip;
   enable_self_hosted_ = self_hosted;
   { std::lock_guard lock(proxy_mutex_); proxy_ = proxy; }
 #ifdef _WIN32
@@ -705,50 +704,27 @@ int ConfigCenter::SetLanguage(LANGUAGE language) {
 }
 
 int ConfigCenter::SetConnectionMode(CONNECTION_MODE mode) {
-  if (mode != CONNECTION_MODE::DEVICE_ID && mode != CONNECTION_MODE::DIRECT_IP) {
-    return -1;
-  }
-  if (mode == CONNECTION_MODE::DIRECT_IP && !IsIpDirectEnabled()) return -1;
-  if (mode == CONNECTION_MODE::DEVICE_ID && ip_direct_only_) return -1;
-  if (mode == connection_mode_) return 0;
-  if (StoreValues({{"connection_mode",
-                    mode == CONNECTION_MODE::DIRECT_IP ? "ip" : "id"}}) != 0) {
-    return -1;
-  }
-  connection_mode_ = mode;
-  return 0;
+  return mode == CONNECTION_MODE::DEVICE_ID && !IsIpDirectOnly() ? 0 : -1;
 }
 
 int ConfigCenter::SetNetworkAccess(bool enable_ip, bool ip_only) {
-  if ((ip_only && !enable_ip) || (!ip_only && !IsSelfHosted())) return -1;
-  if (enable_ip == enable_ip_direct_ && ip_only == ip_direct_only_) return 0;
-  // 从仅直连切到双模式时展示刚启用的 ID，后续按用户在首页选择的页签显示。
-  const auto mode = !enable_ip || (IsIpDirectOnly() && !ip_only)
-                        ? CONNECTION_MODE::DEVICE_ID : connection_mode_;
-  if (StoreValues({{"enable_ip_direct", enable_ip ? "true" : "false"},
-                   {"ip_direct_only", ip_only ? "true" : "false"},
-                   {"connection_mode", mode == CONNECTION_MODE::DIRECT_IP ? "ip" : "id"}}) != 0)
-    return -1;
-  enable_ip_direct_ = enable_ip;
+  // 旧版字段 ip_direct_only 仅保留“禁止连接信令”这一含义。
+  if (enable_ip || (!ip_only && !IsSelfHosted())) return -1;
+  if (ip_only == IsIpDirectOnly()) return 0;
+  if (StoreValues({{"enable_ip_direct", "false"}, {"ip_direct_only", ip_only ? "true" : "false"},
+                   {"connection_mode", "id"}}) != 0) return -1;
   ip_direct_only_ = ip_only;
-  connection_mode_ = mode;
   return 0;
 }
 
-int ConfigCenter::MirrorHostIpPolicy(bool only, std::optional<bool> enable_ip) {
-  // RTC callbacks immediately follow the protected machine snapshot. Retry a
-  // failed user-cache write on later heartbeats, even if live policy matches.
-  only = only || !IsSelfHosted();
-  // 安装版等待服务确认后再切换页签，后续心跳不能覆盖用户手动选回的 IP。
-  if (!only && IsIpDirectOnly()) connection_mode_ = CONNECTION_MODE::DEVICE_ID;
-  UsePersistedHostIpPolicy(only, enable_ip);
-  const std::string_view mode = connection_mode_ == CONNECTION_MODE::DIRECT_IP ? "ip" : "id";
-  if (ini_->GetBoolValue(section_, "ip_direct_only", true) == only &&
-      ini_->GetBoolValue(section_, "enable_ip_direct", true) == enable_ip_direct_ &&
-      ini_->GetValue(section_, "connection_mode", "ip") == mode) return 0;
-  return StoreValues({{"ip_direct_only", only ? "true" : "false"},
-                      {"enable_ip_direct", enable_ip_direct_ ? "true" : "false"},
-                      {"connection_mode", std::string(mode)}});
+int ConfigCenter::MirrorHostIpPolicy(bool only, std::optional<bool>) {
+  // 按服务确认立即停用或恢复信令，再同步用户缓存。写入失败时允许下次心跳重试。
+  UsePersistedHostIpPolicy(only);
+  if (ini_->GetBoolValue(section_, "ip_direct_only", true) == IsIpDirectOnly() &&
+      !ini_->GetBoolValue(section_, "enable_ip_direct", true) &&
+      std::string_view(ini_->GetValue(section_, "connection_mode", "")) == "id") return 0;
+  return StoreValues({{"ip_direct_only", IsIpDirectOnly() ? "true" : "false"},
+                      {"enable_ip_direct", "false"}, {"connection_mode", "id"}});
 }
 
 int ConfigCenter::SetDesktopRealtimeRateControl(bool enabled) {
@@ -1267,13 +1243,11 @@ SlintBackendPreference ConfigCenter::GetSlintBackend() const {
 ConfigCenter::LANGUAGE ConfigCenter::GetLanguage() const { return language_; }
 
 ConfigCenter::CONNECTION_MODE ConfigCenter::GetConnectionMode() const {
-  if (ip_direct_only_) return CONNECTION_MODE::DIRECT_IP;
-  return enable_ip_direct_ ? connection_mode_ : CONNECTION_MODE::DEVICE_ID;
+  return CONNECTION_MODE::DEVICE_ID;
 }
 
 bool ConfigCenter::IsIpDirectEnabled() const {
-  // Keep LAN available until the Windows host acknowledges leaving IP-only.
-  return ip_direct_only_ || enable_ip_direct_;
+  return false;
 }
 
 ConfigCenter::VIDEO_ENCODE_FORMAT ConfigCenter::GetVideoEncodeFormat() const {
@@ -1330,11 +1304,15 @@ std::string ConfigCenter::GetSignalServerHost() const {
 
 int ConfigCenter::GetSignalServerPort() const { return signal_server_port_; }
 
+bool ConfigCenter::HasSignalPreset(std::string_view preset_host, int preset_port) const {
+  return IsSelfHosted() && !preset_host.empty() && preset_port > 0 &&
+         signal_server_host_ == preset_host && signal_server_port_ == preset_port;
+}
+
 bool ConfigCenter::MatchesSignalPreset(std::string_view preset_host, int preset_port,
                                        std::string_view active_host, int active_port) const {
   // 千里目的预填信令也使用自建服务器配置。切换地址期间，已保存和实际连接的地址必须同时匹配。
-  return !IsIpDirectOnly() && IsSelfHosted() && !preset_host.empty() && preset_port > 0 &&
-         signal_server_host_ == preset_host && signal_server_port_ == preset_port &&
+  return !IsIpDirectOnly() && HasSignalPreset(preset_host, preset_port) &&
          active_host == preset_host && active_port == preset_port;
 }
 

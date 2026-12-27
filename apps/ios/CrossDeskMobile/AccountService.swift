@@ -2,13 +2,22 @@ import Foundation
 
 // 所有请求均由账号页内的用户动作触发，禁止跳转、缓存及复用网页 Cookie。
 enum AccountRoute: String {
-    case request = "email/request", login = "email/login", me, computers, logout
+    case request = "email/request", login = "email/login", me, computers, resolve = "computers/resolve", logout
 }
 
 struct AccountFailure: Error {
+    enum MailIssue: String, Decodable {
+        case qqOnly = "qq_only"
+        case deliveryFailed = "mail_failed"
+    }
+    private struct ErrorBody: Decodable { let error: MailIssue }
+    let mailIssue: MailIssue?
     let status: Int
     let retryAfter: Int
-    init(_ status: Int = 0, retryAfter: Int = 0) {
+    init(_ status: Int = 0, retryAfter: Int = 0, mailError: Data? = nil) {
+        // 仅解释本地已知的发码错误，不向用户展示远端原文。
+        let issue = mailError.flatMap { try? JSONDecoder().decode(ErrorBody.self, from: $0).error }
+        mailIssue = (status == 400 && issue == .qqOnly) || (status == 503 && issue == .deliveryFailed) ? issue : nil
         self.status = status
         self.retryAfter = min(max(0, retryAfter), 3600)
     }
@@ -31,31 +40,36 @@ private final class NoAccountRedirects: NSObject, URLSessionTaskDelegate {
 final class AccountService: AccountTransport {
     static let origin = "https://qlm.zoumh.com"
     private var activeSession: URLSession?
+    private var mailSession: URLSession?
     private let lock = NSLock()
 
-    private func openSession() -> URLSession {
+    private func openSession(sending: Bool) -> URLSession {
         lock.lock()
         defer { lock.unlock() }
-        if let activeSession { return activeSession }
+        if let session = sending ? mailSession : activeSession { return session }
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
         config.httpShouldSetCookies = false
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.timeoutIntervalForRequest = 8
-        config.timeoutIntervalForResource = 12
+        // 只有申请验证码时需要额外等待投递服务确认。
+        config.timeoutIntervalForRequest = sending ? 18 : 8
+        config.timeoutIntervalForResource = sending ? 23 : 12
         let session = URLSession(configuration: config, delegate: NoAccountRedirects(), delegateQueue: nil)
-        activeSession = session
+        if sending { mailSession = session } else { activeSession = session }
         return session
     }
 
     func stop() {
         lock.lock()
         let previous = activeSession
+        let previousMail = mailSession
         activeSession = nil
+        mailSession = nil
         lock.unlock()
         previous?.invalidateAndCancel()
+        previousMail?.invalidateAndCancel()
     }
 
     deinit { stop() }
@@ -75,11 +89,20 @@ final class AccountService: AccountTransport {
             request.httpBody = try JSONEncoder().encode(fields)
         }
         try Task.checkCancellation()
-        let (bytes, response) = try await openSession().bytes(for: request)
+        let (bytes, response) = try await openSession(sending: route == .request).bytes(for: request)
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse, http.url == url else { throw AccountFailure() }
         guard http.statusCode == 200 else {
             let wait = Int(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 0
+            if route == .request && [400, 503].contains(http.statusCode) &&
+                http.mimeType?.lowercased() == "application/json" && http.expectedContentLength <= 2048 {
+                var body = Data()
+                for try await byte in bytes {
+                    guard body.count < 2048 else { throw AccountFailure(http.statusCode) }
+                    body.append(byte)
+                }
+                throw AccountFailure(http.statusCode, retryAfter: wait, mailError: body)
+            }
             throw AccountFailure(http.statusCode, retryAfter: wait)
         }
         if route == .logout { return Data() }
@@ -113,9 +136,15 @@ enum AccountInput {
     }
 
     static func mailbox(_ raw: String) -> String? {
-        var value = normalize(raw.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
+        guard raw.utf8.count <= 1024 else { return nil }
+        let ascii = normalize(raw)
+        guard ascii.utf8.allSatisfy({ (32...126).contains($0) }) else { return nil }
+        var value = ascii.trimmingCharacters(in: .whitespaces).lowercased()
         if matches(value, "[0-9]{5,12}") { value += "@qq.com" }
-        return matches(value, #"[a-z0-9][a-z0-9.+_-]{0,63}@qq\.com"#) ? value : nil
+        guard value.utf8.count <= 254, value.utf8.prefix(while: { $0 != 64 }).count <= 64,
+              matches(value, #"[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"#),
+              !matches(value, #".*\.(?:test|invalid|example|localhost)"#) else { return nil }
+        return value
     }
 
     static func code(_ text: String) -> String? {
@@ -166,7 +195,12 @@ struct AccountProfile: Decodable {
     }
 }
 
-// iOS 当前没有和账号目录配对的官方信令配置，目录只展示状态，不向自建服务器发送设备码。
+// 账号目录不缓存设备码。只有用户点选仍在线的电脑后，才从账号服务获取本次目标。
+struct AccountTarget: Decodable {
+    let peer: String
+    var valid: Bool { AccountInput.matches(peer, "[1-9][0-9]{8}") }
+}
+
 struct AccountDirectory: Decodable {
     struct Computer: Decodable, Identifiable {
         let id: String
@@ -183,12 +217,16 @@ struct AccountDirectory: Decodable {
     let serverTime: Int64
     let computers: [Computer]
 
-    struct Item: Identifiable {
+    struct Item: Identifiable, Equatable {
         let id: String
         let label: String
         let platform: String
         let state: String
         let until: ContinuousClock.Instant
+
+        func available(at now: ContinuousClock.Instant) -> Bool {
+            state == "online" && now < until
+        }
 
         func status(at now: ContinuousClock.Instant) -> String {
             guard now < until else { return "离线" }
@@ -196,7 +234,7 @@ struct AccountDirectory: Decodable {
             case "online": return "在线"
             case "paused": return "已暂停协助"
             case "connecting": return "正在连接"
-            case "lan": return "仅 IP 直连"
+            case "lan": return "未启用设备码"
             case "unverified": return "等待刷新"
             default: return "离线"
             }

@@ -542,14 +542,14 @@
     <string name="text_a6dfea6733e4f81c" formatted="false">"QianLiMu ID bağlantısını açın"</string>
     <string name="text_50d10090631086ee" formatted="false">"Sunucu ayarlarına QianLiMu genel beta adresini kaydedip PC’yi tekrar seçin."</string>
     <string name="text_6ea69d0a14d2a84f" formatted="false">"Bu sürümde QianLiMu sinyal sunucusu tanımlı değil. Ana ekranda yerel IP’yi girebilirsiniz."</string>
-    <string name="text_59840952fd894719" formatted="false">"QQ Mail ile giriş"</string>
+    <string name="text_788b131a9a0ab06e" formatted="false">"E-postayla giriş"</string>
     <string name="text_098f301e7d78d9c5" formatted="false">"İlk girişte hesap oluşturulur. PC’lerinizi aynı hesapla görüntüleyin. LAN için giriş gerekmez."</string>
     <string name="text_4cf39a3df8cbf4cd" formatted="false">"Hesabı web’de yönet"</string>
-    <string name="text_c362ccf46cfb1f80" formatted="false">"Bu sunucuda QQ Mail ile giriş yap"</string>
+    <string name="text_be3628f7206f77d4" formatted="false">"Bu hizmetle giriş yap"</string>
     <string name="text_3a7b811935fd2887" formatted="false">"Resmî QianLiMu hizmetini kullan"</string>
     <string name="text_a438204251240d88" formatted="false">"Özel sunucu"</string>
-    <string name="text_83f1a32cb9c60176" formatted="false">"QQ Mail"</string>
-    <string name="text_8fc470f1f63657ad" formatted="false">"QQ numarası veya e-postası"</string>
+    <string name="text_2e412e03837f7df0" formatted="false">"E-posta adresi"</string>
+    <string name="text_f4d4ac1bf756a8de" formatted="false">"E-posta adresi veya QQ numarası"</string>
     <string name="text_3acdd163e67a08cf" formatted="false">"E-posta kodu"</string>
     <string name="text_f0b7e00f07dbc816" formatted="false">"6 haneli kod"</string>
     <string name="text_d7ce794d0b865b91" formatted="false">"Okudum, kabul ediyorum"</string>
@@ -558,14 +558,14 @@
     <string name="text_3d8f686a37e9555b" formatted="false">"Cihaz kodu ve sunucu"</string>
     <string name="text_3b91d186d44ec881" formatted="false">"Kod gönder"</string>
     <string name="text_9287ac799e545bb0" formatted="false">"Yeniden gönder"</string>
-    <string name="text_95f14ccfccc430ca" formatted="false">"QQ numarası veya e-postasını girin"</string>
+    <string name="text_f43f2fe9401b0c47" formatted="false">"Geçerli bir e-posta adresi veya QQ numarası girin."</string>
     <string name="text_b6aab3075131c523" formatted="false">"Bu adres için yeni kod isteyin"</string>
     <string name="text_baa2c631952fedfb" formatted="false">"6 haneli kodu girin"</string>
     <string name="text_1bdd189b52a95569" formatted="false">"Önce koşulları okuyup kabul edin"</string>
     <string name="text_aee88743413144a2" formatted="false">"Yenile"</string>
     <string name="text_e44828a66cfe461b" formatted="false">"PC’ler eşitleniyor…"</string>
     <string name="text_8666cbcc3d738577" formatted="false">"PC’ler görüntülenemiyor. Listeyi yenileyin."</string>
-    <string name="text_428469ca5aba91da" formatted="false">"PC’de aynı QQ e-postasıyla giriş yapıp “Bu PC’yi ekle”yi seçin. Telefon yalnızca diğer cihazları yönetir."</string>
+    <string name="text_48c9a3e15258146d" formatted="false">"Bilgisayarda aynı e-postayla giriş yapıp “Bilgisayarlarıma ekle”yi seçin. Telefon yalnızca diğer cihazları kontrol edebilir."</string>
     <string name="text_1d50fa7450fdde7b" formatted="false">"Yenileme bekleniyor"</string>
     <string name="text_08e344b45aa36ad4" formatted="false">"Yalnızca LAN"</string>
     <string name="text_f3f0a7e85d4f1108" formatted="false">"Duraklatıldı"</string>
@@ -574,6 +574,10 @@
     <string name="text_dfbd1813ebe68351" formatted="false">"PC durumu değişti. Yenileyip tekrar deneyin."</string>
     <string name="text_9d08f684a604d862" formatted="false">"Eşitleme başarısız. Yakında yeniden denenecek."</string>
     <string name="text_94a664ce7957d2aa" formatted="false">"E-posta ve kodu kontrol edin. Süresi dolduysa yeni kod alın."</string>
+    <string name="text_645a3dc98c8cb3b0" formatted="false">"Bu hizmet yalnızca QQ Mail’i destekler. QQ numaranızı veya QQ e-posta adresinizi girin."</string>
+    <string name="text_e62c4afa29bbf1d6" formatted="false">"Kod içeren e-posta teslim edilemedi. Daha sonra yeni bir kod isteyin."</string>
+    <string name="text_e0a42e6ead10e0e2" formatted="false">"Kodun gönderildiği doğrulanamadı. Daha sonra tekrar deneyin."</string>
+    <string name="text_3e64dc30379bbb89" formatted="false">"E-posta adresinizi ve bu hizmetin kabul ettiği alan adlarını kontrol edin."</string>
     <string name="text_e512cf295c2ed56b" formatted="false">"Bu sunucu e-postayla girişi henüz desteklemiyor. Cihaz kodunu deneyin."</string>
     <string name="text_0db5ae3c0cef0b79" formatted="false">"Hesap hizmetine ulaşılamıyor. Ağı kontrol edip tekrar deneyin."</string>
     <string name="text_819881b8c2128f1c" formatted="false">"Hesap isteği başarısız"</string>
@@ -631,4 +635,20 @@
     <string name="text_0195b667a794b9e2" formatted="false">"Tıkla veya kaydırarak taşı"</string>
     <string name="text_b82990d57b165c73" formatted="false">"İki parmakla kaydır ve yakınlaştır"</string>
     <string name="text_055a6b3a3de7a788" formatted="false">"Yatay"</string>
+    <string name="text_6ac3199f33ad150e" formatted="false">"9 haneli cihaz kodu"</string>
+    <string name="text_79ae06c3f416ed56" formatted="false">"Cihaz kodunu etkinleştir"</string>
+    <string name="text_992eb5801e1e6d08" formatted="false">"Bağlantıyı ayarla"</string>
+    <string name="text_13edc9b5285bca06" formatted="false">"Önce güvenilir bir bağlantı hizmeti ayarlayın."</string>
+    <string name="text_102fa47049d86b72" formatted="false">"Kod kapalı"</string>
+    <string name="text_fbbfc8c5864dc847" formatted="false">"Bilgisayarda QianLiMu’yu açın. Buraya 9 haneli kodu, ardından erişim parolasını girin."</string>
+    <string name="text_620b6f6f9fdda760" formatted="false">"QianLiMu hizmetine bağlanılacak. Bilgisayarın erişim parolası yine gereklidir."</string>
+    <string name="text_25eec6d989fc7b2e" formatted="false">"QianLiMu hizmetini kullan"</string>
+    <string name="text_60c40e816348ceb3" formatted="false">"Hesap cihazları için Ayarlar’dan QianLiMu hizmetine geçin."</string>
+    <string name="text_7900f009ddbe2b07" formatted="false">"Bu cihaza bağlanamazsınız"</string>
+    <string name="text_2177ec431497c755" formatted="false">"Cihaz kodu  {0}"</string>
+    <string name="text_50014619937658ec" formatted="false">"Cihaz kodum  {0}"</string>
+    <string name="text_7d76b3f208bd8810" formatted="false">"Cihaz kodu alınıyor…"</string>
+    <string name="text_a9471eed6774fa4b" formatted="false">"İlk girişte Bilgisayarlarım için hesap açılır. Kodla bağlanmak için giriş gerekmez."</string>
+    <string name="text_e4bec09d122f148a" formatted="false">"Hesap hizmetine ulaşılamıyor. Ağı kontrol edin veya cihaz koduyla bağlanın."</string>
+    <string name="text_dd1d07bd9ceb7f82" formatted="false">"Parolayı gizle"</string>
 </resources>

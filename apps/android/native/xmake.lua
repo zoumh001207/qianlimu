@@ -13,18 +13,17 @@ if profile and profile ~= "" then
 end
 add_requires("openssl3 3.3.2", {system = false, configs = {shared = false}})
 
-includes("../../../libs/controller/mobile_direct.lua")
 target("crossdesk_android")
     if profile and profile ~= "" then
         add_includedirs(profile)
         add_defines("QIANLIMU_RTC_PRESET=1")
     end
-    add_mobile_direct_connection("../../..")
     set_kind("shared")
     add_deps("minirtc")
     add_packages("nlohmann_json", "libyuv", "openssl3")
     add_files("rtc_bridge.cpp", "../../../libs/wire/src/remote_action.cpp", "../../../libs/wire/src/app_version.cpp", "../../../libs/wire/src/file_transfer.cpp", "../../../libs/controller/src/mobile_device_trust.cpp")
     add_files("../../../libs/controller/src/mobile_game_layout.cpp")
+    add_files("../../../libs/controller/src/mobile_signal_preset.cpp")
     add_files("../../../apps/desktop/src/gui/runtime/cursor_image_decode.cpp", {defines = "CROSSDESK_MOBILE_CURSOR_DECODER"})
     add_includedirs("../../../libs/controller/include")
     add_includedirs("../../../deps/submodules/minirtc/src/api", "../../../libs/wire/include")

@@ -8,7 +8,7 @@
 #include <mobile_id_proxy.h>
 #include <mobile_cursor_presentation.h>
 #include <mobile_device_trust.h>
-#include <mobile_direct_connection.h>
+#include <mobile_signal_preset.h>
 #include <mobile_file_transfer_session.h>
 #include <mobile_video_timing.h>
 #include <display_stream_id.h>
@@ -168,8 +168,6 @@ class MobileSession {
     });
   }
   static void Connection(MiniRtcConnectionStatus status, const char* id, size_t size, void* user) {
-    auto* context = static_cast<Context*>(user);
-    if (context->controller && context->owner->direct_.Status(status)) return;
     ReportConnection(status, std::string(id ? id : "", id ? size : 0), user);
   }
   static void ReportConnection(MiniRtcConnectionStatus status,
@@ -345,8 +343,7 @@ class MobileSession {
     renderer_.Clear(++video_generation_);
     CancelPreview();
     if (controller_) {
-      if (remote_.find(':') != std::string::npos) direct_.Stop();
-      else MiniRtcLeaveConnection(controller_,remote_.c_str());
+      MiniRtcLeaveConnection(controller_,remote_.c_str());
       MiniRtcDestroyPeer(&controller_);
     }
     files_.reset(); audio_.Stop();
@@ -371,13 +368,12 @@ class MobileSession {
       logs_=v.at("logs").get<std::string>(); login_=v.value("identity",""); version_=v.value("version","0.1.0");
       const auto roots=v.at("certificates").get<std::string>(); directory_=v.at("directory").get<std::string>();
       preview_directory_=v.at("previewDirectory").get<std::string>();
-      if (server_.size()>=256||server_.find('@')!=std::string::npos||port_<1||port_>65535||
+      if (server_.empty()||server_.size()>=256||server_.find('@')!=std::string::npos||port_<1||port_>65535||
           logs_.size()>=256||roots.empty()||directory_.empty()) throw std::runtime_error("Invalid configuration");
       setenv("SSL_CERT_DIR",roots.c_str(),1);
       if (MiniRtcConfigureLogging(MiniRtcLogOff, nullptr, nullptr) != 0)
         throw std::runtime_error("Unable to configure MiniRTC logging");
       // 保留可信设备密钥和文件目录，直连不初始化信令身份或中继。
-      if (server_.empty()) return;
       identity_context_=std::make_unique<Context>(Context{this,false,session_});
       auto p=Parameters(false);
       identity_=mobile_controller::CreateIdPeer(p, proxy_, full_proxy_);
@@ -404,23 +400,22 @@ class MobileSession {
       first_frame_retry_ = {};
     } else if (op=="connect") {
       const auto target = v.at("remote").get<std::string>();
-      const bool direct = target.find(':') != std::string::npos;
-      if (!trust_ || (!direct && (!online_ || login_.empty()))) throw std::runtime_error("Not signed in");
+      if (!trust_ || !online_ || login_.empty()) throw std::runtime_error("Not signed in");
+      if (!mobile_controller::ValidDeviceCode(target) || target == login_.substr(0,login_.find('@'))) throw std::runtime_error("Invalid device code");
       Disconnect(""); connection_=v.at("connection").get<uint64_t>();
       view_only_ = v.value("viewOnly", false);
       ReadDisplayResolutionPreferences(v.value("displayResolutions", json::array()), preferred_display_resolutions_);
       remote_=target; const auto password=v.at("password").get<std::string>();
-      if ((!direct && (remote_.size()!=9 || !std::all_of(remote_.begin(),remote_.end(),::isdigit))) ||
-          password.size()>128 || password.find('@')!=std::string::npos)
+      if (password.empty() || password.size()>128 || password.find('@')!=std::string::npos || password.find('\0')!=std::string::npos)
         throw std::runtime_error("Invalid remote credentials");
       muted_=false; suspended_=false; controller_login_="C-"+login_.substr(0,login_.find('@'));
       control_context_=std::make_unique<Context>(Context{this,true,connection_});
       auto p=Parameters(true);
-      if (!direct && v.value("forceRelay", false)) p.turn_mode = MiniRtcTurnForceUdpTcp;
-      controller_=direct ? MiniRtcCreatePeer(&p) : mobile_controller::CreateIdPeer(p, proxy_, full_proxy_);
-      if (!direct) MiniRtcSetDiagnosticDirectory(controller_, (directory_ + "/diagnostics").c_str());
-      connecting_=true; connection_started_=Clock::now();
+      if (v.value("forceRelay", false)) p.turn_mode = MiniRtcTurnForceUdpTcp;
+      controller_=mobile_controller::CreateIdPeer(p, proxy_, full_proxy_);
       if (!controller_) throw std::runtime_error("Peer creation failed");
+      MiniRtcSetDiagnosticDirectory(controller_, (directory_ + "/diagnostics").c_str());
+      connecting_=true; connection_started_=Clock::now();
       MiniRtcAddAudioStream(controller_,kAudioStream);
       MiniRtcAddAudioStream(controller_,kMicrophoneStream);
       MiniRtcAddDataStream(controller_,kDataStream,false);
@@ -432,20 +427,13 @@ class MobileSession {
           Event({{"type","file"},{"name",name},{"progress",progress},{"sending",sending},{"path",path}},true);
         });
       files_->SetDirectory(directory_+"/received");
-      if (direct) {
-        if (!direct_.Start(controller_, remote_, password,
-                           v.value("expectedKey", ""), v.value("saved", false),
-                           [context = control_context_.get()](
-                               auto status, const std::string& detail) {
-                             ReportConnection(status, {}, context, detail);
-                           }))
-          Disconnect("无法发起连接");
-      } else if (MiniRtcInit(controller_)!=0||MiniRtcJoinConnection(controller_,(remote_+"@"+password).c_str())!=0) Disconnect("无法发起连接");
+      if (MiniRtcInit(controller_)!=0 || MiniRtcJoinConnection(controller_, (remote_+"@"+password).c_str())!=0)
+        Disconnect("无法发起连接");
     } else if (op=="verifySignaling" || op=="resumeSignaling") {
       if (v.at("session").get<uint64_t>() != session_) return;
       const auto verify = op=="resumeSignaling" ? MiniRtcResumeSignal : MiniRtcVerifySignal;
       if (identity_) verify(identity_);
-      if (controller_ && remote_.find(':') == std::string::npos) verify(controller_);
+      if (controller_) verify(controller_);
     } else if (op=="disconnect") Disconnect("");
     else if (op=="release") Release();
     else if (op=="signal" && online_ && identity_) {
@@ -457,7 +445,7 @@ class MobileSession {
     } else if (op=="clipboard") {
       if (v.at("session").get<uint64_t>() != session_ || v.at("connection").get<uint64_t>() != connection_) return;
       const auto& text = v.at("text").get_ref<const std::string&>();
-      const auto id = remote_.find(':') == std::string::npos ? remote_ : direct_.RemotePeerId();
+      const auto& id = remote_;
       const bool ok = connected_ && controller_ && !id.empty() && !text.empty() &&
           text.size() <= kMaxClipboardBytes && text.find('\0') == std::string::npos &&
           MiniRtcSendReliableDataFrameToPeer(controller_, text.data(), text.size(), kClipboardStream,
@@ -472,7 +460,7 @@ class MobileSession {
         if (v.at("connection").get<uint64_t>() != connection_) return;
         const auto request = v.at("request").get<uint32_t>();
         if (!request) { microphone_.Stop(); return; }
-        const auto target = remote_.find(':') == std::string::npos ? remote_ : direct_.RemotePeerId();
+        const auto& target = remote_;
         microphone_.Start(controller_, target, request, microphone_windows_,
             [this](uint32_t id, bool sharing, const char* error) {
               Event({{"type", "microphone"}, {"request", id}, {"ok", sharing}, {"text", error}}, true);
@@ -589,14 +577,14 @@ class MobileSession {
   void Tick() {
     const auto now=Clock::now();
     // An established media session can survive a signaling outage in the background.
-    if(identity_&&!online_&&!connected_&&!(controller_ && remote_.find(':') != std::string::npos)&&now-signal_started_>std::chrono::seconds(40)) {
+    if(identity_&&!online_&&!connected_&&now-signal_started_>std::chrono::seconds(40)) {
       Event({{"type","error"},{"text","服务器连接超时，请检查地址和网络"}}); Stop();
     }
     if(connecting_&&now-connection_started_>std::chrono::seconds(40)) Disconnect("连接超时，请确认设备在线");
     if(!connected_)return;
     microphone_.Tick();
     if (first_frame_retry_.Due(surface_id_ && !suspended_ && rendered_generation_ != video_generation_.load(), now)) {
-      const auto id = remote_.find(':') == std::string::npos ? remote_ : direct_.RemotePeerId();
+      const auto& id = remote_;
       const auto stream = MakeDisplayStreamId(display_.load());
       MiniRtcRequestRemoteVideoKeyFrame(controller_, id.data(), id.size(), stream.c_str());
     }
@@ -621,7 +609,7 @@ class MobileSession {
           deadline = std::min(deadline, Clock::now() + std::chrono::milliseconds(microphone_.pollDelayMs()));
         if (files_ && files_->Sending()) deadline = std::min(deadline, Clock::now() + std::chrono::milliseconds(10));
       } else {
-        if (identity_ && !online_ && !(controller_ && remote_.find(':') != std::string::npos))
+        if (identity_ && !online_)
           deadline = signal_started_ + std::chrono::seconds(40);
         if (connecting_) deadline = std::min(deadline, connection_started_ + std::chrono::seconds(40));
       }
@@ -655,7 +643,6 @@ class MobileSession {
   bool full_proxy_ = false;
   std::unique_ptr<Context> identity_context_,control_context_;
   std::unique_ptr<mobile_controller::FileTransferSession> files_;
-  mobile_controller::DirectConnection direct_;
   std::unique_ptr<mobile_controller::DeviceTrustIdentity> trust_;
   std::string server_,proxy_,logs_,login_,controller_login_,remote_,directory_,preview_directory_,preview_path_,version_;
   std::vector<DisplayResolutionPreference> preferred_display_resolutions_;
@@ -718,10 +705,8 @@ std::optional<std::string> MobileNormalizeProxy(const std::string& input, bool f
   if (normalize(input.data(), input.size(), url, sizeof(url)) != 0) return std::nullopt;
   return std::string(url);
 }
-std::string MobileDirectEndpoint(const std::string& input, bool domain_only) {
-  if (domain_only && !mobile_controller::DirectConnection::IsDomain(input))
-    return {};
-  return mobile_controller::DirectConnection::Endpoint(input);
+std::string MobileServerPreset() {
+  return mobile_controller::SignalServicePreset();
 }
 std::string MobileDiagnosticReport(const std::string& request) {
   try {

@@ -8,6 +8,9 @@ private final class LocalAccount: AccountTransport {
     var stale = false
     var delayed: CheckedContinuation<Void, Never>?
     var stopped = false
+    var peer = "123456789"
+    var delaySelection = false
+    var mailError: AccountFailure?
 
     @MainActor
     func request(_ route: AccountRoute, fields: [String: String]?, token: String?) async throws -> Data {
@@ -17,6 +20,7 @@ private final class LocalAccount: AccountTransport {
         case .request:
             precondition(token == nil && fields?["platform"] == "ios" && fields?["code"] == nil)
             precondition(UUID(uuidString: fields?["installation"] ?? "") != nil)
+            if let mailError { throw mailError }
             if limited { throw AccountFailure(429, retryAfter: 17) }
             return Data(#"{"agreement":"rev-2","expiresIn":300,"retryAfter":60}"#.utf8)
         case .login:
@@ -32,7 +36,11 @@ private final class LocalAccount: AccountTransport {
                 """.utf8)
         case .computers:
             precondition(token == issued && fields == nil)
-            return Data(#"{"serverTime":100,"computers":[{"id":"11111111-2222-3333-4444-555555555555","label":"工作室","platform":"macos","state":"online","validUntil":200,"self":false}]}"#.utf8)
+            return Data(#"{"serverTime":100,"computers":[{"id":"11111111-2222-3333-4444-555555555555","label":"工作室","platform":"macos","state":"online","validUntil":60100,"self":false}]}"#.utf8)
+        case .resolve:
+            precondition(token == issued && fields == ["id": "11111111-2222-3333-4444-555555555555"])
+            if delaySelection { await withCheckedContinuation { delayed = $0 } }
+            return try JSONSerialization.data(withJSONObject: ["peer": peer])
         case .logout:
             precondition(token == issued && fields?.isEmpty == true)
             return Data()
@@ -56,6 +64,12 @@ struct AccountSessionChecks {
     static func main() async throws {
         precondition(AccountInput.mailbox(" ００１２３４５ ") == "0012345@qq.com")
         precondition(AccountInput.mailbox("abc@qq.com.example") == nil)
+        precondition(AccountInput.mailbox(" Studio+１@Sub.Example.ORG ") == "studio+1@sub.example.org")
+        precondition(AccountInput.mailbox("user@163.com") == "user@163.com")
+        for address in ["a..b@host.org", "a@host-.org", "a@host", "a@host.invalid", "a@host.org\r\n",
+                        String(repeating: "a", count: 65) + "@host.org"] {
+            precondition(AccountInput.mailbox(address) == nil)
+        }
         precondition(AccountInput.mailbox("abcd") == nil)
         precondition(AccountInput.code("０１２ ３４５") == "012345")
         precondition(AccountInput.code("请填012345") == nil)
@@ -96,8 +110,42 @@ struct AccountSessionChecks {
         let row = account.computers![0]
         precondition(row.status(at: row.until) == "离线")
         precondition(row.status(at: row.until.advanced(by: .milliseconds(-1))) == "在线")
+        precondition(!row.available(at: row.until))
+        var selected: [String] = []
+        let initial = server.actions.count
+        account.resolve(row, allowed: { false }) { selected.append($0) }
+        let other = AccountDirectory.Item(id: row.id, label: row.label, platform: row.platform,
+                                          state: "offline", until: row.until)
+        account.resolve(other, allowed: { true }) { selected.append($0) }
+        precondition(!account.busy && server.actions.count == initial)
+        account.resolve(row, allowed: { true }) { selected.append($0) }
+        account.resolve(row, allowed: { true }) { selected.append($0) }
+        try await until { !account.busy }
+        precondition(selected == ["123456789"] && server.actions.count == initial + 1)
+        for invalid in ["000000000", "127.0.0.1", "1234567890", "123456789\n"] {
+            server.peer = invalid
+            account.resolve(row, allowed: { true }) { selected.append($0) }
+            try await until { !account.busy }
+            precondition(!account.message.isEmpty && selected.count == 1)
+        }
+        server.peer = "987654321"
+        server.delaySelection = true
+        var official = true
+        account.resolve(row, allowed: { official }) { selected.append($0) }
+        try await until { server.delayed != nil }
+        official = false
+        server.delayed?.resume()
+        server.delayed = nil
+        try await until { !account.busy }
+        precondition(selected.count == 1)
+        account.resolve(row, allowed: { true }) { selected.append($0) }
+        try await until { server.delayed != nil }
         precondition(defaults.persistentDomain(forName: suite)?.count == 1)
         account.close()
+        server.delayed?.resume()
+        server.delayed = nil
+        await Task.yield()
+        precondition(selected.count == 1 && !account.busy)
         let before = server.actions.count
         account.setEnvironment(consent: true, active: false)
         account.setEnvironment(consent: true, active: true)
@@ -120,6 +168,23 @@ struct AccountSessionChecks {
         try await until { server.actions.filter { $0 == .logout }.count == 2 }
         precondition(account.profile == nil)
         account.open()
+        account.editAddress("one+old@example.org")
+        server.mailError = AccountFailure(503, retryAfter: 43, mailError: Data(#"{"error":"mail_failed"}"#.utf8))
+        account.sendCode()
+        try await until { !account.busy }
+        precondition(!account.hasCode && account.retry > 0 && account.message == "验证码邮件投递失败，请稍后重新获取。")
+        account.editAddress("other@example.org")
+        precondition(account.retry == 0 && !account.limited)
+        server.mailError = AccountFailure(400, mailError: Data(#"{"error":"qq_only"}"#.utf8))
+        account.sendCode()
+        try await until { !account.busy }
+        precondition(account.message == "此服务仅支持 QQ 邮箱，请输入 QQ 号或 QQ 邮箱。")
+        account.editAddress("test@example.org")
+        server.mailError = AccountFailure(504)
+        account.sendCode()
+        try await until { !account.busy }
+        precondition(account.message == "无法确认验证码是否发出，请稍后重试。" && !account.hasCode)
+        server.mailError = nil
         account.editAddress("100003")
         server.limited = true
         account.sendCode()
@@ -129,6 +194,6 @@ struct AccountSessionChecks {
         account.setEnvironment(consent: false, active: false)
         precondition(server.stopped && account.email.isEmpty && account.profile == nil)
         precondition(defaults.persistentDomain(forName: suite)?.isEmpty ?? true)
-        print("通过 iOS 邮箱验证、限流、身份校验、过期状态、退出与迟到回执检查")
+        print("通过 iOS 邮箱验证、限流、身份校验、点选电脑、过期状态、退出与迟到回执检查")
     }
 }

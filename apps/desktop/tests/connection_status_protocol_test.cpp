@@ -97,14 +97,14 @@ int main() {
                        "in property <bool> connection-dialog-open: false;");
   const std::regex connection_prompt_text(
       R"(connection-prompt-text\s*:=\s*Text\s*\{[^{}]*\btext\s*:\s*)"
-      R"(root\.gallery-mode\s*&&\s*root\.lan-open\s*\?\s*)"
-      R"(root\.lan-prompt-endpoint\s*\+\s*"\\n"\s*\+\s*root\.prompt-status-text\s*)"
-      R"(:\s*root\.prompt-status-text\s*;)");
+      R"(root\.prompt-status-text\s*;)");
   if (!std::regex_search(main_window, connection_prompt_text)) {
-    std::cerr << "Connection prompt must show the status text, prefixed by the "
-                 "endpoint for DeskHub IP connections\n";
+    std::cerr << "设备码连接提示必须显示当前连接状态\n";
     ok = false;
   }
+  ok &= ExpectNotContains("main_window.slint", main_window, "lan-prompt-endpoint");
+  ok &= ExpectNotContains("main_window.slint", main_window, "lan-open");
+  ok &= ExpectNotContains("gui_application.cpp", gui_application, "ConnectLan(");
   ok &= ExpectContains("gui_application.cpp", gui_application,
                        "case MiniRtcConnectionStatus::MiniRtcConnectionRemoteUnavailable:");
   ok &= ExpectContains("gui_application.cpp", gui_application,

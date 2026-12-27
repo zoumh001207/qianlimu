@@ -20,13 +20,14 @@ from upgrade import require
 
 ROOT = upgrade.ROOT
 ENV = ROOT / ".env"
-MODES = ("qq", "wechat", "both")
+MODES = ("qq", "wechat", "both", *check_config.RESEND_MODES)
 FIELDS = ("QLM_ORIGIN", "QLM_AUTHORITY", "QLM_OPERATOR", "QLM_CONTACT", "QLM_TRUSTED_PROXY",
           "QLM_SECRET", "QLM_DB_PASSWORD", "QLM_DB_ROOT", "QLM_DELIVERY", "QLM_QQ_ONLY",
           "QLM_SMTP_HOST", "QLM_SMTP_PORT", "QLM_SMTP_USER", "QLM_SMTP_FROM", "QLM_SMTP_PASSWORD",
           "QLM_WECHAT_ID", "QLM_WECHAT_SECRET")
-CHANGES = ({"QLM_DELIVERY", *check_config.SMTP, "QLM_SMTP_PORT"}, set(check_config.WX))
+CHANGES = ({"QLM_DELIVERY", *check_config.SMTP, "QLM_SMTP_PORT"}, set(check_config.WX), {"QLM_QQ_ONLY"})
 TAG = "qianlimu-live-v1"
+ADMIN = "QLM_ADMIN_EMAILS"
 
 
 def render_compose(template):
@@ -72,15 +73,25 @@ def safe_value(value):
 
 
 def serialize(values):
-    require(set(values) == set(FIELDS) and all(safe_value(v) for v in values.values()),
+    require(set(values) - {ADMIN} == set(FIELDS) and all(safe_value(v) for v in values.values()),
             "配置字段不完整或包含不支持的控制字符、引号及插值符号")
-    return "".join(f"{key}='{values[key]}'\n" for key in FIELDS).encode("utf8")
+    data = "".join(f"{key}='{values[key]}'\n" for key in FIELDS)
+    # 保留旧站点附加的管理员名单及原有无引号格式，登录方式更新不得改动该字段。
+    if ADMIN in values:
+        require(all(re.fullmatch(r"[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+", email.strip())
+                    for email in values[ADMIN].split(",")), "请核对现有管理员邮箱名单")
+        data += f"{ADMIN}={values[ADMIN]}\n"
+    return data.encode("utf8")
 
 
 def parse(data):
     require(len(data) < 16384, "环境文件过大")
     result = {}
     for line in data.decode("utf8").splitlines():
+        if line.startswith(ADMIN + "="):
+            require(ADMIN not in result, "管理员邮箱名单不能重复")
+            result[ADMIN] = line.split("=", 1)[1]
+            continue
         match = re.fullmatch(r"(QLM_[A-Z_]+)='([^']*)'", line)
         require(match and match[1] in FIELDS and match[1] not in result, "环境文件格式不受支持")
         result[match[1]] = match[2]
@@ -131,11 +142,34 @@ def initial(domain, operator, contact, proxy="", *, rehearsal=False):
 def with_qq(values, sender, authorization):
     sender = sender.strip().lower()
     require(re.fullmatch(r"[a-z0-9][a-z0-9._+-]{0,62}@qq\.com", sender), "请输入专用的 QQ 发件邮箱")
-    require(re.fullmatch(r"[A-Za-z0-9_-]{12,128}", authorization),
+    require(re.fullmatch(r"[A-Za-z0-9_-]{12,128}", authorization) and not authorization.startswith("re_"),
             "请使用邮箱单独生成的 SMTP 授权码，不要输入邮箱登录密码")
-    require(not values["QLM_SMTP_USER"] or values["QLM_SMTP_USER"] == sender, "请先核对原发件账号")
+    require(values["QLM_SMTP_USER"] in ("", "resend", sender), "请先核对原发件账号")
     return dict(values, QLM_SMTP_HOST="smtp.qq.com", QLM_SMTP_PORT="465", QLM_SMTP_USER=sender,
                 QLM_SMTP_FROM=sender, QLM_SMTP_PASSWORD=authorization, QLM_DELIVERY="smtp")
+
+
+def with_resend(values, sender, api_key, *, rehearsal=False):
+    # Resend 用固定用户名认证，信封和邮件头均使用已验证域名下的独立发件地址。
+    sender = sender.strip().lower()
+    name, _, domain = sender.partition("@")
+    require(len(sender) <= 254 and re.fullmatch(r"[a-z0-9][a-z0-9._+-]{0,63}", name)
+            and ".." not in name and not name.endswith(".") and origin(domain, rehearsal) == "https://" + domain
+            and domain not in {"qq.com", "resend.dev"},
+            "请输入 Resend 已验证域名下的发件邮箱")
+    require(check_config.RESEND_KEY.fullmatch(api_key), "请核对 Resend 发信专用 API 密钥")
+    require(values["QLM_SMTP_USER"] != "resend" or values["QLM_SMTP_FROM"] == sender,
+            "请核对原 Resend 发件地址")
+    return dict(values, QLM_SMTP_HOST=check_config.RESEND_HOST, QLM_SMTP_PORT=check_config.RESEND_PORT, QLM_SMTP_USER="resend",
+                QLM_SMTP_FROM=sender, QLM_SMTP_PASSWORD=api_key, QLM_DELIVERY="smtp")
+
+
+def with_recipients(values, scope):
+    # 收件范围与发件服务分开修改，避免轮换密钥时误切换已有用户的登录权限。
+    require(scope in ("all", "qq") and mode(values) in check_config.RESEND_MODES,
+            "仅 Resend 的正式配置支持切换收件范围")
+    return dict(values, QLM_QQ_ONLY="true" if scope == "qq" else "false")
+
 
 
 def with_wechat(values, app_id, secret):
@@ -150,6 +184,8 @@ def mode(values):
     mail = values["QLM_DELIVERY"] == "smtp"
     wx = bool(values["QLM_WECHAT_ID"])
     require(mail or wx, "至少需要一个正式登录方式")
+    if mail and values["QLM_SMTP_HOST"] == check_config.RESEND_HOST:
+        return "resend-wechat" if wx else "resend"
     return "both" if mail and wx else ("qq" if mail else "wechat")
 
 
@@ -157,9 +193,14 @@ def verify(values, candidate, *, rehearsal=False, prepare_index=False):
     serialize(values)
     expected = mode(values)
     require(values["QLM_ORIGIN"] == origin(values["QLM_AUTHORITY"], rehearsal)
-            and values["QLM_DELIVERY"] in {"smtp", "disabled"} and values["QLM_QQ_ONLY"] == "true",
-            "正式包禁止使用回环站点、测试信箱和非 QQ 收件范围")
-    if values["QLM_DELIVERY"] == "smtp":
+            and values["QLM_DELIVERY"] in {"smtp", "disabled"}
+            and (values["QLM_QQ_ONLY"] == "true"
+                 or (expected in check_config.RESEND_MODES and values["QLM_QQ_ONLY"] == "false")),
+            "请核对正式域名、投递服务和收件范围，通用邮箱仅适用于 Resend")
+    if expected in check_config.RESEND_MODES:
+        require(with_resend(values, values["QLM_SMTP_FROM"], values["QLM_SMTP_PASSWORD"],
+                            rehearsal=rehearsal) == values, "请核对 Resend 发件设置")
+    elif values["QLM_DELIVERY"] == "smtp":
         require(with_qq(values, values["QLM_SMTP_FROM"], values["QLM_SMTP_PASSWORD"]) == values,
                 "请核对 QQ 发件设置")
     else:
@@ -195,10 +236,16 @@ def proposed(values):
 
 def save(values, previous=None):
     if previous is not None:
-        modified = {k for k in FIELDS if values[k] != previous[k]}
+        modified = {k for k in values.keys() | previous.keys() if values.get(k) != previous.get(k)}
         require(any(modified <= keys for keys in CHANGES), "更新登录方式不得修改站点、数据库或摘要密钥")
-        for key in ("QLM_WECHAT_ID", "QLM_SMTP_USER"):
-            require(not previous[key] or previous[key] == values[key], "禁止更换已使用的身份提供方")
+        require(not previous["QLM_WECHAT_ID"] or previous["QLM_WECHAT_ID"] == values["QLM_WECHAT_ID"],
+                "禁止更换已绑定的微信网站应用")
+        if "QLM_QQ_ONLY" in modified:
+            require(with_recipients(previous, "qq" if values["QLM_QQ_ONLY"] == "true" else "all") == values,
+                    "调整收件范围时不得修改其他配置")
+        # 轮换凭据不能更换发件人或收件范围。
+        if previous["QLM_DELIVERY"] == "smtp" and previous["QLM_SMTP_HOST"] == values["QLM_SMTP_HOST"]:
+            require(previous["QLM_SMTP_FROM"] == values["QLM_SMTP_FROM"], "更新凭据不得更换发件邮箱")
         require(previous["QLM_DELIVERY"] != "smtp" or values["QLM_DELIVERY"] == "smtp",
                 "禁止意外关闭已有登录方式")
     with proposed(values) as path:
@@ -223,7 +270,9 @@ def ask_secret(title):
 def provider(values, choice):
     if choice in ("qq", "both"):
         values = with_qq(values, input("QQ 专用发信邮箱 ").strip(), ask_secret("SMTP 授权码"))
-    if choice in ("wechat", "both"):
+    if choice in check_config.RESEND_MODES:
+        values = with_resend(values, input("Resend 已验证域名下的发件邮箱 "), ask_secret("Resend 发信专用 API 密钥"))
+    if choice in ("wechat", "both", "resend-wechat"):
         print("微信网站应用授权回调域名", values["QLM_AUTHORITY"])
         print("程序回调地址", values["QLM_ORIGIN"] + "/api/v1/wechat/callback")
         values = with_wechat(values, input("网站应用 AppID ").strip(), ask_secret("网站应用 AppSecret"))
@@ -237,13 +286,16 @@ def rehearse():
         values = common
         if selected in ("qq", "both"):
             values = with_qq(values, "qlm-dry-run@qq.com", secrets.token_hex(12))
-        if selected in ("wechat", "both"):
+        if selected in check_config.RESEND_MODES:
+            values = with_resend(values, "no-reply@qianlimu.invalid", "re_" + secrets.token_urlsafe(25), rehearsal=True)
+            values = with_recipients(values, "all")
+        if selected in ("wechat", "both", "resend-wechat"):
             values = with_wechat(values, "wx" + secrets.token_hex(8), secrets.token_hex(16))
         with proposed(values) as path:
             require(verify(values, path, rehearsal=True) == selected, "演练模式异常")
             require(parse(path.read_bytes()) == values, "演练回读不一致")
         print("离线配置演练通过", selected)
-    print("仅检查了三种配置的格式与隔离，未联系登录服务商或启动容器。")
+    print("仅检查了配置格式与隔离，未联系登录服务商或启动容器。")
 
 
 def fresh_project():
@@ -323,7 +375,10 @@ def main():
     sub.add_parser("check", help="只读检查已有正式配置")
     sub.add_parser("gateway", help="按已核对的正式域名输出 Nginx 模板，不修改或重载代理")
     sub.add_parser("init", help="首次录入正式资料").add_argument("provider", choices=MODES)
-    sub.add_parser("update", help="追加登录方式或更新其凭据").add_argument("provider", choices=("qq", "wechat"))
+    sub.add_parser("update", help="追加登录方式、切换发信服务或更新凭据").add_argument(
+        "provider", choices=("qq", "resend", "wechat"))
+    sub.add_parser("recipients", help="仅修改 Resend 收件范围，不更改凭据或重启").add_argument(
+        "scope", choices=("all", "qq"))
     args = parser.parse_args()
     os.umask(0o077)
     directory()
@@ -343,6 +398,19 @@ def main():
                 print(gateway(values["QLM_AUTHORITY"]), end="")
             else:
                 print("正式配置静态检查通过", active)
+                if active in check_config.RESEND_MODES:
+                    print("收件范围", "仅 QQ 邮箱" if values["QLM_QQ_ONLY"] == "true" else "通用邮箱")
+            return
+        if args.action == "recipients":
+            upgrade.local_project()
+            previous = read_env()
+            verify(previous, None)
+            values = with_recipients(previous, args.scope)
+            if values == previous:
+                print("收件范围已符合要求，配置未修改。")
+                return
+            save(values, previous)
+            print("已保存收件范围", args.scope, "。执行 start 并核对公开配置后生效。")
             return
         require(sys.stdin.isatty() and sys.stderr.isatty(), "仅允许在受信任的交互终端执行")
         previous = None

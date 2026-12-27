@@ -1,6 +1,6 @@
 # 千里目正式账号接入
 
-当前 [千里目账号中心](https://qlm.zoumh.com/account/) 与[官网](https://qlm.zoumh.com/) 共用本项目独立的 HTTPS 入口，只开通 QQ 邮箱验证码登录。账号服务来源仍为 `https://qlm.zoumh.com`。维护现有站点请先查看[独立网关和公网核验](edge/README.md)，不要在现有服务器重复初始化或占用共享的 80、443 端口。下文中的域名申请和首次配置供新环境使用。微信登录已暂停，远控的设备 ID、访问密码与站点账号互相独立。
+当前 [千里目账号中心](https://qlm.zoumh.com/account/) 与[官网](https://qlm.zoumh.com/) 共用本项目独立的 HTTPS 入口，使用邮箱验证码登录，收件范围可通过公开配置核对。账号服务来源仍为 `https://qlm.zoumh.com`。维护现有站点请先查看[独立网关和公网核验](edge/README.md)，不要在现有服务器重复初始化或占用共享的 80、443 端口。下文中的域名申请和首次配置供新环境使用。微信登录已暂停，远控的设备 ID、访问密码与站点账号互相独立。
 
 ## 需要站点负责人办理的事项
 
@@ -11,7 +11,7 @@
 | QQ 发信邮箱 | 用千里目专用账号登录 [QQ 邮箱](https://mail.qq.com/)，在设置的账号与安全或客户端服务中找到 IMAP/SMTP，完成验证并生成专用授权码。参见 [腾讯轻联的 QQ 邮箱说明](https://hiflow.tencent.com/document/applications/qq-mail/) 和 [操作图解](https://consumer.huawei.com/cn/support/content/zh-cn16108643/)。 | 发信邮箱地址、是否已启用，以及一个明确授权用于收信测试的邮箱。授权码留在你手里。 |
 | 微信登录 | 登录 [微信开放平台](https://open.weixin.qq.com/)，核对开发者资质认证，在管理中心创建 **网站应用**。准备名称、简介、图标、网站地址和申请页面要求的主体资料。提交审核并确认微信登录权限，配置授权回调域名。可参考 [网站应用接入说明](https://docs.authing.cn/v2/guides/wechat-ecosystem/wechat-web-app.html)。实际要求以平台当前控制台为准。 | 审核状态、允许的回调域名、是否已有网站应用 AppID。AppSecret 只在服务器本机输入。 |
 
-新版 Windows 和 Android 客户端可用 QQ 邮箱验证码直接登录。旧客户端也可在浏览器确认设备码。这里的 QQ 邮箱登录使用邮件验证码，不需要申请 QQ 互联应用。微信参数使用网站应用自己的 AppID 与 AppSecret。不要使用公众号、小程序或移动应用的凭据代替。
+新版客户端可用邮箱验证码直接登录。旧版支持 QQ 邮箱，也可在浏览器确认 8 位登录码。这里的邮箱登录使用邮件验证码，不需要申请 QQ 互联应用。微信参数使用网站应用自己的 AppID 与 AppSecret。不要使用公众号、小程序或移动应用的凭据代替。
 
 例如，若账号站点为 `https://id.example.cn`，微信控制台的授权回调域名填 `id.example.cn`，程序使用的回调路径为 `/api/v1/wechat/callback`。示例域名仅说明填写格式。只有在确认站点所有权、DNS、服务器入口与证书方案之后再配置解析。
 
@@ -49,6 +49,46 @@ python3 -B production.py check
 首次开通两种方式用 `init both`，仅使用微信用 `init wechat`。界面会依次提示账号域名、公开运营主体、公开联系方式和最后一跳代理 IP。未核实代理地址可留空，服务将按直连来源进行限流。输入 SMTP 授权码和微信应用密钥时不回显。配置工具拒绝覆盖已有环境。
 
 微信通过审核后用 `python3 -B production.py update wechat` 追加，或用 `update qq` 追加发信邮箱。相同提供方的凭据更换也可使用 update。工具保留原数据库、摘要密钥和已有微信应用标识。修改前应安全保管旧配置，修改后服务不会自动重启。禁止随意再生成摘要密钥、更换微信 AppID 或把演示库导入正式环境。
+
+## 使用 Resend 发送验证码
+
+Resend 负责投递，收件范围单独管理。现有配置升级及轮换密钥均保留原收件范围，新建站点默认仅接收 QQ 邮箱。Windows 本机 QQ 模式不受影响。切换发信服务或调整收件范围不需要迁移数据库，也不需要更换域名。邮件带有「千里目远程桌面」发件名称，同时提供纯文本和 HTML 两种正文。
+
+1. 在 [Resend 域名控制台](https://resend.com/domains) 添加发件地址中 @ 后面的完整域名。本站使用 `qlm.zoumh.com`，从东京发信，只启用发送，关闭打开及点击追踪。按控制台给出的主机名和值添加记录，CNAME 使用仅 DNS。保留官网 A 记录、主域和原有收信 MX。等待发送状态为 Verified。详见 [Cloudflare 配置说明](https://resend.com/docs/guides/dns/cloudflare)。
+2. 在 [API Keys](https://resend.com/api-keys) 创建仅限该域名的 Sending access 密钥。仅将它作为服务端 SMTP 密码使用。切换前确认账号服务器能连接 `smtp.resend.com:2587` 并完成 STARTTLS，核对收件方范围、发信额度和官网隐私说明。已有的 `QLM_ADMIN_EMAILS` 管理员名单会原样保留。
+3. 新环境首次配置用 `python3 -B production.py init resend`，若同时需要微信则用 `init resend-wechat`。已有环境保留原文件和数据库，在私有目录备份当前配置，核对并同步本版本的 `production.py` 和 `check_config.py`。在已使用独立入口的环境同时核对入口目录中的 `trust_proxy.py`。仅更新 JAR 不会更新这些工具。
+4. 在已有正式环境执行以下命令，按提示输入发件地址（本站为 `no-reply@qlm.zoumh.com`）和隐藏输入的密钥。脚本固定用户名为 `resend`，和发件地址分开配置。静态检查不连接 Resend，也不代表实际投递成功。
+
+```sh
+cd /opt/qianlimu/account-live
+python3 -B production.py update resend
+python3 -B production.py check
+python3 -B check_config.py --expect resend
+```
+
+确认检查结果后执行下文的启动步骤使配置生效。已有微信的环境使用 `--expect resend-wechat`。轮换密钥仍用 `update resend`，保留原发件地址。回退到 QQ 发件服务前请先确认仍处于仅 QQ 收件模式，再使用 `update qq` 输入之前的 QQ 发件账号与专用授权码，重新检查并启动。不要混用两家的凭据。一次仅启用一家发信服务，投递结果不明时避免重复发码。
+
+## 开放通用邮箱
+
+已配置 Resend 的站点无需重新录入密钥。先按[升级说明](README.md)备份当前配置和应用，更新账号服务 JAR、配套管理脚本和官网静态资源。确认运营方已核对发信额度和退信处理，保留原来的登录限制与频率限制。仅改旧版服务配置时，旧客户端接口仍会拒绝其他邮箱。
+
+```sh
+cd /opt/qianlimu/account-live
+python3 -B production.py check
+python3 -B production.py recipients all
+python3 -B production.py check
+python3 -B check_config.py --expect resend
+python3 -B production.py start
+python3 -B upgrade.py status
+```
+
+`recipients all` 仅修改 `QLM_QQ_ONLY=false`，重复执行不会重写未变的配置。启用微信的环境将检查参数换成 `--expect resend-wechat`。在与官网版本一致的仓库根目录执行以下只读核验，不申请验证码。
+
+```sh
+python3 -I -B apps/account/deploy/edge/check_site.py --recipients all
+```
+
+确认 `/api/v1/config` 中 `email=true`、`qqOnly=false`、`testMailbox=false`。既有 QQ 账号可继续登录。更换邮箱需要登录原账号并验证原地址和新地址。只有在确认不存在依赖其他邮箱的账号后，才可用 `production.py recipients qq` 恢复仅 QQ 收件，并重新执行启动和核验，核验参数改为 `--recipients qq`。已有非 QQ 用户时收窄范围会影响其登录、换绑和安全验证。
 
 ## HTTPS 接入和启动
 

@@ -32,6 +32,11 @@ on:
       - ".gitmodules"
       - "LICENSE"
       - "apps/ios/**"
+      - "apps/rtc/**"
+      - ".github/actions/rtc-profile/**"
+      - ".github/actions/minirtc-fork/**"
+      - "libs/controller/**"
+      - "localization/catalog.json"
       - "deps/submodules/minirtc"
       - "libs/wire/**"
       - "xmake.lua"
@@ -49,6 +54,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
       CROSSDESK_SOURCE_TAG: ${{ inputs.source_tag || '' }}
+      QIANLIMU_RTC_PROFILE: ${{ github.workspace }}/build/rtc-profile
       IOS_DEPLOYMENT_TARGET: "16.0"
       EXPECTED_IOS_SDK: "27.1"
       # Exercise the minimum supported version; local builds may use newer Xmake.
@@ -164,6 +170,10 @@ jobs:
           cache: pip
           cache-dependency-path: .github/workflows/build-ios.yml
 
+      - name: 生成设备码连接配置
+        if: hashFiles('apps/ios/native/xmake.lua') != ''
+        uses: ./.github/actions/rtc-profile
+
       - name: Check shared client version
         if: hashFiles('scripts/version.py') != ''
         run: python3 scripts/version.py check client
@@ -179,6 +189,9 @@ jobs:
             -o "$RUNNER_TEMP/account-checks"
           "$RUNNER_TEMP/account-checks"
           python3 apps/ios/tests/workspace_layout_test.py
+          if [[ -f apps/ios/tests/device_code_test.py ]]; then
+            python3 apps/ios/tests/device_code_test.py
+          fi
 
       - name: Install Python build tools
         shell: bash
@@ -195,7 +208,7 @@ jobs:
         env:
           CACHE_ENVIRONMENT: ${{ runner.os }}-${{ runner.arch }}-ios-arm64-source-v3-xcode27.1-min16-xmake${{ env.XMAKE_MIN_VERSION }}-python${{ steps.python.outputs.python-version }}
           RECIPE_HASH: ${{ hashFiles('apps/ios/scripts/build_minirtc_ios.sh', 'deps/submodules/minirtc/thirdparty/**') }}
-          DEPENDENCY_HASH: ${{ hashFiles('xmake.lua', 'deps/submodules/minirtc/xmake.lua') }}
+          DEPENDENCY_HASH: ${{ hashFiles('xmake.lua', 'apps/ios/native/xmake.lua', 'apps/rtc/profile.lua', 'deps/submodules/minirtc/xmake.lua') }}
         run: |
           image="${ImageVersion:?Missing GitHub runner image version}"
           prefix="${CACHE_ENVIRONMENT}-image${image}-${RECIPE_HASH}-"

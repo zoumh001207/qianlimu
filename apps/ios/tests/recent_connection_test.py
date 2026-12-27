@@ -81,6 +81,19 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
             let reloaded = try decoder.decode(RecentConnection.self, from: data)
             expect(reloaded.platform == .unknown && reloaded.thumbnailFileName == "123456.jpg",
                    "Legacy peers replace the old platform without removing a saved preview")
+        } else if test == "device_codes" {
+            let history = ConnectionHistory(endpoint: UUID().uuidString)
+            defer { UserDefaults.standard.removeObject(forKey: history.key) }
+            let records = ["123456789", "office.example:52888", "192.168.0.2:52888"].map { id in
+                RecentConnection(remoteID: id, displayName: id, lastConnectedAt: Date(),
+                                 remembersPassword: false, thumbnailFileName: nil)
+            }
+            expect(history.save(records), "保存测试记录")
+            let visible = history.load()
+            expect(visible.map(\.remoteID) == ["123456789"], "仅设备码可重新连接")
+            expect(history.save(visible), "保存可见的设备")
+            let stored = try decoder.decode([RecentConnection].self, from: UserDefaults.standard.data(forKey: history.key)!)
+            expect(Set(stored.map(\.remoteID)) == Set(records.map(\.remoteID)), "保留旧版记录")
         } else {
             fatalError("Unknown test")
         }
@@ -89,12 +102,15 @@ func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
 ''')
         source = Path(__file__).resolve().parents[1] / "CrossDeskMobile/RecentConnection.swift"
         cls.binary = root / "recent-connection-tests"
-        subprocess.run(["xcrun", "swiftc", str(source), str(harness), "-o", str(cls.binary)],
+        subprocess.run(["xcrun", "swiftc", str(source.with_name("DeviceCode.swift")), str(source), str(harness), "-o", str(cls.binary)],
                        check=True, capture_output=True, text=True)
 
     def run_case(self, case):
         result = subprocess.run([str(self.binary), case], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+    def test_device_code_history(self):
+        self.run_case("device_codes")
 
     def test_clear_visit_preserves_devices(self):
         self.run_case("clear_visit")

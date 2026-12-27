@@ -1,6 +1,6 @@
 # 千里目公网内测
 
-本版本支持 Windows x64 被控端和 Windows、Android ARM64 控制端。启动时保持局域网优先。需要跨网时，在 Windows 的「设置」中选择「ID/IP 双模式」并保存，在 Android 的「设置 → 服务器」中点「填入千里目公网内测地址」和「完成」。两端使用同一套内测信令地址。通过被控端明确授权后连接，退出时可恢复仅 IP 直连。
+电脑端在首页点「启用设备码」，等「本机信息」显示 9 位设备码。控制端在「快速连接」输入该设备码，确认启用连接服务，再验证被控电脑上的访问密码。双方使用同一服务，无需填写目标主机的地址和端口。若要停止接受新连接，请暂停设备码连接。
 
 本目录包含内测构建、验证和服务器运维工具。普通构建不嵌入公网信令预设。账号、配对访问密码和设备身份互相独立。账号中心的部署和申请材料见[正式账号接入](../account/deploy/PRODUCTION.md)。
 
@@ -14,7 +14,7 @@
 | TCP | 适合单独检查 UDP 不稳定时的表现。丢包、重传或拥塞仍可能导致画面停滞。 |
 | UDP | 适合单独检查 UDP 链路。若 UDP 不可达，可能无法建立连接。 |
 
-关闭「强制中继连接」恢复自动选路。协议选择只影响 ID 会话中本端到中继的传输，不会代替对端的设置。排查时可让两端选同一档并核对连接统计。Windows 仅 IP 直连模式和接管媒体的代理模式不显示这项选择。Android 的偏好只影响后续 ID 连接。无论选哪一档，单独更改传输协议都不会打开公网连接或授权访问。持续卡顿时请优先在同一网络上用局域网直连。
+关闭「强制中继连接」恢复自动选路。协议选择只影响 ID 会话中本端到中继的传输，不会代替对端的设置。排查时可让两端选同一档并核对连接统计。Windows 暂停设备码连接时或由代理接管媒体时不显示这项选择。Android 的偏好只影响后续 ID 连接。无论选哪一档，单独更改传输协议都不会打开公网连接或授权访问。持续卡顿时请断开连接，检查两端的网络质量后再试。
 
 ## 当前内测边界
 
@@ -83,7 +83,7 @@ python3 -B manage.py check
 
 ### 为我的电脑提供在线状态
 
-客户端默认仅 IP 直连。Windows 用户主动加入账号后，只有在千里目 ID 模式、发布会话有效、客户端心跳未过期、信令设备 ID 与公钥匹配时，另一客户端才可请求识别码。账号服务不会读取信令数据库。两项服务分机部署或使用其他信令时，可保留邮箱登录和局域网连接，列表不提供未经核验的 ID。
+首次启动须明确启用设备码。Windows 用户主动把电脑加入账号后，另一台客户端只有在发布会话有效、心跳未过期、信令设备码与公钥匹配时才能从列表连接它。账号服务不会读取信令数据库。使用自建信令且未接入账号服务时，请在同一服务内输入设备码。
 
 1. 首先完成同一主机上[正式账号服务](../account/deploy/PRODUCTION.md)的只读目录准备。需验证 `/opt/qianlimu/rtc`、`/opt/qianlimu/account-live` 各自的归属标记。勿将信令私钥、数据库、日志或备份目录挂载到账号容器。
 2. 在信令专属目录核对 `manage.py`、`snapshot.py` 和 `presence.py`，均由 root 持有、权限 0600，使用与备份脚本相同的 Python 依赖。部署人员可在此目录运行 `python3 -I -B presence.py --once` 验证一次生成。核对退出码、文件时间和权限，无需将内容打印到日志。
@@ -92,11 +92,13 @@ python3 -B manage.py check
 
 ## 构建与验收
 
-Python 需 3.11 以上，依赖在 `tests/requirements.txt`。命令从仓库根目录运行。先按[本地构建](../../docs/BUILD.md)准备 Windows 工具链，按 [Android 构建说明](../android/README.md)准备移动端工具链。常规 LAN 构建不要设置 `QIANLIMU_RTC_PROFILE`。信令预设域名固定为 `rtc.zoumh.com`，生成配置不需要任何证书文件。
+Python 需 3.11 以上，依赖在 `tests/requirements.txt`。命令从仓库根目录运行。先按[本地构建](../../docs/BUILD.md)准备 Windows 工具链，按 [Android 构建说明](../android/README.md)准备移动端工具链。仅使用自建服务的构建不设置 `QIANLIMU_RTC_PROFILE`。信令预设域名固定为 `rtc.zoumh.com`，生成配置不需要任何证书文件。
+
+本地编译前请检查 MiniRTC 子模块是否已包含 `require_full_srtp`。如果使用仓库固定版本的干净子模块，请在仓库根目录运行 `git -C deps/submodules/minirtc apply ../../../.github/actions/minirtc-fork/srtp.patch`，与持续集成的媒体加密要求保持一致。已经应用过的补丁无需重做。
 
 ```powershell
 python.exe -B apps/rtc/make_profile.py
-pwsh.exe -File scripts/build_windows_portable.ps1 -Test -Jobs 4 -RtcProfile build/rtc-profile -OutputName QianLiMu-1.7.10-rtc-beta
+pwsh.exe -File scripts/build_windows_portable.ps1 -Test -Jobs 4 -RtcProfile build/rtc-profile -OutputName QianLiMu-DeviceCode
 python.exe -B -m unittest discover -s apps/rtc/tests -p test_profile.py
 ```
 
@@ -110,10 +112,10 @@ cd apps/android
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
 ```
 
-回到项目根目录，先验证 APK 签名、架构与 16 KB 对齐，再执行组合打包。Windows 当前的 `build/windows/x64/release` 仍需是本次内测构建。生成的 Windows 包在 `QianLiMu/data/config.ini` 预填信令地址，并保留仅 IP 直连模式。若切换回普通版本后需要重打内测包，先重新构建配套的内测客户端。
+回到项目根目录，先验证 APK 签名、架构与 16 KB 对齐，再执行组合打包。Windows 当前的 `build/windows/x64/release` 仍需是本次构建。组合包的 `QianLiMu/data/config.ini` 只预填服务并选择设备码模式，首次联网由用户确认。旧键 `ip_direct_only=true` 表示暂停设备码服务，`enable_ip_direct=false` 表示关闭旧监听。切回无预设构建后，再打预设包前须重新构建相应客户端。
 
 ```powershell
-python.exe -B apps/rtc/package_beta.py --windows build/outputs/QianLiMu-1.7.10-rtc-beta/QianLiMu-1.7.10-windows-x64-portable.zip --android apps/android/app/build/outputs/apk/debug/app-debug.apk
+python.exe -B apps/rtc/package_beta.py --windows build/outputs/QianLiMu-DeviceCode/QianLiMu-1.7.12-windows-x64-portable.zip --android apps/android/app/build/outputs/apk/debug/app-debug.apk
 python.exe -B scripts/package_qianlimu_source.py
 ```
 

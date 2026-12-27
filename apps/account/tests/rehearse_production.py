@@ -73,6 +73,9 @@ def exercise(expected):
     mail = prod.with_qq(common, "qlm-test@qq.com", secrets.token_hex(12))
     both = prod.with_wechat(mail, "wx" + secrets.token_hex(8), secrets.token_hex(16))
     wechat = prod.with_wechat(common, both["QLM_WECHAT_ID"], both["QLM_WECHAT_SECRET"])
+    resend = prod.with_resend(common, "no-reply@" + HOST, "re_" + secrets.token_urlsafe(25), rehearsal=True)
+    resend_all = prod.with_recipients(resend, "all")
+    resend_wechat = prod.with_wechat(resend_all, both["QLM_WECHAT_ID"], both["QLM_WECHAT_SECRET"])
     with backup.isolated_mysql() as (database, mysql):
         require(backup.temporary_exists(database), "临时数据库未就绪")
         rehearsal.isolated(backup.command, database)
@@ -81,7 +84,7 @@ def exercise(expected):
         # 锁定本次新建的无网络实例，使用独立的临时普通账号。
         sql("CREATE USER 'qlm_check'@'%' IDENTIFIED BY '" + common["QLM_DB_PASSWORD"] + "'")
         sql("GRANT ALL ON qianlimu.* TO 'qlm_check'@'%'")
-        for values in (mail, both, wechat):
+        for values in (mail, both, wechat, resend, resend_all, resend_wechat):
             with prod.proposed(values) as path:
                 selected = prod.verify(values, path, rehearsal=True)
                 env = upgrade.settings_check(candidate=path)["services"]["account"]["environment"].copy()
@@ -91,8 +94,9 @@ def exercise(expected):
                     "未限定临时数据库目标")
             with rehearsal.serve(backup, upgrade, database, upgrade.ACTIVE, env, client_type=Client) as client:
                 cfg = client.request("config")[0]
-                require(not cfg["testMailbox"] and cfg["qqOnly"] and not cfg["signedIn"] and
-                        cfg["email"] == (selected != "wechat") and cfg["wechat"] == (selected != "qq") and
+                require(not cfg["testMailbox"] and cfg["qqOnly"] is (values["QLM_QQ_ONLY"] == "true") and not cfg["signedIn"] and
+                        cfg["email"] == (values["QLM_DELIVERY"] == "smtp") and
+                        cfg["wechat"] == bool(values["QLM_WECHAT_ID"]) and
                         cfg["operator"] == common["QLM_OPERATOR"] and cfg["contact"] == common["QLM_CONTACT"],
                         "正式服务功能开关或运营资料错误")
                 client.request("config", host="other.qianlimu.invalid", expected=400)
