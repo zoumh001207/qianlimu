@@ -279,7 +279,7 @@ def render():
         "qianlimu.svg": BRAND / "qianlimu.svg", "panorama.webp": BRAND / "panorama.webp",
         **{name: SITE / "assets" / name for name in ARTWORK},
         "landscape.webp": PORTAL / "landscape.webp", "portal.js": PORTAL / "portal.js",
-        "desktop.png": ROOT / "docs/images/qianlimu-workspace-lan.png", "GPL-3.0.txt": ROOT / "LICENSE",
+        "desktop.png": ROOT / "docs/images/qianlimu-workspace-code.png", "GPL-3.0.txt": ROOT / "LICENSE",
     }.items():
         files[name] = source.read_bytes()
     verify_home_downloads(files["orbit.js"])

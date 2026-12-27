@@ -1,12 +1,12 @@
-<p class="lead">已安装客户端？选择你的连接方式。</p>
+<p class="lead">连接电脑时使用 9 位设备码。登录同一账号后，也可以从「我的电脑」选择设备。</p>
 <nav class="connection-paths" aria-label="选择连接方式">
-  <a href="#lan">$connect <span><strong>同一网络</strong>用 IP 直连</span>$arrow</a>
-  <a href="#remote">$devices <span><strong>不同网络</strong>用设备 ID</span>$arrow</a>
-  <a href="#account">$user <span><strong>自己的电脑</strong>用同一账号</span>$arrow</a>
+  <a href="#connect">$connect <span><strong>第一次连接</strong>使用设备码</span>$arrow</a>
+  <a href="#remote">$devices <span><strong>手机连电脑</strong>使用快速连接</span>$arrow</a>
+  <a href="#account">$user <span><strong>自己的电脑</strong>使用同一账号</span>$arrow</a>
 </nav>
 <section>
   <h2 id="install">准备客户端</h2>
-  <p>请在两台设备上分别<a href="/download/">下载千里目内测版</a>。当前桌面版为 $version，Android 版为 $android_version。安装前请备份数据并校验文件。用 IP 或设备 ID 连接无需注册。</p>
+  <p>请在两台设备上分别<a href="/download/">下载千里目内测版</a>。当前桌面版为 $version，Android 版为 $android_version。安装前请备份数据并校验文件。两台设备需要联网。使用设备码连接无需注册。</p>
   <details class="setup">
     <summary>$check 怎样核对下载文件</summary>
     <p>取得文件后，将它的 SHA-256 与<a href="$sums" download>官网校验清单</a>中对应文件名左侧的摘要核对。在 Windows 上，可在文件所在文件夹打开 PowerShell，把下方文件名替换成实际名称后运行。</p>
@@ -30,24 +30,25 @@
     <p>下载中心提供 Debian、Ubuntu 等发行版使用的 DEB 安装包，按 x86_64 或 ARM64 选择。可用软件中心打开，或在文件所在目录执行 <code>sudo apt install ./文件名.deb</code>。当前安装包未签名。</p>
   </details>
 </section>
-<section>
-  <h2 id="lan">同一局域网直连</h2>
+<section id="lan">
+  <h2 id="connect">用设备码连接电脑</h2>
+  <p>两台设备可以使用不同的网络。请让两端使用同一连接服务。新版已预设千里目的信令服务 <code>rtc.zoumh.com</code>，无需手动填写。首次开启前，请先了解<a href="/privacy/#providers">连接服务和数据处理方式</a>。</p>
   <ol>
-    <li><strong>被控电脑</strong>打开千里目，在「本机信息」查看与控制端处于同一网络的 IP 地址和端口。多张网卡可点「切换 IP」核对。</li>
-    <li><strong>控制端</strong>选择 IP 连接，输入实际地址和端口，例如 <code>192.168.1.36:52888</code>。默认端口为 <code>52888</code>，被控端改过端口时以它显示的为准。</li>
-    <li>第一次可选「仅观看」，再点「发起连接」。按提示输入被控端提供的访问密码，或由被控端核对请求后允许。</li>
-    <li>确认画面来自正确的设备。协助结束后，主动断开会话。</li>
+    <li><strong>在被控电脑上</strong>打开千里目，在「远程控制」的蓝色卡片中点击「启用设备码」。等到状态显示「允许连接」，查看 9 位本机设备码和访问密码。</li>
+    <li><strong>在另一台电脑上</strong>启用设备码，在「连接远程设备」中输入对方的 9 位设备码。用手机协助时，请看<a href="#remote">手机快速连接</a>。</li>
+    <li>选择「远程控制」或「仅观看」，点「发起连接」。核对设备后，按提示验证访问密码或由对方确认。</li>
+    <li>协助结束后主动断开会话。需要暂停新请求时，在被控电脑的设置中暂停设备码连接。</li>
   </ol>
   <details class="guide-tour"><summary>$play 图解连接步骤</summary>
     <div data-tour>
       <ol class="steps">
-        <li><strong>查看本机地址</strong><p>被控端的蓝色卡片中显示 IP 与端口。</p></li>
-        <li><strong>输入对方地址</strong><p>在右侧选择要连接的设备或输入对方提供的地址。</p></li>
+        <li><strong>查看本机设备码</strong><p>在蓝色卡片里找到 9 位设备码。</p></li>
+        <li><strong>输入对方设备码</strong><p>在另一台电脑的右侧输入框中填写对方的号码。</p></li>
         <li><strong>发起连接并验证</strong><p>核对身份后再允许访问，使用完毕主动断开。</p></li>
       </ol>
       <figure class="screen">
-        <a class="screen-view" href="/desktop.png" aria-label="查看 Windows 客户端原图"><img src="/desktop.png" width="1156" height="746" alt="千里目本机信息和连接设备位置示意" loading="lazy"></a>
-        <figcaption><span class="demo-status" aria-live="polite" aria-atomic="true">演示设备与地址仅供参考</span>
+        <a class="screen-view" href="/desktop.png" aria-label="查看 Windows 客户端原图"><img src="/desktop.png" width="1156" height="746" alt="左侧显示 9 位本机设备码，右侧可输入对方的设备码并发起连接" loading="lazy"></a>
+        <figcaption><span class="demo-status" aria-live="polite" aria-atomic="true">图中的设备码仅为示例</span>
           <button class="next" type="button" data-advance hidden><span>下一步</span>$right</button></figcaption>
       </figure>
     </div>
@@ -55,23 +56,16 @@
   <p><a href="/#demo">打开双屏交互体验</a>，只操作虚拟设备。</p>
 </section>
 <section>
-  <h2 id="remote">跨网络使用设备 ID</h2>
-  <p>此功能使用可选的公网内测服务，连接时可能经中继转发。请先了解<a href="/privacy/#providers">服务位置及处理的信息</a>，再决定是否开启。</p>
+  <h2 id="remote">用手机连接电脑</h2>
+  <p>Android 手机和平板可以控制电脑。手机可使用移动数据或 Wi-Fi，电脑需要保持开机、联网，并允许连接。</p>
   <ol>
-    <li>在 Windows 打开「设置 → 高级设置」，选择「ID/IP 双模式」并保存。若两个 ID 选项呈灰色，先按下面顺序打开信令：
-      <ol>
-        <li>保持「仅 IP 直连」，点「自托管配置」旁的「编辑」。</li>
-        <li>地址为空时，填入主机 <code>rtc.zoumh.com</code> 和端口 <code>19099</code>。已有自建服务器的用户请核对自己的地址，避免覆盖原设置。</li>
-        <li>确定后打开「编辑」右侧的开关，点「保存」，再回到高级设置选择双模式。</li>
-      </ol>
-    </li>
-    <li>回到电脑的「远程控制」页，在标题右边点「ID 连接」。左边蓝卡会显示本机的 9 位设备 ID。两台 Windows 互连时，两端都要启用 ID。</li>
-    <li>在 Android 打开「我的 → 设置 → 服务器」，点「填入千里目公网内测地址」，点「完成」并确认联网授权。返回「设备」页，等状态变成「已连接服务器」。</li>
-    <li>在手机「快速连接」里只输入电脑的 9 位 ID，点右侧箭头，再按提示验证电脑「ID 连接」页的访问密码。跨网络时不要填电脑的内网 IP、直连端口或信令服务器地址。</li>
-    <li>结束时断开会话。不再需要联网服务时，Windows 切回「仅 IP 直连」并保存，Android 关闭「使用自定义服务器」并点「完成」。</li>
+    <li>在电脑的「远程控制」页启用设备码，确认蓝色卡片上显示「允许连接」。</li>
+    <li>打开手机端的「设备」页，在「快速连接」输入电脑的 9 位设备码。首次使用时按提示确认联网。</li>
+    <li>选择「远程控制」或「仅观看」，发起连接并核对目标。按提示输入电脑的访问密码，或等待对方确认。</li>
+    <li>连接过的电脑会出现在「最近连接」中。升级前使用地址连接的记录不会出现在新版列表里，第一次请重新输入设备码。</li>
   </ol>
-  <p><strong>手机显示「服务器连接超时」时</strong>，先检查服务器地址和端口。若使用 VPN，请按网络管理要求检查千里目的分流设置，或换用可用网络，返回首页点红色状态重试。连上服务器后再发起连接。此时不用更改电脑的访问密码或开启强制中继。</p>
-  <p class="callout">$info<span>内测连接受网络和服务容量影响。无需将电脑的直连端口暴露到公网，也请勿为排查问题关闭系统安全保护。</span></p>
+  <p><strong>手机提示连接超时时</strong>，检查两端联网状态和被控端是否暂停了新连接。使用自建服务时，请确认两端选的是同一服务。恢复网络后再重试。</p>
+  <p class="callout">$info<span>只向信任的人提供访问密码。连接会自动选择点对点或中继，使用默认服务不需要配置路由器。</span></p>
 </section>
 <section>
   <h2 id="account">用同一邮箱连接自己的电脑</h2>
@@ -104,17 +98,17 @@
   <p>只允许本人或已获授权的人连接。协助前关闭私密窗口，按需使用仅观看、剪贴板、文件传输与音频功能。出现陌生请求时请拒绝，发现异常立即断开会话。</p>
   <dl class="glossary">
     <dt>邮箱验证码</dt><dd>只在本人发起操作的客户端或账号页面填写，不提供给客服。</dd>
-    <dt>设备码</dt><dd>让指定客户端登录账号，不能用来控制桌面。</dd>
-    <dt>设备 ID</dt><dd>供跨网络寻找目标电脑使用，连接时仍需验证访问权限。</dd>
+    <dt>8 位设备登录码</dt><dd>用于在网页上确认本人的客户端登录请求。</dd>
+    <dt>9 位设备码</dt><dd>用于找到目标电脑。连接时仍需验证访问权限。</dd>
     <dt>访问密码</dt><dd>用于远程会话。怀疑泄露时，请断开连接并在被控端更换密码。</dd>
   </dl>
   <p>退出账号或移除设备不能代替断开远程连接。若怀疑账户被冒用，请到<a href="/account/#security">账号安全</a>退出其他会话，并<a href="/support/#report">向项目组举报</a>。</p>
 </section>
 <section>
   <h2 id="faq">常见问题</h2>
-  <details><summary>在同一个 Wi-Fi 下，为什么仍然连不上？</summary><p>确认被控端已启动，IP、端口与当前显示一致。访客网络可能隔离设备，多网卡电脑要选对地址。可请网络管理员核对设备间是否允许通信。</p></details>
-  <details><summary>画面卡住或经常断开怎么办？</summary><p>先检查两端网络。在 ID 模式下，可在两端「设置」临时启用「强制中继连接」，对照不同中继传输方式的表现。Windows 需保存设置。测试后关闭强制中继，恢复自动选路。此设置不影响局域网 IP 直连。</p></details>
+  <details><summary>为什么输入设备码后找不到电脑？</summary><p>核对电脑蓝色卡片中的 9 位设备码，确认电脑没有休眠，千里目显示「允许连接」。两台设备需要联网，且使用同一连接服务。请勿把 6 位邮箱验证码或 8 位设备登录码填进连接框。</p></details>
+  <details><summary>画面卡住或经常断开怎么办？</summary><p>先检查两端网络。若仅在个别网络中频繁断开，可在 Windows 或 Android 的设置中临时启用「强制中继连接」，选择 TCP 并保存，断开后重新连接。排查结束后可恢复自动选路。</p></details>
   <details><summary>收不到邮箱验证码怎么办？</summary><p>先核对邮箱地址和登录页标注的收件范围。QQ 用户可直接输入 5 至 12 位 QQ 号，其他邮箱请填写完整地址。请检查收件箱与垃圾邮件，使用最新一封邮件中的验证码。验证码 5 分钟内有效，发送后请至少等待 60 秒再试。若页面要求等待更久，请按倒计时操作。</p></details>
-  <details><summary>设备码已失效或填错怎么办？</summary><p>回到本人客户端重新发起登录，使用新显示的设备码。若已误授权，请在「登录设备」取消待领取授权或移除设备，并核对「审计日志」。</p></details>
+  <details><summary>8 位设备登录码已失效或填错怎么办？</summary><p>回到本人客户端重新发起登录，使用新显示的设备码。若已误授权，请在「登录设备」取消待领取授权或移除设备，并核对「审计日志」。</p></details>
   <details><summary>如何删除记录、注销账号或投诉？</summary><p><a href="/support/#close">自助注销</a>会清理在线账号记录。其他服务数据和本地文件需要分别处理。可查看<a href="/support/#delete">数据删除说明</a>或<a href="/support/#report">发起投诉</a>。</p></details>
 </section>

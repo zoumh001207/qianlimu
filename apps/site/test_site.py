@@ -77,6 +77,22 @@ class SiteChecks(unittest.TestCase):
                 self.assertNotIn(b"/opt/qianlimu/", body)
                 self.assertNotIn(b"file:///", body)
 
+    def test_device_code_instructions_match_clients(self):
+        # 官网、下载页和教程使用相同入口，同时兼容收藏过的旧教程链接。
+        guide = self.files["guide/index.html"].decode()
+        self.assertTrue({"lan", "connect", "remote", "account"} <= set(self.pages["guide/index.html"].ids))
+        self.assertIn(("a", "/guide/#connect"), self.pages["download/index.html"].refs)
+        self.assertIn("启用设备码", guide)
+        self.assertIn("手机连接电脑", guide)
+        self.assertIn("9 位设备码", guide)
+        self.assertIn("8 位设备登录码", guide)
+        self.assertIn("6 位邮箱验证码", guide)
+        self.assertEqual(self.files["desktop.png"], (site.ROOT / "docs/images/qianlimu-workspace-code.png").read_bytes())
+        for path in ("index.html", "download/index.html", "guide/index.html", "orbit.js"):
+            source = self.files[path].decode()
+            for obsolete in ("同一局域网直连", "用 IP 直连", "ID/IP 双模式", "输入对方地址", "直连密码", "切换 IP"):
+                self.assertNotIn(obsolete, source, path)
+
     def test_responsive_artwork_and_offline_demo(self):
         home = self.pages["index.html"]
         html = home.active

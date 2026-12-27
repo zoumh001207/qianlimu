@@ -72,7 +72,7 @@ test('其他页面、未知片段和附加参数不会触发跳转', () => {
 });
 
 test('连接演示支持按步骤直达、下一步和重新演示，且不导航或读写剪贴板', () => {
-  const labels = ['查看本机地址', '输入对方地址', '发起连接并验证'];
+  const labels = ['查看本机设备码', '输入对方设备码', '发起连接并验证'];
   const titles = labels.map(textContent => ({
     textContent, nextElementSibling: {}, replaceWith(control) { this.control = control; },
   }));
@@ -171,7 +171,7 @@ function menuPage() {
     document.querySelectorAll = selector => selector === 'template[data-path]' ? templates : [];
     document.getElementById = id => {
       if (id === 'main') return visible;
-      if (id === 'lan' && visible.name === 'guide') return {scrollIntoView: () => scrolled.push(id)};
+      if (['connect', 'lan'].includes(id) && visible.name === 'guide') return {scrollIntoView: () => scrolled.push(id)};
     };
     window.scrollTo = options => scrolled.push(options.top);
     window.history = {pushState(data, title, href) {
@@ -196,6 +196,13 @@ function menuPage() {
   return {...state, click, pop, canonical, description, items, stack, scrolled, focused, bound};
 }
 
+test('旧版收藏的局域网教程链接仍能滚动到新版连接步骤', () => {
+  const s = menuPage();
+  assert.ok(s.click('/guide/#lan'));
+  assert.equal(s.scrolled.at(-1), 'lan');
+  assert.equal(s.document.title, 'guide');
+});
+
 test('菜单同页切换同步正文、标题、网址、焦点和栏目高亮，重复点击不堆积历史', () => {
   const s = menuPage();
   s.menu.handlers.click();
@@ -207,11 +214,11 @@ test('菜单同页切换同步正文、标题、网址、焦点和栏目高亮�
   assert.equal(s.canonical.href, 'https://example.invalid/download/');
   assert.equal(s.location.href, 'https://preview.invalid/download/');
   assert.ok(s.click('/download/'));
-  assert.ok(s.click('/guide/#lan'));
+  assert.ok(s.click('/guide/#connect'));
   assert.deepEqual(s.items.map(item => item['aria-current']), [undefined, undefined, 'page']);
   assert.deepEqual(s.focused, ['download', 'download', 'guide']);
-  assert.deepEqual(s.scrolled, [0, 0, 'lan']);
-  assert.deepEqual(s.stack, ['/download/', '/guide/#lan']);
+  assert.deepEqual(s.scrolled, [0, 0, 'connect']);
+  assert.deepEqual(s.stack, ['/download/', '/guide/#connect']);
   assert.deepEqual(s.navigations, []);
 });
 
