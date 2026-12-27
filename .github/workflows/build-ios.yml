@@ -55,6 +55,8 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       CROSSDESK_SOURCE_TAG: ${{ inputs.source_tag || '' }}
       QIANLIMU_RTC_PROFILE: ${{ github.workspace }}/build/rtc-profile
+      # 生成信令预设时不要在源码目录留下 Python 字节码，保留完整的未跟踪文件检查。
+      PYTHONDONTWRITEBYTECODE: "1"
       IOS_DEPLOYMENT_TARGET: "16.0"
       EXPECTED_IOS_SDK: "27.1"
       # Exercise the minimum supported version; local builds may use newer Xmake.
