@@ -221,10 +221,15 @@ final class WorkspaceViews {
         return panel;
     }
 
-    ImageView scenery(int art) {
+    static void resetPreview(ImageView image) {
+        image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        image.setImageResource(R.drawable.device_preview_placeholder);
+    }
+
+    private ImageView preview() {
         ImageView image = new ImageView(context);
-        image.setImageResource(art);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setBackgroundColor(0xFFF3F7FE);
+        resetPreview(image);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return image;
     }
@@ -301,22 +306,17 @@ final class WorkspaceViews {
 
     private FrameLayout monitor(ImageView photo) {
         FrameLayout frame = new FrameLayout(context);
-        View stand = new View(context);
-        stand.setBackground(ui.background(0xFFA1AFC3, 2));
-        frame.addView(stand, new FrameLayout.LayoutParams(dp(14), dp(2), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-        photo.setBackground(ui.background(0xFF1D2D44, 3));
-        int border = Math.max(1, dp(.75f));
-        photo.setPadding(border, border, border, border);
+        photo.setBackground(ui.background(0xFFF3F7FE, 5));
         photo.setClipToOutline(true);
-        frame.addView(photo, new FrameLayout.LayoutParams(-1, dp(28), Gravity.TOP));
+        frame.addView(photo, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         return frame;
     }
 
     ImageView device(LinearLayout parent, String title, String platform, String subtitle,
                      String status, boolean online, boolean remembered, boolean featured,
-                     int art, String description, Runnable open, Runnable menu) {
+                     String description, Runnable open, Runnable menu) {
         LinearLayout item = featured ? whitePanel() : ui.column();
-        ImageView photo = scenery(art);
+        ImageView photo = preview();
         if (featured) {
             FrameLayout cover = cover();
             cover.addView(photo, new FrameLayout.LayoutParams(-1, -1));
@@ -528,12 +528,12 @@ final class WorkspaceViews {
     }
 
     ImageView historyRow(LinearLayout parent, String title, String identity, String system, long date,
-                         long seconds, int art, Runnable open, Runnable menu) {
+                         long seconds, Runnable open, Runnable menu) {
         LinearLayout line = ui.row();
         line.setMinimumHeight(dp(90));
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(dp(15), dp(9), dp(14), dp(9));
-        ImageView image = scenery(art);
+        ImageView image = preview();
         line.addView(monitor(image), ui.size(42, 32));
         LinearLayout details = ui.column();
         details.setPadding(dp(12), 0, dp(6), 0);

@@ -51,6 +51,7 @@ class Thumbnail {
     bool incoming_lan = false;
     int64_t connected_at = 0;
     bool favorite = false;
+    bool saved_only = false;
   };
 
  public:
@@ -60,6 +61,10 @@ class Thumbnail {
 
   // Serialized with writes so disabling also clears any in-flight preview.
   int SetSavePreviews(bool enabled);
+
+  // 手动添加的设备只保存在本机。首次成功连接后才产生连接记录。
+  enum class SaveDeviceResult { Added, Exists, Failed };
+  SaveDeviceResult SaveDevice(const std::string& id);
 
   // Also records metadata without an image. Empty password means do not store
   // credentials (and clears any remembered password from a previous session).

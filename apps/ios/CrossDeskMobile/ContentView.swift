@@ -1187,10 +1187,25 @@ private struct ConnectionHomeView: View {
                         placeholder(title: NSLocalizedString("还没有连接记录", comment: ""),
                                     description: NSLocalizedString("成功连接后，这里会显示最近的远程设备。", comment: ""), width: width)
                     } else {
-                        Text(emptyMessage(history: history))
-                            .font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 84)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 18))
+                        VStack(spacing: 5) {
+                            Text(emptyMessage(history: history))
+                                .font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
+                            if !query.isEmpty || groupFilter != nil || (history ? historyTab != 0 : onlineOnly) {
+                                Button {
+                                    query = ""
+                                    historyTab = 0
+                                    groupFilter = nil
+                                    onlineOnly = false
+                                } label: {
+                                    Text(NSLocalizedString("清除筛选", comment: ""))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(WorkspaceStyle.blue).frame(minHeight: 44)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 16)
+                        .frame(maxWidth: .infinity, minHeight: 84)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 18))
                     }
                 } else {
                     LazyVStack(spacing: 0) {
@@ -1206,16 +1221,18 @@ private struct ConnectionHomeView: View {
     }
 
     private func emptyMessage(history: Bool) -> String {
+        if (searching && !query.isEmpty) || (history && historyTab != 0) {
+            return NSLocalizedString("没有匹配的设备", comment: "")
+        }
         if !history && onlineOnly { return NSLocalizedString("没有在线设备", comment: "") }
-        if searching && !query.isEmpty { return NSLocalizedString("没有匹配的电脑", comment: "") }
-        return NSLocalizedString("该分组暂无近期连接", comment: "")
+        if groupFilter != nil { return NSLocalizedString("该分组暂无近期连接", comment: "") }
+        return NSLocalizedString("还没有设备", comment: "")
     }
 
     private func recentCard(_ entry: RecentConnection, featured: Bool, width: CGFloat, history: Bool) -> some View {
         RecentConnectionCard(
             connection: entry, thumbnail: session.thumbnailImage(for: entry),
             online: session.isRecentConnectionOnline(entry), featured: featured,
-            artIndex: session.recentConnections.firstIndex(where: { $0.id == entry.id }) ?? 0,
             height: MobileLayout.coverHeight(width), history: history,
             connect: { connectOrPromptForPassword(for: entry.remoteID, viewOnly: session.connectViewOnly) },
             watch: { connectOrPromptForPassword(for: entry.remoteID, viewOnly: true) },
@@ -1318,7 +1335,6 @@ private struct RecentConnectionCard: View {
     let thumbnail: UIImage?
     let online: Bool
     let featured: Bool
-    let artIndex: Int
     let height: CGFloat
     let history: Bool
     let connect: () -> Void
@@ -1329,10 +1345,20 @@ private struct RecentConnectionCard: View {
     @State private var renaming = false
     @State private var nameDraft = ""
 
-    private var cover: Image {
-        if let thumbnail { return Image(uiImage: thumbnail) }
-        let covers = ["WorkspaceIsland", "WorkspacePeak", "WorkspaceWave", "WorkspaceSky"]
-        return Image(covers[artIndex % covers.count])
+    // 只有授权保存过的缩略图才能作为桌面画面展示。
+    @ViewBuilder
+    private func cover(_ size: CGFloat) -> some View {
+        if let thumbnail {
+            Image(uiImage: thumbnail).resizable().scaledToFill()
+        } else {
+            Color(red: 243 / 255, green: 247 / 255, blue: 254 / 255)
+                .overlay {
+                    Image(systemName: "display")
+                        .font(.system(size: size, weight: .medium))
+                        .foregroundStyle(WorkspaceStyle.secondary)
+                }
+                .accessibilityHidden(true)
+        }
     }
 
     private var status: String {
@@ -1361,7 +1387,7 @@ private struct RecentConnectionCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 if featured {
                     Color.clear.frame(height: height)
-                        .overlay { cover.resizable().scaledToFill() }.clipped()
+                        .overlay { cover(38) }.clipped()
                         .overlay(alignment: .topLeading) {
                             presence.foregroundStyle(.white)
                                 .padding(.vertical, 6).padding(.horizontal, 10)
@@ -1395,12 +1421,8 @@ private struct RecentConnectionCard: View {
 
     private var historyDetails: some View {
         HStack(spacing: 12) {
-            VStack(spacing: 3) {
-                cover.resizable().scaledToFill().frame(width: 42, height: 26)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
-                    .overlay { RoundedRectangle(cornerRadius: 3).stroke(.black.opacity(0.22), lineWidth: 0.75) }
-                Capsule().fill(WorkspaceStyle.secondary.opacity(0.55)).frame(width: 14, height: 2)
-            }
+            cover(18).frame(width: 42, height: 32)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
             VStack(alignment: .leading, spacing: 4) {
                 Text(connection.displayName).font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(WorkspaceStyle.ink)
@@ -1434,12 +1456,8 @@ private struct RecentConnectionCard: View {
             if featured {
                 Image(systemName: symbol).font(.system(size: 20)).frame(width: 22, height: 22)
             } else {
-                VStack(spacing: 3) {
-                    cover.resizable().scaledToFill().frame(width: 46, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                        .overlay { RoundedRectangle(cornerRadius: 3).stroke(.black.opacity(0.22), lineWidth: 0.75) }
-                    Capsule().fill(WorkspaceStyle.secondary.opacity(0.55)).frame(width: 15, height: 2)
-                }
+                cover(19).frame(width: 46, height: 33)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(connection.displayName).font(.system(size: 15, weight: .semibold)).lineLimit(1)

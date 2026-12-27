@@ -88,40 +88,6 @@ final class MobileUi {
         return row;
     }
 
-    // 首次使用时把山景留在说明文字下方。分屏、软键盘或大字占满空间时自动收起。
-    final class EmptyHistory extends FrameLayout {
-        private final LinearLayout message;
-        private final ImageView landscape;
-        int neededHeight;
-
-        EmptyHistory(LinearLayout message) {
-            super(MobileUi.this.context);
-            this.message = message;
-            landscape = new ImageView(context);
-            landscape.setImageResource(R.drawable.panorama);
-            landscape.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            int fade = SURFACE & 0x00FFFFFF;
-            landscape.setForeground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{SURFACE, 0x90000000 | fade, 0x30000000 | fade}));
-            landscape.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(landscape, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
-            addView(message, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
-        }
-
-        @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            int height = MeasureSpec.getSize(heightSpec);
-            message.measure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-            neededHeight = message.getMeasuredHeight() + dp(24);
-            int space = Math.max(0, height - message.getMeasuredHeight());
-            int artHeight = Math.min(dp(164), space / 2 - dp(4));
-            FrameLayout.LayoutParams art = (FrameLayout.LayoutParams) landscape.getLayoutParams();
-            art.height = artHeight >= dp(86) ? artHeight : 0;
-            FrameLayout.LayoutParams copy = (FrameLayout.LayoutParams) message.getLayoutParams();
-            copy.bottomMargin = art.height / 3;
-            super.onMeasure(widthSpec, heightSpec);
-        }
-    }
-
     // 与桌面端使用相同的设备配色。加载到上次的桌面预览后，整组占位内容会一起隐藏。
     LinearLayout platformLabel(FrameLayout preview, String platform) {
         boolean laptop = "macos".equals(platform);

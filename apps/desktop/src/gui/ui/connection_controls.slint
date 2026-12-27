@@ -1,7 +1,7 @@
 import { FilterLink } from "device_library.slint";
 import { ScrollView } from "std-widgets.slint";
 import { WorkbenchButton, WorkbenchStyle, WorkbenchCard } from "workbench_controls.slint";
-import { WorkspaceStrings } from "computer_directory.slint";
+import { WorkspaceStrings, WorkspaceEmpty } from "computer_directory.slint";
 
 export component ConnectionChoice inherits WorkbenchButton {
     in property <string> caption;
@@ -52,12 +52,10 @@ export component TransferDirectory inherits Rectangle {
     in property <[TransferRecord]> records;
     in-out property <int> filter;
     in property <bool> spacious;
-    in property <length> display-height;
     callback start-transfer;
     callback open(string);
     private property <length> top: 63px;
     private property <int> peer-count: root.filter == 0 ? root.peers.length : 0;
-    private property <length> empty-offset: min(clamp(root.display-height * 0.12, 65px, 154px), max(12px, root.height - 333px));
 
     HorizontalLayout {
         x: -6px; y: 0px; height: 43px; width: start-button.x - 8px;
@@ -70,37 +68,24 @@ export component TransferDirectory inherits Rectangle {
         }
     }
     start-button := WorkbenchButton {
+        visible: root.peers.length > 0 || root.records.length > 0;
         x: root.width - self.width; y: 2px; height: 36px;
         width: min(root.width * 0.32, max(105px, self.content-width + 6px));
         text: WorkspaceStrings.new-transfer; icon-image: @image-url("icons/desk-plus.svg"); icon-size: 17px;
         primary: true; border-radius: 9px;
         clicked => { root.start-transfer(); }
     }
-    if root.peer-count + root.records.length == 0: Rectangle {
-        x: 0px; y: root.top + root.empty-offset; width: parent.width; height: parent.height - self.y;
-        Image {
-            x: (parent.width - self.width) / 2; y: -7px; width: 99px; height: 99px;
-            source: @image-url("../../../resources/brand/transfer-folder.png"); accessible-role: none;
-        }
-        Text {
-            y: 106px; width: parent.width; height: 26px;
-            text: root.filter == 1 ? WorkspaceStrings.empty-active :
-                root.filter == 2 ? WorkspaceStrings.empty-finished : WorkspaceStrings.empty-transfers;
-            font-size: 17px; font-weight: 650; color: WorkbenchStyle.text;
-            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
-        }
-        hint := Text {
-            x: 16px; y: 141px; width: parent.width - 32px; height: max(21px, self.preferred-height);
-            text: WorkspaceStrings.transfer-summary; color: #65748c; font-size: 14px;
-            horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
-        }
-        WorkbenchButton {
-            x: (parent.width - self.width) / 2; y: hint.y + hint.height + 22px;
-            width: min(parent.width, max(166px, self.content-width + 16px)); height: 44px;
-            icon-image: @image-url("icons/nav-transfer.svg"); icon-size: 17px;
-            text: WorkspaceStrings.send-files; text-size: 14px; label-weight: 600;
-            border-radius: 11px; soft: true; normal-background: #edf3ff; text-color: WorkbenchStyle.accent;
-            icon-color: self.text-color; clicked => { root.start-transfer(); }
+    if root.peer-count + root.records.length == 0: WorkspaceEmpty {
+        x: 0px; y: root.top; width: parent.width; height: parent.height - self.y;
+        heading: root.filter == 1 ? WorkspaceStrings.empty-active :
+            root.filter == 2 ? WorkspaceStrings.empty-finished : WorkspaceStrings.empty-transfers;
+        picture: @image-url("../../../resources/brand/transfer-folder.png");
+        hint: root.filter == 0 ? WorkspaceStrings.transfer-hint : "";
+        action: root.filter == 0 ? WorkspaceStrings.connect-device : WorkspaceStrings.clear;
+        primary: root.filter == 0;
+        activated => {
+            if root.filter == 0 { root.start-transfer(); }
+            else { root.filter = 0; }
         }
     }
     if root.peer-count + root.records.length > 0: ScrollView {

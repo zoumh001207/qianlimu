@@ -651,4 +651,7 @@
     <string name="text_a9471eed6774fa4b" formatted="false">"首次登录自动注册。登录后可以查看我的电脑，使用设备码连接无需登录。"</string>
     <string name="text_e4bec09d122f148a" formatted="false">"无法连接账号服务。请检查网络或稍后重试，也可以直接使用设备码连接。"</string>
     <string name="text_dd1d07bd9ceb7f82" formatted="false">"隐藏密码"</string>
+    <string name="text_657d9cbf45ec9e6a" formatted="false">"清除筛选"</string>
+    <string name="text_a14790539a9e82a9" formatted="false">"还没有设备"</string>
+    <string name="text_2c36dc93b4790598" formatted="false">"没有匹配的设备"</string>
 </resources>

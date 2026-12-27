@@ -21209,6 +21209,132 @@
       "pt-BR": "Este serviço só aceita QQ Mail. Informe o número do QQ ou o endereço QQ Mail.",
       "tr": "Bu hizmet yalnızca QQ Mail’i destekler. QQ numaranızı veya QQ e-posta adresinizi girin.",
       "he": "השירות מקבל רק QQ Mail. יש להזין מספר QQ או כתובת QQ Mail."
+    },
+    "远程设备": {
+      "zh-Hans": "远程设备",
+      "en": "Remote device",
+      "ru": "Удалённое устройство",
+      "zh-Hant": "遠端裝置",
+      "ja": "リモート端末",
+      "ko": "원격 기기",
+      "de": "Entferntes Gerät",
+      "fr": "Appareil distant",
+      "es": "Dispositivo remoto",
+      "pt-BR": "Dispositivo remoto",
+      "tr": "Uzak cihaz",
+      "he": "מכשיר מרוחק"
+    },
+    "不能添加本机": {
+      "zh-Hans": "不能添加本机",
+      "en": "You can’t add this device to itself.",
+      "ru": "Нельзя добавить свой компьютер.",
+      "zh-Hant": "無法新增本機",
+      "ja": "この端末自身は追加できません。",
+      "ko": "현재 기기는 추가할 수 없습니다.",
+      "de": "Dieser Computer kann nicht hinzugefügt werden.",
+      "fr": "Vous ne pouvez pas ajouter cet appareil à lui-même.",
+      "es": "No puedes añadir este dispositivo a sí mismo.",
+      "pt-BR": "Não é possível adicionar este dispositivo a ele mesmo.",
+      "tr": "Bu cihazı kendisine ekleyemezsiniz.",
+      "he": "אי אפשר להוסיף את המכשיר לעצמו."
+    },
+    "这台设备已在列表中": {
+      "zh-Hans": "这台设备已在列表中",
+      "en": "This device is already on your list.",
+      "ru": "Устройство уже есть в списке.",
+      "zh-Hant": "這台裝置已在清單中",
+      "ja": "この端末はすでに登録されています。",
+      "ko": "이미 목록에 있는 기기입니다.",
+      "de": "Dieses Gerät ist bereits in der Liste.",
+      "fr": "Cet appareil est déjà dans la liste.",
+      "es": "Este dispositivo ya está en la lista.",
+      "pt-BR": "Este dispositivo já está na lista.",
+      "tr": "Bu cihaz zaten listede.",
+      "he": "המכשיר כבר ברשימה."
+    },
+    "还没有设备": {
+      "zh-Hans": "还没有设备",
+      "en": "No devices yet",
+      "ru": "Устройств пока нет",
+      "zh-Hant": "尚無裝置",
+      "ja": "端末がありません",
+      "ko": "기기가 없습니다",
+      "de": "Noch keine Geräte",
+      "fr": "Aucun appareil",
+      "es": "Aún no hay dispositivos",
+      "pt-BR": "Nenhum dispositivo ainda",
+      "tr": "Henüz cihaz yok",
+      "he": "עדיין אין מכשירים"
+    },
+    "用设备码添加，或在连接成功后自动保存。": {
+      "zh-Hans": "用设备码添加，或在连接成功后自动保存。",
+      "en": "Add a device by code or connect once to save it here.",
+      "ru": "Добавьте устройство по коду или подключитесь к нему для автоматического сохранения.",
+      "zh-Hant": "用裝置碼新增，或在連線成功後自動儲存。",
+      "ja": "端末コードで追加するか、一度接続すると自動で保存されます。",
+      "ko": "기기 코드로 추가하거나 연결하면 자동으로 저장됩니다.",
+      "de": "Per Gerätecode hinzufügen oder einmal verbinden, um das Gerät zu speichern.",
+      "fr": "Ajoutez un appareil par code ou connectez-vous une fois pour l’enregistrer.",
+      "es": "Añade un dispositivo por código o conéctate una vez para guardarlo.",
+      "pt-BR": "Adicione pelo código ou conecte uma vez para salvar o dispositivo.",
+      "tr": "Kodla ekleyin veya kaydetmek için bir kez bağlanın.",
+      "he": "אפשר להוסיף באמצעות קוד או להתחבר פעם אחת לשמירה."
+    },
+    "设备只保存在本机，连接时仍需验证。": {
+      "zh-Hans": "设备只保存在本机，连接时仍需验证。",
+      "en": "Saved on this computer only. Connecting still requires verification.",
+      "ru": "Данные останутся на этом компьютере. При подключении нужна проверка.",
+      "zh-Hant": "裝置只儲存在本機，連線時仍需驗證。",
+      "ja": "このパソコンにのみ保存されます。接続時には認証が必要です。",
+      "ko": "이 컴퓨터에만 저장됩니다. 연결할 때 인증이 필요합니다.",
+      "de": "Nur lokal gespeichert. Die Verbindung erfordert weiterhin eine Bestätigung.",
+      "fr": "Enregistré sur cet ordinateur uniquement. La connexion nécessite une vérification.",
+      "es": "Solo se guarda en este equipo. La conexión requiere verificación.",
+      "pt-BR": "Salvo apenas neste computador. A conexão ainda exige verificação.",
+      "tr": "Yalnızca bu bilgisayara kaydedilir. Bağlantıda doğrulama gerekir.",
+      "he": "השמירה מקומית בלבד. עדיין יידרש אימות בחיבור."
+    },
+    "没有匹配的设备": {
+      "zh-Hans": "没有匹配的设备",
+      "en": "No matching devices",
+      "ru": "Устройства не найдены",
+      "zh-Hant": "沒有符合的裝置",
+      "ja": "一致する端末がありません",
+      "ko": "일치하는 기기가 없습니다",
+      "de": "Keine passenden Geräte",
+      "fr": "Aucun appareil correspondant",
+      "es": "Sin dispositivos coincidentes",
+      "pt-BR": "Nenhum dispositivo encontrado",
+      "tr": "Eşleşen cihaz yok",
+      "he": "אין מכשירים מתאימים"
+    },
+    "暂无连接记录": {
+      "zh-Hans": "暂无连接记录",
+      "en": "No connections yet",
+      "ru": "Нет подключений",
+      "zh-Hant": "暫無連線紀錄",
+      "ja": "接続履歴はありません",
+      "ko": "연결 기록이 없습니다",
+      "de": "Noch keine Verbindungen",
+      "fr": "Aucune connexion",
+      "es": "Sin conexiones aún",
+      "pt-BR": "Nenhuma conexão ainda",
+      "tr": "Henüz bağlantı yok",
+      "he": "עדיין אין חיבורים"
+    },
+    "尚未连接过": {
+      "zh-Hans": "尚未连接过",
+      "en": "Not yet connected",
+      "ru": "Ещё не подключались",
+      "zh-Hant": "尚未連線過",
+      "ja": "未接続",
+      "ko": "연결한 적 없음",
+      "de": "Noch nie verbunden",
+      "fr": "Jamais connecté",
+      "es": "Sin conexiones previas",
+      "pt-BR": "Ainda sem conexões",
+      "tr": "Henüz bağlanılmadı",
+      "he": "טרם בוצע חיבור"
     }
   },
   "desktop": {
@@ -22949,7 +23075,17 @@
       "请输入有效的 9 位设备码",
       "无法保存连接设置，请重试。",
       "输入 9 位设备码",
-      "不能连接本机"
+      "不能连接本机",
+      "远程设备",
+      "不能添加本机",
+      "这台设备已在列表中",
+      "还没有设备",
+      "用设备码添加，或在连接成功后自动保存。",
+      "设备只保存在本机，连接时仍需验证。",
+      "没有匹配的设备",
+      "暂无连接记录",
+      "尚未连接过",
+      "没有在线设备"
     ],
     "android": [
       "全部",
@@ -23600,7 +23736,10 @@
       "正在获取设备码…",
       "首次登录自动注册。登录后可以查看我的电脑，使用设备码连接无需登录。",
       "无法连接账号服务。请检查网络或稍后重试，也可以直接使用设备码连接。",
-      "隐藏密码"
+      "隐藏密码",
+      "清除筛选",
+      "还没有设备",
+      "没有匹配的设备"
     ],
     "ios": [
       "全部",
@@ -24178,7 +24317,10 @@
       "请输入有效的服务器地址和端口",
       "本机设备码",
       "账号设备仅支持千里目连接服务。请在设置中切换服务后重试。",
-      "无法确认电脑在线，请刷新后重试。"
+      "无法确认电脑在线，请刷新后重试。",
+      "清除筛选",
+      "还没有设备",
+      "没有匹配的设备"
     ],
     "harmony": [
       "全部",
@@ -24710,7 +24852,10 @@
       "请输入有效的 9 位设备码",
       "无法保存连接设置，请重试。",
       "账号设备仅支持千里目连接服务。请在设置中切换服务后重试。",
-      "无法确认电脑在线，请刷新后重试。"
+      "无法确认电脑在线，请刷新后重试。",
+      "清除筛选",
+      "还没有设备",
+      "没有匹配的设备"
     ]
   }
 }

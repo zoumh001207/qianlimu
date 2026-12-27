@@ -499,16 +499,16 @@ struct Mobile {
   }
 
   @Builder
-  DeviceArt(device: RecentDevice) {
-    if (this.state.previews && device.preview) {
-      Image(`file://${device.preview}`).objectFit(ImageFit.Cover).width('100%').height('100%')
-        .alt($r('app.media.workspace_wave')).accessibilityLevel('no')
-    } else {
-      Image(this.state.recent.indexOf(device) % 4 === 0 ? $r('app.media.workspace_island') :
-        this.state.recent.indexOf(device) % 4 === 1 ? $r('app.media.workspace_peak') :
-        this.state.recent.indexOf(device) % 4 === 2 ? $r('app.media.workspace_wave') : $r('app.media.workspace_sky'))
-        .objectFit(ImageFit.Cover).width('100%').height('100%').accessibilityLevel('no')
-    }
+  DeviceArt(device: RecentDevice, large: boolean = false) {
+    // 无桌面预览时仅显示设备图标，避免使用与设备无关的壁纸。
+    Stack() {
+      Image($r('app.media.workspace_placeholder'))
+        .width(large ? 48 : 23).height(large ? 48 : 23).objectFit(ImageFit.Contain).accessibilityLevel('no')
+      if (this.state.previews && device.preview) {
+        Image(`file://${device.preview}`).objectFit(ImageFit.Cover).width('100%').height('100%')
+          .accessibilityLevel('no')
+      }
+    }.width('100%').height('100%').backgroundColor('#F3F7FE')
   }
   @Builder
   DeviceOptions(device: RecentDevice) {
@@ -523,7 +523,7 @@ struct Mobile {
   FeaturedDevice(device: RecentDevice) {
     Column() {
       Stack({ alignContent: Alignment.TopStart }) {
-        this.DeviceArt(device)
+        this.DeviceArt(device, true)
         Row({ space: 6 }) {
           Row() {}.width(6).height(6).borderRadius(3).backgroundColor(this.isOnline(device) ? '#46FFAF' : '#DFE5F1')
           Text(this.statusTitle(device)).fontWeight(600).fontSize(12).fontColor(Color.White)
@@ -683,9 +683,22 @@ struct Mobile {
         } else if (!this.hasHistory() && this.section === WorkspaceSection.History) {
           this.Placeholder(tr("还没有连接记录"), tr("成功连接后，这里会显示最近的远程设备。"))
         } else {
-          Text(this.section === WorkspaceSection.History ? tr("该分组暂无近期连接") :
-            this.onlineOnly ? tr("没有在线设备") : tr("没有匹配的电脑"))
-            .fontSize(14).fontColor(MobileTheme.secondary).textAlign(TextAlign.Center).width('100%').padding(20)
+          Column({ space: 5 }) {
+            Text((this.searching && this.query.length > 0) || (this.section === WorkspaceSection.History && this.filterTab !== 0)
+              ? tr("没有匹配的设备") : this.section === WorkspaceSection.History ? tr("该分组暂无近期连接") :
+              this.onlineOnly ? tr("没有在线设备") : tr("还没有设备"))
+              .fontSize(14).fontColor(MobileTheme.secondary).textAlign(TextAlign.Center).padding(8)
+            if (this.query || this.onlineOnly || this.filterTab !== 0 || this.state.recentFilter !== undefined) {
+              Button(tr("清除筛选"), { type: ButtonType.Normal })
+                .height(44).fontSize(14).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent)
+                .onClick(() => {
+                  this.query = '';
+                  this.onlineOnly = false;
+                  this.filterTab = 0;
+                  this.state.recentFilter = undefined;
+                })
+            }
+          }.width('100%').padding(16).backgroundColor(Color.White).borderRadius(18)
         }
       }
     }.width('100%')

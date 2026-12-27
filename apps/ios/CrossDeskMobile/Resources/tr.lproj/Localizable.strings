@@ -575,3 +575,6 @@
 "本机设备码" = "Cihaz kodu";
 "账号设备仅支持千里目连接服务。请在设置中切换服务后重试。" = "Hesap cihazları için Ayarlar’dan QianLiMu hizmetine geçin.";
 "无法确认电脑在线，请刷新后重试。" = "Bilgisayarın çevrimiçi olduğu doğrulanamadı. Listeyi yenileyip tekrar deneyin.";
+"清除筛选" = "Filtreleri temizle";
+"还没有设备" = "Henüz cihaz yok";
+"没有匹配的设备" = "Eşleşen cihaz yok";

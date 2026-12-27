@@ -656,6 +656,9 @@ final class LocalizationKeys {
         IDS.put("首次登录自动注册。登录后可以查看我的电脑，使用设备码连接无需登录。", R.string.text_a9471eed6774fa4b);
         IDS.put("无法连接账号服务。请检查网络或稍后重试，也可以直接使用设备码连接。", R.string.text_e4bec09d122f148a);
         IDS.put("隐藏密码", R.string.text_dd1d07bd9ceb7f82);
+        IDS.put("清除筛选", R.string.text_657d9cbf45ec9e6a);
+        IDS.put("还没有设备", R.string.text_a14790539a9e82a9);
+        IDS.put("没有匹配的设备", R.string.text_2c36dc93b4790598);
     }
     private LocalizationKeys() {}
 }

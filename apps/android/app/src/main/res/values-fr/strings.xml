@@ -651,4 +651,7 @@
     <string name="text_a9471eed6774fa4b" formatted="false">"La première connexion crée un compte pour Mes ordinateurs. Le code fonctionne sans compte."</string>
     <string name="text_e4bec09d122f148a" formatted="false">"Service de compte indisponible. Vérifiez le réseau ou utilisez le code de l’appareil."</string>
     <string name="text_dd1d07bd9ceb7f82" formatted="false">"Masquer le mot de passe"</string>
+    <string name="text_657d9cbf45ec9e6a" formatted="false">"Effacer les filtres"</string>
+    <string name="text_a14790539a9e82a9" formatted="false">"Aucun appareil"</string>
+    <string name="text_2c36dc93b4790598" formatted="false">"Aucun appareil correspondant"</string>
 </resources>

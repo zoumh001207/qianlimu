@@ -45,10 +45,10 @@ dependencies {
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
 }
 
-// 首页和桌面客户端复用同一套公开壁纸，设备截图始终由本地预览存储管理。
+// 只打包传输页图标，设备预览始终由本机管理。
 def brandArt = tasks.register('prepareBrandArt', Sync) {
     from(rootProject.file('../desktop/resources/brand')) {
-        include 'panorama.webp', 'desk-island.png', 'desk-peak.png', 'desk-wave-color.png', 'desk-sky.png', 'transfer-folder.png'
+        include 'transfer-folder.png'
         rename { name -> name.replace('-', '_') }
     }
     into layout.buildDirectory.dir('generated/brand/res/drawable-nodpi')

@@ -651,4 +651,7 @@
     <string name="text_a9471eed6774fa4b" formatted="false">"Your first sign-in creates an account for My Computers. You can connect by device code without signing in."</string>
     <string name="text_e4bec09d122f148a" formatted="false">"Account service unavailable. Check your network, try again later or connect by device code."</string>
     <string name="text_dd1d07bd9ceb7f82" formatted="false">"Hide password"</string>
+    <string name="text_657d9cbf45ec9e6a" formatted="false">"Clear filters"</string>
+    <string name="text_a14790539a9e82a9" formatted="false">"No devices yet"</string>
+    <string name="text_2c36dc93b4790598" formatted="false">"No matching devices"</string>
 </resources>

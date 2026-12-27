@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { FlatSurface, SurfaceSeparator, UiSurface } from "ui_surface.slint";
 import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
-import { WorkspaceStrings } from "computer_directory.slint";
+import { WorkspaceStrings, WorkspaceEmpty } from "computer_directory.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { GalleryStrings } from "device_strings.slint";
 import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
@@ -28,6 +28,7 @@ export struct RecentConnection {
     connected: bool,
     incoming: bool,
     favorite: bool,
+    saved-only: bool,
     source: string,
     last-connected: string,
     thumbnail: image,
@@ -39,23 +40,25 @@ export component DevicePicker inherits WorkbenchButton {
     in property <[RecentConnection]> devices;
     in property <length> panel-width;
     callback picked(string);
+    callback browse;
     quiet: true; icon: FontAwesomeIcons.angle-down;
     tooltip: WorkspaceStrings.all-devices; tooltip-suppressed: picker.is-open;
     accessible-expandable: true; accessible-expanded: picker.is-open;
     clicked => { if picker.is-open { picker.close(); } else { picker.show(); } }
     picker := PopupWindow {
         x: parent.width - self.width + 6px; y: parent.height + 11px;
-        width: root.panel-width; height: min(5, max(1, root.devices.length)) * 40px + 10px;
+        width: root.panel-width; height: min(4, root.devices.length) * 40px + 50px;
         close-policy: close-on-click-outside;
         FlatSurface {
             background: white; border-radius: 10px; clip: true;
-            if root.devices.length == 0: Text {
-                x: 12px; width: parent.width - 24px; height: parent.height;
-                color: WorkbenchStyle.muted-text; text: WorkspaceStrings.no-records;
-                font-size: 13px; vertical-alignment: center; overflow: elide;
+            WorkbenchButton {
+                x: 5px; y: parent.height - 45px; width: parent.width - 10px; height: 40px;
+                text: WorkspaceStrings.all-devices; icon-image: @image-url("icons/nav-devices.svg");
+                quiet: true; icon-color: WorkbenchStyle.accent; text-color: WorkbenchStyle.accent-deep;
+                clicked => { picker.close(); root.browse(); }
             }
             if root.devices.length > 0: ScrollView {
-                x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px;
+                x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 50px;
                 content-width: self.visible-width; content-height: root.devices.length * 40px;
                 for device[i] in root.devices: WorkbenchButton {
                     x: 0px; y: 40px * i; width: parent.width; height: 40px;
@@ -118,7 +121,6 @@ export component DeviceLibrary inherits Rectangle {
     in-out property <int> filter;
     in-out property <string> query;
     in-out property <bool> synced;
-    in property <bool> app-menu;
     in-out property <bool> tile;
     callback add;
     callback connect(RecentConnection);
@@ -126,58 +128,70 @@ export component DeviceLibrary inherits Rectangle {
     callback more(RecentConnection, int);
     private property <bool> small: self.width < 620px;
     private property <length> gap: root.small ? 10px : 18px;
-    out property <length> body-y: root.small && !root.synced ? 98px : 63px;
+    private property <bool> tools: !root.synced && root.total > 0;
+    private property <bool> stacked: self.width < 740px && self.tools;
+    out property <length> body-y: root.stacked ? 105px : 63px;
+    // 账号电脑始终可以从设备页返回。数字为零时保留页签，不显示四个空计数。
     links := HorizontalLayout {
         x: -6px; y: 0px; height: 43px;
-        width: root.small || root.synced ? min(parent.width, 399px) : search.x - 8px;
-        spacing: root.small ? 0px : root.app-menu && !root.synced ? 9px : 3px; alignment: start;
-        for link[i] in [WorkspaceStrings.all-devices + " " + root.total, WorkspaceStrings.online + " " + root.online,
-                WorkspaceStrings.favorites + " " + root.favorites, WorkspaceStrings.account-devices]: FilterLink {
-            text: link; text-size: root.width > 760px ? 14px : 12px;
-            visible: i != 3 || root.synced || !root.app-menu;
+        width: root.stacked || !root.tools ? parent.width : search.x - 10px;
+        spacing: root.small ? 1px : 7px; alignment: start;
+        for link[i] in [WorkspaceStrings.all-devices + (root.total > 0 ? " " + root.total : ""),
+                WorkspaceStrings.online + (root.online > 0 ? " " + root.online : ""),
+                WorkspaceStrings.favorites + (root.favorites > 0 ? " " + root.favorites : ""),
+                WorkspaceStrings.account-devices]: FilterLink {
+            text: link; text-size: root.small ? 13px : 14px;
             chosen: root.synced ? i == 3 : root.filter == i;
-            width: !self.visible ? 0px : root.app-menu && !root.synced
-                ? min((parent.width - 28px) / 3, self.content-width) : min(parent.width / 4, self.content-width + 4px);
+            width: min((parent.width - (root.small ? 4px : 21px)) / 4, self.content-width + (root.small ? 2px : 7px));
+            tooltip: self.content-width > self.width ? link : "";
             clicked => {
                 if i != 3 { root.filter = i; }
                 root.synced = i == 3;
             }
         }
     }
+    SurfaceSeparator {
+        x: 0px; y: 44px; width: parent.width; height: 1px; outline-color: #e4eaf4;
+        visible: root.stacked || !root.tools;
+    }
     search := RoundedLineEdit {
-        visible: !root.synced;
-        x: root.small ? 0px : layout-button.x - self.width - 8px;
-        width: root.small ? layout-button.x - 10px : min(184px, parent.width * 0.23);
+        visible: root.tools;
+        x: root.stacked ? 0px : layout-button.x - self.width - 8px;
+        width: root.stacked ? layout-button.x - 10px : min(208px, parent.width * 0.226);
         y: add-button.y; height: 36px;
         text <=> root.query; placeholder-text: WorkspaceStrings.search-code; font-size: 13px;
         search-icon: true; tint-opacity: 0.65;
         border-radius: 9px;
     }
     layout-button := WorkbenchButton {
-        visible: !root.synced; x: add-button.x - self.width - 8px; y: add-button.y;
+        visible: root.tools; x: add-button.x - self.width - 8px; y: add-button.y;
         width: 36px; height: 36px; quiet: true;
         icon-image: root.tile ? @image-url("icons/desk-list.svg") : @image-url("icons/home-grid.svg");
         icon-size: 18px; tooltip: WorkspaceStrings.layout; clicked => { root.tile = !root.tile; }
     }
     add-button := WorkbenchButton {
-        visible: !root.synced; x: parent.width - self.width; y: root.small ? 49px : 2px;
-        width: min(136px, max(105px, self.content-width + 6px)); height: 36px;
+        visible: root.tools; x: parent.width - self.width; y: root.stacked ? 56px : 2px;
+        width: min(144px, max(105px, self.content-width + 6px)); height: 36px;
         primary: true; text: WorkspaceStrings.add-device; icon-image: @image-url("icons/desk-plus.svg");
         border-radius: 9px;
         clicked => { root.add(); }
     }
-    if !root.synced && root.devices.length == 0: FlatSurface {
-        x: 0px; y: root.body-y; width: parent.width; height: min(112px, parent.height - self.y);
-        border-radius: 14px; clip: true;
-        Image {
-            x: 24px; y: (parent.height - self.height) / 2; width: 36px; height: 36px;
-            source: @image-url("icons/nav-devices.svg"); colorize: #6b88b0; accessible-role: none;
-        }
-        Text {
-            x: 80px; width: max(0px, parent.width - self.x - 24px); height: parent.height;
-            text: root.query != "" ? WorkspaceStrings.no-match : root.filter == 2 ? WorkspaceStrings.no-favorites
-                : root.filter == 1 ? WorkspaceStrings.no-match : WorkspaceStrings.no-records;
-            font-size: 16px; font-weight: 600; color: WorkbenchStyle.text; wrap: word-wrap; vertical-alignment: center;
+    if !root.synced && root.devices.length == 0: WorkspaceEmpty {
+        x: 0px; y: root.body-y; width: parent.width; height: parent.height - self.y;
+        private property <bool> searching: root.query != "" && root.total > 0;
+        private property <bool> first: root.total == 0 && root.filter == 0;
+        devices: self.first;
+        picture: self.first ? @image-url("icons/empty-devices.svg") :
+            !self.searching && root.filter == 2 ? @image-url("icons/recent-star-outline.svg") : @image-url("icons/nav-devices.svg");
+        heading: self.searching ? WorkspaceStrings.no-device-match : root.filter == 2 ? WorkspaceStrings.no-favorites
+            : root.filter == 1 ? WorkspaceStrings.no-online : WorkspaceStrings.empty-library;
+        hint: self.first ? WorkspaceStrings.library-hint :
+            !self.searching && root.filter == 2 ? WorkspaceStrings.favorite-hint : "";
+        action: self.first ? WorkspaceStrings.add-device : self.searching ? WorkspaceStrings.clear : WorkspaceStrings.all-devices;
+        primary: self.first;
+        activated => {
+            if self.first { root.add(); }
+            else { root.query = ""; root.filter = 0; }
         }
     }
     if !root.synced && root.devices.length > 0: FlatSurface {
@@ -228,7 +242,7 @@ export component DeviceLibrary inherits Rectangle {
                 }
                 Text {
                     x: device-name.x; y: device-name.y + 24px; width: device-name.width; height: 21px;
-                    text: root.tile || root.small ? device-card.address : pc.platform == "macos" ? "macOS" :
+                    text: root.tile || root.small ? device-card.address : pc.saved-only ? WorkspaceStrings.saved-device : pc.platform == "macos" ? "macOS" :
                         pc.platform == "windows" ? "Windows" : pc.platform == "linux" ? "Linux" :
                         pc.platform == "android" ? "Android" : pc.platform == "ios" ? "iOS" : pc.group-names;
                     font-size: 14px; color: WorkbenchStyle.muted-text; vertical-alignment: center; overflow: elide;

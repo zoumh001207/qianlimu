@@ -651,4 +651,7 @@
     <string name="text_a9471eed6774fa4b" formatted="false">"בכניסה הראשונה נוצר חשבון עבור המחשבים שלי. אפשר להתחבר בקוד ללא כניסה לחשבון."</string>
     <string name="text_e4bec09d122f148a" formatted="false">"שירות החשבון אינו זמין. אפשר לבדוק את הרשת או להתחבר בקוד המכשיר."</string>
     <string name="text_dd1d07bd9ceb7f82" formatted="false">"הסתרת הסיסמה"</string>
+    <string name="text_657d9cbf45ec9e6a" formatted="false">"ניקוי מסננים"</string>
+    <string name="text_a14790539a9e82a9" formatted="false">"עדיין אין מכשירים"</string>
+    <string name="text_2c36dc93b4790598" formatted="false">"אין מכשירים מתאימים"</string>
 </resources>

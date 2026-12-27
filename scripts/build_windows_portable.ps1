@@ -69,7 +69,7 @@ try {
     throw '读取桌面版本失败。'
   }
   $tests = @(
-    'account_client_test', 'network_defaults_test', 'path_manager_portable_test', 'windows_manifest_resource_test',
+    'account_client_test', 'recent_favorites_test', 'network_defaults_test', 'path_manager_portable_test', 'windows_manifest_resource_test',
     'repository_structure_test', 'connection_status_protocol_test', 'version_checker_test',
     'update_checker_test', 'crossdesk_wire_test', 'keyboard_state_wire_test',
     'cursor_position_test', 'video_callback_lifetime_test', 'windows_unattended_policy_test',

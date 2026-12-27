@@ -575,3 +575,6 @@
 "本机设备码" = "Device code";
 "账号设备仅支持千里目连接服务。请在设置中切换服务后重试。" = "Account devices require the QianLiMu service. Switch services in Settings and try again.";
 "无法确认电脑在线，请刷新后重试。" = "We couldn’t verify that the computer is online. Refresh the list and try again.";
+"清除筛选" = "Clear filters";
+"还没有设备" = "No devices yet";
+"没有匹配的设备" = "No matching devices";

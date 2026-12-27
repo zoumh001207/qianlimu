@@ -651,4 +651,7 @@
     <string name="text_a9471eed6774fa4b" formatted="false">"처음 로그인하면 내 컴퓨터용 계정이 생성됩니다. 기기 코드 연결은 로그인 없이 가능합니다."</string>
     <string name="text_e4bec09d122f148a" formatted="false">"계정 서비스에 연결할 수 없습니다. 네트워크를 확인하거나 기기 코드로 연결하세요."</string>
     <string name="text_dd1d07bd9ceb7f82" formatted="false">"비밀번호 숨기기"</string>
+    <string name="text_657d9cbf45ec9e6a" formatted="false">"필터 지우기"</string>
+    <string name="text_a14790539a9e82a9" formatted="false">"기기가 없습니다"</string>
+    <string name="text_2c36dc93b4790598" formatted="false">"일치하는 기기가 없습니다"</string>
 </resources>

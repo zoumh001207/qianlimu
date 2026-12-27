@@ -1,74 +1,74 @@
 {
   "zh-CN": [
-    "1.7.13 更新内容",
-    "输入 9 位设备码和访问密码即可连接，无需填写 IP 或端口。",
-    "登录后可在「我的电脑」查看在线设备，远程访问仍需单独验证。",
-    "支持完整邮箱地址和 QQ 号，验证码发送失败时会提示如何重试。"
+    "1.7.14 更新内容",
+    "桌面窗口增加细边框，浅色背景下也能看清边界。",
+    "在「我的设备」中输入设备码和可选名称，即可保存在本机。",
+    "没有搜索结果时可一键清除筛选，账号电脑也能随时切换查看。"
   ],
   "en-US": [
-    "What’s New in 1.7.13",
-    "Connect with a nine-digit device code and an access password.",
-    "Sign in to see your online computers. Remote access still requires separate verification.",
-    "Enter an email address or a QQ number. If delivery fails, the app explains how to retry."
+    "What’s New in 1.7.14",
+    "A subtle border keeps the window visible on light backgrounds.",
+    "Save a device code and an optional name locally in My Devices.",
+    "Clear filters in one click or switch to the computers on your account."
   ],
   "zh-Hant": [
-    "1.7.13 更新內容",
-    "輸入 9 位裝置碼和存取密碼即可連線，無需填寫 IP 或連接埠。",
-    "登入後可在「我的電腦」查看線上裝置，遠端存取仍須另外驗證。",
-    "支援完整電子郵件地址和 QQ 號碼，驗證碼寄送失敗時會提示如何重試。"
+    "1.7.14 更新內容",
+    "桌面視窗新增細邊框，在淺色背景下也能辨識邊界。",
+    "在「我的裝置」輸入裝置碼與選填的名稱，即可儲存在本機。",
+    "找不到裝置時可一鍵清除篩選，也能隨時切換到帳號中的電腦。"
   ],
   "ru-RU": [
-    "Что нового в версии 1.7.13",
-    "Для подключения введите девятизначный код устройства и пароль доступа.",
-    "После входа видны компьютеры в сети. Удалённый доступ требует отдельной проверки.",
-    "Укажите электронную почту или номер QQ. При сбое отправки кода появится подсказка."
+    "Что нового в версии 1.7.14",
+    "Тонкая рамка помогает видеть границы окна на светлом фоне.",
+    "В разделе «Мои устройства» можно сохранить код и имя устройства на этом компьютере.",
+    "Сбросьте фильтры одним нажатием или перейдите к компьютерам своего аккаунта."
   ],
   "ja": [
-    "1.7.13 の更新内容",
-    "9 桁のデバイスコードとアクセス用パスワードで接続できます。",
-    "ログインするとオンラインのパソコンを確認できます。リモートアクセスには別途認証が必要です。",
-    "メールアドレスまたは QQ 番号を入力できます。確認コードを送信できない場合は再試行の手順を表示します。"
+    "1.7.14 の更新内容",
+    "明るい背景でもウィンドウが見分けやすいよう、細い枠を追加しました。",
+    "端末コードと任意の名前を「マイデバイス」に保存できます。",
+    "フィルターの一括解除や、アカウントのパソコン一覧への切り替えができます。"
   ],
   "ko": [
-    "1.7.13 업데이트 내용",
-    "9자리 기기 코드와 접속 비밀번호로 연결할 수 있습니다.",
-    "로그인하면 온라인 컴퓨터를 볼 수 있습니다. 원격 접속 시에는 별도 인증이 필요합니다.",
-    "이메일 주소나 QQ 번호를 입력하세요. 인증 코드 전송에 실패하면 재시도 방법을 안내합니다."
+    "1.7.14 업데이트 내용",
+    "밝은 배경에서도 창이 잘 보이도록 얇은 테두리를 추가했습니다.",
+    "내 기기에서 기기 코드와 이름을 이 컴퓨터에 저장할 수 있습니다. 이름은 선택 사항입니다.",
+    "한 번의 클릭으로 필터를 지우거나 계정의 컴퓨터 목록으로 전환하세요."
   ],
   "de": [
-    "Neuerungen in 1.7.13",
-    "Verbinden Sie sich mit dem neunstelligen Gerätecode und dem Zugangspasswort.",
-    "Nach der Anmeldung sehen Sie Ihre Computer, die online sind. Der Fernzugriff erfordert eine eigene Bestätigung.",
-    "Geben Sie Ihre E-Mail-Adresse oder QQ-Nummer ein. Bei Versandfehlern erhalten Sie Hinweise zum erneuten Versuch."
+    "Neuerungen in 1.7.14",
+    "Ein feiner Rand hebt das Fenster vor hellen Hintergründen ab.",
+    "Unter „Meine Geräte“ lassen sich Gerätecode und optionaler Name lokal speichern.",
+    "Filter mit einem Klick löschen oder zu den Computern im Konto wechseln."
   ],
   "fr": [
-    "Nouveautés de la version 1.7.13",
-    "Connectez-vous avec le code à neuf chiffres de l’appareil et le mot de passe d’accès.",
-    "Une fois connecté, vous voyez vos ordinateurs en ligne. L’accès à distance nécessite une vérification distincte.",
-    "Saisissez votre adresse e-mail ou votre numéro QQ. En cas d’échec de l’envoi du code, une aide vous guide pour réessayer."
+    "Nouveautés de la version 1.7.14",
+    "Une fine bordure délimite la fenêtre sur les fonds clairs.",
+    "Dans « Mes appareils », enregistrez localement un code et un nom facultatif.",
+    "Effacez les filtres en un clic ou affichez les ordinateurs de votre compte."
   ],
   "es": [
-    "Novedades de la versión 1.7.13",
-    "Conéctate con el código de nueve dígitos del dispositivo y la contraseña de acceso.",
-    "Inicia sesión para ver tus equipos en línea. El acceso remoto requiere una verificación adicional.",
-    "Introduce tu correo electrónico o número de QQ. Si falla el envío del código, verás cómo volver a intentarlo."
+    "Novedades de la versión 1.7.14",
+    "Un borde fino permite distinguir la ventana en fondos claros.",
+    "En Mis dispositivos puedes guardar un código y un nombre opcional en este equipo.",
+    "Borra los filtros con un clic o consulta los equipos de tu cuenta."
   ],
   "pt-BR": [
-    "Novidades da versão 1.7.13",
-    "Conecte-se com o código de nove dígitos do dispositivo e a senha de acesso.",
-    "Entre para ver seus computadores online. O acesso remoto exige uma verificação separada.",
-    "Informe seu e-mail ou número QQ. Se o envio do código falhar, o aplicativo mostrará como tentar novamente."
+    "Novidades da versão 1.7.14",
+    "Uma borda fina destaca a janela em fundos claros.",
+    "Em Meus dispositivos, salve o código e um nome opcional neste computador.",
+    "Limpe os filtros com um clique ou veja os computadores da sua conta."
   ],
   "tr": [
-    "1.7.13 sürümündeki yenilikler",
-    "Dokuz haneli cihaz kodu ve erişim parolasıyla bağlanın.",
-    "Çevrimiçi bilgisayarlarınızı görmek için oturum açın. Uzaktan erişim için ayrı doğrulama gerekir.",
-    "E-posta adresinizi veya QQ numaranızı girin. Kod gönderilemezse nasıl yeniden deneyeceğiniz gösterilir."
+    "1.7.14 sürümündeki yenilikler",
+    "İnce çerçeve, açık renkli arka planlarda pencereyi belirginleştirir.",
+    "Cihazlarım bölümünde cihaz kodunu ve isteğe bağlı adı yerel olarak kaydedin.",
+    "Tek tıklamayla filtreleri temizleyin veya hesabınızdaki bilgisayarlara geçin."
   ],
   "he": [
-    "מה חדש בגרסה 1.7.13",
-    "אפשר להתחבר באמצעות קוד מכשיר בן תשע ספרות וסיסמת גישה.",
-    "לאחר הכניסה אפשר לראות אילו מחשבים מחוברים. הגישה מרחוק מחייבת אימות נפרד.",
-    "אפשר להזין כתובת דוא״ל או מספר QQ. אם שליחת הקוד נכשלת, יוצגו הוראות לניסיון חוזר."
+    "מה חדש בגרסה 1.7.14",
+    "גבול דק מבליט את החלון על רקע בהיר.",
+    "במכשירים שלי אפשר לשמור במחשב הזה קוד מכשיר ולהוסיף שם לפי בחירה.",
+    "ניתן לנקות מסננים בלחיצה או לעבור לרשימת המחשבים בחשבון."
   ]
 }

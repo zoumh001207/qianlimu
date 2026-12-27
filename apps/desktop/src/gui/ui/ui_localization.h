@@ -137,6 +137,17 @@ inline int ApplyMainWindowStrings(
   workspace.set_history_hint(Text(localization::Literal("成功连接后，可在这里快速重连。", language)));
   workspace.set_account_devices(Text(localization::Literal("我的电脑", language)));
   workspace.set_add_device(Text(localization::Literal("添加设备", language)));
+  workspace.set_empty_library(Text(localization::Literal("还没有设备", language)));
+  workspace.set_library_hint(Text(localization::Literal("用设备码添加，或在连接成功后自动保存。", language)));
+  workspace.set_save_hint(Text(localization::Literal("设备只保存在本机，连接时仍需验证。", language)));
+  workspace.set_no_device_match(Text(localization::Literal("没有匹配的设备", language)));
+  workspace.set_no_history(Text(localization::Literal("暂无连接记录", language)));
+  workspace.set_saved_device(Text(localization::Literal("尚未连接过", language)));
+  workspace.set_no_online(Text(localization::Literal("没有在线设备", language)));
+  workspace.set_device_label(Text(localization::Literal("设备名称（可选）", language)));
+  workspace.set_save(Text(localization::Literal("保存", language)));
+  workspace.set_code_label(Text(localization::Literal("设备码", language)));
+  workspace.set_connect_device(Text(localization::Literal("连接设备", language)));
   workspace.set_search_devices(Text(localization::Literal("搜索设备", language)));
   workspace.set_layout(Text(localization::Literal("切换布局", language)));
   workspace.set_no_records(Text(localization::Literal("暂无近期连接", language)));

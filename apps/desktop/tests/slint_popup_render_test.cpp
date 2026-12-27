@@ -502,10 +502,10 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       if (!Check(main->get_transfer_filter() == 2, "查看传输完成的文件")) return false;
       screen.Click(276, 113);
       if (!Check(main->get_transfer_filter() == 0, "返回所有传输")) return false;
-      screen.Click(1053, 112);
-      if (!Check(main->get_work_page() == 0, "新建传输返回连接验证页")) return false;
+      screen.Click(682, 486);
+      if (!Check(main->get_work_page() == 0, "传输空列表返回连接验证页")) return false;
     }
-    main->set_current_version("1.7.13");
+    main->set_current_version("1.7.14");
     main->set_mute_local_audio_available(true);
     main->set_lock_on_disconnect_available(true);
     main->set_pause_video_when_minimized(true);
@@ -614,6 +614,89 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
   return true;
 }
 
+bool VerifyLocalDevices(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  main->set_workspace_chrome(true);
+  main->set_display_width(1440);
+  main->set_display_height(900);
+  main->set_usable_width(1440);
+  main->set_usable_height(852);
+  main->set_signal_connected(true);
+  main->set_work_page(1);
+  main->set_remote_id_input("123 456 789");
+  main->window().set_size(slint::LogicalSize({1156, 746}));
+  main->show();
+  screen.Settle();
+  auto framed = [&] {
+    return !screen.Light(0, 333) && !screen.Light(1155, 333) &&
+           !screen.Light(701, 0) && !screen.Light(701, 745) &&
+           screen.Light(1, 333) && screen.Light(1154, 333);
+  };
+  if (!SaveWorkspace(screen, "library-first") || !Check(framed(), "工作台四边应有连续细边框")) return false;
+  main->set_window_active(false);
+  screen.Settle();
+  if (!Check(framed(), "窗口失焦时仍能在白色背景上辨认边缘")) return false;
+  main->set_window_active(true);
+  main->window().set_maximized(true);
+  screen.Settle();
+  if (!SaveWorkspace(screen, "library-expanded") ||
+      !Check(screen.Light(1155, 333) && screen.Light(701, 0), "最大化时收起窗框")) return false;
+  main->window().set_maximized(false);
+  screen.Settle();
+  if (!Check(framed(), "还原窗口时恢复细边框")) return false;
+  int adds = 0, connections = 0;
+  main->on_connect_requested([&](slint::SharedString) { ++connections; });
+  main->on_recent_connect([&](slint::SharedString) { ++connections; });
+  main->on_save_device([&](slint::SharedString id, slint::SharedString label) {
+    ++adds;
+    if (id == "329470168" && label == "Office") return slint::SharedString();
+    return slint::SharedString("请输入有效的 9 位设备码");
+  });
+  auto type = [&](std::string_view text) {
+    for (char c : text) {
+      const slint::SharedString key(std::string(1, c).c_str());
+      main->window().dispatch_key_press_event(key);
+      main->window().dispatch_key_release_event(key);
+    }
+    screen.Settle(3);
+  };
+  screen.Click(680, 486);
+  if (!SaveWorkspace(screen, "library-add") || !Check(main->get_add_device_open(), "空设备页可直接添加设备")) return false;
+  type("329");
+  screen.Click(711, 506);
+  if (!SaveWorkspace(screen, "library-error") ||
+      !Check(main->get_add_device_open() && adds == 1, "输入错误时保留设备草稿")) return false;
+  screen.Key(slint::platform::key_codes::Escape);
+  if (!Check(!main->get_add_device_open() && main->get_remote_id_input() == "123 456 789",
+             "取消添加不会清除首页设备码")) return false;
+  main->set_library_total(3);
+  main->set_library_filter(2);
+  main->set_library_query("old");
+  screen.Settle();
+  if (!SaveWorkspace(screen, "library-search")) return false;
+  screen.Click(1055, 111);
+  type("329470168");
+  screen.Click(485, 424);
+  type("Office");
+  screen.Click(711, 505);
+  if (!Check(!main->get_add_device_open() && adds == 2 && !connections && main->get_work_page() == 1 &&
+             main->get_library_filter() == 0 && main->get_library_query().empty() &&
+             main->get_remote_id_input() == "123 456 789", "保存后重置筛选，不发起连接")) return false;
+  main->set_library_total(0);
+  screen.Settle();
+  screen.Click(490, 111);
+  if (!SaveWorkspace(screen, "library-account") ||
+      !Check(main->get_directory_account() && !connections, "未登录用户也能进入账号电脑")) return false;
+  screen.Click(282, 111);
+  if (!Check(!main->get_directory_account(), "从账号电脑切回本地设备")) return false;
+  main->set_work_page(2);
+  screen.Settle();
+  if (!SaveWorkspace(screen, "history-first")) return false;
+  main->hide();
+  return true;
+}
+
 bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -686,24 +769,24 @@ bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   screen.Click(50, height - 30);
   screen.Settle();
   if (!Check(main->get_account_open() && !main->get_account_advanced(), "未能打开 邮箱登录")) return false;
-  screen.Click(width / 2, height / 2 - 27);
+  screen.Click(width / 2, height / 2 - 10);
   type("person+desk@sub.example.org");
-  screen.Click(width / 2 + 130, height / 2 + 44);
+  screen.Click(width / 2 + 130, height / 2 + 66);
   if (!Check(sends == 1 && main->get_account_email_input() == "person+desk@sub.example.org", "填写邮箱并请求验证码")) return false;
   // 发信失败时，服务端给出的倒计时也要禁止重复点按，不能将其视为投递成功。
   main->set_account_stage(19);
   main->set_account_resend_after(52);
   screen.Settle();
-  screen.Click(width / 2 + 130, height / 2 + 44);
+  screen.Click(width / 2 + 130, height / 2 + 66);
   if (!Check(sends == 1 && !main->get_account_email_ready(), "投递失败时重复发送或错误启用验证码")) return false;
   main->set_account_stage(15);
   main->set_account_resend_after(30);
   main->set_account_email_ready(true);
-  screen.Click(width / 2 + 130, height / 2 + 44);
-  screen.Click(width / 2 - 82, height / 2 + 44);
+  screen.Click(width / 2 + 130, height / 2 + 66);
+  screen.Click(width / 2 - 82, height / 2 + 66);
   type("456789");
-  screen.Click(width / 2 - 188, height / 2 + 97);
-  screen.Click(width / 2 + 92, height / 2 + 174);
+  screen.Click(width / 2 - 188, height / 2 + 114);
+  screen.Click(width / 2 + 92, height / 2 + 159);
   if (!Check(sends == 1 && logins == 1 && main->get_account_agreed() &&
              main->get_account_mail_code() == "456789", "验证码和协议确认")) return false;
   // 改用其他邮箱时，不沿用刚才输入的验证码和协议确认。
@@ -1100,6 +1183,7 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifyLocalDevices(*backend)) return 10;
   if (!VerifySessionTools(*backend)) return 9;
   if (!VerifyWorkspace(*backend)) return 8;
   if (!VerifyHomeInputFocus(*backend)) return 7;

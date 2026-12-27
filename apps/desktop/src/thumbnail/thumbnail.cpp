@@ -311,6 +311,30 @@ uint64_t Thumbnail::PasswordRevision(const std::string& id) {
   return password_revisions_[id];
 }
 
+Thumbnail::SaveDeviceResult Thumbnail::SaveDevice(const std::string& id) try {
+  if (!IsRemoteId(id)) return SaveDeviceResult::Failed;
+  std::lock_guard lock(mutex_);
+  const auto directory = std::filesystem::path(save_path_);
+  const auto path = directory / (id + ".json");
+  if (std::filesystem::exists(path)) {
+    RecentConnection existing;
+    return ReadRecord(path, &existing, ReadMode::Edit) ? SaveDeviceResult::Exists
+                                                       : SaveDeviceResult::Failed;
+  }
+  // 旧版的本地记录可能尚未迁移，不能用空白设备覆盖原有凭据。
+  for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+    const auto name = entry.path().filename().string();
+    if (IsLegacyFilename(name) && name.compare(0, id.size(), id) == 0)
+      return SaveDeviceResult::Exists;
+  }
+  RecentConnection device;
+  device.remote_id = id;
+  device.saved_only = true;
+  return WriteRecord(device, {}) ? SaveDeviceResult::Added : SaveDeviceResult::Failed;
+} catch (const std::exception&) {
+  return SaveDeviceResult::Failed;
+}
+
 bool Thumbnail::SetFavorite(const std::string& id, bool favorite) try {
   if (!IsRemoteId(id) && !IsLanRecordId(id)) return false;
   std::lock_guard lock(mutex_);
@@ -337,7 +361,8 @@ Thumbnail::PasswordEditResult Thumbnail::EditConnectionPassword(
   std::lock_guard lock(mutex_);
   const auto path = std::filesystem::path(save_path_) / (id + ".json");
   RecentConnection connection;
-  if (!ReadRecord(path, &connection, ReadMode::Edit)) return PasswordEditResult::Failed;
+  if (!ReadRecord(path, &connection, ReadMode::Edit) || connection.saved_only)
+    return PasswordEditResult::Failed;
   const auto target = CredentialTarget(id);
   // A writable history file alone cannot authorize a new DNS password for a
   // different certificate. Require the pin already approved in the vault.
@@ -391,6 +416,10 @@ bool Thumbnail::WriteRecord(const RecentConnection& connection, std::optional<Fi
     return WriteMetadata(path, record, modified, connection.connected_at);
   }
   if (connection.favorite) record["favorite"] = true;
+  if (connection.saved_only) {
+    record["kind"] = "saved_device";
+    return WriteMetadata(path, record, modified);
+  }
   record["kind"] = connection.lan.address.empty() ? "cloud_id" : "lan_direct";
   record["lan"] = {{"address", connection.lan.address}, {"port", connection.lan.port}};
   if (connection.remember_password) {
@@ -446,6 +475,13 @@ bool Thumbnail::ReadRecord(const std::filesystem::path& path,
       return false;
     }
     const auto kind = record.value("kind", "cloud_id");
+    if (kind == "saved_device") {
+      // 单独识别未连接的设备，不读取密码、远程预览或系统凭据。
+      connection->saved_only = true;
+      connection->favorite = record.contains("favorite") && record.at("favorite") == true;
+      return IsRemoteId(connection->remote_id) && !record.contains("credential_store") &&
+             !record.contains("password") && !record.contains("lan");
+    }
     connection->remote_host_name = record.value("host_name", "");
     connection->platform = ParseHostPlatform(record.value("platform", "unknown"));
     if (kind == "incoming_lan" || kind == "incoming_cloud") {
@@ -610,6 +646,7 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
   const bool has_record = ReadRecord(path, &connection, ReadMode::Metadata);
   if (!has_record) connection = {};
   const auto mode = connection.remember_password ? WriteMode::PreviouslySaved : WriteMode::NewCredential;
+  connection.saved_only = false;
   connection.remote_id = remote_id;
   if (!host_name.empty()) connection.remote_host_name = host_name;
   connection.lan = lan ? *lan : LanTarget{};
@@ -627,6 +664,7 @@ int Thumbnail::SaveToThumbnail(const char* nv12, int width, int height,
     if (!record.is_object()) return -1;
     record["host_name"] = connection.remote_host_name;
     record["platform"] = HostPlatformName(connection.platform);
+    if (record.value("kind", "") == "saved_device") record["kind"] = "cloud_id";
     if (!WriteMetadata(path, record, {})) return -1;
   }
 
@@ -794,7 +832,8 @@ int Thumbnail::LoadThumbnailLocked(
     if (path.extension() == ".json") {
       const auto it = records.find(path.stem().string());
       if (it != records.end()) {
-        if (it->second.controller_id.empty()) it->second.connected_at = ConnectionTime(path);
+        if (it->second.controller_id.empty() && !it->second.saved_only)
+          it->second.connected_at = ConnectionTime(path);
         recent_connections.emplace_back(it->first, it->second);
       }
     } else if (!save_previews_ && path.extension() == ".png" &&

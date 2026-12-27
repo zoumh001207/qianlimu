@@ -11,6 +11,9 @@
 #include <string_view>
 
 namespace qianlimu::account {
+// 账号电脑和仅保存在本机的设备共用名称校验，按可显示字符限制长度。
+bool SafeDisplayName(std::string_view name);
+
 
 // 只表示账号中心的登录状态，不改变远程会话授权、设备口令或网络模式。
 enum class Stage {

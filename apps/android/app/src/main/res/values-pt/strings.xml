@@ -651,4 +651,7 @@
     <string name="text_a9471eed6774fa4b" formatted="false">"Seu primeiro acesso cria uma conta para Meus computadores. Use o código sem entrar na conta."</string>
     <string name="text_e4bec09d122f148a" formatted="false">"Serviço de contas indisponível. Verifique a rede ou use o código do dispositivo."</string>
     <string name="text_dd1d07bd9ceb7f82" formatted="false">"Ocultar senha"</string>
+    <string name="text_657d9cbf45ec9e6a" formatted="false">"Limpar filtros"</string>
+    <string name="text_a14790539a9e82a9" formatted="false">"Nenhum dispositivo ainda"</string>
+    <string name="text_2c36dc93b4790598" formatted="false">"Nenhum dispositivo encontrado"</string>
 </resources>

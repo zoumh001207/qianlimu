@@ -823,12 +823,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         long now = android.os.SystemClock.elapsedRealtime();
         // 首页按最近连接顺序排列，在线状态变化时不移动用户正在点选的设备。
         JSONArray records = workspace.searching && !historyPage ? recentPresence.ordered(all, now) : all;
-        java.util.Map<String, Integer> artwork = new java.util.HashMap<>();
-        int[] covers = {R.drawable.desk_island, R.drawable.desk_peak, R.drawable.desk_wave_color, R.drawable.desk_sky};
-        for (int i = 0; i < all.length(); i++) {
-            JSONObject record = all.optJSONObject(i);
-            if (record != null) artwork.put(record.optString("id"), covers[i % covers.length]);
-        }
         JSONObject featured = browsing ? null : all.optJSONObject(0);
         recentGrid.removeAllViews();
         previewCards.clear();
@@ -840,12 +834,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("在电脑上打开千里目，然后在这里输入电脑的 9 位设备码和访问密码。"));
             } else {
                 recent.addView(views.moreLink(L10n.tr("全部设备"), () -> showWorkspace(WorkspaceViews.DEVICES, true)));
-                addRecent(recentGrid, featured, true, false, R.drawable.desk_island);
+                addRecent(recentGrid, featured, true, false);
             }
         }
         boolean hasHistory = false;
         List<JSONObject> visible = new ArrayList<>();
-        String query = workspace.query.toLowerCase(java.util.Locale.ROOT).replace(" ", "");
+        String query = DeviceCode.compact(workspace.query.toLowerCase(java.util.Locale.ROOT)).replace(" ", "");
         for (int i = 0; i < records.length(); i++) {
             JSONObject record = records.optJSONObject(i);
             if (record == null) continue;
@@ -898,12 +892,32 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 if (historyPage && !hasHistory) {
                     views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("成功连接后，这里会显示最近的远程设备。"));
                 } else {
-                    String hint = workspace.searching && !query.isEmpty() ? L10n.tr("没有匹配的电脑")
-                            : !historyPage && workspace.onlineOnly ? L10n.tr("没有在线设备") : L10n.tr("该分组暂无近期连接");
+                    boolean byName = workspace.searching && !query.isEmpty();
+                    boolean filtered = byName || recentFilter != null ||
+                            (historyPage ? workspace.historyTab != 0 : workspace.onlineOnly);
+                    String hint = byName || (historyPage && workspace.historyTab != 0) ? L10n.tr("没有匹配的设备")
+                            : !historyPage && workspace.onlineOnly ? L10n.tr("没有在线设备")
+                            : recentFilter != null ? L10n.tr("该分组暂无近期连接") : L10n.tr("还没有设备");
+                    LinearLayout panel = views.whitePanel();
+                    panel.setGravity(Gravity.CENTER);
+                    panel.setPadding(dp(16), dp(16), dp(16), dp(16));
                     TextView empty = views.label(hint, 14, SECONDARY, false);
                     empty.setGravity(Gravity.CENTER);
-                    empty.setBackground(ui.background(SURFACE, 18));
-                    recentGrid.addView(empty, ui.size(-1, 84));
+                    panel.addView(empty, ui.size(-1, 36));
+                    if (filtered) {
+                        panel.addView(ui.action(L10n.tr("清除筛选"), BLUE, () -> {
+                            recentFilter = null;
+                            workspace.historyTab = 0;
+                            workspace.onlineOnly = false;
+                            workspace.query = "";
+                            if (workspace.search != null && workspace.search.length() > 0) {
+                                workspace.search.setText("");
+                            } else {
+                                renderRecentConnections();
+                            }
+                        }), ui.size(-2, 48));
+                    }
+                    recentGrid.addView(panel, ui.size(-1, -2));
                 }
             } else {
                 LinearLayout list = views.whitePanel();
@@ -911,8 +925,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 for (int i = 0; i < visible.size(); i++) {
                     if (i > 0) views.divider(list);
                     JSONObject device = visible.get(i);
-                    addRecent(list, device, false, browsing,
-                            artwork.getOrDefault(device.optString("id"), R.drawable.desk_peak));
+                    addRecent(list, device, false, browsing);
                 }
             }
         }
@@ -969,7 +982,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 renderRecentConnections();
             }).show();
     }
-    private void addRecent(LinearLayout parent, JSONObject item, boolean featured, boolean details, int art) {
+    private void addRecent(LinearLayout parent, JSONObject item, boolean featured, boolean details) {
         String server = serverKey(), id = item.optString("id"), platform = item.optString("platform");
         String title = RecentConnections.displayName(item);
         boolean online = recentPresence.isOnline(id, android.os.SystemClock.elapsedRealtime());
@@ -987,21 +1000,24 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         Runnable menu = () -> showRecentActions(server, item);
         ImageView image = workspace.tab == WorkspaceViews.HISTORY
                 ? workspace.views.historyRow(parent, title, identity, os, item.optLong("connectedAt"),
-                        item.optLong("connectedSeconds", -1), art, open, menu)
+                        item.optLong("connectedSeconds", -1), open, menu)
                 : workspace.views.device(parent, title, platform, subtitle, status, online,
-                        remembered, featured, art, description, open, menu);
-        // 使用本地授权的预览覆盖内置壁纸。切换服务器或滚动离开后丢弃过期回调。
+                        remembered, featured, description, open, menu);
+        // 只显示本机获准保存的真实预览，清除后立即恢复设备图标，丢弃旧请求的回调。
         Runnable load = () -> {
             if (!image.isAttachedToWindow()) return;
             Object binding = new Object();
             image.setTag(binding);
-            image.setImageResource(art);
+            WorkspaceViews.resetPreview(image);
             previews.load(server, id, bitmap -> {
                 if (image.getTag() != binding || !image.isAttachedToWindow() || !server.equals(serverKey())) {
                     if (bitmap != null) bitmap.recycle();
                     return;
                 }
-                if (bitmap != null) image.setImageBitmap(bitmap);
+                if (bitmap != null) {
+                    image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    image.setImageBitmap(bitmap);
+                }
             });
         };
         previewCards.add(load);

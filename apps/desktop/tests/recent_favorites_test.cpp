@@ -30,6 +30,33 @@ int main() {
   assert(!history.SetFavorite(id, true));
   assert(!history.SetFavorite("../other", true));
   assert(!history.SetFavorite(Thumbnail::IncomingRecordId(id, false), true));
+  // 添加到本地设备列表不会假造连接时间，也不会读取或保存密码。
+  using Added = Thumbnail::SaveDeviceResult;
+  assert(history.SaveDevice("12.34.5.6") == Added::Failed);
+  assert(history.SaveDevice("../device") == Added::Failed);
+  assert(history.SaveDevice("1234567890") == Added::Failed);
+  assert(history.SaveDevice(id) == Added::Added);
+  const auto saved = read();
+  assert(saved.at("kind") == "saved_device" && !saved.contains("connected_at"));
+  assert(!saved.contains("credential_store") && !saved.contains("password"));
+  assert(history.SaveDevice(id) == Added::Exists && read() == saved);
+  assert(history.SetFavorite(id, true));
+  std::vector<std::pair<std::string, Thumbnail::RecentConnection>> devices;
+  Thumbnail other(root.string());
+  assert(other.LoadThumbnail(devices) == 0 && devices.size() == 1);
+  assert(devices[0].second.favorite && devices[0].second.saved_only);
+  assert(devices[0].second.connected_at == 0 && !devices[0].second.remember_password);
+  assert(other.SaveToThumbnail(nullptr, 0, 0, id, "书房电脑", "") == 0);
+  assert(history.LoadThumbnail(devices) == 0 && devices.size() == 1);
+  assert(!devices[0].second.saved_only && devices[0].second.connected_at > 0);
+  assert(devices[0].second.favorite && read().at("kind") == "cloud_id");
+  const auto connected = read();
+  assert(history.SaveDevice(id) == Added::Exists && read() == connected);
+  assert(fs::remove(metadata));
+  assert(history.SaveDevice(id) == Added::Added);
+  assert(other.DeleteThumbnail(id) == 0 && !fs::exists(metadata));
+  assert(other.SaveToThumbnail(nullptr, 0, 0, id, "旧会话", "") == 0 && !fs::exists(metadata));
+  assert(history.LoadThumbnail(devices) == 0 && devices.empty());
   assert(history.SaveToThumbnail(nullptr, 0, 0, id, "书房电脑", "") == 0);
   const auto before = read();
   assert(!before.contains("favorite"));
@@ -62,6 +89,7 @@ int main() {
   assert(reopened.SetFavorite(id, false));
   assert(read() == extended);
   { std::ofstream output(metadata); output << "invalid"; }
+  assert(history.SaveDevice(id) == Added::Failed);
   assert(!history.SetFavorite(id, true));
   assert(fs::file_size(metadata) == 7);
   assert(fs::remove(metadata));

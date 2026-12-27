@@ -651,4 +651,7 @@
     <string name="text_a9471eed6774fa4b" formatted="false">"Die erste Anmeldung erstellt ein Konto für „Meine Computer“. Per Gerätecode geht es auch ohne Anmeldung."</string>
     <string name="text_e4bec09d122f148a" formatted="false">"Kontodienst nicht erreichbar. Prüfen Sie das Netzwerk oder verbinden Sie sich per Gerätecode."</string>
     <string name="text_dd1d07bd9ceb7f82" formatted="false">"Passwort verbergen"</string>
+    <string name="text_657d9cbf45ec9e6a" formatted="false">"Filter löschen"</string>
+    <string name="text_a14790539a9e82a9" formatted="false">"Noch keine Geräte"</string>
+    <string name="text_2c36dc93b4790598" formatted="false">"Keine passenden Geräte"</string>
 </resources>

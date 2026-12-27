@@ -2,7 +2,7 @@ import { DeviceLibrary, RecentConnection, FavoriteButton, DevicePicker, FilterLi
 import { WorkspaceSettings } from "workspace_settings.slint";
 import { ConnectionChoice, BlueCardButton, TransferPeer, TransferRecord, TransferDirectory } from "connection_controls.slint";
 import { LinuxTitlebar, LinuxTitlebarStyle } from "linux_titlebar.slint";
-import { NavEntry, ComputerDirectory, ComputerRow, EmailFields, WorkspaceStrings } from "computer_directory.slint";
+import { NavEntry, ComputerDirectory, ComputerRow, EmailFields, WorkspaceEmpty, WorkspaceStrings } from "computer_directory.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { TrustedDevicesDialog, TrustedDeviceEntry, TrustStrings } from "trusted_devices.slint";
 import { ControllerEntry, ServerPanel, ServerStrings } from "server_window.slint";
@@ -910,6 +910,7 @@ export component MainWindow inherits Window {
         root.recent-tooltip-visible = false;
         root.recent-tooltip-id = "";
         root.recent-tooltip-index = -1;
+        root.add-device-open = false;
         root.alias-open = false;
         root.password-device-id = "";
         root.rename-group-open = false;
@@ -1119,6 +1120,7 @@ export component MainWindow inherits Window {
     callback recent-connect(string);
     callback recent-view-only(string);
     callback recent-disconnect(string);
+    callback save-device(string, string) -> string;
     callback recent-edit-alias(string, string);
     callback recent-delete(string);
     callback save-settings() -> bool;
@@ -1174,6 +1176,7 @@ export component MainWindow inherits Window {
     in-out property <string> computer-feedback;
     callback computer-action(string, string);
     changed work-page => {
+        root.add-device-open = false;
         root.preference-error = false;
         root.transfer-filter = 0;
         root.history-filter = 0;
@@ -1304,7 +1307,7 @@ export component MainWindow inherits Window {
         && !root.self-host-settings-open && !root.trusted-devices-open && !root.about-open && !root.feedback-open
         && !root.update-dialog-visible && !root.messages-open
         && !root.confirm-registration && !root.update-confirm-open
-        && !root.invite-dialog-open && !root.reset-password-open && !root.alias-open && root.password-device-id == ""
+        && !root.invite-dialog-open && !root.reset-password-open && !root.alias-open && !root.add-device-open && root.password-device-id == ""
         && !root.rename-group-open && !root.delete-open
         && !root.disconnect-open
         && !root.device-group-open && !root.connection-dialog-open
@@ -1331,6 +1334,7 @@ export component MainWindow inherits Window {
     }
     in-out property <bool> reset-password-invalid: false;
     in-out property <string> new-password-input: "";
+    in-out property <bool> add-device-open: false;
     in-out property <bool> alias-open: false;
     private property <string> password-device-id;
     private property <string> password-device-name;
@@ -1504,7 +1508,7 @@ export component MainWindow inherits Window {
         width: root.width;
         height: root.height - self.y;
         background: root.custom-titlebar ? LinuxTitlebarStyle.background : transparent;
-        border-radius: root.integrated-title ? (root.maximized ? 0px : 22px)
+        border-radius: root.integrated-title ? (root.maximized ? 0px : 14px)
             : root.custom-titlebar && !root.gallery-fullscreen && !root.maximized ? LinuxTitlebarStyle.corner-radius : 0px;
         clip: root.custom-titlebar || root.integrated-title;
 
@@ -2119,7 +2123,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 remote-field := FlatSurface {
-                    x: root.card-inset; y: root.full-workspace ? 73px + root.actions-extra * 0.41 : parent.height * 0.245;
+                    x: root.card-inset; y: root.full-workspace ? 66px + root.actions-extra * 0.41 : parent.height * 0.226;
                     width: parent.width - 2 * self.x;
                     height: root.full-workspace ? 51px : 44px;
                     background: white;
@@ -2157,6 +2161,10 @@ export component MainWindow inherits Window {
                         width: 36px; height: 36px; panel-width: parent.width;
                         enabled: remote-id-editor.enabled;
                         devices: root.recent-incoming ? [] : root.recent-connections;
+                        browse => {
+                            root.directory-account = false; root.library-filter = 0;
+                            root.library-query = ""; root.work-page = 1;
+                        }
                         picked(address) => {
                             root.remote-id-input = root.format-remote-id(address);
                             root.connection-input-error = "";
@@ -2313,7 +2321,9 @@ export component MainWindow inherits Window {
                 x: root.gutter;
                 y: recent-panel.history-tools ? 63px : root.section-height;
                 width: parent.width - root.gutter * 2;
-                height: root.work-page == 2 ? min(parent.height - self.y - 12px, max(1, root.recent-connections.length) * 85px + 2px) :
+                height: root.work-page == 2 ? (root.recent-connections.length == 0 ?
+                    parent.height - self.y - root.footer-height - 12px :
+                    min(parent.height - self.y - 12px, root.recent-connections.length * 85px + 2px)) :
                     min(parent.height - self.y - 2px, root.recent-card-height + 18px);
                 background: white;
                 outline-enabled: root.work-page == 2 && root.recent-connections.length > 0;
@@ -2321,7 +2331,25 @@ export component MainWindow inherits Window {
                 border-radius: 16px;
                 clip: true;
 
-                if root.recent-connections.length == 0: WorkbenchCard {
+                if root.recent-connections.length == 0 && root.work-page == 2: WorkspaceEmpty {
+                    width: parent.width; height: parent.height;
+                    devices: false; picture: @image-url("icons/nav-history.svg");
+                    private property <bool> filtered: root.history-filter != 0 || root.recent-favorites-only || root.recent-group-index != 0;
+                    heading: root.recent-incoming ? GalleryStrings.texts[246]
+                        : root.recent-favorites-only ? WorkspaceStrings.no-favorites
+                        : self.filtered ? WorkspaceStrings.no-device-match : WorkspaceStrings.no-history;
+                    hint: self.filtered ? "" : root.recent-incoming ? GalleryStrings.texts[244] : WorkspaceStrings.history-hint;
+                    action: self.filtered ? WorkspaceStrings.clear : root.recent-incoming ? WorkspaceStrings.help : WorkspaceStrings.connect-device;
+                    primary: !self.filtered;
+                    activated => {
+                        if self.filtered {
+                            root.history-filter = 0; root.recent-favorites-only = false; root.recent-group-selected(0);
+                            root.recent-direction-selected();
+                        } else if root.recent-incoming { root.account-action("help"); }
+                        else { root.work-page = 0; remote-id-editor.focus(); }
+                    }
+                }
+                if root.recent-connections.length == 0 && root.work-page == 0: WorkbenchCard {
                     x: 0px; y: 0px; width: parent.width; height: min(112px, parent.height);
                     clip: true;
                     // 空状态不模拟真实桌面，提供能直接打开操作说明的入口。
@@ -2745,7 +2773,6 @@ export component MainWindow inherits Window {
             height: parent.height - self.y - root.footer-height - config-notice.height - 16px;
             peers: root.transfer-peers; spacious: root.spacious-workspace;
             records: root.transfer-records; filter <=> root.transfer-filter;
-            display-height: root.display-height;
             start-transfer => {
                 root.work-page = 0;
                 remote-id-editor.focus();
@@ -2757,12 +2784,11 @@ export component MainWindow inherits Window {
             x: root.rail-width + root.gutter; y: home-header.height + 14px;
             width: parent.width - self.x - root.gutter;
             height: parent.height - self.y - root.footer-height - config-notice.height - 16px;
-            app-menu: root.integrated-title;
             synced <=> root.directory-account; tile <=> root.library-tile;
             query <=> root.library-query; filter <=> root.library-filter;
             devices: root.recent-connections; total: root.library-total;
             online: root.library-online; favorites: root.library-favorites;
-            add => { root.work-page = 0; root.connection-input-error = ""; root.reset-remote-id(); }
+            add => { root.add-device-open = true; }
             connect(pc) => { root.recent-connect(pc.remote-id); }
             favorite(id, marked) => { root.recent-favorite(id, marked); }
             more(pc, action) => {
@@ -2935,11 +2961,6 @@ export component MainWindow inherits Window {
                     hover-background: #c9e0ff; pressed-background: #b4d2ff;
                     accessible-label: UiStrings.new-version + " · " + UiStrings.about;
                     clicked => { root.about-open = true; }
-                }
-                if status-bar.show-version && !status-bar.phone-link: Text {
-                    text: root.current-version;
-                    horizontal-stretch: 0;
-                    font-size: root.full-workspace ? 12px : 11px; color: WorkbenchStyle.muted-text; vertical-alignment: center;
                 }
                 if !root.id-connections-blocked && !status-bar.online: WorkbenchButton {
                     width: max(72px, reconnect-label-metrics.preferred-width + 26px);
@@ -3421,6 +3442,86 @@ export component MainWindow inherits Window {
             }
         }
         cancel => { root.device-group-action("close", ""); root.device-group-open = false; }
+    }
+
+    // 添加设备只保存设备码和本机备注，独立的输入框不会改写首页连接草稿。
+    if root.add-device-open: FocusScope {
+        width: parent.width; height: parent.height; z: 40;
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.add-device-open = false; return accept; }
+            return reject;
+        }
+        Rectangle { background: #15223860; TouchArea {} }
+        Timer {
+            interval: 1ms; running: true;
+            triggered => {
+                self.running = false;
+                if root.add-device-open { device-code.focus(); }
+            }
+        }
+        save-dialog := FlatSurface {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: min(434px, parent.width - 36px);
+            height: min(parent.height - 20px, 350px);
+            border-radius: 15px; background: white;
+            private property <string> error;
+            function submit() {
+                if !root.add-device-open { return; }
+                self.error = root.save-device(device-code.text, device-label.text);
+                if self.error == "" {
+                    root.library-filter = 0;
+                    root.library-query = "";
+                    root.directory-account = false;
+                    root.add-device-open = false;
+                }
+            }
+            Text {
+                x: 24px; y: 17px; width: parent.width - 86px; height: 32px;
+                font-size: 19px; font-weight: 700; color: WorkbenchStyle.text;
+                vertical-alignment: center; overflow: elide; text: WorkspaceStrings.add-device;
+            }
+            WorkbenchButton {
+                x: parent.width - 53px; y: 14px; width: 36px; height: 36px;
+                quiet: true; icon: FontAwesomeIcons.xmark; tooltip: MessageStrings.close;
+                clicked => { root.add-device-open = false; }
+            }
+            Text {
+                x: 24px; y: 53px; width: parent.width - 48px; height: 38px;
+                color: save-dialog.error == "" ? WorkbenchStyle.muted-text : #b23021;
+                text: save-dialog.error == "" ? WorkspaceStrings.save-hint : save-dialog.error;
+                font-size: 13px; wrap: word-wrap; overflow: elide;
+            }
+            Text {
+                x: 24px; y: 99px; height: 22px; width: parent.width - 48px; text: WorkspaceStrings.code-label;
+                font-weight: 600; font-size: 13px; color: WorkbenchStyle.text; overflow: elide;
+            }
+            device-code := RoundedLineEdit {
+                x: 24px; y: 123px; height: 42px; width: parent.width - 48px;
+                placeholder-text: WorkspaceStrings.enter-code; font-size: 15px;
+                edited => { save-dialog.error = ""; }
+                accepted => { save-dialog.submit(); }
+            }
+            Text {
+                x: 24px; y: 182px; height: 22px; width: parent.width - 48px; text: WorkspaceStrings.device-label;
+                font-weight: 600; font-size: 13px; color: WorkbenchStyle.text; overflow: elide;
+            }
+            device-label := RoundedLineEdit {
+                x: 24px; y: 206px; height: 42px; width: parent.width - 48px;
+                placeholder-text: WorkspaceStrings.pc-name;
+                edited => { save-dialog.error = ""; }
+                accepted => { save-dialog.submit(); }
+            }
+            WorkbenchButton {
+                x: parent.width - 245px; y: parent.height - 63px;
+                width: 96px; height: 40px; text: WorkspaceStrings.cancel;
+                clicked => { root.add-device-open = false; }
+            }
+            WorkbenchButton {
+                x: parent.width - 137px; y: parent.height - 63px;
+                width: 113px; height: 40px; primary: true; text: WorkspaceStrings.save;
+                clicked => { save-dialog.submit(); }
+            }
+        }
     }
 
     // 设备别名弹窗独立接收键盘事件，关闭前一个弹窗后也能直接输入。
@@ -4703,7 +4804,9 @@ export component MainWindow inherits Window {
         Rectangle { background: #15223860; TouchArea { clicked => { focus-sink.focus(); } } }
         account-modal := FlatSurface {
             width: min(476px, parent.width - 40px);
-            height: min(self.waiting || self.signed ? 368px : 436px, parent.height - 30px);
+            height: min(self.waiting || self.signed ? 368px :
+                self.email && (root.account-origin == "https://qlm.zoumh.com" || root.account-origin == "") ? 404px : 436px,
+                parent.height - 30px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             background: #ffffff; border-radius: 16px;
@@ -4765,7 +4868,7 @@ export component MainWindow inherits Window {
                 font-size: 13px; wrap: word-wrap; vertical-alignment: center; overflow: elide;
             }
             if account-modal.email: EmailFields {
-                x: 24px; y: 147px; width: parent.width - 48px; height: 213px;
+                x: 24px; y: 147px; width: parent.width - 48px; height: parent.height - self.y - 72px;
                 email <=> root.account-email-input; code <=> root.account-mail-code;
                 agreed <=> root.account-agreed; origin: root.account-origin;
                 stage: root.account-stage;
@@ -5517,13 +5620,15 @@ export component MainWindow inherits Window {
         z: 250;
     }
 
-    if root.custom-titlebar && !root.integrated-title && !root.gallery-fullscreen: FlatSurface {
+    // 自绘标题栏没有系统窗框。描边覆盖侧栏和内容区，不参与鼠标命中或窗口缩放。
+    if !root.gallery-fullscreen && ((root.integrated-title && !root.maximized) ||
+            (root.custom-titlebar && !root.integrated-title)): FlatSurface {
         x: 0px;
         y: 0px;
-        width: root.width;
-        height: root.height;
+        width: parent.width;
+        height: parent.height;
         background: transparent;
-        outline-color: UiSurface.edge;
+        outline-color: root.integrated-title ? (root.window-active ? #93a9c8 : #adbed3) : UiSurface.edge;
         border-radius: window-surface.border-radius;
         z: 200;
     }

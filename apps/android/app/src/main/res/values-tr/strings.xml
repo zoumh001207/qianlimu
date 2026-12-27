@@ -651,4 +651,7 @@
     <string name="text_a9471eed6774fa4b" formatted="false">"İlk girişte Bilgisayarlarım için hesap açılır. Kodla bağlanmak için giriş gerekmez."</string>
     <string name="text_e4bec09d122f148a" formatted="false">"Hesap hizmetine ulaşılamıyor. Ağı kontrol edin veya cihaz koduyla bağlanın."</string>
     <string name="text_dd1d07bd9ceb7f82" formatted="false">"Parolayı gizle"</string>
+    <string name="text_657d9cbf45ec9e6a" formatted="false">"Filtreleri temizle"</string>
+    <string name="text_a14790539a9e82a9" formatted="false">"Henüz cihaz yok"</string>
+    <string name="text_2c36dc93b4790598" formatted="false">"Eşleşen cihaz yok"</string>
 </resources>

@@ -575,3 +575,6 @@
 "本机设备码" = "Gerätecode";
 "账号设备仅支持千里目连接服务。请在设置中切换服务后重试。" = "Kontogeräte erfordern QianLiMu. Wechseln Sie den Dienst in den Einstellungen.";
 "无法确认电脑在线，请刷新后重试。" = "Der Onlinestatus des Computers konnte nicht bestätigt werden. Aktualisiere die Liste und versuche es erneut.";
+"清除筛选" = "Filter löschen";
+"还没有设备" = "Noch keine Geräte";
+"没有匹配的设备" = "Keine passenden Geräte";

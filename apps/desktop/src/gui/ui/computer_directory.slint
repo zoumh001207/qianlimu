@@ -41,6 +41,17 @@ export global WorkspaceStrings {
     in-out property <string> history-hint: "成功连接后，可在这里快速重连。";
     in-out property <string> account-devices: "我的电脑";
     in-out property <string> add-device: "添加设备";
+    in-out property <string> empty-library: "还没有设备";
+    in-out property <string> library-hint: "用设备码添加，或在连接成功后自动保存。";
+    in-out property <string> save-hint: "设备只保存在本机，连接时仍需验证。";
+    in-out property <string> no-device-match: "没有匹配的设备";
+    in-out property <string> no-history: "暂无连接记录";
+    in-out property <string> saved-device: "尚未连接过";
+    in-out property <string> no-online: "没有在线设备";
+    in-out property <string> device-label: "设备名称（可选）";
+    in-out property <string> save: "保存";
+    in-out property <string> code-label: "设备码";
+    in-out property <string> connect-device: "连接设备";
     in-out property <string> search-devices: "搜索设备";
     in-out property <string> layout: "切换布局";
     in-out property <string> no-records: "暂无近期连接";
@@ -187,6 +198,50 @@ component Caption inherits Text {
     font-size: 13px;
 }
 
+// 设备、账号和记录的空页面使用同一套间距。高度不足时优先保留说明和操作。
+export component WorkspaceEmpty inherits Rectangle {
+    in property <string> heading;
+    in property <string> hint;
+    in property <string> action;
+    in property <image> picture: @image-url("icons/empty-devices.svg");
+    in property <bool> devices: true;
+    in property <bool> primary: true;
+    callback activated();
+    private property <bool> short: self.height < 275px;
+    private property <length> icon-height: self.height < 172px ? 0px : self.short ? 46px : self.devices ? 102px : 65px;
+    private property <length> stack-height: self.icon-height + (self.icon-height == 0px ? 0px : self.short ? 6px : 17px)
+        + title.height + description.height + (self.hint == "" ? 0px : 6px) + (self.short ? 12px : 23px) + go.height;
+    Rectangle {
+        y: max(0px, (parent.height - root.stack-height) * 0.43);
+        height: root.stack-height; width: parent.width;
+        Image {
+            x: (parent.width - self.width) / 2; y: 0px;
+            width: root.icon-height * (root.devices ? 1.396 : 1); height: root.icon-height;
+            source: root.picture; image-fit: contain; accessible-role: none;
+            colorize: root.devices ? transparent : #6688bd;
+        }
+        title := Text {
+            x: 12px; y: root.icon-height + (root.icon-height == 0px ? 0px : root.short ? 6px : 17px);
+            height: root.short ? 24px : 30px; width: parent.width - 24px;
+            text: root.heading; color: WorkbenchStyle.text; font-size: root.short ? 16px : 19px; font-weight: 700;
+            vertical-alignment: center; horizontal-alignment: center; overflow: elide;
+        }
+        description := Text {
+            width: min(parent.width - 40px, 480px); x: (parent.width - self.width) / 2;
+            y: title.y + title.height + (root.hint == "" ? 0px : 6px);
+            height: root.hint == "" ? 0px : min(root.short ? 39px : 62px, self.preferred-height + 2px);
+            text: root.hint; color: WorkbenchStyle.muted-text; font-size: root.short ? 13px : 14px;
+            horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; overflow: elide;
+        }
+        go := WorkbenchButton {
+            x: (parent.width - self.width) / 2; y: parent.height - self.height;
+            height: root.short ? 35px : 40px; width: min(parent.width - 40px, max(134px, self.content-width + 20px));
+            text: root.action; primary: root.primary; border-radius: 9px;
+            clicked => { root.activated(); }
+        }
+    }
+}
+
 export component EmailFields inherits Rectangle {
     in-out property <string> email;
     in-out property <string> code;
@@ -254,10 +309,11 @@ export component EmailFields inherits Rectangle {
         label-padding: 6px; quiet: true; text: WorkspaceStrings.privacy; text-color: WorkbenchStyle.accent;
         text-size: 12px; clicked => { root.action("privacy"); }
     }
-    Caption {
+    // 只在用户更改了账号服务时单独提示接收验证码的服务地址。
+    if root.origin != "" && root.origin != "https://qlm.zoumh.com": Caption {
         x: 0px; y: 193px; width: parent.width; height: 19px;
         text: root.origin; font-size: 13px;
-        color: root.origin == "https://qlm.zoumh.com" ? #526782 : #995013;
+        color: #995013;
     }
 }
 
@@ -292,25 +348,10 @@ export component ComputerDirectory inherits Rectangle {
         root.label = root.suggested-label;
         root.editing = root.publishing ? 2 : 1;
     }
-    if !root.signed: FlatSurface {
+    if !root.signed: WorkspaceEmpty {
         width: parent.width; height: parent.height;
-        background: white; outline-color: #dbe4f1; border-radius: 12px;
-        Image {
-            x: (parent.width - self.width) / 2; y: parent.height/2 - 104px;
-            width: 52px; height: 52px; source: @image-url("icons/home-device.svg"); colorize: #2265dd;
-        }
-        Caption {
-            y: parent.height/2 - 32px; height: 28px; width: parent.width; horizontal-alignment: center;
-            font-size: 19px; font-weight: 700; text: WorkspaceStrings.sign-in-required; color: WorkbenchStyle.text;
-        }
-        Caption {
-            x: 30px; y: parent.height/2 + 6px; height: 42px; width: parent.width - 60px; horizontal-alignment: center;
-            wrap: word-wrap; text: WorkspaceStrings.sign-in-hint;
-        }
-        WorkbenchButton {
-            x: (parent.width - self.width)/2; y: parent.height/2 + 69px; width: 180px; height: 40px;
-            primary: true; text: WorkspaceStrings.mail-login; clicked => { root.action("login", ""); }
-        }
+        heading: WorkspaceStrings.sign-in-required; hint: WorkspaceStrings.sign-in-hint;
+        action: WorkspaceStrings.mail-login; activated => { root.action("login", ""); }
     }
     if root.signed: Rectangle {
         width: parent.width; height: parent.height;

@@ -952,22 +952,20 @@ public class AccountPageTest {
         });
     }
 
-    @Test public void shortWindowHidesArtworkAndPlatformNamesStayVisible() {
+    @Test public void emptyStateFitsNarrowWindowAndPlatformNamesStayVisible() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
                 MobileUi ui = new MobileUi(activity);
-                android.widget.LinearLayout message = ui.column();
-                message.addView(ui.text(L10n.tr("还没有连接记录"), 17, true));
-                var empty = ui.new EmptyHistory(message);
+                var empty = ui.column();
+                new WorkspaceViews(ui).empty(empty, "还没有连接记录", "成功连接后，这里会显示最近的远程设备。");
                 int exact = View.MeasureSpec.EXACTLY;
                 int width = View.MeasureSpec.makeMeasureSpec(ui.dp(280), exact);
-                for (int height : new int[]{380, 116, 410}) {
-                    empty.measure(width, View.MeasureSpec.makeMeasureSpec(ui.dp(height), exact));
-                    empty.layout(0, 0, ui.dp(280), ui.dp(height));
-                    View art = empty.getChildAt(0);
-                    assertEquals(height > 200, art.getHeight() > 0);
-                    assertTrue(message.getBottom() <= art.getTop());
-                }
+                empty.measure(width, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                empty.layout(0, 0, ui.dp(280), empty.getMeasuredHeight());
+                var panel = (LinearLayout) empty.getChildAt(0);
+                assertEquals(3, panel.getChildCount());
+                assertTrue(panel.getChildAt(0).getBottom() <= panel.getChildAt(1).getTop());
+                assertTrue(panel.getChildAt(2).getBottom() <= panel.getHeight());
                 TextView title = ui.text("远程桌面", 19, true);
                 android.widget.Switch toggle = new android.widget.Switch(activity);
                 toggle.setText("仅观看");

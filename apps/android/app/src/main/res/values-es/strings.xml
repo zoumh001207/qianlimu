@@ -651,4 +651,7 @@
     <string name="text_a9471eed6774fa4b" formatted="false">"Al iniciar sesión por primera vez se crea tu cuenta para Mis equipos. Puedes conectarte por código sin iniciar sesión."</string>
     <string name="text_e4bec09d122f148a" formatted="false">"Servicio de cuentas no disponible. Revisa la red o usa el código del dispositivo."</string>
     <string name="text_dd1d07bd9ceb7f82" formatted="false">"Ocultar contraseña"</string>
+    <string name="text_657d9cbf45ec9e6a" formatted="false">"Borrar filtros"</string>
+    <string name="text_a14790539a9e82a9" formatted="false">"Aún no hay dispositivos"</string>
+    <string name="text_2c36dc93b4790598" formatted="false">"Sin dispositivos coincidentes"</string>
 </resources>

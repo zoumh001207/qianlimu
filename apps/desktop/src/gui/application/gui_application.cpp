@@ -2791,6 +2791,28 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     return UiText(FormatRemotePeerIdInput(std::string_view(value)));
   });
   main->on_recent_connect(connect);
+  main->on_save_device([this](slint::SharedString input, slint::SharedString name) -> slint::SharedString {
+    const auto error = [this](const char* zh) {
+      return UiText(localization::Literal(zh, localization_language_index_));
+    };
+    const auto id = CompactPeerId(std::string(input));
+    if (!gallery::Workspace::ValidId(id)) return error("请输入有效的 9 位设备码");
+    if (id == client_id_) return error("不能添加本机");
+    const auto alias = Trim(std::string(name));
+    if (!alias.empty() && !qianlimu::account::SafeDisplayName(alias))
+      return error("设备名称可留空，填写时请使用 1 至 24 个可显示字符。");
+    if (!thumbnail_) return error("保存失败，请重试");
+    const auto result = thumbnail_->SaveDevice(id);
+    if (result == Thumbnail::SaveDeviceResult::Exists) return error("这台设备已在列表中");
+    if (result != Thumbnail::SaveDeviceResult::Added) return error("保存失败，请重试");
+    if (!alias.empty()) {
+      settings_.SetRecentConnectionAlias(id, alias);
+      settings_.SaveRecentConnectionAliases();
+    }
+    // 沿用运行时的刷新流程更新在线状态，不在保存时建立会话或发起远控。
+    reload_recent_connections_ = true;
+    return {};
+  });
   main->on_open_transfer([this](slint::SharedString id) {
     const std::string remote(id);
     // 用户操作时重新核实会话，避免断线或切换为仅观看后仍可从列表打开。
@@ -2872,7 +2894,11 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
         recent_connections_.begin(), recent_connections_.end(),
         [&](const auto& entry) { return entry.second.remote_id == remote_id; });
     if (connection != recent_connections_.end()) {
-      if (thumbnail_->DeleteThumbnail(connection->first) != 0) return;
+      if (!thumbnail_ || thumbnail_->DeleteThumbnail(connection->first) != 0) {
+        ui_->main->set_offline_warning(UiText(localization::Literal("保存失败，请重试",
+            localization_language_index_)));
+        return;
+      }
       if (ui_->gallery.HasAssignments(remote_id) && !ui_->gallery.Contains(remote_id)) {
         auto updated = ui_->gallery;
         updated.Forget(remote_id);
@@ -5108,6 +5134,8 @@ void GuiApplication::SyncMainWindow() {
     ui_->recent_preview_images.clear();
   }
   const auto matches_view = [&](const Thumbnail::RecentConnection& connection) {
+    // 手动添加的设备只进设备簿，成功连接前不显示在首页最近连接和历史中。
+    if (connection.saved_only && !library) return false;
     // 旧直连记录留在原存储，设备页和历史页只展示设备码会话。
     if (connection.incoming_lan || !connection.lan.address.empty() ||
         Thumbnail::IsLanRecordId(connection.remote_id)) return false;
@@ -5163,6 +5191,9 @@ void GuiApplication::SyncMainWindow() {
     item.formatted_id = UiText(FormatPeerId(connection.remote_id.c_str()));
     item.host_name = UiText(connection.remote_host_name);
     item.display_name = UiText(settings_.RecentConnectionDisplayName(connection));
+    if (connection.saved_only && std::string(item.display_name) == connection.remote_id)
+      item.display_name = tr_group("远程设备");
+    item.saved_only = connection.saved_only;
     // Keep the identifying end of a long host name when the card elides its middle.
     const char* suffix = item.display_name.end();
     for (int i = 0; i < 8 && suffix > item.display_name.begin(); ++i)
@@ -5216,7 +5247,7 @@ void GuiApplication::SyncMainWindow() {
     ui_->main->set_library_favorites(static_cast<int>(std::count_if(model.begin(), model.end(),
         [](const auto& item) { return item.favorite; })));
     const auto normalize = [](std::string value) {
-      std::erase(value, ' ');
+      value = gallery::Workspace::NormalizeId(value);
       for (auto& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
       return value;
     };

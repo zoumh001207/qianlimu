@@ -134,6 +134,8 @@ std::string Installation(const std::filesystem::path& directory, const std::stri
   return id;
 }
 
+}
+
 bool SafeDisplayName(std::string_view name) {
   if (name.empty() || name.size() > 96) return false;
   // 本机输入和服务端昵称共用校验。按 Unicode 码点计数，拒绝不合法的 UTF-8、控制符与格式符。
@@ -166,6 +168,7 @@ bool SafeDisplayName(std::string_view name) {
   return visible;
 }
 
+namespace {
 bool CanonicalNumericHost(std::string_view host) {
   // 浏览器会重写缩写地址、八进制或十六进制 IP。两端必须按同一地址建立连接。
   auto last = host.substr(host.find_last_of('.') + 1);

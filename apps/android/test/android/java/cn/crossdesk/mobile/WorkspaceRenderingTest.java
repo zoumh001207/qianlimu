@@ -173,8 +173,10 @@ public class WorkspaceRenderingTest {
                 int width = content.getWidth(), height = content.getHeight();
                 viewport.fit(width, height, 1600, 1000, ui.dp(PortraitSessionPanel.HEADER_DP));
                 var image = new android.widget.ImageView(activity);
-                image.setImageResource(R.drawable.desk_island);
-                image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                image.setBackgroundColor(0xFFEAF1FB);
+                WorkspaceViews.resetPreview(image);
+                assertEquals(android.widget.ImageView.ScaleType.CENTER_INSIDE, image.getScaleType());
+                assertNotNull(image.getDrawable());
                 var placement = new android.widget.FrameLayout.LayoutParams(-1, viewport.baseHeight(), android.view.Gravity.TOP);
                 placement.topMargin = viewport.baseTop();
                 frame.addView(image, placement);
@@ -302,6 +304,13 @@ public class WorkspaceRenderingTest {
                 search.setText("318 472");
                 assertNotNull(find(root(activity), names[1], false));
                 assertNull(find(root(activity), names[0], false));
+                search.setText("３１８　４７２");
+                assertNotNull(find(root(activity), names[1], false));
+                search.setText("不存在的设备");
+                assertNotNull(find(root(activity), L10n.tr("没有匹配的设备"), false));
+                click(root(activity), "清除筛选");
+                assertEquals("", search.getText().toString());
+                assertNotNull(find(root(activity), names[0], false));
                 search.setText("旅行");
                 assertNotNull(find(root(activity), names[2], false));
                 assertNull(find(root(activity), names[1], false));
