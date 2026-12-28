@@ -17,7 +17,8 @@ Both devices must use the same connection service. Builds without a preset requi
 ## Find a computer again
 
 - **Save it locally.** In the desktop app, open My Devices, select Add Device and enter the nine-digit code. A name is optional. Saving a device starts no session. Only successful connections appear in your history.
-- **Find your own computers across devices.** Sign in with an email verification code. You can enter a QQ number to fill in a QQ Mail address. Add a Windows PC to your account to see its status under My Computers on your other devices. Connecting still requires access verification.
+- **Find your own computers across devices.** Sign in with your linked email or QQ number and password. Use an email code to register the first time. Add a Windows PC to your account to see its status under My Computers on your other devices. Connecting still requires access verification.
+- **Manage your account.** Open your profile to change your avatar, nickname, device name or password and review signed-in devices. If you forget your password, request a reset code on the sign-in screen. A reset signs you out everywhere and leaves your remote access password unchanged.
 
 ## Development and deployment
 
