@@ -120,6 +120,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private boolean muted,ready,rememberPassword;
     private boolean remoteServiceAvailable;
     private static final int PICK_FILE=41,SAVE_FILE=42;
+    static final int PICK_AVATAR = 43;
     private NativeSession documentSession;
     private java.io.File receivedFile,documentToSave;
     private final Runnable documentTimeout=()->{if(documentSession!=null&&!foreground)end(L10n.tr("文件选择已超时，会话已结束"));};
@@ -192,11 +193,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private TextView text(String title,int size,boolean bold){return ui.text(title,size,bold);}
     private String serverKey(){return host.isEmpty() ? "offline" : host+":"+port;}
     private void toast(String value){Toast.makeText(this,value,Toast.LENGTH_SHORT).show();}
-    private void hideKeyboard(){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);root.clearFocus();}
+    void hideKeyboard(){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);root.clearFocus();}
     // Legacy inset handling also includes the IME on non-session pages. The
     // decor-fitting call below is restricted to Android 11–14.
     @SuppressWarnings("deprecation")
     private void installRoot(String nextPage,boolean dark){
+        // 进入设置子页只保留内存草稿，不隐式启用服务。离开设置流程后丢弃未保存的内容。
+        if (captureServerDraft != null) captureServerDraft.run();
+        captureServerDraft = null;
+        if ("home".equals(nextPage) || "session".equals(nextPage)) serverDraft = null;
         // 非返回键导航同样要使等待中的设备授权失效，避免离开账号页后继续轮询。
         if (accountPage != null && "account".equals(page) && !"account".equals(nextPage)) accountPage.detach();
         PageHost.Motion motion=PageHost.Motion.NONE;
@@ -206,13 +211,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             else motion=navigatingBack||nextPage.equals("home")?PageHost.Motion.POP:PageHost.Motion.PUSH;
         }
         if(root!=null)hideKeyboard();page=nextPage;
+        navigationTitle = null;
         syncKeyboardCapture();
         // Remote controls own the IME inset. Android 11–14 otherwise also resize
         // the content, unlike Android 15's enforced edge-to-edge layout.
         if(android.os.Build.VERSION.SDK_INT>=30&&android.os.Build.VERSION.SDK_INT<35)getWindow().setDecorFitsSystemWindows(!dark);
         workspaceBadge=null;
         workspace.accountEntry = workspace.profileName = workspace.profileDetail = null;
-        workspace.accountIcon = null;
+        workspace.profileAvatar = null;
+        workspace.profileActions = null;
+        workspace.passwordEntry = null;
+        accountSettingsEntry = null;
         signalBadge=null;identitySummary=null;announcementBadge=null;announcementView=null;announcementRefresh=null;
         settingsUpdateDot=null;aboutUpdateDot=null;settingsUpdateButton=null;aboutUpdateRow=null;aboutUpdateLabel=null;
         previewSwitch=null;clearPreviewsButton=null;previewCleanupError=null;previewCards.clear();recentGrid=null;
@@ -271,15 +280,26 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         EditText v=new EditText(this);v.setHint(hint);v.setContentDescription(hint);v.setInputType(type);v.setSingleLine(true);v.setTextSize(17);v.setTextColor(INK);v.setHintTextColor(SECONDARY);
         v.setPadding(dp(14),0,dp(14),0);v.setBackground(ui.background(BACKGROUND,12));v.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);return v;
     }
+    private TextView navigationTitle;
+
+    void setFormTitle(String label) {
+        if (navigationTitle != null) navigationTitle.setText(label);
+    }
+
     private LinearLayout navigation(String title,Runnable back){
         LinearLayout bar=row();bar.setPadding(dp(12),0,dp(12),0);root.addView(bar,ui.size(-1,56));
         bar.addView(ui.iconButton("back",L10n.tr("返回"),this::navigateBack),ui.size(48,48));
         TextView label=text(title,17,true);label.setGravity(Gravity.CENTER);label.setSingleLine();label.setEllipsize(TextUtils.TruncateAt.END);bar.addView(label,new LinearLayout.LayoutParams(0,-1,1));
+        navigationTitle = label;
         bar.addView(new View(this),ui.size(48,48));backAction=back;return bar;
     }
     LinearLayout formPage(String name,String title,Runnable back){
         installRoot(name,false);navigation(title,back);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout content=column();content.setPadding(dp(20),dp(16),dp(20),dp(28));scroll.addView(content);return content;
+        // 平板上限制表单行宽，避免邮箱、密码与保存按钮跨越整块屏幕。
+        LinearLayout content = ui.pageColumn("account".equals(name) ? 540 : 700);
+        content.setPadding(dp(20), dp(16), dp(20), dp(28));
+        scroll.addView(content, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
+        return content;
     }
     LinearLayout section(LinearLayout content,String title){
         return section(content,title,12);
@@ -304,8 +324,23 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private LinearLayout linkRow(LinearLayout parent,String title,String detail){
         LinearLayout item=row();item.setPadding(dp(16),dp(14),dp(12),dp(14));item.setMinimumHeight(dp(52));
         TextView name=text(title,16,false);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);
-        item.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView value=text(detail,15,false);value.setTextColor(SECONDARY);value.setSingleLine();value.setEllipsize(TextUtils.TruncateAt.END);value.setMaxWidth(dp(160));item.addView(value);
-        TextView chevron=text(" ›",23,false);chevron.setTextColor(CHEVRON);item.addView(chevron);item.setContentDescription(title+(detail.isEmpty()?"":"，"+detail));item.setClickable(true);item.setFocusable(true);parent.addView(item);
+        name.setSingleLine(false);
+        name.setMaxLines(2);
+        name.setPaddingRelative(0, 0, dp(8), 0);
+        item.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView value = text(detail, 14, false);
+        value.setTextColor(SECONDARY);
+        value.setMaxLines(2);
+        value.setGravity(Gravity.END);
+        value.setEllipsize(TextUtils.TruncateAt.END);
+        value.setMaxWidth(dp(Math.min(230, getResources().getConfiguration().screenWidthDp * .35f)));
+        value.setPaddingRelative(0, 0, dp(6), 0);
+        item.addView(value);
+        item.addView(ui.icon("next", SECONDARY), ui.size(16, 16));
+        item.setContentDescription(title + (detail.isEmpty() ? "" : "，" + detail));
+        item.setClickable(true);
+        item.setFocusable(true);
+        parent.addView(item);
         return item;
     }
     private boolean isTablet(){
@@ -328,20 +363,29 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean searching, onlineOnly;
         String query = "", server = "", draft;
         EditText search;
-        TextView accountEntry, profileName, profileDetail;
-        View accountIcon;
+        TextView accountEntry, profileName, profileDetail, passwordEntry;
+        android.widget.ImageView profileAvatar;
+        LinearLayout profileActions;
         WorkspaceViews views;
     }
     private final WorkspaceState workspace = new WorkspaceState();
 
     // 离开账号页后保持本地到期提醒，不重建首页，以免打断设备码输入。
     void refreshAccountEntry() {
-        String label = L10n.tr(accountPage.hasProfile() ? "账号中心" : "登录账号");
+        String label = L10n.tr(accountPage.hasProfile() ? "我的电脑" : "登录账号");
         if (workspace.accountEntry != null) workspace.accountEntry.setText(label);
-        if (workspace.accountIcon != null) workspace.accountIcon.setContentDescription(label);
+        if (workspace.passwordEntry != null) workspace.passwordEntry.setText(accountPage.passwordTitle());
+        if (accountSettingsEntry != null) {
+            String title = accountPage.profileTitle();
+            ((TextView) accountSettingsEntry.getChildAt(1)).setText(title);
+            accountSettingsEntry.setContentDescription(L10n.tr("账号中心") + "，" + title);
+        }
+        if (workspace.profileActions != null)
+            workspace.profileActions.setVisibility(accountPage.hasProfile() ? View.VISIBLE : View.GONE);
+        if (workspace.profileAvatar != null) AccountAvatar.show(ui, workspace.profileAvatar, accountPage.profileAvatar());
         if (workspace.profileName != null) workspace.profileName.setText(accountPage.profileTitle());
         if (workspace.profileDetail != null)
-            workspace.profileDetail.setText(L10n.tr(accountPage.hasProfile() ? "我的电脑" : "邮箱登录"));
+            workspace.profileDetail.setText(accountPage.profileDetail());
     }
 
     private void openWorkspaceAccount() {
@@ -388,19 +432,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 if (historyPage) {
                     bar.addView(views.tool("help", L10n.tr("使用帮助"), INK, 22, this::workspaceHistoryHelp), ui.size(48, 48));
                 } else {
-                    String account = L10n.tr(accountPage.hasProfile() ? "账号中心" : "登录账号");
-                    Runnable login = this::openWorkspaceAccount;
-                    if (getResources().getConfiguration().screenWidthDp < 365 ||
-                            getResources().getConfiguration().fontScale > 1.15f || account.length() > 8) {
-                        workspace.accountIcon = views.tool("user", account, BLUE, 21, login);
-                        bar.addView(workspace.accountIcon, ui.size(48, 48));
-                    } else {
-                        TextView accountEntry = ui.action(account, BLUE, login);
-                        accountEntry.setTextSize(14);
-                        accountEntry.setPadding(dp(7), 0, dp(7), 0);
-                        workspace.accountEntry = accountEntry;
-                        bar.addView(accountEntry, ui.size(-2, 48));
-                    }
                     bar.addView(views.tool("search", L10n.tr("搜索设备"), INK, 22,
                             () -> showWorkspace(WorkspaceViews.DEVICES, true)), ui.size(48, 48));
                     bar.addView(views.tool("plus", L10n.tr("添加设备"), INK, 24,
@@ -417,7 +448,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         } else {
             LinearLayout bar = views.toolbar(root,
                     tab == WorkspaceViews.TRANSFERS ? L10n.tr("文件传输") : L10n.tr("我的"));
-            bar.addView(views.tool("help", L10n.tr("使用帮助"), INK, 22, this::workspaceHelp), ui.size(48, 48));
+            if (tab == WorkspaceViews.TRANSFERS)
+                bar.addView(views.tool("help", L10n.tr("使用帮助"), INK, 22, this::workspaceHelp), ui.size(48, 48));
             LinearLayout stack = column();
             content.addView(stack, ui.size(-1, -2));
             if (tab == WorkspaceViews.TRANSFERS) transferPage(stack);
@@ -525,15 +557,26 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout form = views.connectPanel(lead, connectViewOnly, () -> connectionOptions(false),
                 value -> connectViewOnly = value);
         LinearLayout entry = row();
-        entry.setBackground(ui.background(SURFACE, 10));
+        var idle = ui.background(BACKGROUND, 12);
+        idle.setStroke(dp(1), LINE);
+        entry.setBackground(idle);
         form.addView(entry, ui.size(-1, 52));
         EditText editor = deviceCodeInput();
+        // 窄屏、分屏或大字号下使用短提示，保留完整的无障碍描述及原来的输入字号。
+        String fullHint = editor.getHint().toString();
+        String shortHint = L10n.tr("输入 9 位设备码");
+        editor.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            int available = r - l - editor.getCompoundPaddingLeft() - editor.getCompoundPaddingRight();
+            String hint = android.text.Layout.getDesiredWidth(fullHint, editor.getPaint()) <= available
+                    ? fullHint : shortHint;
+            if (!hint.contentEquals(editor.getHint())) editor.setHint(hint);
+        });
         remote = editor;
         editor.setText(workspace.draft == null ? "" : formatId(workspace.draft));
         editor.setOnFocusChangeListener((view, focused) -> {
-            GradientDrawable shape = ui.background(SURFACE, 10);
-            if (focused) shape.setStroke(dp(2), 0xFF99C5FF);
-            entry.setBackground(shape);
+            GradientDrawable shape = ui.background(SURFACE, 12);
+            shape.setStroke(dp(2), BLUE);
+            entry.setBackground(focused ? shape : idle);
         });
         editor.setOnEditorActionListener((view, action, event) -> {
             if (action != android.view.inputmethod.EditorInfo.IME_ACTION_GO) return false;
@@ -549,9 +592,24 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         entry.addView(clear, ui.size(48, 48));
         TextView connect = ui.primary(L10n.tr("连接"), () -> promptConnection(id()));
         connect.setContentDescription(L10n.tr("连接"));
-        var connectLayout = ui.size(65, 48);
+        var connectLayout = ui.size(72, 48);
         connectLayout.setMarginEnd(dp(2));
         entry.addView(connect, connectLayout);
+        // 将服务状态和账号入口放在快速连接下方，设备列表变长时也能找到。
+        LinearLayout actions = row();
+        actions.setPaddingRelative(0, dp(4), 0, 0);
+        var status = statusControl();
+        status.setMaxWidth(dp(Math.min(190, getResources().getConfiguration().screenWidthDp / 2)));
+        actions.addView(status, ui.size(-2, 48));
+        workspace.accountEntry = ui.action("", BLUE, this::openWorkspaceAccount);
+        workspace.accountEntry.setTextSize(14);
+        workspace.accountEntry.setSingleLine(false);
+        workspace.accountEntry.setMaxLines(2);
+        workspace.accountEntry.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        workspace.accountEntry.setPaddingRelative(dp(6), 0, dp(5), 0);
+        actions.addView(workspace.accountEntry, new LinearLayout.LayoutParams(0, dp(48), 1));
+        refreshAccountEntry();
+        lead.addView(actions, ui.size(-1, -2));
         editor.addTextChangedListener(new TextWatcher() {
             private boolean editing;
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -626,6 +684,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         panel.addView(ui.primary(L10n.tr("发起连接"), submit), ui.size(-1, 48));
         if (add) {
             panel.addView(ui.action(L10n.tr("我的电脑"), BLUE, () -> {
+                // 通过账号选电脑时也沿用当前选择，尤其不能丢掉用户刚勾选的“仅观看”。
+                connectViewOnly = modes.getCheckedRadioButtonId() == modes.getChildAt(1).getId();
                 sheet.dismiss();
                 openWorkspaceAccount();
             }), ui.size(-1, -2));
@@ -741,23 +801,51 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.card(brand, 14);
         brand.setPadding(dp(15), dp(12), dp(15), dp(12));
         brand.setMinimumHeight(dp(92));
-        FrameLayout accountIcon = new FrameLayout(this);
-        accountIcon.setBackground(ui.background(SOFT_BLUE, 24));
-        accountIcon.addView(ui.icon("user", BLUE), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-        brand.addView(accountIcon, ui.size(48, 48));
+        workspace.profileAvatar = AccountAvatar.view(ui, accountPage.profileAvatar());
+        brand.addView(workspace.profileAvatar, ui.size(56, 56));
         LinearLayout names = column();
         names.setPadding(dp(14), 0, dp(6), 0);
-        workspace.profileName = views.label(accountPage.profileTitle(), 18, INK, true);
+        workspace.profileName = views.label(accountPage.profileTitle(), 19, INK, true);
+        workspace.profileName.setSingleLine(false);
+        workspace.profileName.setMaxLines(2);
         names.addView(workspace.profileName);
         ui.gap(names, 4);
-        workspace.profileDetail = views.label("", 14, SECONDARY, false);
+        workspace.profileDetail = views.label("", 13, SECONDARY, false);
+        workspace.profileDetail.setSingleLine(false);
+        workspace.profileDetail.setMaxLines(2);
         names.addView(workspace.profileDetail);
         refreshAccountEntry();
         brand.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
         brand.addView(ui.icon("next", SECONDARY), ui.size(19, 19));
         WorkspaceViews.command(brand, L10n.tr("账号中心"),
                 () -> accountPage.showFromHome(() -> showWorkspace(WorkspaceViews.PROFILE, false)));
-        stack.addView(brand, ui.size(-1, -2));
+        if (accountPage.hasProfile()) {
+            var panel = views.whitePanel();
+            brand.setBackground(null);
+            panel.addView(brand, ui.size(-1, -2));
+            workspace.profileActions = column();
+            views.divider(workspace.profileActions);
+            var shortcuts = row();
+            shortcuts.setPadding(dp(8), dp(2), dp(8), dp(2));
+            Runnable back = () -> showWorkspace(WorkspaceViews.PROFILE, false);
+            for (boolean password : new boolean[]{false, true}) {
+                var label = password ? accountPage.passwordTitle() : L10n.tr("编辑资料");
+                var item = ui.action(label, BLUE, () -> accountPage.openEditorFromHome(back, password));
+                if (password) workspace.passwordEntry = item;
+                item.setTextSize(14);
+                item.setSingleLine(false);
+                item.setMaxLines(2);
+                shortcuts.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+                if (!password) {
+                    var line = new View(this);
+                    line.setBackgroundColor(LINE);
+                    shortcuts.addView(line, ui.size(1, 16));
+                }
+            }
+            workspace.profileActions.addView(shortcuts);
+            panel.addView(workspace.profileActions);
+            stack.addView(panel, ui.size(-1, -2));
+        } else stack.addView(brand, ui.size(-1, -2));
 
         views.groupLabel(stack, L10n.tr("画面与声音"));
         LinearLayout media = views.whitePanel();
@@ -774,10 +862,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 enabled -> preferences.edit().putBoolean(PLAY_REMOTE_AUDIO, enabled).apply());
         stack.addView(media, ui.size(-1, -2));
 
-        views.groupLabel(stack, L10n.tr("关于与数据"));
+        ui.gap(stack, 18);
         LinearLayout tools = views.whitePanel();
-        views.entry(tools, "help", L10n.tr("体验指南"), this::workspaceHelp);
-        views.divider(tools);
         LinearLayout announcements = views.entry(tools, "envelope", L10n.tr("通知公告"), this::announcements);
         announcementBadge = text("", 11, true);
         announcementBadge.setTextColor(Color.WHITE);
@@ -787,6 +873,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         announcements.addView(announcementBadge, announcements.getChildCount() - 1, ui.size(-2, 20));
         renderAnnouncements();
         views.divider(tools);
+        views.entry(tools, "help", L10n.tr("体验指南"), this::workspaceHelp);
+        views.divider(tools);
         LinearLayout settings = views.entry(tools, "settings", L10n.tr("设置"), this::settings);
         settingsUpdateButton = settings;
         settingsUpdateDot = new View(this);
@@ -794,11 +882,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         settings.addView(settingsUpdateDot, settings.getChildCount() - 1, ui.size(9, 9));
         renderAppUpdates();
         stack.addView(tools, ui.size(-1, -2));
-        ui.gap(stack, 7);
-        LinearLayout signal = row();
-        signal.setGravity(Gravity.CENTER);
-        signal.addView(statusControl(), ui.size(-2, 48));
-        stack.addView(signal, ui.size(-1, -2));
     }
 
     private void showConnectionMessage(){
@@ -831,7 +914,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             LinearLayout recent = views.section(recentGrid, L10n.tr("最近连接"));
             if (featured == null) {
                 recent.addView(views.moreLink(L10n.tr("体验指南"), this::workspaceHelp));
-                views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("在电脑上打开千里目，然后在这里输入电脑的 9 位设备码和访问密码。"));
+                views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("成功连接后，这里会显示最近的远程设备。"));
             } else {
                 recent.addView(views.moreLink(L10n.tr("全部设备"), () -> showWorkspace(WorkspaceViews.DEVICES, true)));
                 addRecent(recentGrid, featured, true, false);
@@ -928,20 +1011,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     addRecent(list, device, false, browsing);
                 }
             }
-        }
-        if (!browsing) {
-            ui.gap(recentGrid, 12);
-            LinearLayout details = row();
-            TextView status = statusControl();
-            status.setMaxWidth(dp(190));
-            details.addView(status, ui.size(-2, 48));
-            details.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-            TextView computers = ui.action(L10n.tr("我的电脑"), BLUE, this::openWorkspaceAccount);
-            computers.setTextSize(13);
-            computers.setSingleLine();
-            computers.setPadding(dp(9), 0, dp(9), 0);
-            details.addView(computers, ui.size(-2, 48));
-            recentGrid.addView(details, ui.size(-1, -2));
         }
     }
 
@@ -1167,6 +1236,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     void connectAccountComputer(String id) {
         if (!foreground || !resumed || !"account".equals(page) || !id.matches("[1-9][0-9]{8}")
                 || !accountNetworkReady() || session != null || passwordDialog != null && passwordDialog.isShowing()) return;
+        if (id.equals(localIdentity)) {
+            toast(L10n.tr("不能连接本机"));
+            return;
+        }
         home("");
         remote.setText(formatId(id));
         // 从账号目录发起新连接也必须由用户核对目标、输入远控密码。
@@ -1263,6 +1336,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void begin(String id,String secret,boolean viewOnly){
         if (session != null || !foreground || !hasNetworkConsent() || host.isEmpty() || !DeviceCode.valid(id)) return;
         ensureSignaling();
+        if (id.equals(localIdentity)) { toast(L10n.tr("不能连接本机")); return; }
         if (signaling == null) { toast(L10n.tr("请先完成联网授权")); return; }
         videoWidth=videoHeight=0;enteredPictureInPicture=false;
         pictureInPicture.disconnect();updatePictureInPicture();
@@ -1458,13 +1532,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
             new AlertDialog.Builder(this).setTitle(L10n.tr("会话设置"))
                     .setItems(labels.toArray(new String[0]), (dialog, index) -> {
-                        if (index == 0) settings(); else deviceSettings(devices.get(index));
+                        if (index == 0) sessionPreferences(); else deviceSettings(devices.get(index));
                     }).show();
         }));
     }
 
     private void deviceSettings(JSONObject device) {
-        LinearLayout content = formPage("device-settings", L10n.tr("会话设置"), this::settings);
+        LinearLayout content = formPage("device-settings", L10n.tr("会话设置"), this::sessionPreferences);
         showProfileSelector(content, device);
         SharedPreferences profile = history.deviceProfile(serverKey(), device.optString("id"));
         Switch custom = new Switch(this);
@@ -1558,11 +1632,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.gap(content, 28);
     }
 
-    private void settings(){
-        LinearLayout content=formPage("settings",L10n.tr("设置"),()->home(""));
-        LinearLayout account = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
-        link(account, L10n.tr("账号中心"), "", accountPage::show);
-        ui.gap(content, 16);
+    private void sessionPreferences() {
+        LinearLayout content = formPage("session-settings", L10n.tr("会话设置"), this::settings);
         showProfileSelector(content, null);
         sessionSettings(content, preferences);
         LinearLayout background = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
@@ -1574,25 +1645,38 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.divider(hardwareKeys);
         preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, false, physicalKeyboard::setAltCapsAsAltTab);
         footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
-        ui.gap(content, 12);
-        LinearLayout relay = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
-        Runnable refreshTransport = relaySettings(relay);
-        ui.gap(content, 12);
-        serverSettings(content, refreshTransport);
-        identitySummary=text("",12,false);identitySummary.setTextColor(SECONDARY);identitySummary.setGravity(Gravity.CENTER);identitySummary.setPadding(dp(16),dp(12),dp(16),0);identitySummary.setTextIsSelectable(true);content.addView(identitySummary);renderSignaling();
-        TextView accessHint = text(L10n.tr("本设备仅作为控制端使用，无访问密码"), 12, false);
-        accessHint.setTextColor(SECONDARY);
-        accessHint.setGravity(Gravity.CENTER);
-        accessHint.setPadding(dp(16), dp(4), dp(16), dp(16));
-        content.addView(accessHint);
-        LinearLayout trust=section(content,L10n.tr("本机配对信息"),MobileUi.SETTINGS_CARD_RADIUS);
-        link(trust,L10n.tr("查看指纹"),"",this::showPairingInfo);ui.gap(content,28);
+    }
+
+    private LinearLayout accountSettingsEntry;
+
+    private void settings() {
+        LinearLayout content = formPage("settings", L10n.tr("设置"), this::returnToWorkspace);
+        LinearLayout account = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
+        accountSettingsEntry = link(account, L10n.tr("账号中心"), accountPage.profileTitle(), accountPage::show);
+        ui.divider(account);
+        link(account, L10n.tr("会话设置"), "", this::sessionPreferences);
+        ui.gap(content, 8);
+        LinearLayout network = section(content, L10n.tr("连接与网络"), MobileUi.SETTINGS_CARD_RADIUS);
+        Runnable refreshTransport = relaySettings(network);
+        ui.divider(network);
+        serverSettings(network, refreshTransport);
+        ui.divider(network);
+        link(network, L10n.tr("查看指纹"), "", this::showPairingInfo);
+        identitySummary = text("", 12, false);
+        identitySummary.setTextColor(SECONDARY);
+        identitySummary.setPaddingRelative(dp(16), dp(10), dp(16), dp(2));
+        identitySummary.setTextIsSelectable(true);
+        content.addView(identitySummary);
+        renderSignaling();
+        footer(content, L10n.tr("本设备仅作为控制端使用，无访问密码"));
         LinearLayout privacy=section(content,L10n.tr("隐私"),MobileUi.SETTINGS_CARD_RADIUS);link(privacy,L10n.tr("隐私与授权"),preferences.getBoolean("networkConsent",false)?L10n.tr("已授权"):L10n.tr("未授权"),this::privacyPage);ui.divider(privacy);
         LinearLayout preview=row();preview.setMinimumHeight(dp(56));preview.setPadding(dp(16),dp(10),dp(16),dp(10));preview.addView(text(L10n.tr("保存远程画面预览"),16,false),new LinearLayout.LayoutParams(0,-2,1));previewSwitch=new Switch(this);previewSwitch.setContentDescription(L10n.tr("保存远程画面预览"));preview.addView(previewSwitch);privacy.addView(preview);
+        workspace.views.styleToggle(previewSwitch);
+        preview.setOnClickListener(v -> previewSwitch.toggle());
         previewSwitch.setOnCheckedChangeListener((button,checked)->{if(updatingPreviewSwitch)return;if(checked){renderPreviews();confirmPreviewSaving();}else previews.setEnabled(false);});
         ui.divider(privacy);clearPreviewsButton=ui.action(L10n.tr("清除预览图"),RED,this::confirmClearPreviews);clearPreviewsButton.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);clearPreviewsButton.setTypeface(Typeface.DEFAULT);clearPreviewsButton.setPadding(dp(16),0,dp(16),0);privacy.addView(clearPreviewsButton,ui.size(-1,48));
         previewCleanupError=text("",12,false);previewCleanupError.setTextColor(RED);previewCleanupError.setPadding(dp(16),dp(8),dp(16),dp(12));privacy.addView(previewCleanupError);renderPreviews();
-        ui.gap(content,28);LinearLayout about=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout aboutLink=link(about,L10n.tr("关于"),L10n.tr("新版本"),this::about);aboutUpdateRow=aboutLink;
+        ui.gap(content,18);LinearLayout about=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout aboutLink=link(about,L10n.tr("关于"),L10n.tr("新版本"),this::about);aboutUpdateRow=aboutLink;
         aboutUpdateLabel=(TextView)aboutLink.getChildAt(1);aboutUpdateLabel.setPadding(0,0,dp(8),0);
         aboutUpdateDot=updateDot();LinearLayout.LayoutParams dotPosition=new LinearLayout.LayoutParams(dp(8),dp(8));dotPosition.setMarginEnd(dp(8));aboutLink.addView(aboutUpdateDot,2,dotPosition);renderAppUpdates();
     }
@@ -1638,16 +1722,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return refresh;
     }
 
-    private void serverSettings(LinearLayout content, Runnable refreshTransport) {
+    private record ServerDraft(String server, boolean enabled, String address, String port, String proxy,
+                               boolean sessionProxy, boolean pendingPreset) {
+        @Override public String toString() { return "ServerDraft[已隐藏网络配置]"; }
+    }
+    private ServerDraft serverDraft;
+    private Runnable captureServerDraft;
+
+    private void serverSettings(LinearLayout card, Runnable refreshTransport) {
         boolean custom = !host.isEmpty();
-        LinearLayout card = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
         String title = L10n.tr("服务器");
         LinearLayout header = linkRow(card, title, serviceLabel());
         TextView detail = (TextView) header.getChildAt(1);
-        TextView arrow = (TextView) header.getChildAt(2);
-        arrow.setText("›");
-        arrow.setGravity(Gravity.CENTER);
-        arrow.setMinWidth(dp(16));
+        View arrow = header.getChildAt(2);
 
         LinearLayout fields = column();
         fields.setVisibility(View.GONE);
@@ -1674,7 +1761,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         address.setText(custom ? host : "");
         ui.gap(endpoint, 12);
         EditText number = serverField(endpoint, L10n.tr("服务器端口"), "9099", InputType.TYPE_CLASS_NUMBER);
-        number.setFilters(new InputFilter[]{new InputFilter.LengthFilter(5)});
+        // 不截短粘贴的端口。六位数必须提示错误，不能静默变成另一台服务的端口。
         number.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
                 | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         number.setText(custom ? String.valueOf(port) : "");
@@ -1744,6 +1831,28 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 collapse.run();
             }
         };
+        proxy.setOnEditorActionListener((v, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
+            saveAndCollapse.run();
+            return true;
+        });
+        var draft = serverDraft;
+        serverDraft = null;
+        if (draft != null && draft.server().equals(serverKey())) {
+            fields.setVisibility(View.VISIBLE);
+            arrow.setRotation(90);
+            toggle.setChecked(draft.enabled());
+            address.setText(draft.address());
+            number.setText(draft.port());
+            proxy.setText(draft.proxy());
+            sessionProxy.setChecked(draft.sessionProxy());
+            pendingPreset[0] = draft.pendingPreset();
+        }
+        captureServerDraft = () -> {
+            if (fields.getVisibility() == View.VISIBLE)
+                serverDraft = new ServerDraft(serverKey(), toggle.isChecked(), address.getText().toString(),
+                        number.getText().toString(), proxy.getText().toString(), sessionProxy.isChecked(), pendingPreset[0]);
+        };
         ui.divider(fields);
         fields.addView(ui.action(L10n.tr("完成"), BLUE, saveAndCollapse));
         header.setOnClickListener(v -> {
@@ -1759,7 +1868,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             if (fields.getVisibility() != View.VISIBLE || pendingPreset[0] ||
                     saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) {
                 hideKeyboard();
-                home("");
+                returnToWorkspace();
             }
         };
     }
@@ -1777,7 +1886,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             preferences.edit().putBoolean(preference, checked).apply();
             update.accept(checked);
         });
+        workspace.views.styleToggle(toggle);
         item.addView(toggle);
+        item.setOnClickListener(v -> toggle.toggle());
         card.addView(item);
     }
     private void showPairingInfo(){
@@ -1839,16 +1950,27 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         int value = 9099;
         if (custom) {
             name = address.getText().toString().trim();
-            if (name.length() > 253 || !name.matches("[A-Za-z0-9.-]+") || name.startsWith(".") || name.endsWith(".")) {
+            if (!DeviceCode.validHost(name)) {
+                address.requestFocus();
                 address.setError(L10n.tr("填写主机名或 IPv4 地址，不含协议和路径"));
                 return false;
             }
-            try { value = Integer.parseInt(number.getText().toString()); }
-            catch (NumberFormatException e) { number.setError(L10n.tr("请输入 1–65535 范围内的端口")); return false; }
-            if (value < 1 || value > 65535) { number.setError(L10n.tr("端口范围为 1–65535")); return false; }
+            String enteredPort = number.getText().toString().trim();
+            if (!enteredPort.matches("[0-9]{1,5}")) {
+                number.requestFocus();
+                number.setError(L10n.tr("请输入 1–65535 范围内的端口"));
+                return false;
+            }
+            value = Integer.parseInt(enteredPort);
+            if (value < 1 || value > 65535) {
+                number.requestFocus();
+                number.setError(L10n.tr("端口范围为 1–65535"));
+                return false;
+            }
         }
         String normalized = NativeSession.normalizeProxy(proxy.getText().toString(), full);
         if (normalized == null) {
+            proxy.requestFocus();
             proxy.setError(L10n.tr("请检查代理地址和账号设置。"));
             return false;
         }
@@ -1860,8 +1982,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ensureSignaling();
         return true;
     }
+    private void returnToWorkspace() {
+        showWorkspace(workspace.tab, false);
+    }
+
     private void announcements(){
-        installRoot("announcements",false);LinearLayout bar=navigation(L10n.tr("通知公告"),()->home(""));
+        installRoot("announcements",false);LinearLayout bar=navigation(L10n.tr("通知公告"),this::returnToWorkspace);
         bar.removeViewAt(bar.getChildCount()-1);announcementRefresh=ui.iconButton("refresh",L10n.tr("刷新公告"),announcementInbox::refresh);bar.addView(announcementRefresh,ui.size(48,48));
         announcementView=new AnnouncementView(ui,announcementInbox,null,this::announcementDetail,this::connectAnnouncements);
         root.addView(announcementView,new LinearLayout.LayoutParams(-1,0,1));announcementInbox.refresh();renderAnnouncements();
@@ -1971,6 +2097,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if (request == PICK_AVATAR) {
+            if (accountPage != null) accountPage.photoResult(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if(request!=PICK_FILE&&request!=SAVE_FILE)return;
         NativeSession source=documentSession;java.io.File saved=documentToSave;
         documentSession=null;documentToSave=null;mainHandler.removeCallbacks(documentTimeout);
@@ -2127,7 +2257,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             signalBadge.setPadding(dp(11), 0, dp(11), 0);
             signalBadge.setContentDescription(signalError.isEmpty() ? label : signalError + L10n.tr("，点击重试"));
         }
-        if(identitySummary!=null)identitySummary.setText(host.isEmpty()?L10n.tr("未启用设备码"):!consent?L10n.tr("完成隐私授权后登记本机身份"):!localIdentity.isEmpty()?L10n.format("本机设备码  {0}",formatId(localIdentity)):!signalError.isEmpty()?signalError:L10n.tr("正在获取设备码…"));
+        if (identitySummary != null) {
+            identitySummary.setVisibility(host.isEmpty() ? View.GONE : View.VISIBLE);
+            identitySummary.setText(!consent ? L10n.tr("完成隐私授权后登记本机身份")
+                    : !localIdentity.isEmpty() ? L10n.format("本机设备码  {0}", formatId(localIdentity))
+                    : !signalError.isEmpty() ? signalError : L10n.tr("正在获取设备码…"));
+        }
     }
     @Override public void signaling(int state,String deviceId){
         signalState=state;localIdentity=deviceId;signalError="";renderSignaling();

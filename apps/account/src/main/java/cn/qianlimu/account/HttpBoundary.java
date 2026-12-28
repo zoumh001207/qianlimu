@@ -79,7 +79,12 @@ class HttpBoundary extends OncePerRequestFilter {
                 reject(res, 415);
                 return;
             }
-            if (req.getContentLengthLong() < 0 || req.getContentLengthLong() > 4096) {
+            // 只有个人资料可能包含经过缩放的头像，其他接口仍保持原有上限。
+            int maxBytes = switch (req.getRequestURI()) {
+                case "/api/v1/client/profile", "/api/v1/me/avatar" -> 20 * 1024;
+                default -> 4096;
+            };
+            if (req.getContentLengthLong() < 0 || req.getContentLengthLong() > maxBytes) {
                 reject(res, 413);
                 return;
             }

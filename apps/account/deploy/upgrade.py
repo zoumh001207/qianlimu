@@ -33,6 +33,7 @@ ADDITIVE = {
     "V4__device_receipt.sql": "79e639f373d4f9d01ab5eb8c8def026b73dd23efd833634f532fb780bac72a9b",
     "V5__personal_computers.sql": "ac6bcd9cbaa33fe3c99f4cd004c6d5365d8897e6e0436d497b62d359b15f84f1",
     "V6__user_status.sql": "738ea14dd0d6b8f41952c8beff4e6ac97666247cecc94fbed49332742177d2bf",
+    "V7__client_profile.sql": "92056a3e3a232f294dcd72d36f4ac782e7df0396b95c0167a2df0e065743e41f",
 }
 
 

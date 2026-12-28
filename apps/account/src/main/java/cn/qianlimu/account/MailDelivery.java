@@ -77,6 +77,8 @@ class MailDelivery {
             case "change_new" -> "更换千里目登录邮箱并验证新邮箱";
             case "close" -> "永久注销千里目账号";
             case "verify" -> "重新验证千里目账号";
+            case "password" -> "设置或重置千里目账号登录密码";
+            case "recovery" -> "找回千里目账号密码";
             default -> "注册或登录千里目";
         };
         String subject = "千里目远程桌面 · " + action;

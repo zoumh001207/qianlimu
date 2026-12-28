@@ -37,8 +37,17 @@ final class DeviceCode {
         if (split <= 0 || split > 253) return false;
         String port = preset.substring(split + 1);
         if (!port.matches("[1-9][0-9]{0,4}") || Integer.parseInt(port) > 65535) return false;
-        for (String part : preset.substring(0, split).split("\\.", -1)) {
+        return validHost(preset.substring(0, split));
+    }
+
+    static boolean validHost(String name) {
+        if (name == null || name.isEmpty() || name.length() > 253) return false;
+        String[] labels = name.split("\\.", -1);
+        boolean numeric = name.matches("[0-9.]+");
+        if (numeric && labels.length != 4) return false;
+        for (String part : labels) {
             if (!part.matches("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")) return false;
+            if (numeric && (part.length() > 3 || Integer.parseInt(part) > 255)) return false;
         }
         return true;
     }

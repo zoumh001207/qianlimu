@@ -56,7 +56,7 @@ Android 中的设备身份及您选择保存的访问密码使用 Android Keysto
 
 **接收的文件。** iOS 接收文件保存在本应用的文件目录中，您可通过系统“文件”应用管理或删除。清除画面预览不会删除接收文件或最近连接记录。
 
-**账号数据。** 账号中心保存账号编号、昵称、已绑定的邮箱地址或微信标识摘要、协议版本与时间。授权设备时会处理平台、设备名称、随机安装标识的摘要、授权时间和最近使用时间。客户端在本机保存账号服务地址或相应安装标识，登录令牌只保留在进程内存中。网页使用必要的会话 Cookie。您可以在账号中心退出会话、移除设备或注销账号。
+**账号数据。** 账号中心保存账号编号、昵称、已绑定的邮箱地址或微信标识摘要、协议版本与时间。您设置账号密码时，服务端保存加盐后的密码摘要。您选择头像并保存时，账号中心保存预设头像编号或缩小后的图片。授权设备时会处理平台、设备名称、随机安装标识的摘要、授权时间和最近使用时间。客户端在本机保存账号服务地址或相应安装标识，登录令牌只保留在进程内存中。网页使用必要的会话 Cookie。您可以在账号中心退出会话、移除设备或注销账号。
 
 **保存期限。** 6 位邮箱验证码与 8 位设备登录码在 5 分钟后失效。验证码仅可使用一次。网页会话最长 12 小时，客户端会话最长 7 天。服务定期清理已过期的临时记录、限流摘要及超过 30 天的安全事件。删除账号会删除该账号的登录方式、设备记录、会话和安全事件。已投递的邮件、独立备份及运营者维护的网络日志按对应服务规则处理。
 
@@ -156,7 +156,7 @@ On Android, device identities and access passwords you choose to save are encryp
 
 **Received files.** Received files on iOS are stored in the app's file directory and can be managed or deleted through Files. Clearing previews does not delete received files or recent-connection records.
 
-**Account records.** The service stores an account number, nickname, linked email address or WeChat identifier digests, and the date and revision of the accepted agreement. Device authorization uses the platform, device name, a digest of a random installation identifier, authorization time and last use. Clients store the service address or installation identifier locally. Client tokens remain in process memory. The portal uses required session cookies. You can sign out sessions, remove devices and close your account.
+**Account records.** The service stores an account number, nickname, linked email address or WeChat identifier digests, and the date and revision of the accepted agreement. If you set an account password, the service stores a salted password hash. Saving an avatar stores a preset identifier or a reduced-size image. Device authorization uses the platform, device name, a digest of a random installation identifier, authorization time and last use. Clients store the service address or installation identifier locally. Client tokens remain in process memory. The portal uses required session cookies. You can sign out sessions, remove devices and close your account.
 
 **Computer status.** A computer appears offline after 65 seconds without an update. Signing out of the publishing session clears its connection state and ID but keeps the name and last report time. Removing the computer or its linked device, or closing the account, removes the computer record. Account backups exclude sessions, live connection state and remote IDs.
 

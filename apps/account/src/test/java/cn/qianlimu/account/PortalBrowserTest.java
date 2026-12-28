@@ -45,17 +45,21 @@ class PortalBrowserTest {
     @Test void browserFlow() throws Exception {
         // 时间推进只作用于本次 Spring 测试，不改动系统时钟，也不向生产服务添加测试接口。
         Path aged = inbox.resolve("test-session-aged");
+        Path recovery = inbox.resolve("test-recovery-aged");
         org.mockito.Mockito.when(clock.millis()).thenAnswer(call ->
-                System.currentTimeMillis() + (Files.exists(aged) ? 11 * 60000 : 0));
+                System.currentTimeMillis() + (Files.exists(recovery) ? 22 * 60000 : Files.exists(aged) ? 11 * 60000 : 0));
         String python = System.getProperty("qlm.python", "python");
         var command = new ProcessBuilder(python, "-B", "tests/portal.py", origin, inbox.toString(), artifacts.toString());
         command.environment().put("PYTHONUTF8","1");
+        command.environment().put("PYTHONUNBUFFERED","1");
         command.redirectErrorStream(true);
         Path log = artifacts.resolve("verification.log");
         command.redirectOutput(log.toFile());
         var run = command.start();
         try {
-            assertThat(run.waitFor(160, TimeUnit.SECONDS)).as("浏览器联测超时").isTrue();
+            // 完整联测包含密码登录及跨端资料核对。并行构建较慢时可单独调整整套用例的等待时长。
+            long timeout = Long.getLong("qlm.browser.timeoutSeconds", 240L);
+            assertThat(run.waitFor(timeout, TimeUnit.SECONDS)).as("浏览器联测超时").isTrue();
             assertThat(run.exitValue()).as(Files.readString(log)).isZero();
         } finally {
             if (run.isAlive()) run.destroyForcibly();
@@ -63,6 +67,7 @@ class PortalBrowserTest {
                 for (Path file : files) Files.deleteIfExists(file);
             }
             Files.deleteIfExists(aged);
+            Files.deleteIfExists(recovery);
             Files.deleteIfExists(inbox);
         }
     }

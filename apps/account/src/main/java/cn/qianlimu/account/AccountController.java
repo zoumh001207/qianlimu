@@ -17,12 +17,14 @@ class AccountController {
     private final AccountSettings settings;
     private final WebAccess access;
     private final EmailCodes mail;
+    private final AccountPasswords passwords;
     private final WechatFlow wechat;
     private final Limits limits;
     private final JdbcTemplate db;
     private final Clock clock;
 
     AccountController(Accounts accounts, AccountRecords records, AccountSettings settings, WebAccess access, EmailCodes mail,
+                      AccountPasswords passwords,
                       WechatFlow wechat, Limits limits, JdbcTemplate db, Clock clock, ClientAddress clientAddress) {
         this.clientAddress = clientAddress;
         this.accounts = accounts;
@@ -30,6 +32,7 @@ class AccountController {
         this.settings = settings;
         this.access = access;
         this.mail = mail;
+        this.passwords = passwords;
         this.wechat = wechat;
         this.limits = limits;
         this.db = db;
@@ -41,6 +44,12 @@ class AccountController {
     }
     record Login(String email, String code, String agreement) {
         @Override public String toString() { return "Login[已隐藏邮箱和验证码]"; }
+    }
+    record PasswordLogin(String email, String password, String agreement) {
+        @Override public String toString() { return "PasswordLogin[已隐藏登录资料]"; }
+    }
+    record Avatar(String avatar, String expectedAvatarRevision) {
+        @Override public String toString() { return "Avatar[已隐藏头像]"; }
     }
     record Bind(String email, String code) {
         @Override public String toString() { return "Bind[已隐藏邮箱和验证码]"; }
@@ -81,6 +90,8 @@ class AccountController {
                 "testMailbox", "outbox".equals(settings.delivery()), "wechat", settings.wechat(),
                 "agreement", settings.agreement(), "operator", settings.operator(),
                 "contact", settings.publicContact(), "serverTime", clock.millis()));
+        config.put("password", !"disabled".equals(settings.delivery()));
+        config.put("passwordRecovery", !"disabled".equals(settings.delivery()));
         if (settings.localQq()) config.put("localQq", true);
         return config;
     }
@@ -138,6 +149,53 @@ class AccountController {
         mail.verify(address, "login", "", body.code(), clientAddress.resolve(req));
         String token = accounts.login("email", address, access.cookie(req, ""));
         access.set(req, res, "", token, Accounts.WEB_SECONDS);
+    }
+
+    @PostMapping("/password/login")
+    void passwordLogin(@RequestBody PasswordLogin body, HttpServletRequest req, HttpServletResponse res) {
+        if (req.getHeader("Authorization") != null) throw Problem.forbidden();
+        access.loginPage(req);
+        consent(body.agreement());
+        String email = mail.address(body.email());
+        if (!accounts.emailEnabled(email)) throw Problem.disabled();
+        String token = passwords.browserLogin(email, body.password(), clientAddress.resolve(req), access.cookie(req, ""));
+        access.set(req, res, "", token, Accounts.WEB_SECONDS);
+    }
+
+    @PostMapping("/password/request")
+    Map<String, Object> passwordCode(@RequestBody AccountPasswords.Empty body, HttpServletRequest req) {
+        return passwords.request(access.browser(req), clientAddress.resolve(req));
+    }
+
+    private void requireRecoveryPage(HttpServletRequest req) {
+        // 找回密码只允许新的同源登录页发起。旧标签页不能用另一标签刚建立的会话继续找回。
+        if (req.getHeader("Authorization") != null || req.getHeader("Origin") == null
+                || !"anonymous".equals(req.getHeader("X-Qlm-Session"))) throw Problem.forbidden();
+        access.loginPage(req);
+    }
+
+    @PostMapping("/password/recovery/request")
+    AccountPasswords.RecoveryReceipt recover(@RequestBody AccountPasswords.RecoveryRequest body, HttpServletRequest req) {
+        requireRecoveryPage(req);
+        return passwords.recover(body, clientAddress.resolve(req));
+    }
+
+    @PostMapping("/password/recovery/reset")
+    Map<String, Boolean> reset(@RequestBody AccountPasswords.RecoveryReset body, HttpServletRequest req) {
+        requireRecoveryPage(req);
+        return passwords.reset(body, clientAddress.resolve(req));
+    }
+
+    @PostMapping("/password/change")
+    void changePassword(@RequestBody AccountPasswords.Password body, HttpServletRequest req) {
+        passwords.change(access.browser(req), body, clientAddress.resolve(req));
+    }
+
+    @PostMapping("/me/avatar")
+    void avatar(@RequestBody Avatar body, HttpServletRequest req) {
+        var session = access.browser(req);
+        limits.take("browser/avatar", session.user(), 30, 600);
+        accounts.avatar(session, body.avatar(), body.expectedAvatarRevision());
     }
 
     @PostMapping("/email/verify-session")

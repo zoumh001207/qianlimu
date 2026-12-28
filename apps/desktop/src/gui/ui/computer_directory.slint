@@ -250,7 +250,6 @@ export component EmailFields inherits Rectangle {
     in property <bool> sent;
     in property <int> stage;
     in property <int> wait-seconds;
-    in property <string> origin;
     callback action(string);
     // 成功收件后再聚焦验证码。切换邮箱时清空输入，并让客户端按收件人更新等待时间。
     changed busy => {
@@ -309,12 +308,7 @@ export component EmailFields inherits Rectangle {
         label-padding: 6px; quiet: true; text: WorkspaceStrings.privacy; text-color: WorkbenchStyle.accent;
         text-size: 12px; clicked => { root.action("privacy"); }
     }
-    // 只在用户更改了账号服务时单独提示接收验证码的服务地址。
-    if root.origin != "" && root.origin != "https://qlm.zoumh.com": Caption {
-        x: 0px; y: 193px; width: parent.width; height: 19px;
-        text: root.origin; font-size: 13px;
-        color: #995013;
-    }
+
 }
 
 export component ComputerDirectory inherits Rectangle {
@@ -351,7 +345,7 @@ export component ComputerDirectory inherits Rectangle {
     if !root.signed: WorkspaceEmpty {
         width: parent.width; height: parent.height;
         heading: WorkspaceStrings.sign-in-required; hint: WorkspaceStrings.sign-in-hint;
-        action: WorkspaceStrings.mail-login; activated => { root.action("login", ""); }
+        action: WorkspaceStrings.account; activated => { root.action("login", ""); }
     }
     if root.signed: Rectangle {
         width: parent.width; height: parent.height;

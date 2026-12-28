@@ -1,5 +1,5 @@
 import { accountOrigin } from '../mobile/AccountService';
-import { AccountComputer, AccountView, accountStatus } from '../mobile/AccountModel';
+import { AccountComputer, AccountView, accountStatus, LoginSession, sessionPlatform } from '../mobile/AccountModel';
 import { tr, currentLanguage } from '../mobile/Localization';
 import { common } from '@kit.AbilityKit';
 import { MobileController, MobileState, RemoteDisplay } from '../mobile/MobileController';
@@ -12,6 +12,9 @@ import { RecentDevice } from '../mobile/MobileStore';
 import { AnnouncementItem } from '../mobile/AnnouncementInbox';
 import { AnnouncementSpan, announcementSpans } from '../mobile/AnnouncementText';
 import { util } from '@kit.ArkTS';
+import { photoAccessHelper } from '@kit.MediaLibraryKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
+import { image } from '@kit.ImageKit';
 import { ColorMetrics, KeyboardAvoidMode, LengthMetrics, SegmentButtonV2Items, TabSegmentButtonV2 } from '@kit.ArkUI';
 
 interface LicenseDocument { title: string; asset: string; sha256?: string; }
@@ -36,6 +39,9 @@ struct Mobile {
   @State private draftViewOnly: boolean = false;
   private homeScroller: Scroller = new Scroller();
   @State private serverExpanded: boolean = false;
+  @State private appSettings: boolean = false;
+  @State private selectingAvatar: boolean = false;
+  private photoRequest: number = 0;
   @State private codeEnabled: boolean = false;
   @State private customServer: boolean = false;
   @State private previewToggle: boolean = false;
@@ -73,6 +79,7 @@ struct Mobile {
   onBackPress(): boolean {
     if (this.state.modal === 'connecting') { this.controller?.end(''); return true; }
     if (this.state.modal) { if (this.state.modal !== 'consent') this.dismissModal(); return true; }
+    if (this.account.pendingSession) { this.controller?.account.selectSession(); return true; }
     if (this.state.ready) { this.controller?.dismissSessionPanel(); return true; }
     if (this.state.page === 'home') {
       if (!this.searching && this.section === WorkspaceSection.Devices) return false;
@@ -84,6 +91,7 @@ struct Mobile {
   private navigate(page: string): void {
     if (page === 'guide') { this.state.modal = 'workspaceHelp'; return; }
     if (page === 'settings') {
+      if (this.state.page === 'home') this.appSettings = false;
       this.editingProxy = this.state.signalingProxy;
       this.proxyRemoteSession = this.state.proxyRemoteSession;
       this.editingServer = this.state.server; this.editingPort = this.state.port;
@@ -95,14 +103,29 @@ struct Mobile {
   }
   private back(): void {
     const page = this.state.page;
-    if (page === 'settings' && !this.state.profileDevice && this.serverExpanded && !this.saveServer()) return;
+    this.photoRequest++;
+    this.selectingAvatar = false;
+    if (page === 'account' && this.account.recovering) {
+      this.controller?.account.useCode(false);
+      return;
+    }
+    if (page === 'account' && this.account.editor) {
+      this.controller?.account.edit('');
+      return;
+    }
+    if (page === 'settings' && this.serverExpanded && !this.saveServer()) return;
     this.navigate(page === 'document' ? this.state.documentBack : page === 'announcement' ? 'announcements' :
       page === 'component' ? 'licenses' : page === 'licenses' || page === 'source' ? 'about' : page === 'privacy' || page === 'about' ? 'settings' : 'home');
     if (this.state.page === 'home' && !this.state.consent) this.state.modal = 'consent';
   }
   private title(): string {
     switch (this.state.page) {
-      case 'account': return tr("账号中心");
+      case 'account':
+        if (this.account.recovering) return tr("找回密码");
+        if (this.account.editor === 'sessions') return tr("登录设备");
+        if (this.account.editor === 'profile') return tr("编辑资料");
+        if (this.account.editor === 'password') return tr(this.account.passwordSet ? "修改密码" : "设置密码");
+        return tr(this.account.userId ? "个人中心" : "登录账号");
       case 'settings': return tr("设置"); case 'privacy': return tr("隐私与授权");
       case 'about': return tr("关于 CrossDesk"); case 'licenses': return tr("开源组件"); case 'component': return this.component?.name ?? '';
       case 'source': return tr("源码与构建说明"); case 'announcements': return tr("通知公告"); case 'announcement': return tr("公告详情");
@@ -142,6 +165,7 @@ struct Mobile {
     return saved;
   }
   private dismissModal(): void {
+    if (!this.state.modal && this.account.pendingSession) { this.controller?.account.selectSession(); return; }
     if (this.state.modal === 'disconnect') {
       if (this.state.disconnectLockRequest !== 0) return;
       this.state.disconnectLockFailed = false;
@@ -154,10 +178,11 @@ struct Mobile {
   private confirmModal(): void {
     if (this.state.modal === 'enableDeviceCode') { this.controller?.activate(); return; }
     if (this.state.modal === 'setupService') {
-      this.navigate('settings'); this.serverExpanded = true; this.codeEnabled = true; this.customServer = true;
+      this.navigate('settings'); this.appSettings = true; this.serverExpanded = true; this.codeEnabled = true; this.customServer = true;
       return;
     }
     const modal = this.state.modal; this.state.modal = '';
+    if (modal === 'signOut' && this.state.page === 'account' && this.account.userId) this.controller?.account.signOut();
     if (modal === 'revoke') this.controller?.revoke();
     if (modal === 'previews') { this.controller?.setPreviews(true); this.previewToggle = true; }
     if (modal === 'clearPreviews') this.controller?.clearPreviews();
@@ -249,26 +274,29 @@ struct Mobile {
       Text(tr(watch ? "仅观看" : "远程控制")).fontSize(13).fontWeight(600).maxLines(2)
         .maxFontSize(13).minFontSize(11).textAlign(TextAlign.Center)
         .fontColor(this.state.connectViewOnly === watch ? '#143767' : '#FFFFFF')
-    }.padding({ left: 5, right: 5 }).height(48).layoutWeight(1).borderRadius(9)
-      .backgroundColor(this.state.connectViewOnly === watch ? '#FBFDFF' : '#7D071326')
+    }.padding({ left: 5, right: 5 }).height(44).layoutWeight(1).borderRadius(8)
+      .backgroundColor(this.state.connectViewOnly === watch ? '#FFFFFF' : '#00000000')
       .accessibilityText(tr(watch ? "仅观看" : "远程控制")).accessibilitySelected(this.state.connectViewOnly === watch)
       .onClick(() => this.state.connectViewOnly = watch)
+  }
+  @Builder
+  ConnectionModes() {
+    Row({ space: 4 }) {
+      this.ModeChoice(false)
+      this.ModeChoice(true)
+    }.padding(3).borderRadius(11).backgroundColor('#26000000').width('100%')
   }
   @Builder
   ConnectionCard() {
     Column({ space: 8 }) {
       if (this.viewWidth < 365 || (currentLanguage() !== 0 && currentLanguage() !== 3)) {
         this.ConnectionHeading()
-        Row({ space: 5 }) {
-          this.ModeChoice(false)
-          this.ModeChoice(true)
-        }.width('100%')
+        this.ConnectionModes()
       } else {
         Row({ space: 5 }) {
           this.ConnectionHeading()
           Blank().width(6)
-          this.ModeChoice(false)
-          this.ModeChoice(true)
+          Column() { this.ConnectionModes() }.layoutWeight(1)
         }.width('100%')
       }
       Row() {
@@ -299,7 +327,7 @@ struct Mobile {
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
       .padding({ left: 15, right: 15, top: 8, bottom: 16 })
-      .linearGradient({ angle: 112, colors: [['#173E9A', 0], ['#2058D2', 1]] })
+      .backgroundColor('#1A4ABA')
       .borderRadius(16).clip(true)
   }
   @Builder
@@ -466,14 +494,16 @@ struct Mobile {
     Column() {
       Row({ space: 8 }) {
         this.WorkspaceFilters(false)
-        Button({ type: ButtonType.Normal }) {
-          Row({ space: 7 }) {
-            MobileIcon({ name: 'plus', iconExtent: 17, color: '#FFFFFF' })
-            Text(tr("新建传输")).fontSize(13).fontWeight(600).fontColor(Color.White)
-              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          }
-        }.height(42).padding({ left: 13, right: 13 }).constraintSize({ maxWidth: '42%' })
-          .borderRadius(9).backgroundColor(MobileTheme.blue).onClick(() => this.beginWorkspaceTransfer())
+        if (this.visibleTransfer()) {
+          Button({ type: ButtonType.Normal }) {
+            Row({ space: 7 }) {
+              MobileIcon({ name: 'plus', iconExtent: 17, color: '#FFFFFF' })
+              Text(tr("新建传输")).fontSize(13).fontWeight(600).fontColor(Color.White)
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+          }.height(42).padding({ left: 13, right: 13 }).constraintSize({ maxWidth: '42%' })
+            .borderRadius(9).backgroundColor(MobileTheme.blue).onClick(() => this.beginWorkspaceTransfer())
+        }
       }.width('100%').height(48)
       if (this.visibleTransfer()) {
         Row({ space: 12 }) {
@@ -489,11 +519,11 @@ struct Mobile {
           .margin({ top: 9, bottom: 22 }).textAlign(TextAlign.Center)
         Button({ type: ButtonType.Normal }) {
           Row({ space: 7 }) {
-            MobileIcon({ name: 'transfer', iconExtent: 17, color: MobileTheme.blue })
-            Text(tr("选择设备传文件")).fontSize(15).fontWeight(600).fontColor(MobileTheme.blue)
+            MobileIcon({ name: 'transfer', iconExtent: 17, color: '#FFFFFF' })
+            Text(tr("选择设备传文件")).fontSize(15).fontWeight(600).fontColor(Color.White)
           }
-        }.height(46).padding({ left: 19, right: 19 }).backgroundColor(Color.White).borderRadius(12)
-          .shadow({ radius: 10, color: '#0C203965', offsetY: 4 }).onClick(() => this.beginWorkspaceTransfer())
+        }.height(46).padding({ left: 19, right: 19 }).backgroundColor(MobileTheme.blue).borderRadius(12)
+          .onClick(() => this.beginWorkspaceTransfer())
       }
     }.width('100%').constraintSize({ maxWidth: 680 })
   }
@@ -724,11 +754,15 @@ struct Mobile {
         Text(this.workspaceTitle()).fontSize(25).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.section === WorkspaceSection.Devices) {
-          if (this.viewWidth < 370 || (currentLanguage() !== 0 && currentLanguage() !== 3)) {
-            MobileIconButton({ icon: 'person', iconExtent: 44, label: tr(this.account.userId ? "账号中心" : "登录账号"),
+          if (this.account.userId) {
+            Button({ type: ButtonType.Circle }) { this.Avatar(this.account.avatar, 34) }
+              .width(44).height(44).padding(0).backgroundColor(Color.Transparent).accessibilityText(tr("个人中心"))
+              .onClick(() => this.navigate('account'))
+          } else if (this.viewWidth < 370 || (currentLanguage() !== 0 && currentLanguage() !== 3)) {
+            MobileIconButton({ icon: 'person', iconExtent: 44, label: tr("登录账号"),
               color: MobileTheme.blue, buttonFill: '#00000000', action: () => this.navigate('account') })
           } else {
-            Button(tr(this.account.userId ? "账号中心" : "登录账号"), { type: ButtonType.Normal })
+            Button(tr("登录账号"), { type: ButtonType.Normal })
               .height(48).padding({ left: 7, right: 7 }).fontSize(14).fontWeight(600).fontColor(MobileTheme.blue)
               .backgroundColor(Color.Transparent).onClick(() => this.navigate('account'))
           }
@@ -768,14 +802,6 @@ struct Mobile {
     Text(title).fontSize(14).fontWeight(600).fontColor(MobileTheme.secondary).padding({ top: 8 })
       .height(49).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
   }
-  @Builder
-  ProfilePreference(title: string, detail: string) {
-    Column({ space: 5 }) {
-      Text(title).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
-      Text(detail).fontSize(12).fontColor(MobileTheme.secondary).width('100%').maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }.layoutWeight(1)
-  }
   private defaultQualityTitle(value: number): string {
     return value === 0 ? tr("流畅") : value === 1 ? tr("高清") : value === 2 ? tr("超清") : tr("自动");
   }
@@ -793,22 +819,22 @@ struct Mobile {
     Column() {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 14 }) {
-          Stack() { MobileIcon({ name: 'person', color: MobileTheme.blue, iconExtent: 24 }) }
-            .width(48).height(48).borderRadius(24).backgroundColor('#EAF1FF')
+          this.Avatar(this.account.avatar, 54)
           Column({ space: 5 }) {
             Text(this.account.nickname || tr("登录账号")).fontSize(18).fontWeight(700)
               .fontColor(MobileTheme.ink).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-            Text(tr(this.account.userId ? "我的电脑" : "邮箱登录")).fontSize(14)
+            Text(this.account.deviceLabel || tr("登录后查看我的电脑")).fontSize(14).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               .fontColor(MobileTheme.secondary).width('100%')
           }.layoutWeight(1)
           MobileIcon({ name: 'chevron', iconExtent: 16, color: MobileTheme.secondary })
         }.width('100%')
       }.width('100%').padding({ left: 15, right: 15 }).constraintSize({ minHeight: 92 })
         .backgroundColor(Color.White).borderRadius(15).onClick(() => this.navigate('account'))
-      this.ProfileGroup(tr("画面与声音"))
+      this.ProfileGroup(tr("常用设置"))
       Column() {
         Row({ space: 8 }) {
-          this.ProfilePreference(tr("默认画质"), tr("连接远程桌面时使用"))
+          MobileIcon({ name: 'display', iconExtent: 21, color: MobileTheme.secondary })
+          Text(tr("默认画质")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1).margin({ left: 7 })
           Button({ type: ButtonType.Normal }) {
             Row({ space: 5 }) {
               Text(this.defaultQualityTitle(this.state.defaultQuality)).fontSize(13).fontWeight(600).fontColor(MobileTheme.blue)
@@ -816,24 +842,25 @@ struct Mobile {
             }
           }.backgroundColor('#F1F5FF').height(38).constraintSize({ minWidth: 64 }).borderRadius(8)
             .padding({ left: 9, right: 9 }).bindMenu(this.WorkspaceQualityMenu())
-        }.width('100%').constraintSize({ minHeight: 73 })
-        Divider().color(MobileTheme.line).strokeWidth(0.5)
+        }.width('100%').constraintSize({ minHeight: 54 }).padding({ left: 15, right: 15 })
+        Divider().color(MobileTheme.line).width('91%').strokeWidth(0.5)
         Row({ space: 8 }) {
-          this.ProfilePreference(tr("远程声音"), tr("播放远程电脑上的声音"))
+          MobileIcon({ name: 'audio', iconExtent: 21, color: MobileTheme.secondary })
+          Text(tr("远程声音")).fontSize(16).fontColor(MobileTheme.ink).layoutWeight(1).margin({ left: 7 })
           Toggle({ type: ToggleType.Switch, isOn: this.state.playRemoteAudio }).selectedColor(MobileTheme.blue)
             .width(42).height(24).accessibilityText(tr("远程声音"))
             .onChange((value: boolean) => this.controller?.setRemoteAudioDefault(value))
-        }.width('100%').constraintSize({ minHeight: 73 })
-      }.width('100%').padding({ left: 14, right: 14 }).borderRadius(18).backgroundColor(Color.White)
-      this.ProfileGroup(tr("关于与数据"))
+        }.width('100%').constraintSize({ minHeight: 54 }).padding({ left: 15, right: 15 })
+        Divider().color(MobileTheme.line).width('91%').strokeWidth(0.5)
+        this.ProfileEntry('settings', tr("设置"), 'settings', this.state.update ? '!' : '')
+      }.width('100%').borderRadius(14).clip(true).backgroundColor(Color.White)
+      this.ProfileGroup(tr("帮助与通知"))
       Column() {
         this.ProfileEntry('help', tr("体验指南"), 'guide', '')
         Divider().color(MobileTheme.line).width('91%').strokeWidth(0.5)
         this.ProfileEntry('envelope', tr("通知公告"), 'announcements',
           this.state.unread > 0 ? this.state.unread > 99 ? '99+' : String(this.state.unread) : '')
-        Divider().color(MobileTheme.line).width('91%').strokeWidth(0.5)
-        this.ProfileEntry('settings', tr("设置"), 'settings', this.state.update ? '!' : '')
-      }.width('100%').borderRadius(18).clip(true).backgroundColor(Color.White)
+      }.width('100%').borderRadius(14).clip(true).backgroundColor(Color.White)
       Button({ type: ButtonType.Normal }) {
         Row({ space: 6 }) {
           MobileIcon({ name: 'refresh', color: MobileTheme.secondary, iconExtent: 15 })
@@ -940,19 +967,27 @@ struct Mobile {
   @Builder
   Settings() {
     Column() {
-      this.SectionTitle(tr("会话设置"))
-      Column() {
-        Button(this.profileLabel(this.state.recent.find((d: RecentDevice) => d.id === this.state.profileDevice)) + ' ▾',
-          { type: ButtonType.Normal }).width('100%').constraintSize({ minHeight: 44 })
-          .fontSize(16).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent).bindMenu(this.ProfileMenu())
-        if (this.state.profileDevice) {
-          this.Rule()
-          this.SettingsToggle(tr("使用设备专属设置"), this.state.devicePreferencesEnabled, '',
-            (value: boolean) => this.controller?.setDevicePreferencesEnabled(value))
-        }
-      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
-      if (!this.state.profileDevice || this.state.devicePreferencesEnabled) { this.SessionSettings() }
-      if (!this.state.profileDevice) { this.ApplicationSettings() }
+      MobileSegment({ large: true, labels: [tr("会话设置"), tr("应用设置")], selection: this.appSettings ? 1 : 0,
+        changed: (index: number) => {
+          if (index === 0 && this.serverExpanded && !this.saveServer()) return;
+          this.appSettings = index === 1;
+        } })
+      if (this.appSettings) {
+        this.ApplicationSettings()
+      } else {
+        this.SectionTitle(tr("会话设置"))
+        Column() {
+          Button(this.profileLabel(this.state.recent.find((d: RecentDevice) => d.id === this.state.profileDevice)) + ' ▾',
+            { type: ButtonType.Normal }).width('100%').constraintSize({ minHeight: 44 })
+            .fontSize(16).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent).bindMenu(this.ProfileMenu())
+          if (this.state.profileDevice) {
+            this.Rule()
+            this.SettingsToggle(tr("使用设备专属设置"), this.state.devicePreferencesEnabled, '',
+              (value: boolean) => this.controller?.setDevicePreferencesEnabled(value))
+          }
+        }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(14).border({ width: 0.5, color: MobileTheme.line })
+        if (!this.state.profileDevice || this.state.devicePreferencesEnabled) { this.SessionSettings() }
+      }
     }.width('100%')
   }
   @Builder
@@ -971,7 +1006,7 @@ struct Mobile {
           (value: boolean) => this.controller?.setFixedMousePointer(value))
         this.SettingsToggle(tr("游戏模式"), this.state.gameMode, '', (value: boolean) => this.controller?.setGameMode(value))
         this.SettingsToggle(tr("原生触控"), this.state.nativeTouch, '', (value: boolean) => this.controller?.setNativeTouch(value))
-      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(14).border({ width: 0.5, color: MobileTheme.line })
       Column() {
         this.SectionTitle(tr("光标贴边时画面行为"))
       }.width('100%').accessibilityGroup(true).accessibilityDescription(tr("双指滚动远程页面。放大后可用三指拖动画面。"))
@@ -987,7 +1022,7 @@ struct Mobile {
           itemFontSize: LengthMetrics.fp(12), itemSelectedFontSize: LengthMetrics.fp(12),
           itemFontColor: ColorMetrics.resourceColor(MobileTheme.ink), itemSelectedFontColor: ColorMetrics.resourceColor(MobileTheme.ink)
         }).width('100%')
-      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(14).border({ width: 0.5, color: MobileTheme.line })
       this.SectionTitle(tr("画面偏好"))
       Column() {
         Text(tr("偏好模式")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ bottom: 4 })
@@ -999,18 +1034,18 @@ struct Mobile {
         Text(tr("画面采集帧率")).fontSize(14).fontColor(MobileTheme.ink).width('100%').margin({ top: 12, bottom: 4 })
         MobileSegment({ labels: videoFrameRates.map((rate: number) => rate + ' fps'), selection: videoFrameRates.indexOf(this.state.defaultRate),
           changed: (i: number) => this.controller?.setDefaultRate(videoFrameRates[i]) })
-      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+      }.padding(12).width('100%').backgroundColor(Color.White).borderRadius(14).border({ width: 0.5, color: MobileTheme.line })
       this.SectionTitle(tr("屏幕方向"))
       Column() {
         this.SettingsToggle(tr("自动旋转屏幕"), this.state.autoRotate,
           tr("手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。"),
           (value: boolean) => this.controller?.setAutoRotate(value))
       }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(Color.White)
-        .borderRadius(26).border({ width: 0.5, color: MobileTheme.line })
+        .borderRadius(14).border({ width: 0.5, color: MobileTheme.line })
     }.width('100%')
   }
   @Builder
-  ServerField(label: string, value: string, hint: string, type: InputType, changed: (value: string) => void) {
+  InputField(label: string, value: string, hint: string, type: InputType, changed: (value: string) => void) {
     Column({ space: 6 }) {
       Text(label).fontSize(14).fontColor(MobileTheme.ink).width('100%').textAlign(TextAlign.Start)
       TextInput({ text: value, placeholder: hint }).type(type).fontSize(17).height(48).width('100%')
@@ -1021,8 +1056,10 @@ struct Mobile {
   @Builder
   ServerSettings() {
     Column() {
-      this.SettingsToggle(tr("强制中继连接"), this.state.forceRelay, '',
-        (value: boolean) => this.controller?.setForceRelay(value))
+      Column() {
+        this.SettingsToggle(tr("强制中继连接"), this.state.forceRelay, '',
+          (value: boolean) => this.controller?.setForceRelay(value))
+      }.width('100%').padding({ left: 16, right: 16, top: 4, bottom: 4 })
       this.Rule()
       this.SettingsRowButton({
         label: tr("设置连接服务"), detail: !this.codeEnabled ? tr("未启用设备码") : this.customServer ? tr("自定义") : tr("千里目"), expanded: this.serverExpanded,
@@ -1053,9 +1090,9 @@ struct Mobile {
           }
           Column({ space: 12 }) {
             if (this.codeEnabled && this.customServer) {
-              this.ServerField(tr("服务器地址"), this.editingServer, 'server.example.com', InputType.Normal,
+              this.InputField(tr("服务器地址"), this.editingServer, 'server.example.com', InputType.Normal,
                 (value: string) => this.editingServer = value)
-              this.ServerField(tr("服务器端口"), this.editingPort, '9099', InputType.Number,
+              this.InputField(tr("服务器端口"), this.editingPort, '9099', InputType.Number,
                 (value: string) => this.editingPort = value)
             }
             Row({ space: 12 }) {
@@ -1063,7 +1100,7 @@ struct Mobile {
               Toggle({ type: ToggleType.Switch, isOn: this.proxyRemoteSession })
                 .onChange((value: boolean) => { this.proxyRemoteSession = value; }).accessibilityText(tr("远控数据也使用代理"))
             }.width('100%')
-            this.ServerField(tr("网络代理"), this.editingProxy, 'proxy:8080', InputType.Normal,
+            this.InputField(tr("网络代理"), this.editingProxy, 'proxy:8080', InputType.Normal,
               (value: string) => this.editingProxy = value)
           }.width('100%')
           Text(tr("留空时直接连接。")).fontSize(13).fontColor(MobileTheme.secondary)
@@ -1072,17 +1109,19 @@ struct Mobile {
         this.Rule()
         this.Action(tr("完成"), () => { this.saveServer(); })
       }
-    }.width('100%').backgroundColor(Color.White).borderRadius(26).clip(true)
-      .border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
+    }.width('100%').backgroundColor(Color.White).borderRadius(14).clip(true)
+      .border({ width: 0.5, color: MobileTheme.line })
   }
   @Builder
   ApplicationSettings() {
     Column() {
+      this.SectionTitle(tr("画面设置"))
       Column() {
         this.SettingsToggle(tr("切换应用时进入画中画"), this.state.autoPictureInPicture, '',
           (value: boolean) => this.controller?.setAutoPictureInPicture(value))
       }.padding({ left: 16, right: 16, top: 4, bottom: 4 }).width('100%').backgroundColor(Color.White)
-        .borderRadius(26).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
+        .borderRadius(14).border({ width: 0.5, color: MobileTheme.line })
+      this.SectionTitle(tr("设置连接服务"))
       this.ServerSettings()
       Text(this.state.identity ? tr("本机设备码  {0}", [String(workspaceFormattedId(this.state.identity))]) : this.state.signalText).fontSize(12).fontColor(MobileTheme.secondary)
         .textAlign(TextAlign.Center).padding({ left: 16, right: 16, top: 12 }).width('100%').copyOption(CopyOptions.LocalDevice)
@@ -1097,7 +1136,7 @@ struct Mobile {
         }
         this.Rule()
         this.SettingRow(tr("复制配对信息"), '', () => this.controller?.pairingInfo(true))
-      }.width('100%').backgroundColor(Color.White).borderRadius(26).clip(true).border({ width: 0.5, color: MobileTheme.line })
+      }.width('100%').backgroundColor(Color.White).borderRadius(14).clip(true).border({ width: 0.5, color: MobileTheme.line })
       Text(tr("将配对信息添加到被控端的可信设备列表，并核对指纹。"))
         .fontSize(12).fontColor(MobileTheme.secondary).width('100%').padding({ left: 16, right: 16, top: 8, bottom: 12 })
       this.SectionTitle(tr("隐私"))
@@ -1109,9 +1148,9 @@ struct Mobile {
         Button({ type: ButtonType.Normal }) { Text(tr("清除预览图")).fontSize(16).fontColor(MobileTheme.red).width('100%').textAlign(TextAlign.Start) }
           .height(48).width('100%').padding({ left: 16 }).backgroundColor(Color.White)
           .onClick(() => this.state.modal = 'clearPreviews')
-      }.width('100%').backgroundColor(Color.White).borderRadius(26).clip(true).border({ width: 0.5, color: MobileTheme.line })
+      }.width('100%').backgroundColor(Color.White).borderRadius(14).clip(true).border({ width: 0.5, color: MobileTheme.line })
       Column() { this.SettingRow(tr("关于"), this.state.update ? tr("新版本 ●") : '', () => this.navigate('about')) }
-        .width('100%').backgroundColor(Color.White).borderRadius(26).clip(true).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
+        .width('100%').backgroundColor(Color.White).borderRadius(14).clip(true).border({ width: 0.5, color: MobileTheme.line }).margin({ top: 28 })
     }.width('100%')
   }
   @Builder
@@ -1187,20 +1226,23 @@ struct Mobile {
     this.controller?.platform.openLink(accountOrigin + path);
   }
   private resendCaption(): string {
-    if (this.account.loading === 'sending') return tr("正在连接…");
+    if (this.account.loading === 'sending' || this.account.loading === 'sendingPasswordCode') return tr("正在连接…");
+    if (this.account.editor === 'password') return this.account.passwordResend > 0 ?
+      String(this.account.passwordResend) + ' s' : tr(this.account.passwordRemaining ? '重新发送' : '获取验证码');
     if (this.account.resend > 0) return String(this.account.resend) + ' s';
     return tr(this.account.remaining ? '重新发送' : '获取验证码');
   }
-  private mailTime(): string {
-    return String(Math.floor(this.account.remaining / 60)).padStart(2, '0') + ':' +
-      String(this.account.remaining % 60).padStart(2, '0');
+  private mailTime(remaining: number): string {
+    return String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0');
   }
   @Builder
   AccountReminder() {
-    if (this.account.message) {
+    if (this.account.message === '密码已重置，请使用新密码登录。') {
+      Text(tr("密码已重置，请使用新密码登录。")).fontSize(14).lineHeight(21).fontColor(MobileTheme.green).width('100%')
+    } else if (this.account.message) {
       Text(tr(this.account.message)).fontSize(14).lineHeight(21).fontColor('#B62920').width('100%')
-    } else if (this.account.remaining > 0) {
-      Text(tr("有效时间") + '  ' + this.mailTime()).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+    } else if (this.account.usingCode && this.account.remaining > 0) {
+      Text(tr("有效时间") + '  ' + this.mailTime(this.account.remaining)).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
     }
   }
   @Builder
@@ -1225,15 +1267,70 @@ struct Mobile {
         .onClick(() => this.openAccountSite('/privacy/'))
     }.width('100%')
   }
+  private async requestCode(changing: boolean): Promise<void> {
+    const client = this.controller?.account;
+    if (!client) return;
+    this.getUIContext().getFocusController().clearFocus();
+    if (changing) await client.requestPasswordCode();
+    else await client.sendCode();
+    if (this.state.page !== 'account' || !this.account.usingCode || this.account.loading ||
+      this.account.message || changing !== (this.account.editor === 'password')) return;
+    if (changing ? this.account.passwordRemaining > 0 : this.account.remaining > 0) {
+      this.getUIContext().getFocusController().requestFocus('accountCode');
+    }
+  }
+  @Builder
+  CodeInput(changing: boolean) {
+    Row({ space: 10 }) {
+      TextInput({ text: this.account.code, placeholder: tr("6 位验证码") })
+        .type(InputType.Password).showPasswordIcon(false).enableAutoFill(false)
+        .fontSize(16).fontColor(MobileTheme.ink).placeholderColor(MobileTheme.secondary)
+        .height(52).layoutWeight(1).backgroundColor(Color.White).borderRadius(10)
+        .border({ width: 1, color: '#C3D4EB' }).accessibilityText(tr("邮箱验证码"))
+        .id('accountCode').enabled(!changing || !this.account.waitingForLoginCode)
+        .enterKeyType(changing || this.account.recovering ? EnterKeyType.Next : EnterKeyType.Go)
+        .onChange((value: string) => {
+          const code = this.controller?.account.editCode(value);
+          if ((changing || this.account.recovering) && code?.length === 6 && !this.account.message) {
+            this.getUIContext().getFocusController().requestFocus('accountNew');
+          }
+        })
+        .onSubmit(() => {
+          if (changing || this.account.recovering) this.getUIContext().getFocusController().requestFocus('accountNew');
+          else this.controller?.account.signIn();
+        })
+      Button({ type: ButtonType.Normal }) {
+        Text(this.resendCaption()).fontWeight(600).fontSize(14).minFontSize(11).maxFontSize(14)
+          .maxLines(2).textAlign(TextAlign.Center).fontColor(MobileTheme.blue)
+      }.enabled(changing ? !this.account.passwordResend : !this.account.resend)
+        .width('38%').height(52).padding(6).backgroundColor('#E7EFFF').borderRadius(10)
+        .onClick(() => this.requestCode(changing))
+    }.width('100%')
+  }
+  @Builder
+  Credential(title: string, value: string, field: string, next: string, change: (text: string) => void) {
+    TextInput({ text: value, placeholder: title }).id(field).type(InputType.Password).showPasswordIcon(true).enableAutoFill(false)
+      .fontSize(16).fontColor(MobileTheme.ink).placeholderColor(MobileTheme.secondary)
+      .height(52).width('100%').backgroundColor(Color.White).borderRadius(10)
+      .border({ width: 1, color: '#C3D4EB' }).accessibilityText(title).onChange(change)
+      .enterKeyType(next ? EnterKeyType.Next : EnterKeyType.Go)
+      .onSubmit(() => {
+        if (next) this.getUIContext().getFocusController().requestFocus(next);
+        else if (field === 'accountLogin') this.controller?.account.signIn(this.account.password);
+        else if (this.account.recovering) this.controller?.account.resetPassword();
+        else if (!this.account.usingCode || !this.account.waitingForLoginCode) this.controller?.account.changePassword();
+      })
+  }
   @Builder
   MailForm() {
-    Column({ space: 14 }) {
-      Row({ space: 13 }) {
-        Image($r('app.media.mobile_brand')).width(40).height(40).borderRadius(10).accessibilityLevel('no')
-        Text(tr("邮箱登录")).fontSize(24).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
-      }.width('100%').margin({ top: 6 })
-      Text(tr("首次登录自动注册。登录后可以查看我的电脑，使用设备码连接无需登录。")).width('100%')
-        .fontSize(14).lineHeight(23).fontColor(MobileTheme.secondary).margin({ bottom: 8 })
+    Column({ space: 18 }) {
+      if (this.account.recovering) {
+        Text(tr("使用已绑定邮箱的验证码重置密码，所有设备和网页将退出登录。"))
+          .fontSize(14).lineHeight(21).fontColor(MobileTheme.secondary).width('100%')
+      } else {
+        MobileSegment({ large: true, labels: [tr("密码登录"), tr("验证码登录")], selection: this.account.usingCode ? 1 : 0,
+          changed: (index: number) => this.controller?.account.useCode(index === 1) })
+      }
       Column({ space: 8 }) {
         Text(tr("邮箱地址")).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
         TextInput({ text: this.account.email, placeholder: tr("邮箱地址或 QQ 号") })
@@ -1241,55 +1338,302 @@ struct Mobile {
           .height(52).width('100%').backgroundColor(Color.White).borderRadius(10)
           .border({ width: 1, color: '#C3D4EB' }).enterKeyType(EnterKeyType.Next)
           .accessibilityText(tr("邮箱地址")).onChange((email: string) => this.controller?.account.editEmail(email))
+          .onSubmit(() => this.getUIContext().getFocusController().requestFocus(this.account.usingCode ? 'accountCode' : 'accountLogin'))
       }.width('100%')
       Column({ space: 8 }) {
-        Text(tr("邮箱验证码")).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
-        Row({ space: 10 }) {
-          TextInput({ text: this.account.code, placeholder: tr("6 位验证码") })
-            .type(InputType.Password).showPasswordIcon(false).enableAutoFill(false)
-            .fontSize(16).fontColor(MobileTheme.ink).placeholderColor(MobileTheme.secondary)
-            .height(52).layoutWeight(1).backgroundColor(Color.White).borderRadius(10)
-            .border({ width: 1, color: '#C3D4EB' }).accessibilityText(tr("邮箱验证码"))
-            .onChange((value: string) => { this.controller?.account.editCode(value); })
-            .onSubmit(() => this.controller?.account.signIn())
-          Button({ type: ButtonType.Normal }) {
-            Text(this.resendCaption()).fontWeight(600).fontSize(14).minFontSize(11).maxFontSize(14)
-              .maxLines(2).textAlign(TextAlign.Center)
-              .fontColor(this.account.resend ? MobileTheme.secondary : MobileTheme.blue)
-          }.enabled(!this.account.resend).width('36%').height(52).padding(6).backgroundColor('#E7EFFF')
-            .borderRadius(10).onClick(() => this.controller?.account.sendCode())
-        }.width('100%')
-        this.AccountReminder()
+        Text(tr(this.account.usingCode ? "邮箱验证码" : "账号密码")).fontSize(14).fontWeight(600)
+          .fontColor(MobileTheme.ink).width('100%')
+        if (this.account.usingCode) {
+          this.CodeInput(false)
+          if (!this.account.recovering) {
+            Text(tr("首次登录自动注册。")).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+          } else if (this.account.remaining && !this.account.message) {
+            Text(tr("如果邮箱已绑定账号，请在 5 分钟内输入重置验证码。"))
+              .fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+          }
+        } else {
+          this.Credential(tr("账号密码"), this.account.password, 'accountLogin', '', (value: string) => this.account.password = value)
+        }
+        if (!this.account.recovering || !this.account.message) { this.AccountReminder() }
       }.width('100%')
-      if (this.viewWidth <= 365 || (currentLanguage() !== 0 && currentLanguage() !== 3)) {
-        Column() {
-          this.AccountAgreement()
-          this.PolicyLinks()
-         }.width('100%').alignItems(HorizontalAlign.Start)
+      if (this.account.recovering) {
+        this.NewPasswordFields()
+        if (this.account.message) { this.AccountReminder() }
+      } else if (this.account.usingCode) {
+        if (this.viewWidth <= 365 || (currentLanguage() !== 0 && currentLanguage() !== 3)) {
+          Column() {
+            this.AccountAgreement()
+            this.PolicyLinks()
+          }.width('100%').alignItems(HorizontalAlign.Start)
+        } else {
+          Row({ space: 12 }) {
+            this.AccountAgreement()
+            Column() { this.PolicyLinks() }.layoutWeight(1)
+          }.width('100%')
+        }
+      }
+      if (this.account.recovering) {
+        MobilePrimaryButton({ label: this.account.loading === 'resettingPassword' ? tr("正在加载…") : tr("重置密码") +
+          (this.account.resetRetry ? ' · ' + String(this.account.resetRetry) + ' s' : ''),
+          available: !this.account.loading && !this.account.resetRetry, buttonHeight: 52,
+          action: () => this.controller?.account.resetPassword() })
       } else {
+        MobilePrimaryButton({ label: tr(this.account.loading === 'verifying' || this.account.loading === 'passwordLogin' ?
+          "正在确认登录…" : this.account.usingCode ? "登录 / 注册" : "登录"),
+          available: !this.account.loading && !this.account.limited, buttonHeight: 52,
+          action: () => this.controller?.account.signIn(this.account.usingCode ? undefined : this.account.password) })
+      }
+      if (!this.account.usingCode) {
         Row({ space: 12 }) {
-          this.AccountAgreement()
-          Column() { this.PolicyLinks() }.layoutWeight(1)
+          Button({ type: ButtonType.Normal }) {
+            Text(tr("验证码注册")).fontSize(14).fontColor(MobileTheme.blue).width('100%').textAlign(TextAlign.Start)
+          }.layoutWeight(1).padding(0).constraintSize({ minHeight: 44 }).backgroundColor(Color.Transparent)
+            .onClick(() => this.controller?.account.useCode(true))
+          Button({ type: ButtonType.Normal }) {
+            Text(tr("忘记密码？")).fontSize(14).fontColor(MobileTheme.blue).width('100%').textAlign(TextAlign.End)
+          }.layoutWeight(1).padding(0).constraintSize({ minHeight: 44 }).backgroundColor(Color.Transparent)
+            .onClick(() => this.controller?.account.useCode(true, true))
         }.width('100%')
       }
-      MobilePrimaryButton({ label: tr(this.account.loading === 'verifying' ? "正在确认登录…" : "登录 / 注册"),
-        available: !this.account.loading && !this.account.limited, buttonHeight: 52,
-        action: () => this.controller?.account.signIn() })
     }.width('100%').enabled(!this.account.loading).constraintSize({ maxWidth: 540 })
+  }
+
+  private avatarColor(value: string): string {
+    switch (value) {
+      case 'avatar-2': return '#168052';
+      case 'avatar-3': return '#C36A07';
+      case 'avatar-4': return '#7553BE';
+      case 'avatar-5': return '#008699';
+      case 'avatar-6': return '#C7477A';
+      default: return MobileTheme.blue;
+    }
+  }
+  @Builder
+  Avatar(value: string, size: number) {
+    if (value.startsWith('/9j/')) {
+      Image('data:image/jpeg;base64,' + value).width(size).height(size).borderRadius(size / 2)
+        .objectFit(ImageFit.Cover).accessibilityLevel('no')
+    } else {
+      Stack() {
+        MobileIcon({ name: value || 'person', color: this.avatarColor(value), iconExtent: size * 0.55 })
+      }.width(size).height(size).borderRadius(size / 2).backgroundColor('#1A' + this.avatarColor(value).slice(1))
+    }
+  }
+
+  // 使用系统选择器读取单张图片，只上传重新裁剪、编码后的 96 像素头像。
+  private async chooseAvatar(): Promise<void> {
+    if (this.selectingAvatar || this.account.editor !== 'profile' || this.account.loading) return;
+    const owner = this.account.userId;
+    const step = ++this.photoRequest;
+    this.selectingAvatar = true;
+    let file: fs.File | undefined;
+    let source: image.ImageSource | undefined;
+    let pixel: image.PixelMap | undefined;
+    let packer: image.ImagePacker | undefined;
+    try {
+      const picker = new photoAccessHelper.PhotoViewPicker();
+      const result = await picker.select({ MIMEType: photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE, maxSelectNumber: 1 });
+      if (step !== this.photoRequest || !result.photoUris.length || this.account.userId !== owner) return;
+      file = fs.openSync(result.photoUris[0], fs.OpenMode.READ_ONLY);
+      source = image.createImageSource(file.fd);
+      const size = (await source.getImageInfo()).size;
+      const factor = 96 / Math.min(size.width, size.height);
+      const width = Math.ceil(factor * size.width);
+      const height = Math.ceil(factor * size.height);
+      if (Math.max(width, height) > 4096 || size.width * size.height > 100000000) throw new Error('图片过大');
+      pixel = await source.createPixelMap({ editable: true, desiredSize: { width: width, height: height } });
+      await pixel.crop({ x: Math.floor((width - 96) / 2), y: Math.floor((height - 96) / 2), size: { width: 96, height: 96 } });
+      packer = image.createImagePacker();
+      const bytes = await packer.packToData(pixel, { format: 'image/jpeg', quality: 80 });
+      if (bytes.byteLength > 12000) throw new Error('图片过大');
+      if (step === this.photoRequest && this.account.editor === 'profile' && this.account.userId === owner) {
+        this.account.draftAvatar = new util.Base64Helper().encodeToStringSync(new Uint8Array(bytes));
+        this.account.message = '';
+      }
+    } catch {
+      if (step === this.photoRequest && this.account.editor === 'profile' && this.account.userId === owner) {
+        this.account.message = '无法读取图片，请重新选择。';
+      }
+    } finally {
+      if (step === this.photoRequest) this.selectingAvatar = false;
+      if (packer) packer.release();
+      if (pixel) pixel.release();
+      if (source) source.release();
+      if (file) fs.closeSync(file);
+    }
+  }
+  private profileChanged(): boolean {
+    return this.account.draftName.trim() !== this.account.nickname ||
+      this.account.draftDevice.trim() !== this.account.deviceLabel || this.account.draftAvatar !== this.account.avatar;
+  }
+  @Builder
+  ProfileName(label: string, value: string, device: boolean) {
+    Column({ space: 6 }) {
+      Row() {
+        Text(label).fontSize(14).fontColor(MobileTheme.ink).layoutWeight(1)
+        Text(String(Array.from(value.trim()).length) + ' / 24').fontSize(13)
+          .fontColor(Array.from(value.trim()).length > 24 ? MobileTheme.red : MobileTheme.secondary)
+      }.width('100%')
+      TextInput({ text: value, placeholder: label }).id(device ? 'accountDevice' : 'accountNickname')
+        .fontSize(17).height(48).width('100%').padding({ left: 14, right: 14 }).borderRadius(12)
+        .backgroundColor(MobileTheme.background).accessibilityText(label)
+        .onChange((text: string) => {
+          if (device) this.account.draftDevice = text;
+          else this.account.draftName = text;
+        })
+        .enterKeyType(device ? EnterKeyType.Go : EnterKeyType.Next)
+        .onSubmit(() => {
+          if (!device) this.getUIContext().getFocusController().requestFocus('accountDevice');
+          else if (!this.account.profileConflict && !this.selectingAvatar && this.profileChanged()) this.controller?.account.saveProfile();
+        })
+    }.width('100%')
+  }
+  @Builder
+  ProfileEditor() {
+    Row({ space: 18 }) {
+      this.Avatar(this.account.draftAvatar, 72)
+      Button(tr("选择图片"), { type: ButtonType.Normal }).height(44)
+        .fontSize(15).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent)
+        .onClick(() => this.chooseAvatar())
+      if (this.selectingAvatar) { LoadingProgress().width(22).height(22) }
+    }.width('100%')
+    Flex({ wrap: FlexWrap.Wrap }) {
+      ForEach([1, 2, 3, 4, 5, 6], (index: number) => {
+        Button({ type: ButtonType.Circle }) {
+          this.Avatar('avatar-' + index, 38)
+        }.height(44).width(44).padding(0).margin({ right: 4, bottom: 4 }).backgroundColor(Color.Transparent)
+          .border({ width: 2, color: this.account.draftAvatar === 'avatar-' + index ? MobileTheme.blue : Color.Transparent })
+          .accessibilityText(tr("更换头像") + ' ' + index).accessibilitySelected(this.account.draftAvatar === 'avatar-' + index)
+          .onClick(() => { this.account.draftAvatar = 'avatar-' + index; this.account.message = ''; })
+      }, (index: number) => String(index))
+    }.width('100%')
+    Column({ space: 16 }) {
+      this.ProfileName(tr("昵称"), this.account.draftName, false)
+      this.ProfileName(tr("设备名称"), this.account.draftDevice, true)
+    }.padding(16).backgroundColor(Color.White).width('100%').borderRadius(14)
+  }
+  @Builder
+  PasswordEditor() {
+    if (this.account.passwordSet) {
+      MobileSegment({ large: true, labels: [tr("当前密码"), tr("邮箱验证码")], selection: this.account.usingCode ? 1 : 0,
+        changed: (index: number) => this.controller?.account.useCode(index === 1) })
+    }
+    if (this.account.usingCode) {
+      this.CodeInput(true)
+      if (this.account.waitingForLoginCode) {
+        Text(tr("请等倒计时结束后获取新验证码，登录验证码不能用于改密。"))
+          .fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+      } else if (this.account.passwordRemaining > 0) {
+        Text(tr("有效时间") + '  ' + this.mailTime(this.account.passwordRemaining)).fontSize(13)
+          .fontColor(MobileTheme.secondary).width('100%')
+      }
+    } else {
+      this.Credential(tr("当前密码"), this.account.password, 'accountCurrent', 'accountNew',
+        (value: string) => this.account.password = value)
+    }
+    this.NewPasswordFields()
+  }
+  @Builder
+  NewPasswordFields() {
+    Column({ space: 8 }) {
+      Text(tr("新密码")).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
+      this.Credential(tr("新密码"), this.account.newPassword, 'accountNew', 'accountConfirmation',
+        (value: string) => this.account.newPassword = value)
+    }.width('100%')
+    Column({ space: 8 }) {
+      Text(tr("确认新密码")).fontSize(14).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
+      this.Credential(tr("确认新密码"), this.account.confirmation, 'accountConfirmation', '',
+        (value: string) => this.account.confirmation = value)
+    }.width('100%')
+    Text(tr("密码需为 8 至 64 个字符。") + (this.account.recovering ? '' : ' ' + tr("保存后其他设备将退出登录。"))).width('100%')
+      .fontSize(13).lineHeight(20).fontColor(MobileTheme.secondary)
+  }
+  @Builder
+  AccountEditor() {
+    Column({ space: 16 }) {
+      if (this.account.editor === 'profile') {
+        Column({ space: 16 }) { this.ProfileEditor() }.width('100%').enabled(!this.account.profileConflict)
+      }
+      else { this.PasswordEditor() }
+      this.AccountReminder()
+      MobilePrimaryButton({ label: this.account.profileConflict ? tr("刷新") : tr("保存"),
+        available: !this.account.limited && !this.account.loading &&
+        !this.selectingAvatar && (this.account.editor === 'profile' ? this.account.profileConflict || this.profileChanged() :
+          !this.account.usingCode || !this.account.waitingForLoginCode),
+        action: () => {
+          if (this.account.profileConflict) this.controller?.account.reloadProfile();
+          else if (this.account.editor === 'profile') this.controller?.account.saveProfile();
+          else this.controller?.account.changePassword();
+        } })
+    }.width('100%').constraintSize({ maxWidth: 540 }).enabled(!this.account.loading && !this.selectingAvatar)
+  }
+  private sessionActivity(item: LoginSession): string {
+    const date = new Date(item.seenAt);
+    return tr("最近活动") + '  ' + date.toLocaleDateString() + ' ' +
+      String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+  }
+  @Builder
+  LoginDevices() {
+    Column({ space: 12 }) {
+      Row({ space: 8 }) {
+        if (this.account.loading) {
+          LoadingProgress().width(18).height(18).color(MobileTheme.blue)
+          Text(tr("正在加载…")).fontSize(14).fontColor(MobileTheme.secondary)
+        }
+        Blank()
+        Button(tr("刷新"), { type: ButtonType.Normal }).height(44).fontSize(15).fontColor(MobileTheme.blue)
+          .backgroundColor(Color.Transparent).enabled(!this.account.loading && !this.account.limited)
+          .onClick(() => this.controller?.account.refreshSessions())
+      }.width('100%')
+      if (this.account.message === '已退出该设备上的账号。') {
+        Text(tr("已退出该设备上的账号。")).fontSize(14).fontColor(MobileTheme.green).width('100%')
+      } else { this.AccountReminder() }
+      ForEach(this.account.sessions, (item: LoginSession) => {
+        Column({ space: 8 }) {
+          Row({ space: 12 }) {
+            Column({ space: 4 }) {
+              Text(item.label).fontSize(17).fontWeight(600).fontColor(MobileTheme.ink).width('100%')
+              Text(sessionPlatform(item.platform)).fontSize(14).fontColor(MobileTheme.secondary).width('100%')
+            }.layoutWeight(1)
+            if (item.current) {
+              Text(tr("当前设备")).fontSize(13).fontWeight(600).fontColor(MobileTheme.blue)
+                .padding({ left: 10, right: 10, top: 6, bottom: 6 }).backgroundColor('#EAF1FF').borderRadius(8)
+                .constraintSize({ maxWidth: '48%' })
+            } else {
+              Button(tr("退出登录"), { type: ButtonType.Normal }).height(44).fontSize(14).fontColor(MobileTheme.red)
+                .constraintSize({ maxWidth: '48%' }).backgroundColor(Color.Transparent).accessibilityDescription(item.label)
+                .enabled(!this.account.loading && !this.account.limited).onClick(() => this.controller?.account.selectSession(item))
+            }
+          }.width('100%')
+          Text(this.sessionActivity(item)).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+        }.width('100%').padding(16).backgroundColor(Color.White).borderRadius(14)
+      }, (item: LoginSession) => item.id + item.seenAt + item.platform + item.label)
+    }.width('100%').constraintSize({ maxWidth: 540 })
   }
   @Builder
   AccountDetail() {
     Column({ space: 14 }) {
-      Row({ space: 14 }) {
-        Stack() { MobileIcon({ name: 'person', iconExtent: 24, color: MobileTheme.blue }) }
-          .width(48).height(48).backgroundColor('#E7EFFF').borderRadius(24)
-        Column({ space: 6 }) {
-          Text(this.account.nickname).fontSize(19).fontWeight(700).fontColor(MobileTheme.ink).width('100%')
-          Text('ID  ' + this.account.userId).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
-        }.layoutWeight(1)
-      }.width('100%').padding({ top: 10 })
-      Text(tr("已登录千里目。账号登录不会授予远程控制权限。")).fontSize(14).lineHeight(22)
-        .fontColor(MobileTheme.secondary).width('100%')
+      Column() {
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: 14 }) {
+            this.Avatar(this.account.avatar, 52)
+            Column({ space: 4 }) {
+              Text(this.account.nickname).fontSize(19).fontWeight(700).fontColor(MobileTheme.ink).width('100%')
+              Text('ID  ' + this.account.userId).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+              Text(this.account.deviceLabel).fontSize(13).fontColor(MobileTheme.secondary).width('100%')
+            }.layoutWeight(1)
+            MobileIcon({ name: 'pen', iconExtent: 20, color: MobileTheme.blue })
+          }.width('100%')
+        }.width('100%').padding(16).backgroundColor(Color.White).accessibilityDescription(tr("编辑资料"))
+          .onClick(() => this.controller?.account.edit('profile'))
+        this.Rule()
+        this.SettingRow(tr(this.account.passwordSet ? "修改密码" : "设置密码"), '', () => this.controller?.account.edit('password'))
+        this.Rule()
+        this.SettingRow(tr("登录设备"), '', () => this.controller?.account.edit('sessions'))
+      }.width('100%').clip(true).borderRadius(14).backgroundColor(Color.White).enabled(!this.account.loading)
+      if (this.account.saved) {
+        Text(tr(this.account.saved === 'password' ? "密码已更新" : "资料已保存")).fontSize(14).fontColor(MobileTheme.green).width('100%')
+      }
       this.AccountReminder()
       Row() {
         Text(tr("我的电脑")).fontSize(18).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
@@ -1328,13 +1672,15 @@ struct Mobile {
         .fontSize(15).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent)
         .onClick(() => this.openAccountSite('/account/#devices'))
       Button(tr("退出登录"), { type: ButtonType.Normal }).fontSize(16).fontColor('#B62920').borderRadius(12)
-        .height(50).width('100%').backgroundColor(Color.White).onClick(() => this.controller?.account.signOut())
+        .height(50).width('100%').backgroundColor(Color.White).onClick(() => this.state.modal = 'signOut')
     }.width('100%').constraintSize({ maxWidth: 540 })
   }
   @Builder
   Content() {
     if (this.state.page === 'account') {
-      if (this.account.userId) { this.AccountDetail() } else { this.MailForm() }
+      if (this.account.editor === 'sessions') { this.LoginDevices() }
+      else if (this.account.editor) { this.AccountEditor() }
+      else if (this.account.userId) { this.AccountDetail() } else { this.MailForm() }
     }
     else if (this.state.page === 'settings') { this.Settings() }
     else if (this.state.page === 'privacy') { this.Privacy() }
@@ -1534,8 +1880,29 @@ struct Mobile {
     }.width('100%').enabled(this.state.disconnectLockRequest === 0)
   }
   @Builder
+  SessionExitDialog(item: LoginSession) {
+    Column({ space: 10 }) {
+      Text(tr("确认退出登录？")).fontSize(20).fontWeight(600).fontColor(MobileTheme.ink).textAlign(TextAlign.Center)
+      Text(item.label + ' · ' + sessionPlatform(item.platform)).fontSize(16).fontWeight(600).fontColor(MobileTheme.ink)
+        .textAlign(TextAlign.Center)
+      Text(this.sessionActivity(item)).fontSize(13).fontColor(MobileTheme.secondary).textAlign(TextAlign.Center)
+      Text(tr("仅退出这台设备的账号，保留设备登记和正在进行的远控。")).fontSize(14).lineHeight(21)
+        .fontColor(MobileTheme.secondary).textAlign(TextAlign.Center)
+    }.padding(24).width('100%')
+    this.Rule()
+    Row() {
+      Button(tr("取消"), { type: ButtonType.Normal }).fontSize(16).fontColor(MobileTheme.blue).height(50).layoutWeight(1)
+        .backgroundColor(Color.White).onClick(() => this.controller?.account.selectSession())
+      Divider().vertical(true).height(50).strokeWidth(0.5).color(MobileTheme.line)
+      Button(tr("退出登录"), { type: ButtonType.Normal }).fontSize(16).fontWeight(600).fontColor(MobileTheme.red)
+        .height(50).layoutWeight(1).backgroundColor(Color.White).onClick(() => this.controller?.account.confirmSessionExit())
+    }.width('100%')
+  }
+  @Builder
   DialogBody() {
-    if (this.state.modal === 'connecting') {
+    if (!this.state.modal && this.account.pendingSession) {
+      this.SessionExitDialog(this.account.pendingSession)
+    } else if (this.state.modal === 'connecting') {
       Column({ space: 14 }) {
         LoadingProgress().width(34).height(34).color(MobileTheme.blue)
         Text(tr("正在连接")).fontSize(20).fontWeight(600).fontColor(MobileTheme.ink)
@@ -1635,6 +2002,7 @@ struct Mobile {
     } else {
       Column({ space: 12 }) {
         Text(this.state.modal === 'enableDeviceCode' ? tr("联网获取设备码") :
+          this.state.modal === 'signOut' ? tr("确认退出登录？") :
           this.state.modal === 'setupService' ? tr("设置连接服务") :
           this.state.modal === 'clearHistory' ? tr("清空记录") :
           this.state.modal === 'workspaceHelp' ? tr("使用帮助") :
@@ -1643,6 +2011,7 @@ struct Mobile {
           this.state.modal === 'revoke' ? tr("撤回联网授权？") : this.state.modal === 'previews' ? tr("保存远程画面预览？") : this.state.modal === 'clearPreviews' ? tr("清除预览图？") : this.state.modal === 'deleteAnnouncement' ? tr("删除公告？") : tr("删除记录？"))
           .fontSize(20).fontWeight(600).fontColor(MobileTheme.ink).textAlign(TextAlign.Center).width('100%')
         Text(this.state.modal === 'enableDeviceCode' ? tr("启用后将连接千里目服务。连接电脑仍需对方的访问密码。") :
+          this.state.modal === 'signOut' ? this.account.nickname :
           this.state.modal === 'setupService' ? tr("请先配置可信的连接服务，再启用设备码。") :
           this.state.modal === 'clearHistory' ? tr("清空此服务器的连接记录？设备、分组和已保存的设置会保留。") :
           this.state.modal === 'workspaceHelp' ? tr("在电脑上打开千里目，然后在这里输入电脑的 9 位设备码和访问密码。") :
@@ -1665,6 +2034,7 @@ struct Mobile {
             .backgroundColor(Color.White).onClick(() => this.dismissModal())
           Divider().vertical(true).height(50).strokeWidth(0.5).color(MobileTheme.line)
           Button(this.state.modal === 'enableDeviceCode' ? tr("启用设备码") : this.state.modal === 'setupService' ? tr("设置连接服务") :
+            this.state.modal === 'signOut' ? tr("退出登录") :
             this.state.modal === 'previews' ? tr("开启") : this.state.modal === 'revoke' ? tr("撤回授权") : (this.state.modal === 'clearPreviews' || this.state.modal === 'clearHistory') ? tr("清除") : tr("删除"), { type: ButtonType.Normal })
             .fontSize(16).fontWeight(600).fontColor(this.state.modal === 'enableDeviceCode' || this.state.modal === 'setupService' || this.state.modal === 'previews' ? MobileTheme.blue : MobileTheme.red).height(50).layoutWeight(1)
             .backgroundColor(Color.White).onClick(() => this.confirmModal())
@@ -1714,7 +2084,7 @@ struct Mobile {
           }
         }.width('100%').height('100%').transition(TransitionEffect.asymmetric(TransitionEffect.move(TransitionEdge.END), TransitionEffect.move(TransitionEdge.END)).animation({ duration: 200 }))
       }
-      if (this.state.modal) { this.Modal() }
+      if (this.state.modal || this.account.pendingSession) { this.Modal() }
     }.width('100%').height('100%').backgroundColor(MobileTheme.background)
       .onAreaChange((_old: Area, next: Area) => { this.viewWidth = Number(next.width); this.viewHeight = Number(next.height); })
   }

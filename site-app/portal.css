@@ -115,7 +115,11 @@ body:has(#login:not([hidden])) footer {margin-top:0}
 #wechat-note,#login-intent,.delivery-tips {margin-top:16px;padding:12px 14px;border-radius:8px;background:#edf3ff;color:#244880;font-size:.92rem;line-height:1.65}
 #login-intent {padding-bottom:3px;border-left:3px solid var(--blue)}
 #login-intent button {min-height:42px;font-weight:600}
-#login-form {margin-top:26px}
+#login-form {margin-top:20px}
+#login-methods {display:flex;gap:26px;border-bottom:1px solid var(--line)}
+#login-methods button {min-height:44px;border-bottom:3px solid transparent;margin-bottom:-1px;color:var(--muted)}
+#login-methods [aria-pressed=true] {color:var(--dark);font-weight:650;border-color:var(--blue)}
+#login-methods button:hover {color:var(--blue)}
 #wechat-note:not(:empty)+#login-form,#login-intent:not([hidden])~#login-form {margin-top:18px}
 .code-caption {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0 1px}
 .code-caption label {font-size:.97rem;font-weight:600}
@@ -554,6 +558,20 @@ body:has(#dashboard:not([hidden])) header { position:sticky;top:0;z-index:4; }
   background:#e0ebff;color:#173e82;box-shadow:0 0 0 4px #ffffff24;
 }
 #overview .avatar.short-name {font-size:1.05rem}
+#edit-avatar {position:relative;flex:none;border-radius:50%}
+#edit-avatar>.icon {position:absolute;right:-4px;bottom:-3px;width:22px;height:22px;border-radius:50%;padding:4px;background:white;color:var(--dark)}
+#avatar canvas,.avatar-choices canvas,#avatar-preview canvas {display:block;width:100%;height:100%;border-radius:50%}
+#avatar-preview {width:80px;height:80px;font-size:1.5rem;margin:18px auto}
+.avatar-choices {display:grid;grid-template-columns:repeat(6,44px);justify-content:center;gap:9px;margin:20px auto}
+@media (max-width:389px) {
+  .avatar-choices {grid-template-columns:repeat(3,44px);gap:12px 24px}
+}
+.avatar-choices button {width:44px;height:44px;border-radius:50%}
+.avatar-choices button[aria-pressed=true] {box-shadow:0 0 0 2px white,0 0 0 4px var(--blue)}
+.avatar-files {display:flex;flex-wrap:wrap;justify-content:center;gap:22px}
+.avatar-files button,.password-alternative {min-height:44px}
+#credential-settings {border-top:1px solid #e9edf5}
+#credential-settings .record {border-bottom:none}
 #overview-name {display:flex;align-items:center;gap:6px}
 #overview #nickname {min-width:0;font-size:clamp(1.35rem,1.7vw,1.86rem);line-height:1.35;overflow-wrap:anywhere}
 #overview #user-no {margin-top:2px;color:#d7e7ff;font-size:.9rem;font-variant-numeric:tabular-nums;letter-spacing:.02em}

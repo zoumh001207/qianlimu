@@ -82,20 +82,28 @@ class Accounts {
             var linked = db.query("SELECT subject_key FROM qlm_identity WHERE user_id=? AND provider=? FOR UPDATE",
                     (r,i) -> r.getString(1), user, provider);
             if (linked.isEmpty() || !subject.equals(linked.getFirst())) throw Problem.unauthorized();
-            // 只有提交有效邮箱验证码和当前版本的明确同意才记入新版。刷新会话或设备码登录不代为同意。
-            if ("email".equals(provider) && db.queryForObject(
-                    "SELECT COUNT(*) FROM qlm_user_agreement WHERE user_id=? AND revision=?",
-                    Integer.class, user, settings.agreement()) == 0) {
-                db.update("INSERT INTO qlm_user_agreement(user_id,revision,accepted_at) VALUES (?,?,?)",
-                        user, settings.agreement(), now());
-            }
+            if ("email".equals(provider)) recordAgreement(user);
         }
         return user;
+    }
+
+    // 仅在已验证身份且用户明确同意当前版本后调用。刷新会话和设备码登录不代为同意。
+    void recordAgreement(String user) {
+        if (db.queryForObject("SELECT COUNT(*) FROM qlm_user_agreement WHERE user_id=? AND revision=?",
+                Integer.class, user, settings.agreement()) == 0) {
+            db.update("INSERT INTO qlm_user_agreement(user_id,revision,accepted_at) VALUES (?,?,?)",
+                    user, settings.agreement(), now());
+        }
     }
 
     @Transactional
     public String login(String provider, String subject, String previousToken) {
         String user = findOrCreateUser(provider, subject);
+        return issueBrowserLogin(user, provider, previousToken);
+    }
+
+    // 已完成身份核验，且调用方在当前事务中锁定了账号。密码与验证码登录共用会话轮换规则。
+    String issueBrowserLogin(String user, String provider, String previousToken) {
         // 切换账号或重新验证时同时失效旧的浏览器会话。
         if (previousToken != null) {
             db.update("DELETE FROM qlm_session WHERE token_hash=? AND device_id IS NULL",
@@ -184,7 +192,7 @@ class Accounts {
     }
 
     void fresh(Session s) {
-        if (!s.browser() || now() >= s.start() + FRESH_MS) {
+        if (!s.browser() || "password".equals(s.method()) || now() >= s.start() + FRESH_MS) {
             throw new Problem(403, "reauth", "为保护账号，请重新登录后在 10 分钟内操作");
         }
     }
@@ -291,6 +299,25 @@ class Accounts {
         event(s.user(), "nickname");
     }
 
+    // 版本按账号和实际保存的缩略图生成。客户端无需重复上传旧图，空头像也有可核对的版本。
+    private String avatarRevision(String user, String avatar) {
+        return secrets.hash("avatar-revision/" + user, avatar);
+    }
+
+    @Transactional
+    public void avatar(Session s, String value, String expectedRevision) {
+        if (value == null) throw Problem.invalid();
+        confirm(s, false);
+        String current = java.util.Objects.toString(db.queryForObject(
+                "SELECT avatar FROM qlm_user WHERE id=? FOR UPDATE", String.class, s.user()), "");
+        if (expectedRevision != null && !avatarRevision(s.user(), current).equals(expectedRevision)) {
+            throw Problem.profileChanged();
+        }
+        if (value.equals(current)) return;
+        db.update("UPDATE qlm_user SET avatar=? WHERE id=?", AvatarImage.normalize(value), s.user());
+        event(s.user(), "avatar");
+    }
+
     @Transactional
     public void logout(Session s) {
         lockUser(s.user());
@@ -322,9 +349,11 @@ class Accounts {
 
     Map<String, Object> summary(Session s) {
         // 由当前会话确定设备，不能由客户端传入设备编号。浏览器会话没有当前设备名称。
-        var data = db.query("SELECT u.public_id,u.nickname,u.created_at,d.label,s.expires_at FROM qlm_user u "
+        var data = db.query("SELECT u.public_id,u.nickname,u.created_at,d.label,s.expires_at,u.avatar,"
+                + "i.password_hash IS NOT NULL AS password_set FROM qlm_user u "
                 + "JOIN qlm_session s ON s.user_id=u.id "
                 + "LEFT JOIN qlm_device d ON d.id=s.device_id AND d.user_id=u.id "
+                + "LEFT JOIN qlm_identity i ON i.user_id=u.id AND i.provider='email' "
                 + "WHERE u.id=? AND s.id=? AND s.expires_at>? AND (s.device_id IS NULL OR d.id IS NOT NULL)",
                 (rs, i) -> {
             Map<String, Object> result = new LinkedHashMap<>();
@@ -333,6 +362,10 @@ class Accounts {
             result.put("createdAt", rs.getLong(3));
             result.put("expiresAt", rs.getLong(5));
             if (rs.getString(4) != null) result.put("deviceLabel", rs.getString(4));
+            String avatar = java.util.Objects.toString(rs.getString(6), "");
+            result.put("avatar", avatar);
+            result.put("avatarRevision", avatarRevision(s.user(), avatar));
+            result.put("passwordSet", rs.getBoolean(7));
             return result;
         }, s.user(), s.id(), now());
         if (data.isEmpty()) throw Problem.unauthorized();
@@ -358,7 +391,7 @@ class Accounts {
         out.put("serverTime", now());
         out.put("maxDevices", DeviceAuthorization.MAX_DEVICES);
         out.put("loginMethod", s.method());
-        out.put("freshUntil", s.start() + FRESH_MS);
+        out.put("freshUntil", "password".equals(s.method()) ? 0L : s.start() + FRESH_MS);
         out.put("devices", db.query("SELECT id,label,platform,paired_at,seen_at FROM qlm_device "
                         + "WHERE user_id=? ORDER BY seen_at DESC,id",
                 (r, i) -> Map.of("id", r.getString(1), "label", r.getString(2), "platform", r.getString(3),

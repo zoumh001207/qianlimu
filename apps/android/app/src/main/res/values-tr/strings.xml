@@ -654,4 +654,59 @@
     <string name="text_657d9cbf45ec9e6a" formatted="false">"Filtreleri temizle"</string>
     <string name="text_a14790539a9e82a9" formatted="false">"Henüz cihaz yok"</string>
     <string name="text_2c36dc93b4790598" formatted="false">"Eşleşen cihaz yok"</string>
+    <string name="text_58807745708ed726" formatted="false">"Parolalar eşleşmiyor"</string>
+    <string name="text_991bb7cfe5a81550" formatted="false">"Değişiklikleri kaydet"</string>
+    <string name="text_08d00806241183c5" formatted="false">"Parolayı değiştir"</string>
+    <string name="text_326400c784ebeb7f" formatted="false">"Parola güncellendi"</string>
+    <string name="text_7bc96f0ded6264ed" formatted="false">"Parola"</string>
+    <string name="text_a5f1ec4e6255a97f" formatted="false">"8 ile 64 karakter kullanın."</string>
+    <string name="text_a114cfb687e67c69" formatted="false">"Geçerli parola"</string>
+    <string name="text_813c5d94dbc7dbba" formatted="false">"Bu hizmet henüz bu işlemi desteklemiyor."</string>
+    <string name="text_515e9c7cf7b29c98" formatted="false">"Yeni parola"</string>
+    <string name="text_798c4e01843d289f" formatted="false">"Görsel okunamadı. Başka bir görsel seçin."</string>
+    <string name="text_7a1e2b964b67224c" formatted="false">"Takma ad"</string>
+    <string name="text_780ab771e0991f27" formatted="false">"Her ad için 1 ile 24 görünür karakter kullanın."</string>
+    <string name="text_42ece898483ffce7" formatted="false">"Fotoğrafı değiştir"</string>
+    <string name="text_dc5d4c50d4a29cfc" formatted="false">"Parolanızı değiştirince diğer cihaz ve tarayıcılardaki oturumlarınız kapanır."</string>
+    <string name="text_1e2df9c3075ae9e4" formatted="false">"Giriş yap"</string>
+    <string name="text_2f398fe93be9c96c" formatted="false">"PC’lerinizi görmek için giriş yapın"</string>
+    <string name="text_6fde05a916c681da" formatted="false">"Yeni parolayı doğrula"</string>
+    <string name="text_6e7ecbfdeb6ccef7" formatted="false">"Profili düzenle"</string>
+    <string name="text_e2c6e03744a4da34" formatted="false">"Cihaz kodu"</string>
+    <string name="text_0139e54b9887614d" formatted="false">"Parola belirle"</string>
+    <string name="text_8154e971793ee86e" formatted="false">"Önce web sitesinde bir e-posta adresi bağlayın."</string>
+    <string name="text_164c7afc61581e9e" formatted="false">"Hesap parolası"</string>
+    <string name="text_80eb55c9d8f69f60" formatted="false">"Hesap veya parola yanlış"</string>
+    <string name="text_a5bb8284ea697feb" formatted="false">"Profil kaydedildi"</string>
+    <string name="text_bc00ded930af5976" formatted="false">"Profil değişti. Yenileyip tekrar deneyin."</string>
+    <string name="text_ca1f5b603d7052fa" formatted="false">"Bağlantı ve ağ"</string>
+    <string name="text_9ad12a1ab4f6b527" formatted="false">"Resim seç"</string>
+    <string name="text_b0efe6ca0c177c80" formatted="false">"İlk kez mi giriş yapıyorsunuz veya parolanızı mı unuttunuz? Kodla giriş yapın ve profilinizde parola belirleyin."</string>
+    <string name="text_9bea1245378257eb" formatted="false">"İlk girişte hesap oluşturulur. Uzaktan denetim için ayrıca doğrulama gerekir."</string>
+    <string name="text_d416ca7fcf23a2cc" formatted="false">"Kod gönderildi. 5 dakika içinde girin."</string>
+    <string name="text_0b97d374fc00f7a6" formatted="false">"E-posta kodu"</string>
+    <string name="text_6ce5d4f3cc66206c" formatted="false">"E-posta kodu kullan"</string>
+    <string name="text_a0b2e99ecab1e47d" formatted="false">"Bu cihazdan çıkış yapılsın mı?"</string>
+    <string name="text_1d02d7f1c5c47735" formatted="false">"Parolamı unuttum"</string>
+    <string name="text_f3c2c7ecc72f1d2f" formatted="false">"Kodla giriş yapıp profilinizden parolayı sıfırlayın."</string>
+    <string name="text_fdc906ac21b62eb2" formatted="false">"E-posta ile kaydol"</string>
+    <string name="text_a95f9a90d6321c19" formatted="false">"Sayaç bittiğinde yeni kod isteyin. Giriş koduyla parola değiştirilemez."</string>
+    <string name="text_5a2cac68fd2d63f9" formatted="false">"Profilim"</string>
+    <string name="text_fb2496d4f2de1641" formatted="false">"Profiliniz başka bir cihazda değişti. Kaydetmeden önce kontrol edin."</string>
+    <string name="text_21bd738e0d7191a7" formatted="false">"Yükleniyor…"</string>
+    <string name="text_498e1d59b4d787ee" formatted="false">"Çık"</string>
+    <string name="text_cd438f5d0cca898b" formatted="false">"Oturum açılan cihazlar"</string>
+    <string name="text_c68978537cf3b65c" formatted="false">"Bu cihaz"</string>
+    <string name="text_41f5cada11edbc9a" formatted="false">"Son etkinlik"</string>
+    <string name="text_66c038a6a633cd9d" formatted="false">"Yalnızca bu cihazda oturum kapatılır. Cihaz kaydı ve etkin uzak bağlantılar korunur."</string>
+    <string name="text_555d612bd752cb93" formatted="false">"Cihaz durumu değişti. Güncel listeyi kontrol edin."</string>
+    <string name="text_83d5c13a90d2942a" formatted="false">"Cihazlar yüklenemedi. Listeyi yenileyin."</string>
+    <string name="text_f846eb7a122563e5" formatted="false">"Bu cihazda oturum kapatıldı."</string>
+    <string name="text_e970f920444d9bfd" formatted="false">"Oturumun kapatıldığı doğrulanamadı. Cihaz listesini kontrol edin."</string>
+    <string name="text_06eb15b75f0110f9" formatted="false">"Şifremi unuttum"</string>
+    <string name="text_d70928debc2e80cd" formatted="false">"Şifreyi sıfırla"</string>
+    <string name="text_e1b6b5c6b85b9e91" formatted="false">"Bağlı e-postaya gelen kodu kullanın. Tüm cihaz ve tarayıcılardaki oturumlar kapatılacak."</string>
+    <string name="text_869f5bad7e0e2dee" formatted="false">"Şifre sıfırlandı. Yeni şifrenizle giriş yapın."</string>
+    <string name="text_7216297f8cf6042a" formatted="false">"Sıfırlama doğrulanamadı. Önce yeni şifrenizle giriş yapmayı deneyin."</string>
+    <string name="text_28ee6af30ee45cf2" formatted="false">"E-posta hesaba bağlıysa sıfırlama kodunu 5 dakika içinde girin."</string>
 </resources>

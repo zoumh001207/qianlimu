@@ -545,11 +545,318 @@ def run(browser):
         context.close()
 
 
+def check_recovery_failures(browser):
+    # 仅模拟本机回执，复现旧服务、重发、切换邮箱、回包缺失以及提交结果不确定的情况。
+    context = browser.new_context(locale="zh-CN",viewport={"width":320,"height":740})
+    context.route("**/*",lambda route: route.continue_() if urlsplit(route.request.url).netloc == urlsplit(ORIGIN).netloc else route.abort())
+    page = context.new_page()
+    page.set_default_timeout(6000)
+    address = "retry@qianlimu.test"
+    endpoint = ORIGIN + "/api/v1/password/recovery/"
+    receipts, submitted = [], []
+
+    def reply(route):
+        if route.request.url.endswith("/request"):
+            challenge = secrets.token_urlsafe(32)
+            receipts.append(challenge)
+            body = {"expiresIn":300,"retryAfter":1}
+            if len(receipts) != 3:
+                body["challenge"] = challenge
+            route.fulfill(json=body)
+        else:
+            submitted.append(route.request.post_data_json["challenge"])
+            if len(submitted) == 1:
+                route.fulfill(status=429,headers={"Retry-After":"2"},body="unavailable")
+            elif len(submitted) == 2:
+                route.fulfill(status=400,json={"error":"invalid_code"})
+            else:
+                route.fulfill(status=502,body="unknown")
+
+    def fill_password():
+        page.locator("#recovery-code").fill("123456")
+        page.locator("#new-password").fill("仅供隔离测试-1234")
+        page.locator("#confirm-password").fill("仅供隔离测试-1234")
+
+    try:
+        page.route(endpoint + "*",reply)
+        legacy = api("config")
+        del legacy["passwordRecovery"]
+        page.route(ORIGIN + "/api/v1/config",lambda route: route.fulfill(json=legacy))
+        page.goto(ORIGIN + "/")
+        page.locator("#mode-password").click()
+        page.locator("#forgot-password").click()
+        expect(page.locator("dialog")).to_contain_text("暂不支持直接找回密码")
+        page.get_by_role("button",name="使用验证码登录").click()
+        expect(page.locator("#code")).to_be_enabled()
+        assert not receipts
+        page.unroute(ORIGIN + "/api/v1/config")
+        page.reload()
+        page.locator("#mode-password").click()
+        page.locator("#email").fill(address)
+        page.locator("#forgot-password").click()
+        send = page.locator("#recovery-form button[data-mail-action]")
+        save = page.locator("#recovery-form button[type=submit]")
+        send.click()
+        expect(send).to_be_disabled()
+        fill_password()
+        send.click()
+        expect(page.locator("#recovery-code")).to_have_value("")
+        fill_password()
+        save.click()
+        expect(save).to_be_disabled()
+        expect(save).to_contain_text("秒后重试")
+        page.locator("#recovery-form").evaluate("form => form.requestSubmit()")
+        assert submitted == [receipts[1]]
+        expect(send).to_be_enabled()
+        expect(save).to_be_enabled()
+        save.click()
+        expect(page.locator("#dialog-note")).to_contain_text("请检查绑定邮箱")
+        assert submitted == [receipts[1],receipts[1]]
+        send.click()
+        expect(page.locator("#recovery-code-hint")).to_contain_text("没有收到完整的找回凭证")
+        fill_password()
+        save.click()
+        expect(page.locator("#dialog-note")).to_contain_text("请在本窗口获取")
+        send.click()
+        expect(send).to_be_disabled()
+        fill_password()
+        page.locator("#recovery-email").fill("another@qianlimu.test")
+        for key in ("recovery-code","new-password","confirm-password"):
+            expect(page.locator("#" + key)).to_have_value("")
+        fill_password()
+        save.click()
+        expect(page.locator("#dialog-note")).to_contain_text("请在本窗口获取")
+        assert submitted == [receipts[1],receipts[1]]
+        send.click()
+        expect(send).to_be_disabled()
+        fill_password()
+        save.click()
+        expect(page.locator("#loading")).to_contain_text("暂时无法确认密码是否已重置")
+        expect(page.locator("#recovery-form")).to_have_count(0)
+        assert len(receipts) == 5 and submitted == [receipts[1],receipts[1],receipts[4]]
+        print("找回密码兼容旧服务，重发和切换邮箱不会混用凭证，回执不完整或提交结果丢失时不自动重试。")
+    finally:
+        context.close()
+
+
+def check_password(browser):
+    # 只使用隔离信箱和本次测试的模拟时钟。网页设置的密码须可在客户端登录。
+    address = "password-" + secrets.token_hex(26) + "@qianlimu.test"
+    assert 64 < len(address) <= 254
+    password = secrets.token_urlsafe(16)
+    aged = OUTBOX / "test-session-aged"
+    recovery_aged = OUTBOX / "test-recovery-aged"
+    aged.unlink(missing_ok=True)
+    context = browser.new_context(locale="zh-CN", viewport={"width": 390, "height": 844})
+    context.set_default_timeout(6000)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)[:120]))
+    context.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).netloc == urlsplit(ORIGIN).netloc else route.abort())
+
+    def proof(action):
+        text = next(text for path in OUTBOX.glob("qlm-*.mail")
+                    if address in (text := path.read_text("utf-8")) and action in text)
+        return re.search(r"验证码为 ([0-9]{6})", text)[1]
+
+    try:
+        page.goto(ORIGIN + "/")
+        page.locator("#mode-password").click()
+        expect(page.locator("#code")).to_be_disabled()
+        snap(page, "password-login-mobile")
+        page.locator("#forgot-password").click()
+        expect(page.locator("#dialog-title")).to_have_text("找回账号密码")
+        expect(page.locator("#recovery-email")).to_be_focused()
+        page.locator("#dismiss").click()
+        page.locator("#mode-code").click()
+        expect(page.locator("#code")).to_be_enabled()
+        page.locator("#email").fill(address)
+        page.locator("#send-code").click()
+        expect(page.locator("#send-code")).to_contain_text("秒后重发")
+        page.locator("#code").fill(proof("注册或登录千里目"))
+        page.locator("#agreed").check()
+        page.locator("#login-go").click()
+        expect(page.locator("#overview")).to_be_visible()
+        aged.touch()
+        page.reload()
+        page.locator("#edit-avatar").click()
+        save_avatar = page.get_by_role("button", name="保存头像")
+        expect(save_avatar).to_be_disabled()
+        # 模拟大图解码较慢。不能提前提交旧预设，后选的图案也不能被迟到的图片覆盖。
+        page.get_by_role("button", name="山峰").click()
+        page.evaluate("""() => {
+            const decode = window.createImageBitmap;
+            window.createImageBitmap = source => new Promise(resolve => {
+                window.finishPhoto = async () => {
+                    window.createImageBitmap = decode;
+                    resolve(await decode(source));
+                };
+            });
+        }""")
+        page.locator("#dialog-inner input[type=file]").set_input_files(OUTPUT / "password-login-mobile.png")
+        expect(save_avatar).to_be_disabled()
+        expect(page.locator("#dialog-note")).to_contain_text("正在处理图片")
+        page.get_by_role("button", name="松树").click()
+        page.evaluate("finishPhoto()")
+        expect(page.get_by_role("button", name="松树")).to_have_attribute("aria-pressed", "true")
+        expect(save_avatar).to_be_enabled()
+        snap(page, "avatar-choices")
+        save_avatar.click()
+        expect(page.locator("#avatar canvas")).to_be_visible()
+        page.locator("[data-section=security]").click()
+        page.locator("#edit-password").click()
+        page.locator("#dialog-inner button.inline").click()
+        expect(page.locator("#dialog-inner button.inline")).to_contain_text("秒后重发")
+        page.locator("#password-code").fill(proof("设置或重置千里目账号登录密码"))
+        page.locator("#new-password").fill(password)
+        page.locator("#confirm-password").fill("mismatch")
+        page.get_by_role("button", name="保存密码").click()
+        expect(page.locator("#dialog-note")).to_contain_text("不一致")
+        page.locator("#confirm-password").fill(password)
+        page.get_by_role("button", name="保存密码").click()
+        expect(page.locator("#edit-password")).to_have_text("修改密码")
+        data = {"email":address,"password":password,"platform":"android","installation":secrets.token_hex(16),"label":"随身手机"}
+        token = api("client/password/login", data)["token"]
+        initial = api("client/me", token=token)
+        assert initial["avatar"] == "avatar-2"
+        page.locator("[data-section=overview]").click()
+        page.locator("#edit-avatar").click()
+        page.get_by_role("button", name="月亮").click()
+        # 打开编辑框后，由同一个账号的原生客户端先保存另一张头像。
+        changed = api("client/profile", {
+            "nickname":initial["nickname"],"deviceLabel":initial["deviceLabel"],
+            "expectedNickname":initial["nickname"],"expectedDeviceLabel":initial["deviceLabel"],
+            "avatar":"avatar-5","expectedAvatarRevision":initial["avatarRevision"]
+        }, token=token)
+        with page.expect_response(ORIGIN + "/api/v1/me/avatar") as conflict:
+            save_avatar.click()
+        assert conflict.value.status == 409
+        expect(page.locator("#toast")).to_contain_text("头像已在其他地方更新")
+        page.locator("#edit-avatar").click()
+        expect(page.get_by_role("button", name="海浪")).to_have_attribute("aria-pressed", "true")
+        page.locator("#dialog-inner input[type=file]").set_input_files(OUTPUT / "password-login-mobile.png")
+        expect(save_avatar).to_be_enabled()
+        save_avatar.click()
+        expect(page.locator("#toast")).to_have_text("头像已更新")
+        updated = api("client/me", token=token)
+        assert updated["avatar"].startswith("/9j/") and updated["avatarRevision"] != changed["avatarRevision"]
+        # 新设备首读前不能管理会话，首读后允许由现有原生客户端退出它。网页登录和本机均保留。
+        second = api("client/password/login", {**data,"installation":secrets.token_hex(16),"label":"备用手机"})["token"]
+        api("client/sessions", token=second, status=403)
+        assert len(api("client/sessions", token=token)["sessions"]) == 1
+        api("client/me", token=second)
+        listing = api("client/sessions", token=token)
+        first, remote = listing["sessions"]
+        assert first["current"] and not remote["current"] and remote["label"] == "备用手机"
+        assert set(remote) == {"id","label","platform","current","seenAt"}
+        assert 0 < remote["seenAt"] <= listing["serverTime"]
+        chosen = {"id":remote["id"],"expectedLabel":remote["label"]}
+        remaining = api("client/sessions/revoke", chosen, token=token)["sessions"]
+        assert len(remaining) == 1 and remaining[0]["id"] == first["id"]
+        api("client/me", token=second, status=401)
+        api("client/sessions/revoke", chosen, token=token, status=409)
+        api("client/me", token=token)
+        page.locator("#signout").click()
+        page.set_viewport_size({"width": 1280, "height": 860})
+        page.locator("#mode-password").click()
+        page.locator("#email").fill(address)
+        page.locator("#email").press("Enter")
+        expect(page.locator("#login-password")).to_be_focused()
+        page.locator("#login-password").fill(password)
+        page.locator("#agreed").check()
+        page.locator("#login-go").click()
+        expect(page.locator("#overview")).to_be_visible()
+        expect(page.locator("#login-password")).to_have_value("")
+        page.locator("[data-section=security]").click()
+        expect(page.locator("#sessions")).to_contain_text("密码登录")
+        page.locator("#edit-password").click()
+        snap(page, "password-change")
+        page.locator("#current-password").fill(password)
+        page.locator("#new-password").fill(password + "新")
+        page.locator("#confirm-password").fill(password + "新")
+        page.get_by_role("button", name="保存密码").click()
+        expect(page.locator("#sessions .record")).to_have_count(1)
+        api("client/me", token=token, status=401)
+        # 再向前推进测试时钟，进入专用找回窗口。重置成功后仍须用户手动登录。
+        page.locator("#signout").click()
+        expect(page.locator("#login")).to_be_visible()
+        recovery_aged.touch()
+        old = api("client/password/login", {**data,"password":password + "新"})["token"]
+        api("client/me", token=old)
+        page.locator("#mode-password").click()
+        page.locator("#email").fill(address)
+        page.locator("#forgot-password").click()
+        email = page.locator("#recovery-email")
+        send = page.locator("#recovery-form button[data-mail-action]")
+        save = page.get_by_role("button",name="重置密码")
+        expect(email).to_have_value(address)
+        long_address = "a" * 243 + "@qianlimu.test"
+        email.fill(long_address)
+        expect(email).to_have_value(long_address)
+        assert not email.evaluate("el => el.checkValidity()")
+        email.fill(address)
+        assert email.evaluate("el => el.checkValidity()")
+        for width in (320,390,1280):
+            page.set_viewport_size({"width":width,"height":844})
+            assert page.locator("#dialog, #recovery-form .field, #recovery-form .actions").evaluate_all(
+                "els => els.every(el => el.scrollWidth <= el.clientWidth && el.offsetHeight >= 44)")
+            snap(page,"recovery-"+str(width))
+        page.set_viewport_size({"width":390,"height":844})
+        traffic = []
+        page.on("request", lambda req: traffic.append(urlsplit(req.url).path) if req.method == "POST" else None)
+        with page.expect_response(ORIGIN + "/api/v1/password/recovery/request") as issued:
+            send.click()
+        assert issued.value.status == 200
+        receipt = issued.value.json()
+        assert set(receipt) == {"expiresIn","retryAfter","challenge"}
+        expect(send).to_be_disabled()
+        expect(page.locator("#recovery-code-hint")).to_contain_text("后到期")
+        snap(page,"recovery-wait")
+        assert receipt["challenge"] not in page.content()
+        assert page.evaluate("!localStorage.length && !sessionStorage.length")
+        latest = proof("找回千里目账号密码")
+        page.locator("#recovery-code").fill(latest)
+        fresh = secrets.token_urlsafe(18)
+        page.locator("#new-password").fill(fresh)
+        page.locator("#confirm-password").fill("mismatch")
+        save.click()
+        expect(page.locator("#dialog-note")).to_contain_text("不一致")
+        page.locator("#confirm-password").fill(fresh)
+        page.locator("#recovery-code").fill("000001" if latest == "000000" else "000000")
+        save.click()
+        expect(page.locator("#dialog-note")).to_contain_text("请检查绑定邮箱")
+        page.locator("#recovery-code").fill(latest[:3] + "-" + latest[3:])
+        save.click()
+        expect(page.locator("#intro")).to_contain_text("密码已重置")
+        expect(page.locator("#login-password")).to_be_focused()
+        expect(page.locator("#login-password")).to_have_value("")
+        expect(page.locator("#email")).to_have_value(address)
+        expect(page.locator("#agreed")).not_to_be_checked()
+        assert not context.cookies(ORIGIN)
+        assert traffic == ["/api/v1/password/recovery/request"] + ["/api/v1/password/recovery/reset"] * 2
+        assert len([p for p in OUTBOX.glob("qlm-*.mail") if address in (text := p.read_text("utf-8"))
+                    and "找回千里目账号密码" in text]) == 1
+        api("client/me", token=old, status=401)
+        api("client/password/login", {**data,"password":password + "新"}, status=400)
+        page.locator("#login-password").fill(fresh)
+        page.locator("#agreed").check()
+        page.locator("#login-go").click()
+        expect(page.locator("#overview")).to_be_visible()
+        assert not errors, errors
+        print("浏览器邮箱验证、头像裁剪与跨端冲突保护、密码登录、单台退出、网页改密、单封邮件找回和长邮箱回归通过。")
+    finally:
+        recovery_aged.unlink(missing_ok=True)
+        aged.touch()
+        context.close()
+
+
 with sync_playwright() as pw:
     channel = os.getenv("QLM_TEST_BROWSER", "chrome")
     browser = pw.chromium.launch(headless=True, **({"channel":channel} if channel != "chromium" else {}))
     try:
         run(browser)
+        check_password(browser)
+        check_recovery_failures(browser)
         check_sessions(browser, ORIGIN, OUTBOX, api)
     finally:
         browser.close()

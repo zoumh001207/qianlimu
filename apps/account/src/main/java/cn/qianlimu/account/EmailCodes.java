@@ -112,12 +112,26 @@ class EmailCodes {
         checkRequest(ip, oldCode, newCode);
         var current = expected(change.current(), "change_old", change.binding(), oldCode);
         var next = expected(change.next(), "change_new", change.binding(), newCode);
-        consume(current, next);
+        validate(true, current, next);
     }
 
     void verify(String email, String purpose, String sessionId, String code, String ip) {
         checkRequest(ip, code);
-        consume(expected(email, purpose, sessionId, code));
+        validate(true, expected(email, purpose, sessionId, code));
+    }
+
+    // 先核对找回验证码并累计失败次数，避免未通过验证的请求触发密码慢哈希。
+    // 成功时仍保留原码，待更新凭据的事务取得账号锁后再原子消费。
+    Expected checkRecovery(String email, String binding, String code, String ip) {
+        checkRequest(ip, code);
+        var proof = expected(email, "recovery", binding, code);
+        validate(false, proof);
+        return proof;
+    }
+
+    void consumeRecovery(Expected proof) {
+        if (db.update("DELETE FROM qlm_email_code WHERE scope_hash=? AND code_hash=? AND attempts<5 AND expires_at>?",
+                proof.scope(), proof.hash(), clock.millis()) != 1) throw Problem.invalidCode();
     }
 
     private void checkRequest(String ip, String... codes) {
@@ -128,7 +142,7 @@ class EmailCodes {
         }
     }
 
-    private record Expected(String scope, String hash) {
+    record Expected(String scope, String hash) {
         @Override public String toString() { return "Expected[已隐藏验证码摘要]"; }
     }
     private record Saved(String hash, int attempts, long end) {
@@ -140,7 +154,7 @@ class EmailCodes {
         return new Expected(scope, proof(scope, purpose, sessionId, code));
     }
 
-    private void consume(Expected... checks) {
+    private void validate(boolean consume, Expected... checks) {
         // 在同一事务按固定顺序锁住原邮箱和新邮箱。全部通过后一起消费，只扣减不匹配项的次数。
         // 尝试次数先于错误响应提交，换绑失败时不会提前消费另一端正确的验证码。
         java.util.Arrays.sort(checks, java.util.Comparator.comparing(Expected::scope));
@@ -168,11 +182,11 @@ class EmailCodes {
                     db.update("UPDATE qlm_email_code SET attempts=attempts+1 WHERE scope_hash=?", check.scope());
                 }
             }
-            if (accepted) for (Expected check : checks) {
+            if (accepted && consume) for (Expected check : checks) {
                 db.update("DELETE FROM qlm_email_code WHERE scope_hash=?", check.scope());
             }
             return accepted;
         }));
-        if (!valid) throw new Problem(400, "invalid_code", "验证码不正确或已过期，请重新获取");
+        if (!valid) throw Problem.invalidCode();
     }
 }

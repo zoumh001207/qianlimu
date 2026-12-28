@@ -149,35 +149,36 @@ final class WorkspaceViews {
     LinearLayout connectPanel(LinearLayout parent, boolean watch, Runnable expand,
                               java.util.function.Consumer<Boolean> change) {
         FrameLayout card = new FrameLayout(context);
-        card.setBackground(ui.background(0xFF1748B8, 16));
-        card.setClipToOutline(true);
+        ui.card(card, 16);
         LinearLayout form = ui.column();
-        form.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xFF1646AF, 0xFF205CD8}));
         form.setPadding(dp(15), dp(8), dp(15), dp(16));
         LinearLayout heading = ui.row();
         String title = L10n.tr("快速连接");
         LinearLayout open = ui.row();
         open.setMinimumHeight(dp(48));
-        TextView caption = label(title, 16, Color.WHITE, true);
+        TextView caption = label(title, 16, INK, true);
         caption.setMaxLines(2);
-        open.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
-        open.addView(ui.icon("next", 0xFFC8DDFF), ui.size(16, 16));
+        open.addView(caption);
+        open.addView(ui.icon("next", SECONDARY), ui.size(16, 16));
         command(open, title, expand);
         boolean stacked = context.getResources().getConfiguration().fontScale > 1.12f ||
                 context.getResources().getConfiguration().screenWidthDp < 340 || title.length() > 7;
         if (stacked) form.addView(open, ui.size(-1, -2));
         else heading.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout modes = ui.row();
-        modes.setPadding(dp(4), 0, 0, 0);
+        // 权限是互斥选项。共享一个浅色底轨，蓝色主按钮留给连接操作。
+        modes.setBackground(ui.background(SOFT_BLUE, 11));
         TextView[] options = new TextView[2];
         java.util.function.Consumer<Boolean> select = value -> {
             for (int index = 0; index < options.length; index++) {
                 boolean chosen = value == (index == 1);
                 TextView item = options[index];
                 item.setSelected(chosen);
-                item.setBackground(ripple(chosen ? 0xFFF8FBFF : 0x4204287E, 8));
-                item.setTextColor(chosen ? 0xFF173D81 : Color.WHITE);
+                item.setBackground(chosen
+                        ? new android.graphics.drawable.InsetDrawable(ripple(SURFACE, 8), dp(4))
+                        : ripple(Color.TRANSPARENT, 8));
+                item.setTypeface(null, chosen ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                item.setTextColor(chosen ? BLUE : SECONDARY);
             }
         };
         for (int i = 0; i < options.length; i++) {
@@ -203,11 +204,10 @@ final class WorkspaceViews {
             });
             options[i] = item;
             var params = new LinearLayout.LayoutParams(0, -2, 1);
-            params.setMarginStart(dp(4));
             modes.addView(item, params);
         }
         select.accept(watch);
-        heading.addView(modes, stacked ? ui.size(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1.86f));
+        heading.addView(modes, stacked ? ui.size(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1.65f));
         form.addView(heading, ui.size(-1, -2));
         ui.gap(form, 8);
         card.addView(form, new FrameLayout.LayoutParams(-1, -2));
@@ -245,24 +245,56 @@ final class WorkspaceViews {
         };
     }
 
+    // 空白页用同一套设备轮廓。无位图资源依赖，并随系统深浅色和像素密度重绘。
+    private View devicePair() {
+        var symbol = new View(context) {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                canvas.scale(getWidth() / 116f, getHeight() / 78f);
+                paint.setColor(SOFT_BLUE);
+                canvas.drawRoundRect(0, 3, 116, 71, 34, 34, paint);
+                paint.setColor(DARK ? 0xFF5677B4 : 0xFF96B8F2);
+                canvas.drawRoundRect(45, 48, 55, 65, 2, 2, paint);
+                canvas.drawRoundRect(34, 62, 66, 66, 2, 2, paint);
+                canvas.drawRoundRect(14, 11, 86, 55, 6, 6, paint);
+                paint.setColor(SURFACE);
+                canvas.drawRoundRect(17, 14, 83, 50, 4, 4, paint);
+                paint.setColor(BLUE);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStrokeWidth(2.6f);
+                canvas.drawLine(40, 28, 58, 28, paint);
+                canvas.drawLine(54, 24, 58, 28, paint);
+                canvas.drawLine(40, 36, 58, 36, paint);
+                canvas.drawLine(40, 36, 44, 40, paint);
+                canvas.drawRoundRect(72, 26, 100, 70, 5, 5, paint);
+                paint.setColor(SURFACE);
+                canvas.drawRoundRect(74.5f, 28.5f, 97.5f, 67.5f, 3, 3, paint);
+                paint.setColor(BLUE);
+                canvas.drawLine(83, 64, 89, 64, paint);
+                canvas.drawLine(83, 30, 89, 30, paint);
+            }
+        };
+        symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return symbol;
+    }
+
     void empty(LinearLayout parent, String title, String hint) {
         LinearLayout panel = whitePanel();
-        panel.setPadding(dp(18), dp(24), dp(18), dp(24));
+        panel.setPadding(dp(18), dp(25), dp(18), dp(27));
         panel.setGravity(Gravity.CENTER_HORIZONTAL);
-        FrameLayout symbol = new FrameLayout(context);
-        symbol.setBackground(ui.background(SOFT_BLUE, 15));
-        symbol.addView(ui.icon("display", BLUE), new FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER));
-        symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        panel.addView(symbol, ui.size(48, 48));
+        panel.addView(devicePair(), ui.size(116, 78));
         TextView text = ui.text(title, 16, true);
         text.setGravity(Gravity.CENTER);
         text.setPadding(0, dp(14), 0, dp(5));
         panel.addView(text);
         TextView detail = ui.text(hint, 14, false);
         detail.setGravity(Gravity.CENTER);
-        detail.setLineSpacing(dp(3), 1);
+        detail.setLineSpacing(dp(4), 1);
         detail.setTextColor(SECONDARY);
-        panel.addView(detail, ui.size(-1, -2));
+        detail.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        detail.setMaxWidth(dp(320));
+        panel.addView(detail, ui.size(-2, -2));
         parent.addView(panel, ui.size(-1, -2));
     }
 
@@ -583,19 +615,15 @@ final class WorkspaceViews {
         parent.addView(heading, ui.size(-1, 49));
     }
 
-    LinearLayout preference(LinearLayout group, String title, String description) {
+    LinearLayout preference(LinearLayout group, String title) {
         LinearLayout line = ui.row();
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setPadding(dp(14), dp(8), dp(14), dp(8));
-        line.setMinimumHeight(dp(73));
-        LinearLayout text = ui.column();
-        text.addView(label(title, 14, INK, true));
-        ui.gap(text, 5);
-        TextView hint = label(description, 12, SECONDARY, false);
-        hint.setSingleLine(false);
-        hint.setMaxLines(2);
-        text.addView(hint);
-        text.setPadding(0, 0, dp(8), 0);
+        line.setMinimumHeight(dp(58));
+        var text = label(title, 15, INK, false);
+        text.setPaddingRelative(0, 0, dp(8), 0);
+        text.setSingleLine(false);
+        text.setMaxLines(2);
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         group.addView(line);
         return line;
@@ -603,7 +631,7 @@ final class WorkspaceViews {
 
     void qualityPicker(LinearLayout group, String[] choices, int selected, IntConsumer apply) {
         String name = L10n.tr("默认画质");
-        LinearLayout row = preference(group, name, L10n.tr("连接远程桌面时使用"));
+        LinearLayout row = preference(group, name);
         LinearLayout picker = ui.row();
         picker.setGravity(Gravity.CENTER);
         picker.setBackground(ui.background(SOFT_BLUE, 8));
@@ -627,13 +655,20 @@ final class WorkspaceViews {
 
     void soundSwitch(LinearLayout group, boolean play, java.util.function.Consumer<Boolean> apply) {
         String title = L10n.tr("远程声音");
-        LinearLayout row = preference(group, title, L10n.tr("播放远程电脑上的声音"));
+        LinearLayout row = preference(group, title);
         android.widget.Switch toggle = new android.widget.Switch(context);
         toggle.setContentDescription(title);
+        styleToggle(toggle);
+        toggle.setChecked(play);
+        toggle.setOnCheckedChangeListener((button, enabled) -> apply.accept(enabled));
+        row.addView(toggle, ui.size(-2, 48));
+        row.setOnClickListener(v -> toggle.toggle());
+    }
+
+    void styleToggle(android.widget.Switch toggle) {
         toggle.setShowText(false);
         toggle.setSplitTrack(false);
         toggle.setSwitchMinWidth(dp(42));
-        toggle.setChecked(play);
         // Switch 会用滑块的光学边距裁剪轨道。把留白画在滑块内部，保留系统的拖动和无障碍行为。
         GradientDrawable knob = new GradientDrawable() {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -651,9 +686,6 @@ final class WorkspaceViews {
         toggle.setTrackTintList(new ColorStateList(new int[][]{
                 new int[]{android.R.attr.state_checked}, new int[]{}
         }, new int[]{BLUE, FIELD_LINE}));
-        toggle.setOnCheckedChangeListener((button, enabled) -> apply.accept(enabled));
-        row.addView(toggle, ui.size(-2, 48));
-        row.setOnClickListener(v -> toggle.toggle());
     }
 
     LinearLayout entry(LinearLayout parent, String icon, String title, Runnable action) {
@@ -662,7 +694,7 @@ final class WorkspaceViews {
         row.setBackground(ripple(Color.TRANSPARENT, 12));
         row.setPadding(dp(17), dp(7), dp(13), dp(7));
         row.addView(ui.icon(icon, SECONDARY), ui.size(21, 21));
-        TextView label = label(title, 14, INK, true);
+        TextView label = label(title, 15, INK, false);
         label.setPadding(dp(13), 0, dp(6), 0);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(ui.icon("next", SECONDARY), ui.size(16, 16));

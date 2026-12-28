@@ -1,74 +1,74 @@
 {
   "zh-CN": [
-    "1.7.14 更新内容",
-    "桌面窗口增加细边框，浅色背景下也能看清边界。",
-    "在「我的设备」中输入设备码和可选名称，即可保存在本机。",
-    "没有搜索结果时可一键清除筛选，账号电脑也能随时切换查看。"
+    "1.7.15 更新内容",
+    "可用绑定邮箱或 QQ 号和密码登录。忘记密码时，用一封验证邮件即可重置。",
+    "在个人中心更换头像、编辑昵称和本机名称，查看和管理登录设备。",
+    "桌面设置重新分组，手机端的设备列表和账号页面更清晰。"
   ],
   "en-US": [
-    "What’s New in 1.7.14",
-    "A subtle border keeps the window visible on light backgrounds.",
-    "Save a device code and an optional name locally in My Devices.",
-    "Clear filters in one click or switch to the computers on your account."
+    "What’s New in 1.7.15",
+    "Sign in with your email or QQ number and password. Reset your password with one email.",
+    "Change your photo, nickname and device name, or sign out another device from your profile.",
+    "Desktop settings are grouped by task. Mobile device lists and account screens are easier to navigate."
   ],
   "zh-Hant": [
-    "1.7.14 更新內容",
-    "桌面視窗新增細邊框，在淺色背景下也能辨識邊界。",
-    "在「我的裝置」輸入裝置碼與選填的名稱，即可儲存在本機。",
-    "找不到裝置時可一鍵清除篩選，也能隨時切換到帳號中的電腦。"
+    "1.7.15 更新內容",
+    "使用綁定的電子郵件或 QQ 號碼和密碼登入。忘記密碼時，只需一封驗證郵件即可重設。",
+    "在個人中心更換頭像、編輯暱稱和本機名稱，管理已登入的裝置。",
+    "桌面設定重新分組，手機的裝置清單和帳號頁面更清楚。"
   ],
   "ru-RU": [
-    "Что нового в версии 1.7.14",
-    "Тонкая рамка помогает видеть границы окна на светлом фоне.",
-    "В разделе «Мои устройства» можно сохранить код и имя устройства на этом компьютере.",
-    "Сбросьте фильтры одним нажатием или перейдите к компьютерам своего аккаунта."
+    "Что нового в версии 1.7.15",
+    "Войдите с паролем по почте или номеру QQ. Для сброса пароля достаточно одного письма.",
+    "В профиле можно изменить фото, псевдоним и имя устройства или завершить сеанс на другом устройстве.",
+    "Настройки на компьютере сгруппированы по задачам. Упрощены список устройств и профиль на телефоне."
   ],
   "ja": [
-    "1.7.14 の更新内容",
-    "明るい背景でもウィンドウが見分けやすいよう、細い枠を追加しました。",
-    "端末コードと任意の名前を「マイデバイス」に保存できます。",
-    "フィルターの一括解除や、アカウントのパソコン一覧への切り替えができます。"
+    "1.7.15 の更新内容",
+    "メールアドレスまたは QQ 番号とパスワードでログインできます。再設定に必要なメールは 1 通だけです。",
+    "プロフィールで画像、ニックネーム、端末名を変更し、他の端末からログアウトできます。",
+    "パソコンの設定を整理し、スマホの端末一覧とアカウント画面を見やすくしました。"
   ],
   "ko": [
-    "1.7.14 업데이트 내용",
-    "밝은 배경에서도 창이 잘 보이도록 얇은 테두리를 추가했습니다.",
-    "내 기기에서 기기 코드와 이름을 이 컴퓨터에 저장할 수 있습니다. 이름은 선택 사항입니다.",
-    "한 번의 클릭으로 필터를 지우거나 계정의 컴퓨터 목록으로 전환하세요."
+    "1.7.15 업데이트 내용",
+    "이메일 또는 QQ 번호와 비밀번호로 로그인하세요. 이메일 한 통으로 비밀번호를 재설정할 수 있습니다.",
+    "프로필에서 사진, 닉네임, 기기 이름을 변경하고 다른 기기를 로그아웃할 수 있습니다.",
+    "PC 설정을 기능별로 정리하고 모바일 기기 목록과 계정 화면을 개선했습니다."
   ],
   "de": [
-    "Neuerungen in 1.7.14",
-    "Ein feiner Rand hebt das Fenster vor hellen Hintergründen ab.",
-    "Unter „Meine Geräte“ lassen sich Gerätecode und optionaler Name lokal speichern.",
-    "Filter mit einem Klick löschen oder zu den Computern im Konto wechseln."
+    "Neuerungen in 1.7.15",
+    "Mit E-Mail oder QQ-Nummer und Passwort anmelden. Eine E-Mail genügt zum Zurücksetzen.",
+    "Im Profil können Sie Bild, Spitznamen und Gerätenamen ändern oder andere Geräte abmelden.",
+    "Die Desktop-Einstellungen sind neu gruppiert. Geräteliste und Konto sind auf dem Handy übersichtlicher."
   ],
   "fr": [
-    "Nouveautés de la version 1.7.14",
-    "Une fine bordure délimite la fenêtre sur les fonds clairs.",
-    "Dans « Mes appareils », enregistrez localement un code et un nom facultatif.",
-    "Effacez les filtres en un clic ou affichez les ordinateurs de votre compte."
+    "Nouveautés de la version 1.7.15",
+    "Connectez-vous avec votre adresse e-mail ou votre numéro QQ et votre mot de passe. Un seul e-mail suffit pour le réinitialiser.",
+    "Modifiez votre photo, votre pseudo et le nom de cet appareil, ou déconnectez un autre appareil depuis votre profil.",
+    "Les réglages sur ordinateur sont regroupés par usage. Les pages du compte et des appareils sont plus claires sur mobile."
   ],
   "es": [
-    "Novedades de la versión 1.7.14",
-    "Un borde fino permite distinguir la ventana en fondos claros.",
-    "En Mis dispositivos puedes guardar un código y un nombre opcional en este equipo.",
-    "Borra los filtros con un clic o consulta los equipos de tu cuenta."
+    "Novedades de la versión 1.7.15",
+    "Inicia sesión con tu correo o número QQ y tu contraseña. Un solo correo basta para restablecerla.",
+    "Cambia la foto, el apodo y el nombre del dispositivo o cierra otras sesiones desde tu perfil.",
+    "Se han agrupado los ajustes de escritorio y simplificado las pantallas de cuenta y dispositivos en el móvil."
   ],
   "pt-BR": [
-    "Novidades da versão 1.7.14",
-    "Uma borda fina destaca a janela em fundos claros.",
-    "Em Meus dispositivos, salve o código e um nome opcional neste computador.",
-    "Limpe os filtros com um clique ou veja os computadores da sua conta."
+    "Novidades da versão 1.7.15",
+    "Entre com seu e-mail ou número QQ e sua senha. Redefina a senha com um único e-mail.",
+    "No perfil, altere a foto, o apelido e o nome do dispositivo ou encerre sessões em outros aparelhos.",
+    "As configurações do computador estão agrupadas por função. As telas de conta e dispositivos ficaram mais claras no celular."
   ],
   "tr": [
-    "1.7.14 sürümündeki yenilikler",
-    "İnce çerçeve, açık renkli arka planlarda pencereyi belirginleştirir.",
-    "Cihazlarım bölümünde cihaz kodunu ve isteğe bağlı adı yerel olarak kaydedin.",
-    "Tek tıklamayla filtreleri temizleyin veya hesabınızdaki bilgisayarlara geçin."
+    "1.7.15 sürümündeki yenilikler",
+    "E-posta veya QQ numarası ve parolanızla oturum açın. Parolanızı tek e-postayla sıfırlayın.",
+    "Profilinizden fotoğrafınızı, takma adınızı ve cihaz adını değiştirin veya başka bir cihazdaki oturumu kapatın.",
+    "Masaüstü ayarları işlevlere göre gruplandı. Mobil cihaz listesi ve hesap ekranları sadeleştirildi."
   ],
   "he": [
-    "מה חדש בגרסה 1.7.14",
-    "גבול דק מבליט את החלון על רקע בהיר.",
-    "במכשירים שלי אפשר לשמור במחשב הזה קוד מכשיר ולהוסיף שם לפי בחירה.",
-    "ניתן לנקות מסננים בלחיצה או לעבור לרשימת המחשבים בחשבון."
+    "מה חדש בגרסה 1.7.15",
+    "ניתן להיכנס עם כתובת דוא״ל או מספר QQ וסיסמה. לאיפוס הסיסמה מספיקה הודעה אחת.",
+    "בפרופיל אפשר לעדכן תמונה, כינוי ושם מכשיר או לנתק מכשיר אחר.",
+    "הגדרות המחשב קובצו לפי משימה. מסכי החשבון ורשימת המכשירים בנייד נעשו ברורים יותר."
   ]
 }

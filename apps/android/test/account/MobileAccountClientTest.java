@@ -155,6 +155,184 @@ public final class MobileAccountClientTest {
         check(!client.me(ticket).toString().contains("手机") && !client.me(ticket).toString().contains("ABCDEFGH23"));
     }
 
+    // 使用内存传输层覆盖新增接口，避免依赖真实邮箱、设备和账号。
+    private static void profileChecks(String origin) throws Exception {
+        var token = "x".repeat(43);
+        String secret = " 123456 ";
+        var data = new JSONObject().put("nickname", "旅人").put("deviceLabel", "城市平板")
+                .put("userId", "ABCD2345EF").put("avatar", "avatar-1").put("passwordSet", true);
+        var client = new MobileAccountClient(origin, (url, body, auth) -> {
+            if (url.endsWith("/password/login")) {
+                check(auth == null && body.length() == 5 && "android".equals(body.getString("platform")));
+                check(body.getString("password").equals(secret) && body.getString("email").equals("12345678@qq.com"));
+                check(body.getString("installation").equals(INSTALLATION));
+                return new JSONObject().put("status", "accepted").put("token", token)
+                        .put("expiresIn", 604800).put("confirmWithin", 120);
+            }
+            check(token.equals(auth));
+            if (url.endsWith("/me")) check(body == null);
+            else if (url.endsWith("/profile")) {
+                check(body.getString("expectedNickname").equals("旅人"));
+                check(body.getString("expectedDeviceLabel").equals("城市平板"));
+                check(body.getString("deviceLabel").equals("旅途平板"));
+                if (body.has("avatar")) {
+                    check(body.getString("avatar").equals("avatar-5"));
+                    if (data.has("avatarRevision"))
+                        check(data.getString("avatarRevision").equals(body.getString("expectedAvatarRevision")));
+                    else check(!body.has("expectedAvatarRevision"));
+                    return new JSONObject(data.toString()).put("avatar", "avatar-5");
+                }
+                check(!body.has("expectedAvatarRevision"));
+                return new JSONObject(data.toString()).put("deviceLabel", "旅途平板");
+            } else if (url.endsWith("/password/request")) {
+                check(body.length() == 0);
+                return new JSONObject().put("retryAfter", 56);
+            } else if (url.endsWith("/password/change")) {
+                check(body.getString("newPassword").equals(secret));
+                check(body.getString("currentPassword").isEmpty() && body.getString("code").equals("012345"));
+            } else throw new AssertionError("出现意外请求");
+            return data;
+        });
+        for (String invalid : List.of("", "1234567", "  ".repeat(12), "花".repeat(65), "test\nline"))
+            fails(0, () -> client.passwordLogin("12345678", INSTALLATION, invalid));
+        check(client.passwordLogin("12345678", INSTALLATION, secret).token().equals(token));
+        var original = client.me(token);
+        check(original.passwordSet() && original.avatar().equals("avatar-1"));
+        check(client.saveProfile(token, original, "旅人", "旅途平板", "avatar-1").deviceLabel().equals("旅途平板"));
+        check(original.avatarRevision().isEmpty());
+        check(client.saveProfile(token, original, "旅人", "旅途平板", "avatar-5").avatar().equals("avatar-5"));
+        data.put("avatarRevision", "af".repeat(32));
+        var current = client.me(token);
+        check(current.avatarRevision().equals("af".repeat(32)));
+        check(client.saveProfile(token, current, "旅人", "旅途平板", "avatar-5").avatar().equals("avatar-5"));
+        check(client.saveProfile(token, current, "旅人", "旅途平板", "avatar-1").avatar().equals("avatar-1"));
+        for (String invalid : List.of("", "A".repeat(64), "a".repeat(65), "x".repeat(64))) {
+            data.put("avatarRevision", invalid);
+            fails(0, () -> client.me(token));
+        }
+        data.remove("avatarRevision");
+        for (String invalid : List.of("avatar-0", "avatar-7", "https://example.org", "a".repeat(16001))) {
+            fails(0, () -> client.saveProfile(token, original, "旅人", "旅行", invalid));
+            data.put("avatar", invalid);
+            fails(0, () -> client.me(token));
+        }
+        data.put("avatar", "").put("passwordSet", "true");
+        fails(0, () -> client.me(token));
+        data.put("passwordSet", true);
+        check(client.requestPasswordCode(token) == 56);
+        check(client.changePassword(token, "", secret, "012345").passwordSet());
+        fails(0, () -> client.changePassword(token, secret, secret, "012345"));
+        fails(0, () -> client.changePassword(token, "", secret, ""));
+        fails(0, () -> client.changePassword(token, "", secret, "12345"));
+        check(MobileAccountClient.Failure.mail(400, "", new JSONObject().put("error", "invalid_credentials"))
+                .mailIssue == MobileAccountClient.MailIssue.INVALID_CREDENTIALS);
+    }
+
+    private static void recoveryChecks(String origin) throws Exception {
+        String key = "x".repeat(41) + "-_";
+        var reply = new JSONObject().put("challenge", key).put("retryAfter", 60).put("expiresIn", 300);
+        var done = new JSONObject().put("reset", true);
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        var client = new MobileAccountClient(origin, (url, body, token) -> {
+            check(token == null && body.getString("email").equals("12345678@qq.com"));
+            if (url.equals(origin + "/api/v1/client/password/recovery/request")) {
+                check(body.length() == 1);
+                return reply;
+            }
+            check(url.equals(origin + "/api/v1/client/password/recovery/reset"));
+            check(body.length() == 4 && body.getString("challenge").equals(key)
+                    && body.getString("code").equals("001122") && body.getString("newPassword").equals("test-password"));
+            writes.incrementAndGet();
+            return done;
+        });
+        var receipt = client.requestRecovery("１２３４５６７８");
+        check(receipt.email().equals("12345678@qq.com") && receipt.challenge().equals(key));
+        check(receipt.expiresIn() == 300 && receipt.retryAfter() == 60);
+        check(!receipt.toString().contains(key) && !receipt.toString().contains(receipt.email()));
+        fails(0, () -> client.requestRecovery("missing"));
+        for (var invalid : List.of("x", "x".repeat(42) + "/", "x".repeat(44), JSONObject.NULL)) {
+            reply.put("challenge", invalid);
+            fails(0, () -> client.requestRecovery("12345678"));
+        }
+        reply.put("challenge", key);
+        for (var invalid : List.of(0, 301, "300", 300.0, JSONObject.NULL)) {
+            reply.put("expiresIn", invalid);
+            fails(0, () -> client.requestRecovery("12345678"));
+        }
+        reply.put("expiresIn", 300);
+        for (var invalid : List.of(-1, 0, "60", 60.5, JSONObject.NULL)) {
+            reply.put("retryAfter", invalid);
+            fails(0, () -> client.requestRecovery("12345678"));
+        }
+        fails(0, () -> client.resetPassword(null, "001122", "test-password"));
+        fails(0, () -> client.resetPassword(receipt, "00112", "test-password"));
+        fails(0, () -> client.resetPassword(receipt, "001122", "short"));
+        check(writes.get() == 0 && client.resetPassword(receipt, "001122", "test-password"));
+        for (var invalid : List.of(false, "true", 1, JSONObject.NULL)) {
+            done.put("reset", invalid);
+            fails(0, () -> client.resetPassword(receipt, "001122", "test-password"));
+        }
+        check(writes.get() == 5);
+        check(MobileAccountClient.Failure.mail(400, "", new JSONObject().put("error", "invalid_email"))
+                .mailIssue == MobileAccountClient.MailIssue.INVALID_EMAIL);
+    }
+
+    private static void sessionChecks(String origin) throws Exception {
+        String token = "s".repeat(43);
+        String localId = "abdf1234-1234-4abc-9def-1234567890ab";
+        String otherId = "cdab2345-1234-4abc-8def-1234567890ab";
+        var local = new JSONObject().put("id", localId).put("label", "随身平板").put("platform", "android")
+                .put("current", true).put("seenAt", 6000);
+        var other = new JSONObject().put("id", otherId).put("label", "书房").put("platform", "macos")
+                .put("current", false).put("seenAt", 5900);
+        var response = new JSONObject().put("serverTime", 6000)
+                .put("sessions", new org.json.JSONArray().put(local).put(other));
+        var sends = new java.util.concurrent.atomic.AtomicInteger();
+        var client = new MobileAccountClient(origin, (url, body, auth) -> {
+            check(token.equals(auth));
+            if (url.equals(origin + "/api/v1/client/sessions")) {
+                check(body == null);
+                return response;
+            }
+            check(url.equals(origin + "/api/v1/client/sessions/revoke"));
+            check(body.length() == 2 && body.getString("id").equals(otherId)
+                    && body.getString("expectedLabel").equals("书房"));
+            if (sends.incrementAndGet() == 1) return response;
+            return new JSONObject().put("serverTime", 6100)
+                    .put("sessions", new org.json.JSONArray().put(local));
+        });
+        var rows = client.sessions(token);
+        check(rows.size() == 2 && rows.get(0).current() && !rows.get(1).current());
+        check(!rows.get(1).toString().contains(otherId) && !rows.get(1).toString().contains("书房"));
+        fails(0, () -> client.revokeSession(token, rows.get(0)));
+        fails(0, () -> client.revokeSession(token, new MobileAccountClient.LoginDevice(
+                "others", "书房", "macos", false, 5900)));
+        check(sends.get() == 0);
+        // 退出接口仍返回原会话，结果不明确，不得自行重发。
+        fails(0, () -> client.revokeSession(token, rows.get(1)));
+        check(sends.get() == 1);
+        check(client.revokeSession(token, rows.get(1)).size() == 1 && sends.get() == 2);
+        for (String platform : List.of("windows", "linux", "macos", "harmony", "ios", "android")) {
+            other.put("platform", platform);
+            check(client.sessions(token).get(1).platform().equals(platform));
+        }
+        for (var invalid : List.of(new JSONObject(other.toString()).put("current", true),
+                new JSONObject(other.toString()).put("id", localId),
+                new JSONObject(other.toString()).put("id", "cdab2345-1234-5abc-8def-1234567890ab"),
+                new JSONObject(other.toString()).put("platform", "web"),
+                new JSONObject(other.toString()).put("current", "false"),
+                new JSONObject(other.toString()).put("label", "名字\n换行"),
+                new JSONObject(other.toString()).put("seenAt", 6001),
+                new JSONObject(other.toString()).put("seenAt", 0))) {
+            response.put("sessions", new org.json.JSONArray().put(local).put(invalid));
+            fails(0, () -> client.sessions(token));
+        }
+        response.put("sessions", new org.json.JSONArray().put(other));
+        fails(0, () -> client.sessions(token));
+        response.put("sessions", new org.json.JSONArray());
+        fails(0, () -> client.sessions(token));
+    }
+
     private static void waitForApproval(BufferedReader input, MobileAccountClient.Challenge challenge) throws Exception {
         System.out.println(challenge.code());
         check("ok".equals(input.readLine()));
@@ -186,6 +364,15 @@ public final class MobileAccountClientTest {
         String origin = MobileAccountClient.checkedOrigin(args[0]);
         if (!origin.startsWith("https://127.0.0.1:")) throw new AssertionError();
         var client = new MobileAccountClient(origin);
+        if ("offline".equals(args[1])) {
+            methods(origin);
+            boundary(origin);
+            profileChecks(origin);
+            sessionChecks(origin);
+            recoveryChecks(origin);
+            System.out.println("offline-ok");
+            return;
+        }
         if ("untrusted".equals(args[1])) {
             try {
                 client.checkService();

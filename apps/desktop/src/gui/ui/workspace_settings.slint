@@ -1,11 +1,11 @@
 import { ScrollView } from "std-widgets.slint";
 import { WorkbenchButton, WorkbenchStyle, WorkbenchCard } from "workbench_controls.slint";
 import { WorkspaceStrings } from "computer_directory.slint";
-import { FlatSurface } from "ui_surface.slint";
+import { AccountStrings } from "account_panel.slint";
 
 component SectionLabel inherits Text {
-    color: WorkbenchStyle.text;
-    font-size: 15px;
+    x: 0px; color: WorkbenchStyle.text;
+    font-size: 16px;
     font-weight: 700;
     vertical-alignment: center;
     overflow: elide;
@@ -15,15 +15,14 @@ component PreferenceAction inherits WorkbenchButton {
     in property <string> title;
     in property <string> description;
     in property <bool> switch-row: true;
-    in property <bool> menu-row;
     in property <string> value;
     in property <bool> checked;
     in property <bool> divider;
     private property <length> inset: root.width > 620px ? 22px : 16px;
     quiet: true;
     x: 1px;
-    height: 76px;
-    border-radius: 14px;
+    height: 64px;
+    border-radius: 10px;
     accessible-label: root.title;
     accessible-description: root.description + " " + root.value;
     accessible-checkable: root.switch-row;
@@ -40,7 +39,7 @@ component PreferenceAction inherits WorkbenchButton {
     hint := Text {
         x: title-label.x; width: title-label.width;
         y: title-label.y + title-label.height + 3px; height: 18px;
-        text: root.description; font-size: 14px; color: WorkbenchStyle.muted-text;
+        text: root.description; font-size: 13px; color: WorkbenchStyle.muted-text;
         vertical-alignment: center; overflow: elide;
     }
     if root.switch-row: Rectangle {
@@ -55,13 +54,13 @@ component PreferenceAction inherits WorkbenchButton {
         }
     }
     item-value := Text {
-        visible: !root.switch-row && !root.menu-row;
+        visible: !root.switch-row;
         x: parent.width - root.inset - self.width - 24px;
         width: min(self.preferred-width, parent.width * 0.4); height: parent.height;
         text: root.value; color: WorkbenchStyle.muted-text; font-size: 13px; overflow: elide;
         vertical-alignment: center; horizontal-alignment: right;
     }
-    if !root.switch-row && !root.menu-row: Image {
+    if !root.switch-row: Image {
         width: 15px; height: 15px; source: @image-url("icons/nav-chevron.svg");
         x: parent.width - root.inset - self.width; y: (parent.height - self.height) / 2;
     }
@@ -89,11 +88,13 @@ export component WorkspaceSettings inherits Rectangle {
     in property <string> version;
     in property <string> error;
     callback toggle(string, bool);
+    in property <string> nickname;
+    callback profile();
     callback advanced();
     callback manage();
     callback about();
-    private property <length> row-size: root.width < 620px ? 68px : 76px;
-    private property <length> gap: root.width < 620px ? 16px : 26px;
+    private property <length> row-size: root.height < 560px ? 58px : 66px;
+    private property <length> gap: root.height < 560px ? 14px : 22px;
     error-label := Text {
         visible: root.error != ""; width: parent.width; height: self.visible ? 28px : 0px;
         text: root.error; font-size: 13px; color: #b62d46; overflow: elide;
@@ -102,59 +103,54 @@ export component WorkspaceSettings inherits Rectangle {
     panel := ScrollView {
         y: error-label.height; width: parent.width; height: parent.height - self.y;
         content-width: self.visible-width;
-        content-height: data-panel.y + data-panel.height + 12px;
+        content-height: data-panel.y + data-panel.height + 4px;
+        horizontal-scrollbar-policy: always-off;
         SectionLabel {
-            y: 0px; width: parent.width; height: 24px;
+            y: 0px; width: parent.width - 170px; height: 36px;
             text: WorkspaceStrings.picture-sound;
         }
+        WorkbenchButton {
+            x: panel.visible-width - self.width - 4px; y: 0px;
+            width: clamp(self.content-width + 6px, 112px, 170px); height: 34px;
+            text: WorkspaceStrings.more-settings; text-color: WorkbenchStyle.accent-deep;
+            icon-image: @image-url("icons/nav-settings.svg"); icon-color: WorkbenchStyle.accent-deep;
+            tooltip: WorkspaceStrings.more-settings-hint;
+            clicked => { root.advanced(); }
+        }
         picture-panel := WorkbenchCard {
-            y: 37px; width: panel.visible-width; height: 2 * root.row-size + 2px; border-radius: 16px;
-            quality-action := PreferenceAction {
-                width: parent.width - 2px;
-                y: 1px; height: root.row-size; divider: true;
-                title: WorkspaceStrings.default-quality; description: WorkspaceStrings.quality-hint;
-                switch-row: false; menu-row: true; value: root.choices[root.quality + 1];
-                accessible-expandable: true; accessible-expanded: choices-popup.is-open;
-                clicked => {
-                    if choices-popup.is-open { choices-popup.close(); }
-                    else { choices-popup.show(); }
+            x: 0px; y: 46px; width: panel.visible-width - 4px; height: 2 * root.row-size + 2px; border-radius: 12px;
+            Rectangle {
+                y: 1px; height: root.row-size; width: parent.width;
+                private property <length> inset: self.width > 620px ? 23px : 17px;
+                Text {
+                    x: parent.inset; y: (parent.height - 42px) / 2; height: 22px; width: selector.x - self.x - 12px;
+                    text: WorkspaceStrings.default-quality; font-weight: 600; font-size: 14px;
+                    color: WorkbenchStyle.text; vertical-alignment: center; overflow: elide;
                 }
-                quality-badge := Rectangle {
-                    width: clamp(selection.preferred-width + 39px, 68px, parent.width * 0.36); height: 36px;
-                    x: parent.width - self.width - (parent.width > 620px ? 22px : 16px);
-                    y: (parent.height - self.height) / 2;
-                    background: #f1f5ff; border-radius: 8px;
-                    selection := Text {
-                        x: 8px; width: parent.width - 33px; height: parent.height;
-                        text: quality-action.value; font-size: 14px; font-weight: 600;
-                        color: WorkbenchStyle.accent; overflow: elide;
-                        vertical-alignment: center; horizontal-alignment: center;
-                    }
-                    Image {
-                        width: 14px; height: 14px; x: parent.width - 23px; y: 11px;
-                        source: @image-url("icons/chevron-down.svg"); colorize: WorkbenchStyle.accent;
+                Text {
+                    x: parent.inset; y: (parent.height + 6px) / 2; height: 18px; width: selector.x - self.x - 12px;
+                    text: WorkspaceStrings.quality-hint; font-size: 13px; color: WorkbenchStyle.muted-text;
+                    vertical-alignment: center; overflow: elide;
+                }
+                // 画质有四个固定档位，直接选择即可保存。
+                selector := Rectangle {
+                    width: min(320px, parent.width * 0.57); height: 36px;
+                    x: parent.width - self.width - parent.inset; y: (parent.height - self.height) / 2;
+                    background: #edf2fa; border-radius: 9px;
+                    for label[index] in root.choices: WorkbenchButton {
+                        x: 3px + index * (parent.width - 6px) / 4; y: 3px;
+                        width: (parent.width - 6px) / 4; height: 30px; border-radius: 7px; label-padding: 4px;
+                        text: label; soft: true; accessible-label: WorkspaceStrings.default-quality + " " + label;
+                        accessible-checkable: true; accessible-checked: root.quality == index - 1;
+                        normal-background: self.accessible-checked ? white : transparent;
+                        text-color: self.accessible-checked ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
+                        label-weight: self.accessible-checked ? 700 : 500;
+                        clicked => { if !self.accessible-checked { root.select-quality(index - 1); } }
                     }
                 }
-                choices-popup := PopupWindow {
-                    x: quality-badge.x + quality-badge.width - self.width;
-                    y: quality-badge.y + quality-badge.height + 5px;
-                    width: max(136px, quality-badge.width); height: root.choices.length * 36px + 10px;
-                    close-policy: close-on-click-outside;
-                    FlatSurface {
-                        background: white; border-radius: 10px; clip: true;
-                        for label[index] in root.choices: WorkbenchButton {
-                            x: 5px; y: 5px + index * 36px; width: parent.width - 10px; height: 36px;
-                            text: label; quiet: true; border-radius: 7px;
-                            text-color: index == root.quality + 1 ? WorkbenchStyle.accent : WorkbenchStyle.text;
-                            accessible-label: label; accessible-checkable: true;
-                            accessible-checked: index == root.quality + 1;
-                            clicked => {
-                                // 关闭弹层会释放行模型，先提交所选档位。
-                                root.select-quality(index - 1);
-                                choices-popup.close();
-                            }
-                        }
-                    }
+                Rectangle {
+                    x: parent.inset; y: parent.height - 1px; width: parent.width - 2 * self.x; height: 1px;
+                    background: #e5ecfb;
                 }
             }
             PreferenceAction {
@@ -171,8 +167,8 @@ export component WorkspaceSettings inherits Rectangle {
             text: WorkspaceStrings.local-access;
         }
         access-panel := WorkbenchCard {
-            y: access-title.y + 37px; width: panel.visible-width; height: (root.lock-available ? root.row-size * 3 : root.row-size * 2) + 2px;
-            border-radius: 16px;
+            x: 0px; y: access-title.y + 33px; width: panel.visible-width - 4px; height: (root.lock-available ? root.row-size * 3 : root.row-size * 2) + 2px;
+            border-radius: 12px;
             PreferenceAction {
                 width: parent.width - 2px;
                 y: 1px; height: root.row-size; title: root.trusted-label;
@@ -198,20 +194,19 @@ export component WorkspaceSettings inherits Rectangle {
         }
         data-title := SectionLabel {
             y: access-panel.y + access-panel.height + root.gap; width: parent.width; height: 24px;
-            text: WorkspaceStrings.about-data;
+            text: AccountStrings.account-settings;
         }
         data-panel := WorkbenchCard {
-            y: data-title.y + 37px; width: panel.visible-width; height: 122px; border-radius: 16px;
+            x: 0px; y: data-title.y + 33px; width: panel.visible-width - 4px; height: 102px; border-radius: 12px;
             PreferenceAction {
-                width: parent.width - 2px;
-                y: 1px; height: 60px; title: root.about-label; value: root.version;
-                switch-row: false; divider: true; clicked => { root.about(); }
+                width: parent.width - 2px; y: 1px; height: 50px;
+                title: AccountStrings.profile; value: root.nickname == "" ? WorkspaceStrings.account : root.nickname;
+                switch-row: false; divider: true; clicked => { root.profile(); }
             }
             PreferenceAction {
-                width: parent.width - 2px;
-                y: 61px; height: 60px; title: WorkspaceStrings.more-settings;
-                description: WorkspaceStrings.more-settings-hint;
-                switch-row: false; clicked => { root.advanced(); }
+                width: parent.width - 2px; y: 51px; height: 50px;
+                title: root.about-label; value: root.version;
+                switch-row: false; clicked => { root.about(); }
             }
         }
     }

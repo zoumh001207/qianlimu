@@ -12,10 +12,10 @@ const gallery = {
   desktop: [
     ['portal-empty', 'Windows · 首次使用局域网直连'],
     ['portal-home', 'Windows · 查看最近连接的设备'],
-    ['portal-intro', '账号中心 · 服务地址'],
-    ['portal-checked', '检查服务 · 测试信箱'],
-    ['portal-qq', '检查服务 · QQ 邮箱和微信均可用的示例'],
-    ['portal-disabled', '检查服务 · 暂未开通登录'],
+    ['portal-intro', '旧版账号中心 · 服务地址'],
+    ['portal-checked', '旧版服务检查 · 测试信箱'],
+    ['portal-qq', '旧版服务检查 · QQ 邮箱和微信均可用的示例'],
+    ['portal-disabled', '旧版服务检查 · 暂未开通登录'],
     ['portal-named', '申请登录 · 填写本次设备名称'],
     ['portal-wait', '设备码 · 等待浏览器确认'],
     ['portal-confirming', '确认登录 · 首次读取资料时短暂断网'],
@@ -23,7 +23,7 @@ const gallery = {
   ],
   android: [
     ['android-home', 'Android 15 · 首次使用 IP 直连'],
-    ['android-intro', 'Android 15 · 输入地址与检查服务', 'android-checked', '临时 HTTPS 站点 · QQ 邮箱登录'],
+    ['android-intro', '旧版 Android 15 · 账号服务配置', 'android-checked', '临时 HTTPS 站点 · QQ 邮箱登录'],
     ['android-pending', 'Android 15 · 设备码等待浏览器确认'],
     ['android-signed', 'Android 15 · 登录成功与移除设备', 'android-revoked', '会话已撤销'],
   ],
@@ -54,13 +54,13 @@ const tours = {
   },
   desktop: {
     title:'Windows 客户端',
-    hint:'局域网可直接连接。需要管理账号时，按提示在浏览器核对设备码。',
-    steps:['局域网直连','最近连接','填写服务地址','检查测试信箱','查看可用登录方式','登录暂未开放','填写设备名称','核对设备码','等待网络恢复','查看账号资料'],
+    hint:'这里展示旧版操作截图。新版登录可选密码、验证码或设备码，地址配置已移出登录窗口。',
+    steps:['局域网直连','最近连接','旧版地址配置','旧版测试信箱','查看可用登录方式','登录暂未开放','填写设备名称','核对设备码','等待网络恢复','查看账号资料'],
   },
   android: {
     title:'Android 客户端',
-    hint:'输入局域网 IP 即可连接。在设置里打开账号中心，还能检查服务并管理本次登录。',
-    steps:['IP 直连','检查账号服务','在浏览器确认','管理手机登录'],
+    hint:'这里展示旧版操作截图。新版可在「我的」登录，管理头像、昵称、设备名和账号密码。',
+    steps:['IP 直连','旧版账号设置','在浏览器确认','管理手机登录'],
   },
   admin: {
     title:'设备与登录安全',

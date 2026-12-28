@@ -212,6 +212,8 @@ class MailTransportTest {
         exercise(Mode.UPGRADE, "change_old", "更换千里目登录邮箱并验证原邮箱");
         exercise(Mode.UPGRADE, "change_new", "更换千里目登录邮箱并验证新邮箱");
         exercise(Mode.UPGRADE, "verify", "重新验证千里目账号");
+        exercise(Mode.UPGRADE, "password", "设置或重置千里目账号登录密码");
+        exercise(Mode.UPGRADE, "recovery", "找回千里目账号密码");
     }
 
     @Test void noCredentialsSentToServerWithoutTls() throws Exception {

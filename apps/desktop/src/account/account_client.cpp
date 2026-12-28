@@ -70,6 +70,11 @@ void NormalizeDigits(std::string& value) {
   value.resize(to);
 }
 
+// 登录和改密都接受邮件常见的三位分组，不能把额外数字或整段邮件截成有效验证码。
+void NormalizeMailGrouping(std::string& code) {
+  if (code.size() == 7 && (code[3] == ' ' || code[3] == '-')) code.erase(3, 1);
+}
+
 std::string Mailbox(std::string value) {
   NormalizeDigits(value);
   const auto first = value.find_first_not_of(' ');
@@ -98,6 +103,21 @@ std::string Mailbox(std::string value) {
       domain == "invalid" || domain == "localhost" ||
       domain.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string_view::npos) return {};
   return value;
+}
+
+bool ValidPassword(std::string_view value) {
+  const auto length = std::count_if(value.begin(), value.end(), [](unsigned char ch) {
+    return (ch & 0xc0) != 0x80;
+  });
+  return length >= 8 && length <= 64 && value.size() <= 256;
+}
+
+bool ValidAvatar(std::string_view value) {
+  if (value.empty()) return true;
+  if (value.size() == 8 && value.starts_with("avatar-")) return value[7] >= '1' && value[7] <= '6';
+  return value.starts_with("/9j/") && value.size() <= 16000 && value.size() % 4 == 0 &&
+         value.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") ==
+             std::string_view::npos;
 }
 
 bool HexString(std::string_view value, size_t n) {
@@ -300,8 +320,11 @@ void Client::ClearCredentials() {
   Erase(payload_);
   agreement_.clear();
   receipts_.clear();
-  mail_limit_ = {};
+  mail_limit_ = reset_limit_ = {};
   email_until_ = retry_mail_ = {};
+  SetLoginDevicesVisible(false);
+  login_devices_retry_ = {};
+  signing_out_device_.clear();
   ClearDirectory();
 }
 
@@ -350,12 +373,22 @@ void Client::RememberOrigin() {
   }
 }
 
-void Client::EditEmail(std::string email) {
+void Client::ResetLoginForm(Stage stage) {
+  // 在同一登录面板尝试密码失败后，之前已收到的验证码仍然有效。
+  auto receipts = std::move(receipts_);
+  const auto mail_limit = mail_limit_, reset_limit = reset_limit_;
+  Reset(stage);
+  receipts_ = std::move(receipts);
+  mail_limit_ = mail_limit;
+  reset_limit_ = reset_limit;
+}
+
+void Client::EditEmail(std::string email, bool recovery) {
   if (origin_.empty() || view_.stage == Stage::InvalidOrigin || job_.valid() || !token_.empty() ||
       !ticket_.empty()) return;
   const auto now = Clock::now();
   const auto address = Mailbox(std::move(email));
-  // 按收件地址恢复倒计时。只有成功的回执才包含验证码期限和协议版本。
+  // 同一邮箱共用倒计时，登录协议版本与找回密码的回执不能混用。
   std::erase_if(receipts_, [now](const auto& item) {
     return item.second.retry <= now && item.second.expires <= now;
   });
@@ -368,7 +401,7 @@ void Client::EditEmail(std::string email) {
     const auto& receipt = found->second;
     retry_mail_ = std::max(retry_mail_, receipt.retry);
     failed = receipt.expires == Clock::time_point{} && receipt.retry > now;
-    if (receipt.expires > now) {
+    if (receipt.expires > now && recovery == !receipt.challenge.empty()) {
       email_ = address;
       agreement_ = receipt.agreement;
       email_until_ = receipt.expires;
@@ -376,35 +409,33 @@ void Client::EditEmail(std::string email) {
   }
   view_.resend_after = retry_mail_ > now ? static_cast<int>(std::chrono::ceil<std::chrono::seconds>(retry_mail_ - now).count()) : 0;
   view_.email_ready = !email_.empty();
-  view_.stage = mail_limit_ > now ? Stage::RateLimited : failed ? Stage::MailFailed :
+  view_.stage = mail_limit_ > now || (recovery && view_.email_ready && reset_limit_ > now)
+      ? Stage::RateLimited : failed ? Stage::MailFailed :
       view_.email_ready ? Stage::EmailSent : Stage::Idle;
 }
 
-void Client::SendEmail(std::string email) {
+void Client::SendEmail(std::string email, bool recovery) {
   if (origin_.empty() || view_.stage == Stage::InvalidOrigin || job_.valid() || !token_.empty() ||
       !ticket_.empty()) return;
   auto address = Mailbox(std::move(email));
-  EditEmail(address);
+  EditEmail(address, recovery);
   if (address.empty()) { view_.stage = Stage::InvalidEmail; return; }
   if (Clock::now() < retry_mail_) return;
   // 重新发信会使该地址之前的验证码失效，其他账号的等待时间保持不变。
   receipts_.erase(address);
-  auto receipts = std::move(receipts_);
-  Reset(Stage::Starting);
-  receipts_ = std::move(receipts);
+  ResetLoginForm(Stage::Starting);
   email_ = std::move(address);
-  Launch(Operation::SendEmail);
+  Launch(recovery ? Operation::RecoveryCode : Operation::SendEmail);
 }
 
 void Client::SignIn(std::string email, std::string code, bool agreed, std::string label) {
   if (job_.valid() || !token_.empty() || !ticket_.empty() || origin_.empty()) return;
   NormalizeDigits(code);
-  // 接受邮件中常见的三位分组。多余数字、地址和整段邮件都不能被截成有效验证码。
-  if (code.size() == 7 && (code[3] == ' ' || code[3] == '-')) code.erase(3, 1);
+  NormalizeMailGrouping(code);
   const auto address = Mailbox(std::move(email));
   if (address.empty()) {
     view_.stage = Stage::InvalidEmail;
-  } else if (email_.empty() || email_ != address || Clock::now() >= email_until_ ||
+  } else if (agreement_.empty() || email_ != address || Clock::now() >= email_until_ ||
              code.size() != 6 || code.find_first_not_of("0123456789") != std::string::npos) {
     view_.stage = Stage::InvalidMailCode;
   } else if (!agreed) {
@@ -420,8 +451,125 @@ void Client::SignIn(std::string email, std::string code, bool agreed, std::strin
   Erase(code);
 }
 
+void Client::ResetPassword(std::string email, std::string code, std::string password, std::string confirm) {
+  if (!job_.valid() && token_.empty() && ticket_.empty() && !origin_.empty()) {
+    NormalizeDigits(code);
+    NormalizeMailGrouping(code);
+    const auto address = Mailbox(std::move(email));
+    const auto receipt = receipts_.find(address);
+    if (address.empty()) {
+      view_.stage = Stage::InvalidEmail;
+    } else if (Clock::now() < reset_limit_) {
+      view_.stage = Stage::RateLimited;
+    } else if (address != email_ || receipt == receipts_.end() || receipt->second.challenge.empty() ||
+               Clock::now() >= email_until_ || code.size() != 6 || code.find_first_not_of("0123456789") != std::string::npos) {
+      view_.stage = Stage::InvalidMailCode;
+    } else if (!ValidPassword(password)) {
+      view_.stage = Stage::RecoveryInvalidPassword;
+    } else if (password != confirm) {
+      view_.stage = Stage::RecoveryMismatch;
+    } else {
+      view_.stage = Stage::Starting;
+      payload_ = nlohmann::json{{"challenge", receipt->second.challenge}, {"code", code}, {"newPassword", password}}.dump();
+      Launch(Operation::RecoverPassword);
+    }
+  }
+  Erase(code);
+  Erase(password);
+  Erase(confirm);
+}
+
+void Client::PasswordLogin(std::string email, std::string password) {
+  if (job_.valid() || !token_.empty() || !ticket_.empty() || origin_.empty()) return;
+  auto address = Mailbox(std::move(email));
+  if (address.empty()) {
+    view_.stage = Stage::InvalidEmail;
+  } else if (!ValidPassword(password)) {
+    view_.stage = Stage::InvalidCredentials;
+  } else {
+    ResetLoginForm(Stage::Starting);
+    if (const auto receipt = receipts_.find(address); receipt != receipts_.end())
+      retry_mail_ = receipt->second.retry;
+    email_ = std::move(address);
+    view_.device_label = kLabel;
+    payload_ = nlohmann::json{{"password", password}}.dump();
+    Launch(Operation::PasswordLogin);
+  }
+  Erase(password);
+}
+
+bool Client::CanDraftProfile() const {
+  // 读取设备列表、刷新资料和发送心跳不应打断用户输入。
+  return view_.stage == Stage::SignedIn && !token_.empty() && !logout_ && view_.profile_supported &&
+         view_.profile_result != ProfileResult::Saving && Remaining(Clock::now()) > 0s;
+}
+
+bool Client::CanEditProfile() const {
+  return CanDraftProfile() && !job_.valid();
+}
+
+void Client::ClearProfileResult() {
+  if (view_.profile_result != ProfileResult::Saving) view_.profile_result = ProfileResult::None;
+}
+
+void Client::SaveProfile(std::string nickname, std::string label, std::string avatar,
+                         std::string expected_nickname, std::string expected_label, std::string expected_avatar_revision) {
+  if (!CanEditProfile()) return;
+  if (!SafeDisplayName(nickname) || !SafeDisplayName(label) || !ValidAvatar(avatar)) {
+    view_.profile_result = ProfileResult::InvalidName;
+    return;
+  }
+  // 提交打开编辑页时看到的值，避免定时刷新后覆盖其他设备刚修改的资料。
+  auto body = nlohmann::json{{"nickname",nickname}, {"deviceLabel",label},
+                            {"expectedNickname",expected_nickname}, {"expectedDeviceLabel",expected_label}};
+  if (!avatar.empty()) {
+    body["avatar"] = avatar;
+    // 版本取自进入编辑页的快照。未换头像或旧版服务未提供版本时不附带此字段。
+    if (!expected_avatar_revision.empty()) body["expectedAvatarRevision"] = expected_avatar_revision;
+  }
+  payload_ = body.dump();
+  view_.profile_result = ProfileResult::Saving;
+  Launch(Operation::SaveProfile);
+}
+
+void Client::SendPasswordCode() {
+  if (!CanEditProfile() || Clock::now() < retry_mail_) return;
+  view_.profile_result = ProfileResult::Saving;
+  Launch(Operation::PasswordCode);
+}
+
+void Client::ChangePassword(std::string current, std::string password, std::string confirm, std::string code, bool by_code) {
+  if (!CanEditProfile()) return;
+  if (by_code) Erase(current);
+  else Erase(code);
+  NormalizeDigits(code);
+  NormalizeMailGrouping(code);
+  if (password != confirm) {
+    view_.profile_result = ProfileResult::Mismatch;
+  } else if (!ValidPassword(password)) {
+    view_.profile_result = ProfileResult::InvalidPassword;
+  } else if (by_code && (code.size() != 6 || code.find_first_not_of("0123456789") != std::string::npos)) {
+    view_.profile_result = ProfileResult::InvalidCode;
+  } else if (!by_code && !ValidPassword(current)) {
+    view_.profile_result = ProfileResult::WrongPassword;
+  } else {
+    payload_ = nlohmann::json{{"currentPassword",current}, {"newPassword",password}, {"code",code}}.dump();
+    view_.profile_result = ProfileResult::Saving;
+    Launch(Operation::ChangePassword);
+  }
+  Erase(current);
+  Erase(password);
+  Erase(confirm);
+  Erase(code);
+}
+
 void Client::Cancel() {
   CancelResolve();
+  // 首次确认可能处于离线重试阶段。取消要撤销已领取的会话，不能在关窗后继续登录。
+  if (view_.confirming && !token_.empty()) {
+    Logout();
+    return;
+  }
   if (!job_.valid() && token_.empty() && ticket_.empty() && (!email_.empty() || !receipts_.empty() ||
       mail_limit_ != Clock::time_point{} || view_.stage >= Stage::EmailSent)) {
     Reset(Stage::Idle);
@@ -480,11 +628,108 @@ void Client::ClearDirectory() {
   view_.syncing = false;
 }
 
+void Client::SetLoginDevicesVisible(bool visible) {
+  if (login_devices_visible_ == visible) return;
+  login_devices_visible_ = visible;
+  login_devices_requested_ = visible;
+  view_.login_devices.clear();
+  view_.login_devices_status = visible ? LoginDevicesStatus::Loading : LoginDevicesStatus::Empty;
+  after_login_devices_read_ = LoginDevicesStatus::Ready;
+}
+
+bool Client::CanManageLoginDevices() const {
+  return login_devices_visible_ && !login_devices_requested_ && !job_.valid() && !logout_ &&
+         view_.stage == Stage::SignedIn && !token_.empty() && Remaining(Clock::now()) > 0s &&
+         Clock::now() >= login_devices_retry_;
+}
+
+void Client::RefreshLoginDevices() {
+  if (!CanManageLoginDevices()) return;
+  after_login_devices_read_ = LoginDevicesStatus::Ready;
+  view_.login_devices_status = LoginDevicesStatus::Loading;
+  Launch(Operation::LoginDevices);
+}
+
+void Client::SignOutDevice(std::string id, std::string expected_label) {
+  if (!CanManageLoginDevices()) return;
+  // 使用确认页打开时的会话和名称。绝不使用行号，也不会自动改为同名设备的新会话。
+  for (const auto& row : view_.login_devices) {
+    if (row.current || row.id != id || row.label != expected_label) continue;
+    signing_out_device_ = row.id;
+    payload_ = nlohmann::json{{"id",row.id},{"expectedLabel",row.label}}.dump();
+    view_.login_devices_status = LoginDevicesStatus::Revoking;
+    Launch(Operation::SignOutDevice);
+    return;
+  }
+}
+
+void Client::FailedLoginDevices(Clock::time_point now, int status, std::chrono::seconds retry) {
+  if (status == 401) { Reset(Stage::Expired); return; }
+  if (status == 429) login_devices_retry_ = now + retry;
+  signing_out_device_.clear();
+  if (!login_devices_visible_) return;
+  view_.login_devices.clear();
+  if (status == 404) view_.login_devices_status = LoginDevicesStatus::Unsupported;
+  else if (status == 429) view_.login_devices_status = LoginDevicesStatus::Limited;
+  else if (op_ == Operation::SignOutDevice) {
+    // 退出请求可能已生效。只回读一次列表，禁止重放写入。
+    after_login_devices_read_ = status == 409 ? LoginDevicesStatus::Changed : LoginDevicesStatus::Unconfirmed;
+    view_.login_devices_status = LoginDevicesStatus::Loading;
+    login_devices_requested_ = false;
+    Launch(Operation::LoginDevices, now);
+    return;
+  } else {
+    view_.login_devices_status = after_login_devices_read_ == LoginDevicesStatus::Unconfirmed
+        ? LoginDevicesStatus::Unconfirmed : LoginDevicesStatus::Failed;
+  }
+  after_login_devices_read_ = LoginDevicesStatus::Ready;
+}
+
+void Client::ConsumeLoginDevices(const Response& response, Clock::time_point now) {
+  if (response.status != 200) { FailedLoginDevices(now, response.status, response.retry_after); return; }
+  if (!login_devices_visible_ || login_devices_requested_) {
+    signing_out_device_.clear();
+    return;
+  }
+  auto body = nlohmann::json::parse(response.body);
+  const auto& rows = body.at("sessions");
+  const auto server = body.at("serverTime").get<std::int64_t>();
+  if (!body.at("serverTime").is_number_integer() || server <= 0 || server > 253402300799999LL ||
+      !rows.is_array() || rows.empty() || rows.size() > 30) throw std::runtime_error("登录设备列表无效");
+  std::vector<LoginDevice> devices;
+  std::set<std::string> ids;
+  for (const auto& row : rows) {
+    LoginDevice item{row.at("id").get<std::string>(), row.at("label").get<std::string>(),
+                     row.at("platform").get<std::string>(), row.at("seenAt").get<std::int64_t>(),
+                     row.at("current").get<bool>()};
+    const auto& id = item.id;
+    if (id.size() != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' ||
+        std::count(id.begin(), id.end(), '-') != 4 || id.find_first_not_of("0123456789abcdef-") != std::string::npos ||
+        id[14] != '4' || std::string_view("89ab").find(id[19]) == std::string_view::npos ||
+        !ids.insert(id).second || id == signing_out_device_ || !SafeDisplayName(item.label) ||
+        item.current != devices.empty() || !row.at("seenAt").is_number_integer() ||
+        item.seen_at_ms <= 0 || item.seen_at_ms > server ||
+        (item.platform != "windows" && item.platform != "macos" && item.platform != "linux" &&
+         item.platform != "ios" && item.platform != "android" && item.platform != "harmony"))
+      throw std::runtime_error("登录设备资料无效");
+    devices.push_back(std::move(item));
+  }
+  view_.login_devices = std::move(devices);
+  view_.login_devices_status = op_ == Operation::SignOutDevice
+      ? LoginDevicesStatus::Revoked : after_login_devices_read_;
+  signing_out_device_.clear();
+  after_login_devices_read_ = LoginDevicesStatus::Ready;
+}
+
 void Client::SetDirectoryVisible(bool visible) {
   if (visible == directory_visible_) return;
   directory_visible_ = visible;
   if (!visible) CancelResolve();
   else next_directory_ = {};
+}
+
+bool Client::CanUseDirectory() const {
+  return directory_visible_ && Ready();
 }
 
 void Client::RefreshComputers() {
@@ -540,7 +785,7 @@ void Client::CancelResolve() {
 }
 
 void Client::Resolve(std::string id) {
-  if (!Ready() || !directory_visible_) return;
+  if (!CanUseDirectory()) return;
   for (const auto& item : view_.computers) {
     if (item.id != id || item.self || item.state != "online" || item.valid_until <= Clock::now()) continue;
     payload_ = nlohmann::json{{"id",id}}.dump();
@@ -672,7 +917,7 @@ void Client::Launch(Operation op, Clock::time_point now) {
          email = email_]() mutable -> Response {
       httplib::Client http(origin);
       // 验证码接口在邮件提交结束后才响应。只对该操作延长等待，不重放可能已发出的请求。
-      const bool sending_mail = op == Operation::SendEmail;
+      const bool sending_mail = op == Operation::SendEmail || op == Operation::RecoveryCode || op == Operation::PasswordCode;
       http.set_connection_timeout(3, 0);
       http.set_read_timeout(sending_mail ? 18 : 4, 0);
       http.set_write_timeout(3, 0);
@@ -697,7 +942,8 @@ void Client::Launch(Operation op, Clock::time_point now) {
       if (origin.starts_with("https://")) return {};
 #endif
       httplib::Request request;
-      request.method = op == Operation::Profile || op == Operation::Check || op == Operation::Computers ? "GET" : "POST";
+      request.method = op == Operation::Profile || op == Operation::Check || op == Operation::Computers ||
+                       op == Operation::LoginDevices ? "GET" : "POST";
       request.set_header("X-Qlm-Request", "1");
       request.set_header("Accept", "application/json");
       request.set_header("Accept-Encoding", "identity");
@@ -706,9 +952,19 @@ void Client::Launch(Operation op, Clock::time_point now) {
         // 只读公开配置，不创建安装标识，也不附加账号或设备凭据。
         request.path = "/api/v1/config";
         request.set_header("Cache-Control", "no-store");
-      } else if (op == Operation::SendEmail || op == Operation::SignIn) {
-        request.path = op == Operation::SendEmail ? "/api/v1/client/email/request" : "/api/v1/client/email/login";
-        if (op == Operation::SignIn) {
+      } else if (op == Operation::RecoveryCode || op == Operation::RecoverPassword) {
+        // 找回密码不登录，也不创建本机安装标识。
+        request.path = op == Operation::RecoveryCode ? "/api/v1/client/password/recovery/request"
+                                                     : "/api/v1/client/password/recovery/reset";
+        if (op == Operation::RecoverPassword) {
+          body = nlohmann::json::parse(payload);
+          Erase(payload);
+        }
+        body["email"] = email;
+      } else if (op == Operation::SendEmail || op == Operation::SignIn || op == Operation::PasswordLogin) {
+        request.path = op == Operation::SendEmail ? "/api/v1/client/email/request" :
+                       op == Operation::PasswordLogin ? "/api/v1/client/password/login" : "/api/v1/client/email/login";
+        if (op != Operation::SendEmail) {
           body = nlohmann::json::parse(payload);
           body["label"] = label;
           Erase(payload);
@@ -716,6 +972,19 @@ void Client::Launch(Operation op, Clock::time_point now) {
         body["platform"] = kPlatform;
         body["installation"] = Installation(dir, origin);
         body["email"] = email;
+      } else if (op == Operation::SaveProfile || op == Operation::PasswordCode || op == Operation::ChangePassword) {
+        request.path = op == Operation::SaveProfile ? "/api/v1/client/profile" :
+                       op == Operation::PasswordCode ? "/api/v1/client/password/request" : "/api/v1/client/password/change";
+        request.set_header("Authorization", "Bearer " + token);
+        if (op != Operation::PasswordCode) {
+          body = nlohmann::json::parse(payload);
+          Erase(payload);
+        }
+      } else if (op == Operation::LoginDevices || op == Operation::SignOutDevice) {
+        request.path = op == Operation::LoginDevices ? "/api/v1/client/sessions" : "/api/v1/client/sessions/revoke";
+        request.set_header("Authorization", "Bearer " + token);
+        request.set_header("Cache-Control", "no-store");
+        if (op == Operation::SignOutDevice) body = nlohmann::json::parse(payload);
       } else if (op >= Operation::Computers) {
         request.path = "/api/v1/client/computers";
         if (op == Operation::Resolve) request.path += "/resolve";
@@ -737,10 +1006,14 @@ void Client::Launch(Operation op, Clock::time_point now) {
       if (request.method == "POST") {
         request.set_header("Content-Type", "application/json");
         request.body = body.dump();
+        for (const auto* key : {"password", "newPassword", "currentPassword", "code", "challenge"}) {
+          if (body.contains(key)) Erase(body.at(key).get_ref<std::string&>());
+        }
       }
       Response response;
       request.content_receiver = [&](const char* data, uint64_t size, uint64_t, uint64_t) {
-        const size_t limit = op >= Operation::Computers ? 16384 : 8192;
+        const size_t limit = op == Operation::Profile || op == Operation::SaveProfile ||
+                             op == Operation::ChangePassword ? 20480 : op >= Operation::LoginDevices ? 16384 : 8192;
         if (size > limit - response.body.size()) return false;
         response.body.append(data, static_cast<size_t>(size));
         return true;
@@ -790,6 +1063,10 @@ void Client::Consume(Response response, Clock::time_point now) {
     return;
   }
   if (logout_) { Launch(Operation::Revoke); return; }
+  if (op_ == Operation::LoginDevices || op_ == Operation::SignOutDevice) {
+    ConsumeLoginDevices(response, now);
+    return;
+  }
   if (op_ >= Operation::Computers) {
     if (token_.empty() || view_.stage != Stage::SignedIn) return;
     view_.syncing = false;
@@ -807,10 +1084,80 @@ void Client::Consume(Response response, Clock::time_point now) {
     }
     return;
   }
-  if (op_ == Operation::SendEmail || op_ == Operation::SignIn) {
-    if (cancel_ && (op_ == Operation::SendEmail || response.status != 200)) { Reset(Stage::Idle); return; }
+  if (op_ == Operation::SaveProfile || op_ == Operation::PasswordCode || op_ == Operation::ChangePassword) {
+    if (response.status == 401) { Reset(Stage::Expired); return; }
     if (response.status != 200) {
-      if (op_ == Operation::SendEmail && (response.status == 400 || response.status == 503)) {
+      const auto data = nlohmann::json::parse(response.body, nullptr, false);
+      const auto error = data.is_object() ? data.value("error", "") : std::string{};
+      if (response.status == 429) {
+        view_.profile_result = ProfileResult::Limited;
+        if (op_ == Operation::PasswordCode) retry_mail_ = now + response.retry_after;
+      } else if (error == "email_required") view_.profile_result = ProfileResult::MissingEmail;
+      else if (error == "invalid_credentials") view_.profile_result = ProfileResult::WrongPassword;
+      else if (error == "invalid_password") view_.profile_result = ProfileResult::InvalidPassword;
+      else if (error == "invalid_code") view_.profile_result = ProfileResult::InvalidCode;
+      else if (error == "mail_failed") {
+        view_.profile_result = ProfileResult::MailFailed;
+        retry_mail_ = now + response.retry_after;
+      } else if (response.status == 404) view_.profile_result = ProfileResult::Unsupported;
+      else if (response.status == 409) view_.profile_result = ProfileResult::Changed;
+      else view_.profile_result = ProfileResult::Failed;
+      // 服务端可能已完成写入，只重读资料，不自动重发写操作。
+      if (response.status == 409 && op_ == Operation::SaveProfile) {
+        // 冲突时只读取新资料。保留原草稿，等用户核对后再主动保存。
+        Launch(Operation::Profile, now);
+      } else if (response.status == 0 || response.status == 409 || response.status >= 500) {
+        next_request_ = now;
+      }
+      return;
+    }
+    if (op_ == Operation::PasswordCode) {
+      const auto wait = nlohmann::json::parse(response.body).at("retryAfter");
+      if (!wait.is_number_integer() || wait < 1 || wait > 3600) {
+        view_.profile_result = ProfileResult::Failed;
+        return;
+      }
+      retry_mail_ = now + std::chrono::seconds(wait.get<int>());
+      view_.profile_result = ProfileResult::CodeSent;
+      return;
+    }
+    // 改名与改密成功均返回完整资料，继续复用下方账号归属与有效期校验。
+  }
+  if (op_ == Operation::PasswordLogin && response.status != 200) {
+    if (cancel_) { Reset(Stage::Idle); return; }
+    ResetLoginForm(response.status == 429 ? Stage::RateLimited :
+                   response.status == 409 ? Stage::DeviceLimit :
+                   response.status == 404 || response.status == 503 ? Stage::Unavailable :
+                   response.status == 400 || response.status == 401 ? Stage::InvalidCredentials : Stage::Unreachable);
+    return;
+  }
+  if (op_ == Operation::RecoverPassword) {
+    if (cancel_) { Reset(Stage::Idle); return; }
+    const auto data = nlohmann::json::parse(response.body, nullptr, false);
+    if (response.status == 200 && data.contains("reset") && data["reset"] == true) {
+      Reset(Stage::PasswordReset);
+    } else if (response.status == 400 && data.contains("error")) {
+      view_.stage = data["error"] == "invalid_password" ? Stage::RecoveryInvalidPassword :
+                    data["error"] == "invalid_email" ? Stage::InvalidEmail :
+                    data["error"] == "qq_only" ? Stage::MailboxRejected : Stage::InvalidMailCode;
+    } else if (response.status == 429) {
+      // 发信间隔与校验限流互相独立，正常收信后可以立刻提交。
+      reset_limit_ = now + response.retry_after;
+      view_.reset_after = static_cast<int>(response.retry_after.count());
+      view_.stage = Stage::RateLimited;
+    } else if (response.status == 404 || response.status == 405) {
+      view_.stage = Stage::Unavailable;
+    } else {
+      // 请求可能已生效。清掉回执并提示验证新密码，绝不自动重放写操作。
+      Reset(Stage::ResetUnconfirmed);
+    }
+    return;
+  }
+  const bool sending_code = op_ == Operation::SendEmail || op_ == Operation::RecoveryCode;
+  if (sending_code || op_ == Operation::SignIn) {
+    if (cancel_ && (sending_code || response.status != 200)) { Reset(Stage::Idle); return; }
+    if (response.status != 200) {
+      if (sending_code && (response.status == 400 || response.status == 503)) {
         // 仅识别约定的错误码，服务端的原始提示不会直接显示在客户端。
         const auto error = nlohmann::json::parse(response.body, nullptr, false);
         if (response.status == 400 && error.contains("error") && error["error"] == "qq_only") {
@@ -821,7 +1168,7 @@ void Client::Consume(Response response, Clock::time_point now) {
         if (response.status == 503 && error.contains("error") && error["error"] == "mail_failed") {
           if (response.retry_after > 0s) {
             retry_mail_ = now + response.retry_after;
-            receipts_[email_] = {retry_mail_, {}, {}};
+            receipts_[email_] = {retry_mail_, {}, {}, {}};
             view_.resend_after = static_cast<int>(response.retry_after.count());
           }
           Erase(email_);
@@ -829,7 +1176,7 @@ void Client::Consume(Response response, Clock::time_point now) {
           return;
         }
       }
-      if (op_ == Operation::SendEmail && (response.read_failed || response.status == 408 ||
+      if (sending_code && (response.read_failed || response.status == 408 ||
           response.status == 502 || response.status == 504 || response.status == 524)) {
         Erase(email_);
         view_.stage = Stage::MailUnconfirmed;
@@ -841,18 +1188,20 @@ void Client::Consume(Response response, Clock::time_point now) {
       }
       view_.stage = response.status == 429 ? Stage::RateLimited :
           response.status == 409 ? Stage::DeviceLimit :
-          response.status == 404 || response.status == 503 ? Stage::Unavailable :
+          response.status == 404 || response.status == 405 || response.status == 503 ? Stage::Unavailable :
           response.status == 400 ? (op_ == Operation::SignIn ? Stage::InvalidMailCode : Stage::InvalidEmail)
                                  : Stage::Unreachable;
       return;
     }
-    if (op_ == Operation::SendEmail) {
+    if (sending_code) {
       const auto data = nlohmann::json::parse(response.body);
       const auto& expiry = data.at("expiresIn");
       const auto& wait = data.at("retryAfter");
-      auto revision = data.at("agreement").get<std::string>();
+      const bool recovery = op_ == Operation::RecoveryCode;
+      auto revision = recovery ? std::string{} : data.at("agreement").get<std::string>();
+      auto challenge = recovery ? data.at("challenge").get<std::string>() : std::string{};
       if (!expiry.is_number_integer() || expiry < 1 || expiry > 300 || !wait.is_number_integer() ||
-          wait < 1 || wait > 3600 || revision.empty() || revision.size() > 24 ||
+          wait < 1 || wait > 3600 || (recovery ? !Token(challenge) : revision.empty()) || revision.size() > 24 ||
           revision.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ._-") != std::string::npos) {
         Reset(Stage::Unreachable);
         return;
@@ -860,8 +1209,9 @@ void Client::Consume(Response response, Clock::time_point now) {
       RememberOrigin();
       agreement_ = std::move(revision);
       email_until_ = requested_ + std::chrono::seconds(expiry.get<int>());
-      retry_mail_ = requested_ + std::chrono::seconds(wait.get<int>());
-      receipts_[email_] = {retry_mail_, email_until_, agreement_};
+      // 有效期从请求开始计算，发信冷却是服务端在投递完成后返回的剩余时长。
+      retry_mail_ = now + std::chrono::seconds(wait.get<int>());
+      receipts_[email_] = {retry_mail_, email_until_, agreement_, std::move(challenge)};
       view_.stage = Stage::EmailSent;
       view_.email_ready = true;
       return;
@@ -925,14 +1275,17 @@ void Client::Consume(Response response, Clock::time_point now) {
     view_.remaining = static_cast<int>(Remaining(now).count());
     RememberOrigin();
     next_request_ = now + interval_;
-  } else if (op_ == Operation::Poll || op_ == Operation::SignIn) {
+  } else if (op_ == Operation::Poll || op_ == Operation::SignIn || op_ == Operation::PasswordLogin) {
     view_.slowed = false;
     Erase(email_);
     agreement_.clear();
     receipts_.clear();
-    mail_limit_ = {};
+    mail_limit_ = reset_limit_ = {};
     view_.email_ready = false;
-    email_until_ = retry_mail_ = {};
+    // 登录码失效后，同一邮箱申请设密验证码仍需等待上次发信的冷却结束。
+    email_until_ = {};
+    if (op_ == Operation::Poll) retry_mail_ = {};
+    view_.login_mail_cooldown = retry_mail_ > now;
     if (op_ == Operation::Poll && data.at("status") == "waiting") {
       if (cancel_) { Abandon(cleanup_result_); return; }
       next_request_ = now + interval_;
@@ -984,6 +1337,16 @@ void Client::Consume(Response response, Clock::time_point now) {
       Abandon(Stage::Unreachable);
       return;
     }
+    auto avatar = data.value("avatar", "");
+    view_.avatar = ValidAvatar(avatar) ? std::move(avatar) : std::string{};
+    view_.profile_supported = has_label && data.contains("passwordSet") && data["passwordSet"].is_boolean();
+    view_.password_set = view_.profile_supported && data["passwordSet"].get<bool>();
+    auto revision = data.value("avatarRevision", "");
+    view_.avatar_revision = HexString(revision, 64) ? std::move(revision) : std::string{};
+    if (op_ == Operation::Profile && view_.profile_result == ProfileResult::Changed)
+      view_.profile_result = ProfileResult::Refreshed;
+    if (op_ == Operation::SaveProfile) view_.profile_result = ProfileResult::Saved;
+    if (op_ == Operation::ChangePassword) view_.profile_result = ProfileResult::PasswordChanged;
     // 只在取得可信资料后解除首次确认期限，后续刷新不续期。
     deadline_ += deferred_lifetime_;
     wall_deadline_ += deferred_lifetime_;
@@ -991,7 +1354,6 @@ void Client::Consume(Response response, Clock::time_point now) {
     profile_retry_at_ = {};
     view_.remaining = 0;
     view_.confirming = false;
-    view_.resend_after = 0;
     view_.stage = Stage::SignedIn;
     view_.expires_at = wall_deadline_;
     view_.nickname = std::move(nickname);
@@ -1004,6 +1366,13 @@ void Client::Consume(Response response, Clock::time_point now) {
 void Client::Tick(Clock::time_point now) {
   ExpireSession(now);
   view_.resend_after = retry_mail_ > now ? static_cast<int>(std::chrono::ceil<std::chrono::seconds>(retry_mail_ - now).count()) : 0;
+  if (view_.resend_after == 0) view_.login_mail_cooldown = false;
+  view_.reset_after = reset_limit_ > now ? static_cast<int>(std::chrono::ceil<std::chrono::seconds>(reset_limit_ - now).count()) : 0;
+  if (reset_limit_ != Clock::time_point{} && reset_limit_ <= now) {
+    reset_limit_ = {};
+    if (view_.email_ready && agreement_.empty() && view_.stage == Stage::RateLimited && mail_limit_ <= now)
+      view_.stage = Stage::EmailSent;
+  }
   if (view_.email_ready && now >= email_until_ && !job_.valid()) {
     Erase(email_);
     view_.email_ready = false;
@@ -1017,7 +1386,7 @@ void Client::Tick(Clock::time_point now) {
   if (job_.valid()) {
     if (job_.wait_for(0ms) != std::future_status::ready) return;
     // 资料请求可能在失效后才完成。这时只回收任务，不能重新填入已清理的姓名和账号。
-    if ((op_ == Operation::Profile || op_ >= Operation::Computers) && token_.empty()) {
+    if ((op_ == Operation::Profile || op_ >= Operation::SaveProfile) && token_.empty()) {
       try { job_.get(); } catch (...) {}
       return;
     }
@@ -1026,6 +1395,17 @@ void Client::Tick(Clock::time_point now) {
       if (op_ >= Operation::Computers) {
         if (logout_) Launch(Operation::Revoke);
         else DirectoryFailure(0, now, 0s);
+      } else if (op_ == Operation::LoginDevices || op_ == Operation::SignOutDevice) {
+        if (logout_) Launch(Operation::Revoke);
+        else FailedLoginDevices(now, 0, 0s);
+      } else if (op_ >= Operation::SaveProfile) {
+        if (logout_) Launch(Operation::Revoke);
+        else {
+          view_.profile_result = ProfileResult::Failed;
+          next_request_ = now;
+        }
+      } else if (op_ == Operation::RecoverPassword) {
+        Reset(cancel_ ? Stage::Idle : Stage::ResetUnconfirmed);
       } else if (op_ == Operation::Revoke || op_ == Operation::Cancel) {
         Reset(op_ == Operation::Revoke ? Stage::SignedOutLocally : cleanup_result_);
       } else {
@@ -1040,7 +1420,13 @@ void Client::Tick(Clock::time_point now) {
   } else if ((view_.stage == Stage::SignedIn || view_.stage == Stage::Offline) && now >= next_request_) {
     Launch(Operation::Profile);
   } else if (view_.stage == Stage::SignedIn) {
-    TickDirectory(now);
+    if (login_devices_visible_ && login_devices_requested_) {
+      login_devices_requested_ = false;
+      if (now < login_devices_retry_) view_.login_devices_status = LoginDevicesStatus::Limited;
+      else Launch(Operation::LoginDevices, now);
+    } else {
+      TickDirectory(now);
+    }
   }
 }
 }

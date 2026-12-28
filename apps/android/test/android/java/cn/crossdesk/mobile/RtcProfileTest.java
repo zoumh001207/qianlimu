@@ -107,6 +107,55 @@ public class RtcProfileTest {
         assertNull(field(activity, "signaling"));
     }
 
+    private static android.widget.EditText input(View root, String name) {
+        if (root instanceof android.widget.EditText text && L10n.tr(name).equals(text.getContentDescription()))
+            return text;
+        if (root instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                var match = input(group.getChildAt(i), name);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    @Test public void switchingSettingsKeepsDraftAndRejectsTruncatedPorts() {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                var toggle = (android.widget.Switch) find(root, L10n.tr("启用设备码"));
+                toggle.setChecked(true);
+                var address = input(root, "服务器地址");
+                var number = input(root, "服务器端口");
+                address.setText("server..test");
+                number.setText("123456");
+                assertEquals("123456", number.getText().toString());
+                click(find(root, L10n.tr("完成")));
+                assertNotNull(address.getError());
+                offline(activity);
+                address.setText("office.example.test");
+                click(find(root, L10n.tr("完成")));
+                assertNotNull(number.getError());
+                offline(activity);
+                number.setText("12345");
+                click((View) find(root, L10n.tr("会话设置")).getParent());
+                assertEquals("session-settings", field(activity, "page"));
+                offline(activity);
+                ((Runnable) field(activity, "backAction")).run();
+                root = (View) field(activity, "root");
+                assertTrue(input(root, "服务器地址").isShown());
+                assertEquals("office.example.test", input(root, "服务器地址").getText().toString());
+                assertEquals("12345", input(root, "服务器端口").getText().toString());
+                offline(activity);
+                input(root, "网络代理").onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+                assertEquals("office.example.test", settings.getString("host", ""));
+                assertEquals(12345, settings.getInt("port", 0));
+                assertNull(field(activity, "signaling"));
+                assertFalse(input(root, "服务器地址").isShown());
+            });
+        }
+    }
+
     @Test public void previewDoesNotConnectOrSaveUntilConfirmed() {
         String preset = NativeSession.publicServerPreset();
         if (enabled("qlmExpectPublic")) assertTrue(DeviceCode.hasPreset(preset) && preset.endsWith(":19099"));
@@ -148,6 +197,11 @@ public class RtcProfileTest {
             assertFalse(DeviceCode.valid(DeviceCode.compact(bad)));
         }
         assertTrue(DeviceCode.hasPreset("rtc.example.test:19099"));
+        assertTrue(DeviceCode.validHost("localhost"));
+        assertTrue(DeviceCode.validHost("192.168.0.1"));
+        assertFalse(DeviceCode.validHost("127.10.300.2"));
+        assertFalse(DeviceCode.validHost("bad..example"));
+        assertFalse(DeviceCode.validHost("example-.test"));
         for (String bad : new String[]{"", "https://example.test:19099", "example.test:0", "test:65536",
                 "-a.example:80", "host:80/path", "example..test:8080", "host:080"}) {
             assertFalse(DeviceCode.hasPreset(bad));

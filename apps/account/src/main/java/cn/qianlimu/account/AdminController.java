@@ -36,7 +36,8 @@ class AdminController {
 
     private Accounts.Session admin(HttpServletRequest req) {
         var session = access.browser(req);
-        if (!settings.isAdminEmail(accounts.identity(session.user(), "email")))
+        // 账号密码登录不能直接获取管理权限，需先验证已绑定的邮箱或微信。
+        if ("password".equals(session.method()) || !settings.isAdminEmail(accounts.identity(session.user(), "email")))
             throw new Problem(403, "not_admin", "当前账号不是管理员");
         return session;
     }

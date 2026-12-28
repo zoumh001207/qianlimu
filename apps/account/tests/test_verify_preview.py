@@ -60,6 +60,14 @@ class VerifyPreviewTest(unittest.TestCase):
         with self.assertRaisesRegex(preview.Refused, "重复"):
             preview.inspect_endpoints(self.bundle)
 
+    def test_password_and_recovery_flags_are_versioned_booleans(self):
+        for valid in ({"password":True}, {"password":True,"passwordRecovery":True}):
+            with patch.dict(self.cfg,valid):
+                preview.inspect_endpoints(self.bundle)
+        for bad in ({"password":1}, {"passwordRecovery":True}, {"password":True,"passwordRecovery":"yes"}):
+            with patch.dict(self.cfg,bad), self.assertRaises(preview.Refused):
+                preview.inspect_endpoints(self.bundle)
+
     def test_stops_on_wrong_health_or_stale_page(self):
         for name in self.bodies:
             with self.subTest(name=name), patch.dict(self.bodies, {name: b"{}"}):

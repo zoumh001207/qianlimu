@@ -622,7 +622,9 @@ def check_sessions(browser, origin, mailbox, client_api):
             window.dispatchEvent(new Event('online'));
         }"""))
         expect(refresh_button).to_be_disabled()
-        assert requests == [("GET", True)]
+        # 保持恢复请求未完成，跨过设备确认的第一个 3.6 秒轮询周期，旧定时器不得插队。
+        stale.wait_for_timeout(3900)
+        assert requests == [("GET", True)], requests
         blocked.abort()
         expect(refresh_button).to_be_enabled()
         expect(warning).to_be_visible()

@@ -1,5 +1,6 @@
 package cn.crossdesk.mobile;
 
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -33,7 +34,7 @@ import java.util.function.Consumer;
 
 /** 只有用户选择登录才会发起请求。手机只作为控制端，保留浏览器设备码登录。 */
 final class AccountPage {
-    private enum Action { START, CHECK, OPEN }
+    private enum LoginMode { PASSWORD, EMAIL, DEVICE }
 
     private final MainActivity host;
     private final MobileUi ui;
@@ -45,12 +46,19 @@ final class AccountPage {
     private final Runnable timer = this::tick;
     private LinearLayout screen;
     private TextView detail;
-    private EditText address;
+    private LoginMode mode = LoginMode.PASSWORD;
+    private AccountEditor editor;
+    private LoginDevicesPage loginDevices;
+    private long passwordRetryAt;
+    private EditText password;
+    private LinearLayout loginModes;
+    private boolean waitingAfterLogin;
+    private RecoveryForm recovery;
+    private AlertDialog exitDialog;
     private EditText deviceName;
     private String deviceDraft = "";
     private MobileAccountClient api;
     private MobileAccountClient.Profile profile;
-    private MobileAccountClient.LoginMethods checked;
     private MobileAccountClient.Challenge challenge;
     private String token;
     private long expiresAt, nextCheck, retryAt;
@@ -62,21 +70,24 @@ final class AccountPage {
     private String note = "";
     private Runnable pageBack;
     private EditText mailAddress, verificationCode;
-    private TextView sendCode, loginAction, mailFeedback, options;
+    private TextView sendCode, loginAction, mailFeedback, forgot, register;
     private CheckBox agreed;
     // 投递回执只在当前表单有效。切换账号服务或退出后清空，不保存邮箱验证码。
     private record Receipt(MobileAccountClient.MailChallenge challenge, String installation,
                            long retryAt, long expiresAt) {}
     private final java.util.Map<String, Receipt> receipts = new java.util.HashMap<>();
+    record RecoveryReceipt(MobileAccountClient.RecoveryChallenge challenge, long retryAt,
+                                   long expiresAt, long blockedUntil) {}
+    private final java.util.Map<String, RecoveryReceipt> resetReceipts = new java.util.HashMap<>();
     private long mailLimit;
     private boolean mailSubmitting;
     private String mailError = "";
-    private boolean advanced;
-    private String mailDraft = "", installDraft = "", serverDraft = "";
+    private String mailDraft = "", installDraft = "";
     private MobileAccountClient.MailChallenge mailChallenge;
     private long resendAfter, codeUntil, directoryAt, directoryReadAt;
     private List<MobileAccountClient.Computer> computers;
-    private boolean directoryRequest, emailRequest;
+    private boolean directoryRequest, emailRequest, resolving;
+    private MobileAccountClient.Computer pendingComputer;
     private final Runnable sendTimer = this::updateSendButton;
 
     AccountPage(MainActivity host, MobileUi ui, Runnable back, Consumer<Runnable> withConsent) {
@@ -93,6 +104,25 @@ final class AccountPage {
 
     String profileTitle() { return hasProfile() ? profile.nickname() : L10n.tr("登录账号"); }
 
+    String profileAvatar() { return hasProfile() ? profile.avatar() : ""; }
+
+    String profileDetail() {
+        if (!hasProfile()) return L10n.tr("登录后查看我的电脑");
+        return profile.deviceLabel().isEmpty() ? "ID  " + profile.userId() : profile.deviceLabel();
+    }
+
+    String passwordTitle() {
+        return L10n.tr(hasProfile() && profile.passwordSet() ? "修改密码" : "设置密码");
+    }
+
+    void openEditorFromHome(Runnable returnTo, boolean security) {
+        showFromHome(returnTo);
+        if (hasProfile()) {
+            edit(security);
+            if (editor != null) editor.fromHome = true;
+        }
+    }
+
     void show() { showFromHome(back); }
 
     void showFromHome(Runnable returnTo) {
@@ -107,27 +137,31 @@ final class AccountPage {
     }
 
     private void render() {
-        if (screen == null || destroyed) return;
+        if (screen == null || destroyed || editor != null || loginDevices != null || recovery != null) return;
         main.removeCallbacks(sendTimer);
-        mailAddress = verificationCode = null;
-        sendCode = loginAction = mailFeedback = options = null;
+        mailAddress = verificationCode = password = null;
+        loginModes = null;
+        sendCode = loginAction = mailFeedback = forgot = register = null;
         agreed = null;
+        host.setFormTitle(L10n.tr(profile != null ? "个人中心" : "账号中心"));
         screen.removeAllViews();
         LinearLayout header = ui.column();
         screen.addView(header, ui.size(-1, -2));
-        boolean compact = profile == null && token == null && challenge == null && !advanced;
+        boolean compact = profile == null && token == null && challenge == null;
         if (!compact) ui.card(header, 15);
         LinearLayout heading = ui.row();
-        heading.addView(ui.brand(), ui.size(38, 38));
+        if (profile == null) heading.addView(ui.brand(), ui.size(44, 44));
+        else heading.addView(AccountAvatar.view(ui, profile.avatar()), ui.size(54, 54));
         LinearLayout identity = ui.column();
-        identity.setPadding(ui.dp(13), 0, 0, 0);
+        identity.setPaddingRelative(ui.dp(13), 0, 0, 0);
         String title = profile != null ? profile.nickname() : challenge != null
-                ? L10n.tr("设备码") : advanced ? ui.context.getString(R.string.app_name) : L10n.tr("邮箱登录");
+                ? L10n.tr("设备码登录") : ui.context.getString(R.string.app_name);
         TextView name = ui.text(title, compact ? 24 : 20, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true);
         name.setMaxLines(2);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         identity.addView(name);
+        TextView expiry = null;
         if (profile != null) {
             TextView id = ui.text("ID   " + profile.userId(), 13, false);
             id.setTextColor(MobileUi.SECONDARY);
@@ -136,48 +170,63 @@ final class AccountPage {
             // 仅用系统时间展示本地日期。会话有效性仍由包含休眠时间的单调时钟判断。
             long left = Math.max(0L, expiresAt - SystemClock.elapsedRealtime());
             var end = new java.util.Date(System.currentTimeMillis() + left);
-            var expiry = ui.text(L10n.tr("登录有效至") + "  "
+            expiry = ui.text(L10n.tr("登录有效至") + "  "
                     + android.text.format.DateFormat.getDateFormat(host).format(end) + " "
                     + android.text.format.DateFormat.getTimeFormat(host).format(end), 12, false);
             expiry.setTextColor(MobileUi.SECONDARY);
-            expiry.setPadding(0, ui.dp(3), 0, 0);
+            expiry.setPadding(0, ui.dp(6), 0, ui.dp(12));
+            expiry.setGravity(Gravity.CENTER);
             expiry.setSaveEnabled(false);
-            identity.addView(expiry);
         }
         heading.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
+        if (profile != null) {
+            var edit = ui.action(L10n.tr("编辑资料"), MobileUi.BLUE, () -> edit(false));
+            edit.setTextSize(14);
+            edit.setPaddingRelative(ui.dp(6), 0, 0, 0);
+            edit.setMaxWidth(ui.dp(94));
+            edit.setSingleLine(false);
+            edit.setMaxLines(2);
+            edit.setMinWidth(ui.dp(64));
+            heading.addView(edit, ui.size(-2, -2));
+        }
         int inset = compact ? 0 : ui.dp(17);
         heading.setPadding(inset, ui.dp(compact ? 9 : 18), inset, 0);
         header.addView(heading, ui.size(-1, -2));
         LinearLayout card = ui.column();
         card.setPadding(inset, ui.dp(12), inset, ui.dp(compact ? 8 : 16));
         header.addView(card, ui.size(-1, -2));
-        TextView intro = ui.text(profile != null ? L10n.tr("已登录千里目。账号登录不会授予远程控制权限。")
-                : token != null ? L10n.tr("正在确认登录…")
-                : challenge == null ? L10n.tr("首次登录自动注册。登录后可以查看我的电脑，使用设备码连接无需登录。")
-                : L10n.tr("在浏览器中输入设备码，核对后确认登录。请勿转发。"), 14, false);
-        intro.setTextColor(MobileUi.SECONDARY);
-        intro.setGravity(Gravity.START);
-        intro.setLayoutParams(ui.size(-1, -2));
-        if (android.os.Build.VERSION.SDK_INT >= 29)
-            intro.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_HIGH_QUALITY);
-        intro.setLineSpacing(ui.dp(5), 1);
-        card.addView(intro);
-        if (profile != null && !profile.deviceLabel().isEmpty()) {
-            ui.gap(card, 14);
-            LinearLayout registered = ui.column();
-            registered.setBackground(ui.background(MobileUi.SOFT_BLUE, 10));
-            registered.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
-            TextView deviceTitle = ui.text(L10n.tr("设备名称"), 13, false);
-            deviceTitle.setTextColor(MobileUi.SECONDARY);
-            registered.addView(deviceTitle);
-            TextView registeredName = ui.text(profile.deviceLabel(), 16, true);
-            registeredName.setTextColor(MobileUi.INK);
-            registeredName.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-            registeredName.setSaveEnabled(false);
-            registeredName.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-            registeredName.setPadding(0, ui.dp(3), 0, 0);
-            registered.addView(registeredName, ui.size(-1, -2));
-            card.addView(registered, ui.size(-1, -2));
+        if (profile != null) {
+            if (!profile.deviceLabel().isEmpty()) {
+                ui.divider(card);
+                var device = ui.row();
+                device.setMinimumHeight(ui.dp(50));
+                var label = ui.text(L10n.tr("设备名称"), 15, false);
+                label.setTextColor(MobileUi.SECONDARY);
+                label.setPaddingRelative(0, 0, ui.dp(12), 0);
+                device.addView(label);
+                var value = ui.text(profile.deviceLabel(), 15, false);
+                value.setGravity(Gravity.END);
+                value.setMaxLines(2);
+                value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                value.setSaveEnabled(false);
+                device.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
+                device.addView(ui.icon("next", MobileUi.SECONDARY), ui.size(18, 18));
+                WorkspaceViews.command(device, L10n.tr("设备名称") + " " + profile.deviceLabel(), () -> edit(false));
+                card.addView(device);
+            }
+            accountLink(card, passwordTitle(), () -> edit(true));
+            accountLink(card, L10n.tr("登录设备"), this::showLoginDevices);
+            card.setPadding(inset, ui.dp(14), inset, ui.dp(3));
+        } else {
+            String message = token != null ? "正在确认登录…"
+                    : challenge != null || mode == LoginMode.DEVICE ? "在浏览器中输入设备码，核对后确认登录。请勿转发。"
+                    : mode == LoginMode.EMAIL ? "首次登录自动注册。登录后可同步电脑，远程控制仍需单独验证。"
+                    : "登录后查看我的电脑";
+            var intro = ui.text(L10n.tr(message), 14, false);
+            intro.setTextColor(MobileUi.SECONDARY);
+            intro.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+            intro.setLineSpacing(ui.dp(4), 1);
+            card.addView(intro, ui.size(-1, -2));
         }
         detail = null;
         if (challenge != null) {
@@ -218,11 +267,17 @@ final class AccountPage {
             showTime();
         }
 
-        address = deviceName = null;
+        deviceName = null;
         if (profile != null) {
             renderComputers();
-            screen.addView(ui.action(L10n.tr("在网页管理账号"), MobileUi.BLUE, this::browser));
-            screen.addView(ui.action(L10n.tr("退出登录"), MobileUi.RED, this::signOut));
+            var manage = ui.action(L10n.tr("在网页管理账号"), MobileUi.BLUE, this::browser);
+            manage.setTextSize(14);
+            screen.addView(manage);
+            screen.addView(expiry, ui.size(-1, -2));
+            var exit = ui.action(L10n.tr("退出登录"), MobileUi.RED, this::confirmExit);
+            exit.setTextSize(15);
+            ui.card(exit, 12);
+            screen.addView(exit, ui.size(-1, -2));
         } else if (challenge != null || token != null) {
             if (challenge != null) {
                 ui.gap(screen, 16);
@@ -246,92 +301,43 @@ final class AccountPage {
         }
     }
 
-    private String selectedOrigin() {
-        if (!serverDraft.isEmpty()) return serverDraft;
-        String saved = api != null ? api.origin() : preferences.getString("origin", "");
-        return saved == null || saved.isEmpty() ? MobileAccountClient.OFFICIAL : saved;
+    private void accountLink(LinearLayout card, String title, Runnable action) {
+        ui.divider(card);
+        var row = ui.row();
+        row.setMinimumHeight(ui.dp(50));
+        row.addView(ui.text(title, 15, false), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(ui.icon("next", MobileUi.SECONDARY), ui.size(18, 18));
+        WorkspaceViews.command(row, title, action);
+        card.addView(row);
     }
 
-    private void renderAdvanced() {
-        TextView label = ui.text(L10n.tr("账号服务地址"), 14, true);
-        if (token == null && challenge == null && !busy) {
-            ui.gap(screen, 10);
-            LinearLayout line = ui.row();
-            label.setPadding(ui.dp(4), 0, ui.dp(4), 0);
-            line.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView check = ui.action(L10n.tr("检查服务"), MobileUi.BLUE, () -> begin(Action.CHECK));
-            check.setTextSize(14);
-            check.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-            check.setPadding(ui.dp(4), 0, ui.dp(4), 0);
-            line.addView(check, new LinearLayout.LayoutParams(0, -2, 1));
-            screen.addView(line, ui.size(-1, -2));
-        } else {
-            label.setPadding(ui.dp(4), ui.dp(22), 0, ui.dp(9));
-            screen.addView(label);
-        }
-        String server = selectedOrigin();
-        if (token == null && challenge == null && !busy) {
-            address = inputField(label, server, "https://", InputType.TYPE_TEXT_VARIATION_URI);
-            address.setFilters(new InputFilter[]{new InputFilter.LengthFilter(270)});
-            address.setTextDirection(View.TEXT_DIRECTION_LTR);
-            final TextView methods = checked == null ? null : ui.text(methodText(checked), 14, false);
-            if (methods != null) {
-                methods.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                boolean notice = checked == MobileAccountClient.LoginMethods.PREVIEW
-                        || checked == MobileAccountClient.LoginMethods.DISABLED;
-                methods.setTextColor(notice ? MobileUi.AMBER : MobileUi.BLUE);
-                methods.setPadding(ui.dp(4), ui.dp(10), ui.dp(4), 0);
-                screen.addView(methods, ui.size(-1, -2));
-            }
-            TextView nameLabel = ui.text(L10n.tr("设备名称（可选）"), 14, true);
-            nameLabel.setPadding(ui.dp(4), ui.dp(16), 0, ui.dp(9));
-            screen.addView(nameLabel);
-            deviceName = inputField(nameLabel, deviceDraft, L10n.tr("留空使用平台名称"), InputType.TYPE_TEXT_VARIATION_NORMAL);
-            final EditText source = address;
-            address.addTextChangedListener(new TextWatcher() {
-                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
-                @Override public void afterTextChanged(Editable value) {
-                    if (address != source) return;
-                    checked = null;
-                    if (methods != null) methods.setVisibility(View.GONE);
-                    // 编辑服务地址时禁止把为原站点填写的名称发给新站点。
-                    deviceDraft = "";
-                    deviceName.setText("");
-                    clearMail();
-                    if (mailAddress != null) mailAddress.setText("");
-                    if (verificationCode != null) verificationCode.setText("");
-                    if (agreed != null) agreed.setChecked(false);
-                }
-            });
+    // 登录界面不再接受账号站点输入，也不读取旧版保留的自定义地址。
+    private MobileAccountClient accountClient() {
+        return api != null ? api : new MobileAccountClient(MobileAccountClient.OFFICIAL);
+    }
 
-        }
-        ui.gap(screen, 16);
-        screen.addView(ui.primary(L10n.tr("获取设备码"), this::start), ui.size(-1, 50));
-        screen.addView(ui.action(L10n.tr("打开账号中心"), MobileUi.BLUE, () -> begin(Action.OPEN)));
-        screen.addView(ui.action(L10n.tr("使用此服务登录"), MobileUi.BLUE, () -> {
-            try {
-                serverDraft = MobileAccountClient.checkedOrigin(address.getText().toString());
-                deviceDraft = MobileAccountClient.checkedLabel(deviceName.getText().toString());
-            } catch (IllegalArgumentException bad) {
-                address.setError(L10n.tr("账号服务地址无效，请使用可信的 HTTPS 地址。"));
-                return;
-            } catch (MobileAccountClient.Failure invalid) {
-                deviceName.setError(L10n.tr("设备名称可留空，填写时请使用 1 至 24 个可显示字符。"));
-                return;
-            }
-            advanced = false;
-            note = "";
-            render();
-        }));
-        screen.addView(ui.action(L10n.tr("使用千里目官方服务"), MobileUi.SECONDARY, () -> {
-            serverDraft = MobileAccountClient.OFFICIAL;
-            deviceDraft = "";
-            note = "";
-            advanced = false;
-            clearMail();
-            render();
-        }));
+    private void switchMode(LoginMode next) {
+        if (busy || recovery != null || mode == next) return;
+        host.hideKeyboard();
+        if (mailAddress != null) mailDraft = mailAddress.getText().toString();
+        if (password != null) password.setText("");
+        if (verificationCode != null) verificationCode.setText("");
+        mailError = note = "";
+        mode = next;
+        deviceDraft = "";
+        render();
+    }
+
+    private void renderDeviceForm() {
+        deviceName = inputField(fieldTitle("设备名称（可选）"), deviceDraft, L10n.tr("留空使用平台名称"),
+                InputType.TYPE_TEXT_VARIATION_NORMAL);
+        deviceName.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_GO) return false;
+            start();
+            return true;
+        });
+        ui.gap(screen, 20);
+        screen.addView(ui.primary(L10n.tr("获取设备码"), this::start), ui.size(-1, 52));
     }
 
     private TextView fieldTitle(String title) {
@@ -342,14 +348,26 @@ final class AccountPage {
     }
 
     private void renderMailForm() {
-        if (advanced) { renderAdvanced(); return; }
-        var server = selectedOrigin();
-        if (!server.equals(MobileAccountClient.OFFICIAL)) {
-            var target = ui.text(L10n.tr("自定义服务") + "  " + server, 13, true);
-            target.setTextColor(MobileUi.AMBER);
-            target.setPadding(0, ui.dp(10), 0, 0);
-            screen.addView(target);
+        loginModes = ui.row();
+        ui.card(loginModes, 12);
+        loginModes.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+        String[] titles = {"密码登录", "验证码登录", "设备码登录"};
+        for (LoginMode item : LoginMode.values()) {
+            boolean selected = mode == item;
+            var tab = ui.action(L10n.tr(titles[item.ordinal()]), selected ? MobileUi.BLUE : MobileUi.SECONDARY,
+                    () -> switchMode(item));
+            tab.setTextSize(14);
+            tab.setSingleLine(false);
+            tab.setMaxLines(2);
+            tab.setSelected(selected);
+            if (selected) tab.setBackground(ui.background(MobileUi.SOFT_BLUE, 9));
+            else tab.setTypeface(Typeface.DEFAULT);
+            loginModes.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
+        ui.gap(screen, 12);
+        screen.addView(loginModes, ui.size(-1, -2));
+        if (mode == LoginMode.DEVICE) { renderDeviceForm(); return; }
+        var server = accountClient().origin();
         mailAddress = inputField(fieldTitle("邮箱地址"), mailDraft, L10n.tr("邮箱地址或 QQ 号"),
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         mailAddress.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
@@ -359,50 +377,58 @@ final class AccountPage {
         mailAddress.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_NEXT && action != EditorInfo.IME_ACTION_GO) return false;
             // 软键盘下一步只移动焦点，发信始终由用户显式点击。
-            if (mailChallenge != null || !sendCode.isEnabled()) verificationCode.requestFocus();
+            if (password != null) password.requestFocus();
+            else if (mailChallenge != null || !sendCode.isEnabled()) verificationCode.requestFocus();
             else {
                 sendCode.setFocusableInTouchMode(true);
                 sendCode.requestFocus();
             }
             return true;
         });
+        if (mode == LoginMode.PASSWORD) {
+            var line = ui.row();
+            var title = ui.text(L10n.tr("账号密码"), 14, true);
+            title.setPaddingRelative(ui.dp(4), 0, ui.dp(8), 0);
+            line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            forgot = ui.action(L10n.tr("忘记密码？"), MobileUi.BLUE, this::openRecovery);
+            forgot.setTextSize(14);
+            line.addView(forgot);
+            screen.addView(line);
+            password = passwordField(title, "");
+            password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+            password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+            password.setOnEditorActionListener((v, action, event) -> {
+                if (action != EditorInfo.IME_ACTION_GO) return false;
+                passwordLogin();
+                return true;
+            });
+            mailFeedback = ui.text("", 14, false);
+            mailFeedback.setTextColor(MobileUi.RED);
+            mailFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            mailFeedback.setVisibility(View.GONE);
+            mailFeedback.setPadding(0, ui.dp(10), 0, 0);
+            screen.addView(mailFeedback);
+            ui.gap(screen, 22);
+            loginAction = ui.primary(L10n.tr("登录"), this::passwordLogin);
+            screen.addView(loginAction, ui.size(-1, 52));
+            ui.gap(screen, 6);
+            register = ui.action(L10n.tr("验证码注册"), MobileUi.BLUE, () -> switchMode(LoginMode.EMAIL));
+            register.setTextSize(14);
+            screen.addView(register, ui.size(-1, -2));
+            return;
+        }
+        String key = "";
+        try { key = MobileAccountClient.mailbox(mailDraft); }
+        catch (MobileAccountClient.Failure ignored) { /* 由登录和发码按钮触发校验。 */ }
+        restoreReceipt(key);
         verificationCode = inputField(fieldTitle("邮箱验证码"), "", L10n.tr("6 位验证码"), InputType.TYPE_TEXT_VARIATION_NORMAL);
-        verificationCode.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        verificationCode.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
-        verificationCode.setTextDirection(View.TEXT_DIRECTION_LTR);
-        verificationCode.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
-        verificationCode.setAutofillHints("emailOTPCode");
-        EditText codeInput = verificationCode;
-        codeInput.setFilters(new InputFilter[]{(source, start, end, dest, left, right) -> {
-            if (start == end) return null;
-            String incoming = MobileAccountClient.normalDigits(source.subSequence(start, end).toString());
-            if (incoming.length() > 1) incoming = incoming.trim();
-            if (incoming.matches("[0-9]{3}[ -][0-9]{3}"))
-                incoming = incoming.substring(0, 3) + incoming.substring(4);
-            if (!incoming.matches("[0-9]+") || incoming.length() + dest.length() - (right - left) > 6) {
-                codeInput.setError(L10n.tr("请输入 6 位验证码"));
-                return dest.subSequence(left, right);
-            }
-            return incoming;
-        }});
+        prepareCodeInput(verificationCode);
         verificationCode.setOnEditorActionListener((v, action, event) -> {
             if (action != EditorInfo.IME_ACTION_GO) return false;
             email(true);
             return true;
         });
-        screen.removeView(verificationCode);
-        var codeRow = ui.row();
-        codeRow.addView(verificationCode, new LinearLayout.LayoutParams(0, -2, 1));
-        sendCode = ui.action("", MobileUi.BLUE, () -> email(false));
-        sendCode.setTextSize(14);
-        sendCode.setSingleLine(false);
-        sendCode.setMaxLines(2);
-        sendCode.setBackground(ui.background(MobileUi.SOFT_BLUE, 10));
-        sendCode.setMinHeight(ui.dp(52));
-        var params = ui.size(113, -2);
-        params.setMarginStart(ui.dp(10));
-        codeRow.addView(sendCode, params);
-        screen.addView(codeRow, ui.size(-1, -2));
+        sendCode = attachCodeRow(verificationCode, () -> email(false));
         mailFeedback = ui.text("", 13, false);
         mailFeedback.setSaveEnabled(false);
         mailFeedback.setPadding(ui.dp(3), ui.dp(9), 0, 0);
@@ -443,34 +469,406 @@ final class AccountPage {
         });
         agreed.setTextColor(MobileUi.SECONDARY);
         agreed.setMinHeight(ui.dp(48));
-        legal.addView(agreed, new LinearLayout.LayoutParams(0, -2, 1.6f));
+        var links = ui.row();
+        float linkWidth = 0;
         for (String doc : new String[]{"terms","privacy"}) {
             var link = ui.action(L10n.tr(doc.equals("terms") ? "用户协议" : "隐私政策"), MobileUi.BLUE,
                     () -> withConsent.accept(() -> openInBrowser(server + "/" + doc + "/")));
             link.setTextSize(13);
-            legal.addView(link, new LinearLayout.LayoutParams(0, -2, 1));
+            link.setSingleLine(false);
+            link.setMaxLines(2);
+            linkWidth = Math.max(linkWidth, android.text.Layout.getDesiredWidth(link.getText(), link.getPaint()));
+            links.addView(link, new LinearLayout.LayoutParams(0, -2, 1));
         }
+        // 根据译文和当前字号分行，不让隐私政策或用户协议入口被截断。
+        var configuration = host.getResources().getConfiguration();
+        float available = ui.dp(Math.min(configuration.screenWidthDp, 540) - 40);
+        float checkWidth = android.text.Layout.getDesiredWidth(agreed.getText(), agreed.getPaint()) + ui.dp(42);
+        boolean stack = checkWidth + linkWidth * 2 + ui.dp(16) > available;
+        if (stack) legal.setOrientation(LinearLayout.VERTICAL);
+        legal.addView(agreed, ui.size(stack ? -1 : -2, -2));
+        legal.addView(links, stack ? ui.size(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1));
         screen.addView(legal, ui.size(-1,-2));
         ui.gap(screen, 8);
         loginAction = ui.primary(L10n.tr("登录 / 注册"), () -> email(true));
         screen.addView(loginAction, ui.size(-1, 52));
-        ui.gap(screen, 8);
-        options = ui.action(L10n.tr("设备码登录与服务设置"), MobileUi.SECONDARY, () -> {
-            clearMail();
-            advanced = true;
-            note = "";
-            render();
-        });
-        options.setTextSize(14);
-        screen.addView(options, ui.size(-1, -2));
         updateSendButton();
+    }
+
+    // 登录和改密都允许从邮件粘贴分组数字。带附加文本的剪贴板内容不能自动截取。
+    private void prepareCodeInput(EditText codeInput) {
+        codeInput.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        codeInput.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+        codeInput.setTextDirection(View.TEXT_DIRECTION_LTR);
+        codeInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+        codeInput.setAutofillHints("emailOTPCode");
+        codeInput.setFilters(new InputFilter[]{(source, start, end, dest, left, right) -> {
+            if (start == end) return null;
+            String incoming = MobileAccountClient.normalDigits(source.subSequence(start, end).toString());
+            if (incoming.length() > 1) incoming = incoming.trim();
+            if (incoming.matches("[0-9]{3}[ -][0-9]{3}"))
+                incoming = incoming.substring(0, 3) + incoming.substring(4);
+            if (!incoming.matches("[0-9]+") || incoming.length() + dest.length() - (right - left) > 6) {
+                codeInput.setError(L10n.tr("请输入 6 位验证码"));
+                return dest.subSequence(left, right);
+            }
+            return incoming;
+        }});
+    }
+
+    private TextView attachCodeRow(EditText code, Runnable request) {
+        screen.removeView(code);
+        var row = ui.row();
+        row.addView(code, new LinearLayout.LayoutParams(0, -2, 1));
+        var send = ui.action("", MobileUi.BLUE, request);
+        send.setTextSize(14);
+        send.setSingleLine(false);
+        send.setMaxLines(2);
+        send.setBackground(ui.background(MobileUi.SOFT_BLUE, 10));
+        send.setMinHeight(ui.dp(52));
+        var params = ui.size(113, -2);
+        params.setMarginStart(ui.dp(10));
+        row.addView(send, params);
+        screen.addView(row, ui.size(-1, -2));
+        return send;
+    }
+
+    // 两种用途只共享同一邮箱的发信冷却，不共享验证码、回执或安装标识。
+    private long mailRetryAt(String email) {
+        var login = receipts.get(email);
+        var reset = resetReceipts.get(email);
+        return Math.max(mailLimit, Math.max(login == null ? 0 : login.retryAt(),
+                reset == null ? 0 : reset.retryAt()));
+    }
+
+    private void openRecovery() {
+        if (destroyed || !foreground || busy || password == null || recovery != null) return;
+        generation++;
+        host.hideKeyboard();
+        mailDraft = mailAddress.getText().toString();
+        password.setText("");
+        main.removeCallbacks(sendTimer);
+        mailAddress = verificationCode = password = null;
+        sendCode = loginAction = mailFeedback = forgot = register = null;
+        loginModes = null;
+        agreed = null;
+        mailChallenge = null;
+        note = mailError = "";
+        recovery = new RecoveryForm();
+        recovery.show();
+    }
+
+    private void clearRecovery() {
+        if (recovery == null) return;
+        var form = recovery;
+        recovery = null;
+        main.removeCallbacks(form.timer);
+        form.clearSensitive();
+        generation++;
+        busy = false;
+    }
+
+    private void finishRecovery(String notice, boolean success) {
+        var form = recovery;
+        if (form == null) return;
+        mailDraft = form.address.getText().toString().trim();
+        if (!notice.isEmpty()) {
+            // 已提交或结果不明的回执不再接受重用。
+            String email = form.activeEmail;
+            resetReceipts.put(email, new RecoveryReceipt(null, mailRetryAt(email), 0, 0));
+            receipts.remove(email);
+        }
+        clearRecovery();
+        mode = LoginMode.PASSWORD;
+        host.hideKeyboard();
+        render();
+        if (!notice.isEmpty()) {
+            mailFeedback.setTextColor(success ? MobileUi.GREEN : MobileUi.AMBER);
+            mailFeedback.setText(L10n.tr(notice));
+            mailFeedback.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private final class RecoveryForm {
+        private EditText address, code, next, confirm;
+        private TextView send, submit, status;
+        private String activeEmail = "", error = "";
+        private boolean submitting;
+        private final Runnable timer = this::update;
+
+        void show() {
+            host.setFormTitle(L10n.tr("找回密码"));
+            screen.removeAllViews();
+            var hint = ui.text(L10n.tr("使用已绑定邮箱的验证码重置密码，所有设备和网页将退出登录。"), 14, false);
+            hint.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+            hint.setTextColor(MobileUi.SECONDARY);
+            hint.setLineSpacing(ui.dp(4), 1);
+            screen.addView(hint);
+            address = inputField(fieldTitle("邮箱地址"), mailDraft, L10n.tr("邮箱地址或 QQ 号"),
+                    InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            address.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
+            address.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
+            address.setTextDirection(View.TEXT_DIRECTION_LTR);
+            address.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            code = inputField(fieldTitle("邮箱验证码"), "", L10n.tr("6 位验证码"), InputType.TYPE_TEXT_VARIATION_NORMAL);
+            prepareCodeInput(code);
+            code.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            send = attachCodeRow(code, this::request);
+            status = ui.text("", 13, false);
+            status.setPaddingRelative(ui.dp(3), ui.dp(8), 0, 0);
+            status.setLineSpacing(ui.dp(3), 1);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            screen.addView(status, ui.size(-1, -2));
+            next = passwordField(fieldTitle("新密码"), L10n.tr("密码需为 8 至 64 个字符。"));
+            next.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            confirm = passwordField(fieldTitle("确认新密码"), "");
+            confirm.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            confirm.setOnEditorActionListener((v, action, event) -> {
+                if (action != EditorInfo.IME_ACTION_DONE) return false;
+                submit();
+                return true;
+            });
+            var corrections = new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable text) {
+                    if (code.getError() != null && code.length() == 6) code.setError(null);
+                    if (next.getError() != null && MobileAccountClient.validPassword(next.getText().toString()))
+                        next.setError(null);
+                    if (confirm.getError() != null && android.text.TextUtils.equals(next.getText(), confirm.getText()))
+                        confirm.setError(null);
+                }
+            };
+            code.addTextChangedListener(corrections);
+            next.addTextChangedListener(corrections);
+            confirm.addTextChangedListener(corrections);
+            ui.gap(screen, 24);
+            submit = ui.primary(L10n.tr("重置密码"), this::submit);
+            screen.addView(submit, ui.size(-1, 52));
+            address.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable text) {
+                    if (recovery != RecoveryForm.this) return;
+                    // 禁用的输入框仍可能被自动填充服务改写。更换邮箱后不再接收旧请求的回调。
+                    if (busy) {
+                        if (submitting) {
+                            address.removeTextChangedListener(this);
+                            address.setText(activeEmail);
+                            finishRecovery("未能确认重置结果，请先尝试用新密码登录。", false);
+                            return;
+                        }
+                        generation++;
+                        busy = false;
+                    }
+                    clearSensitive();
+                    selectAddress();
+                }
+            });
+            selectAddress();
+            screen.post(() -> {
+                if (recovery == this && screen.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, 0);
+            });
+        }
+
+        void selectAddress() {
+            error = "";
+            address.setError(null);
+            try { activeEmail = MobileAccountClient.mailbox(address.getText().toString()); }
+            catch (MobileAccountClient.Failure invalid) { activeEmail = ""; }
+            update();
+        }
+
+        void clearSensitive() {
+            for (var field : new EditText[]{code, next, confirm}) {
+                field.setText("");
+                field.setError(null);
+            }
+        }
+
+        void update() {
+            main.removeCallbacks(timer);
+            if (recovery != this || destroyed) return;
+            long now = SystemClock.elapsedRealtime();
+            var receipt = resetReceipts.get(activeEmail);
+            if (!busy && receipt != null && receipt.challenge() != null && now >= receipt.expiresAt()) {
+                code.setText("");
+                error = "请为这个邮箱重新获取验证码";
+                receipt = new RecoveryReceipt(null, receipt.retryAt(), 0, 0);
+                resetReceipts.put(activeEmail, receipt);
+            }
+            resetReceipts.values().removeIf(r -> r.expiresAt() <= now && r.retryAt() <= now && r.blockedUntil() <= now);
+            boolean valid = receipt != null && receipt.challenge() != null && now < receipt.expiresAt();
+            long seconds = Math.max(0, (mailRetryAt(activeEmail) - now + 999) / 1000);
+            long blockedSeconds = receipt == null ? 0 : Math.max(0, (receipt.blockedUntil() - now + 999) / 1000);
+            boolean blocked = blockedSeconds > 0;
+            if (blocked) error = "请求过于频繁，请稍后再试。";
+            else if ((valid || seconds == 0) && error.equals("请求过于频繁，请稍后再试。")) error = "";
+            address.setEnabled(!busy);
+            code.setEnabled(!busy && valid);
+            next.setEnabled(!busy);
+            confirm.setEnabled(!busy);
+            send.setEnabled(!busy && seconds == 0);
+            send.setText(seconds > 0 ? seconds + " s" : L10n.tr(valid ? "重新发送" : "获取验证码"));
+            send.setTextColor(send.isEnabled() ? MobileUi.BLUE : MobileUi.SECONDARY);
+            submit.setEnabled(!busy && valid && !blocked);
+            submit.setText(L10n.tr("重置密码") + (blocked ? "  " + blockedSeconds + " s" : ""));
+            submit.setAlpha(submit.isEnabled() ? 1f : .55f);
+            String message = busy ? "正在连接账号服务…" : !error.isEmpty() ? error
+                    : valid ? "如果邮箱已绑定账号，请在 5 分钟内输入重置验证码。"
+                    : seconds > 0 && receipts.containsKey(activeEmail) ? "请等倒计时结束后获取新验证码，登录验证码不能用于改密。" : "";
+            status.setTextColor(busy || message.isEmpty() || (!valid && error.isEmpty()) ? MobileUi.SECONDARY
+                    : error.isEmpty() ? MobileUi.GREEN : MobileUi.RED);
+            String text = message.isEmpty() ? "" : L10n.tr(message);
+            if (!text.contentEquals(status.getText())) status.setText(text);
+            status.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+            if (foreground && (seconds > 0 || valid || blocked)) main.postDelayed(timer, 1000);
+        }
+
+        void request() {
+            if (recovery != this || !foreground || busy || destroyed || !send.isEnabled()) return;
+            if (activeEmail.isEmpty()) {
+                address.requestFocus();
+                address.setError(L10n.tr("请输入有效的邮箱地址或 QQ 号。"));
+                return;
+            }
+            String email = activeEmail;
+            int sequence = generation;
+            withConsent.accept(() -> {
+                long start = SystemClock.elapsedRealtime();
+                if (recovery != this || generation != sequence || busy || destroyed || !foreground
+                        || !host.hasNetworkConsent() || !email.equals(activeEmail) || start < mailRetryAt(email)) return;
+                error = "";
+                code.setText("");
+                code.setError(null);
+                // 新申请会使同址旧码失效。中途返回时也先遵守一分钟的发信冷却。
+                receipts.remove(email);
+                resetReceipts.put(email, new RecoveryReceipt(null, start + 60_000, 0, 0));
+                var client = accountClient();
+                api = client;
+                perform(() -> client.requestRecovery(email), result -> {
+                    resetReceipts.put(email, new RecoveryReceipt(result, start + 1000L * result.retryAfter(),
+                            start + 1000L * result.expiresIn(), 0));
+                    update();
+                    if (foreground && email.equals(activeEmail)) code.requestFocus();
+                }, ignored -> {});
+                update();
+            });
+        }
+
+        void submit() {
+            if (recovery != this || !foreground || busy || destroyed || !host.hasNetworkConsent()) return;
+            update();
+            if (!submit.isEnabled()) return;
+            var receipt = resetReceipts.get(activeEmail);
+            String digits = code.getText().toString(), secret = next.getText().toString();
+            if (!digits.matches("[0-9]{6}")) {
+                code.requestFocus();
+                code.setError(L10n.tr("请输入 6 位验证码"));
+            } else if (!MobileAccountClient.validPassword(secret)) {
+                next.requestFocus();
+                next.setError(L10n.tr("密码需为 8 至 64 个字符。"));
+            } else if (!secret.contentEquals(confirm.getText())) {
+                confirm.requestFocus();
+                confirm.setError(L10n.tr("两次输入的密码不一致"));
+            } else {
+                submitting = true;
+                error = "";
+                host.hideKeyboard();
+                var client = accountClient();
+                perform(() -> client.resetPassword(receipt.challenge(), digits, secret),
+                        result -> finishRecovery("密码已重置，请使用新密码登录。", true), ignored -> {});
+                update();
+            }
+        }
+
+        void failure(int http, int retry, MobileAccountClient.MailIssue issue) {
+            boolean reset = submitting;
+            submitting = false;
+            if (reset && http != 400 && http != 404 && http != 429) {
+                finishRecovery("未能确认重置结果，请先尝试用新密码登录。", false);
+                return;
+            }
+            long until = SystemClock.elapsedRealtime() + retry * 1000L;
+            if (!reset || http == 404) {
+                resetReceipts.put(activeEmail, new RecoveryReceipt(null, until, 0, 0));
+            } else if (http == 429) {
+                var receipt = resetReceipts.get(activeEmail);
+                resetReceipts.put(activeEmail, new RecoveryReceipt(receipt.challenge(), Math.max(receipt.retryAt(), until),
+                        receipt.expiresAt(), until));
+            }
+            error = switch (http) {
+                case 400 -> switch (issue) {
+                    case QQ_ONLY -> "此服务仅支持 QQ 邮箱，请输入 QQ 号或 QQ 邮箱。";
+                    case INVALID_EMAIL -> "请输入有效的邮箱地址或 QQ 号。";
+                    case INVALID_PASSWORD -> "密码需为 8 至 64 个字符。";
+                    default -> "请核对邮箱和验证码，过期后请重新获取。";
+                };
+                case 404 -> "当前服务暂不支持此操作。";
+                case 429 -> "请求过于频繁，请稍后再试。";
+                case 503 -> issue == MobileAccountClient.MailIssue.DELIVERY_FAILED
+                        ? "验证码邮件投递失败，请稍后重新获取。" : "无法连接账号服务，请检查网络后重试。";
+                default -> "无法确认验证码是否发出，请稍后重试。";
+            };
+            if (reset && issue != MobileAccountClient.MailIssue.INVALID_PASSWORD) code.setText("");
+            update();
+            if (reset && foreground && code.isEnabled()) code.requestFocus();
+        }
+    }
+
+    private String installation(String origin) {
+        var saved = origin.equals(preferences.getString("origin", "")) ? preferences.getString("installation", "") : "";
+        if (saved != null && saved.matches("[a-zA-Z0-9_-]{20,80}")) return saved;
+        return installDraft.isEmpty() ? UUID.randomUUID().toString() : installDraft;
+    }
+
+    private void passwordLogin() {
+        if (destroyed || busy || password == null || !foreground) return;
+        final String email;
+        try {
+            email = MobileAccountClient.mailbox(mailAddress.getText().toString());
+        } catch (MobileAccountClient.Failure invalid) {
+            mailAddress.requestFocus();
+            mailAddress.setError(L10n.tr("请输入有效的邮箱地址或 QQ 号。"));
+            return;
+        }
+        var field = password;
+        if (!MobileAccountClient.validPassword(field.getText().toString())) {
+            field.requestFocus();
+            mailFeedback.setTextColor(MobileUi.RED);
+            mailFeedback.setText(L10n.tr("密码需为 8 至 64 个字符。"));
+            mailFeedback.setVisibility(View.VISIBLE);
+            return;
+        }
+        int sequence = generation;
+        String original = mailAddress.getText().toString();
+        withConsent.accept(() -> {
+            if (sequence != generation || destroyed || !foreground || busy || !host.hasNetworkConsent()
+                    || password != field || !original.contentEquals(mailAddress.getText())) return;
+            String secret = field.getText().toString();
+            if (!MobileAccountClient.validPassword(secret)) return;
+            var client = accountClient();
+            api = client;
+            var id = installation(client.origin());
+            mailDraft = email;
+            note = mailError = "";
+            emailRequest = mailSubmitting = true;
+            long start = SystemClock.elapsedRealtime();
+            perform(() -> client.passwordLogin(email, id, secret), result -> {
+                preferences.edit().putString("origin", client.origin()).putString("installation", id).apply();
+                field.setText("");
+                clearMail();
+                acceptGrant(result, start);
+            }, stale -> revoke(client, stale.token()));
+            setMailBusy(true, true);
+        });
     }
 
     private void restoreReceipt(String key) {
         long now = SystemClock.elapsedRealtime();
         receipts.values().removeIf(receipt -> receipt.retryAt() <= now && receipt.expiresAt() <= now);
         Receipt receipt = receipts.get(key);
-        resendAfter = Math.max(mailLimit, receipt == null ? 0 : receipt.retryAt());
+        resendAfter = mailRetryAt(key);
         mailChallenge = receipt == null || receipt.expiresAt() <= now ? null : receipt.challenge();
         codeUntil = mailChallenge == null ? 0 : receipt.expiresAt();
         if (receipt != null && receipt.challenge() != null) installDraft = receipt.installation();
@@ -479,12 +877,22 @@ final class AccountPage {
     private void setMailBusy(boolean sending, boolean login) {
         if (screen == null || mailAddress == null) return;
         mailAddress.setEnabled(!sending);
-        verificationCode.setEnabled(!sending);
-        agreed.setEnabled(!sending);
-        options.setEnabled(!sending);
+        for (int i = 0; i < loginModes.getChildCount(); i++)
+            loginModes.getChildAt(i).setEnabled(!sending);
+        if (forgot != null) forgot.setEnabled(!sending);
+        if (register != null) register.setEnabled(!sending);
+        if (password != null) {
+            password.setEnabled(!sending);
+            mailFeedback.setTextColor(MobileUi.RED);
+            mailFeedback.setText(mailError);
+            mailFeedback.setVisibility(mailError.isEmpty() ? View.GONE : View.VISIBLE);
+        } else {
+            verificationCode.setEnabled(!sending);
+            agreed.setEnabled(!sending);
+        }
         loginAction.setEnabled(!sending);
         loginAction.setAlpha(sending ? .72f : 1f);
-        loginAction.setText(L10n.tr(sending && login ? "正在确认登录…" : "登录 / 注册"));
+        loginAction.setText(L10n.tr(sending && login ? "正在确认登录…" : password != null ? "登录" : "登录 / 注册"));
         updateSendButton();
     }
 
@@ -493,6 +901,7 @@ final class AccountPage {
         mailChallenge = null;
         mailDraft = installDraft = "";
         receipts.clear();
+        resetReceipts.clear();
         mailError = "";
         mailLimit = codeUntil = resendAfter = 0;
         mailSubmitting = false;
@@ -560,13 +969,13 @@ final class AccountPage {
         int current = generation;
         var original = mailAddress;
         String raw = original.getText().toString();
-        String origin = selectedOrigin();
+        var client = accountClient();
+        String origin = client.origin();
         withConsent.accept(() -> {
             if (current != generation || destroyed || !foreground || busy || !host.hasNetworkConsent()
                     || original != mailAddress || !raw.contentEquals(mailAddress.getText())
-                    || !origin.equals(selectedOrigin()) || login && (!agreed.isChecked()
+                    || login && (!agreed.isChecked()
                     || !code.contentEquals(verificationCode.getText()))) return;
-            var client = new MobileAccountClient(origin);
             api = client;
             mailDraft = addressValue;
             note = "";
@@ -581,12 +990,11 @@ final class AccountPage {
             if (!login) {
                 agreed.setChecked(false);
                 receipts.remove(addressValue);
+                resetReceipts.remove(addressValue);
                 mailChallenge = null;
                 codeUntil = 0;
                 verificationCode.setText("");
-                String saved = origin.equals(preferences.getString("origin", "")) ? preferences.getString("installation", "") : "";
-                String install = saved != null && !saved.isEmpty() ? saved :
-                        !installDraft.isEmpty() ? installDraft : UUID.randomUUID().toString();
+                String install = installation(origin);
                 perform(() -> client.requestCode(addressValue, install), value -> {
                     installDraft = install;
                     mailChallenge = value;
@@ -600,6 +1008,9 @@ final class AccountPage {
                 String install = installDraft, name = deviceDraft;
                 perform(() -> client.login(sent, install, name, code, true), result -> {
                     preferences.edit().putString("origin", origin).putString("installation", install).apply();
+                    // 登录码与改密码的邮件共用发信间隔。保留原始截止时刻，不能从登录成功重新计时。
+                    passwordRetryAt = resendAfter;
+                    waitingAfterLogin = true;
                     clearMail();
                     acceptGrant(result, start);
                 }, stale -> revoke(client, stale.token()));
@@ -615,11 +1026,6 @@ final class AccountPage {
         field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         field.setSaveEnabled(false);
         field.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        field.setOnEditorActionListener((input, action, event) -> {
-            if (action != EditorInfo.IME_ACTION_GO) return false;
-            start();
-            return true;
-        });
         field.setContentDescription(title.getText());
         field.setText(value);
         field.setHint(hint);
@@ -633,68 +1039,61 @@ final class AccountPage {
         return field;
     }
 
-    private static String methodText(MobileAccountClient.LoginMethods methods) {
-        // 只展示客户端翻译过的固定提示，服务端文本不能冒充本机通知。
-        return switch (methods) {
-            case PREVIEW -> L10n.tr("仅测试信箱，不发送真实邮件");
-            case EMAIL -> L10n.tr("支持邮箱登录");
-            case QQ -> L10n.tr("支持 QQ 邮箱登录");
-            case WECHAT -> L10n.tr("支持微信登录");
-            case EMAIL_WECHAT -> L10n.tr("支持邮箱和微信登录");
-            case QQ_WECHAT -> L10n.tr("支持 QQ 邮箱和微信登录");
-            case DISABLED -> L10n.tr("账号服务暂未开通登录。");
-        };
+    private EditText passwordField(TextView title, String hint) {
+        EditText input = inputField(title, "", hint, InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+        input.setTypeface(Typeface.DEFAULT);
+        input.setPaddingRelative(ui.dp(15), ui.dp(11), ui.dp(50), ui.dp(11));
+        screen.removeView(input);
+        var box = new android.widget.FrameLayout(host);
+        box.addView(input, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        var eye = ui.icon("eye", MobileUi.SECONDARY);
+        var toggle = ui.iconButton(eye, L10n.tr("显示密码"), button -> {
+            if (!input.isEnabled()) return;
+            boolean reveal = input.getTransformationMethod() != null;
+            int start = input.getSelectionStart(), end = input.getSelectionEnd();
+            input.setTransformationMethod(reveal ? null : android.text.method.PasswordTransformationMethod.getInstance());
+            if (start >= 0 && end >= 0) input.setSelection(start, end);
+            eye.setName(reveal ? "eye_off" : "eye");
+            button.setContentDescription(L10n.tr(reveal ? "隐藏密码" : "显示密码"));
+        });
+        // 切换字段就恢复遮挡，防止已显示的旧密码在提交时一直留在屏幕上。
+        input.setOnFocusChangeListener((v, focused) -> {
+            if (focused || input.getTransformationMethod() != null) return;
+            input.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+            eye.setName("eye");
+            toggle.setContentDescription(L10n.tr("显示密码"));
+        });
+        toggle.setBackground(null);
+        box.addView(toggle, new android.widget.FrameLayout.LayoutParams(ui.dp(48), ui.dp(48),
+                Gravity.END | Gravity.CENTER_VERTICAL));
+        screen.addView(box, ui.size(-1, -2));
+        return input;
     }
 
-    private void start() { begin(Action.START); }
-
-    private void begin(Action action) {
-        if (busy || address == null || deviceName == null) return;
-        final String rawOrigin = address.getText().toString();
+    private void start() {
+        if (busy || deviceName == null || !foreground) return;
         final String rawLabel = deviceName.getText().toString();
-        String origin;
-        try {
-            origin = MobileAccountClient.checkedOrigin(rawOrigin);
-        } catch (IllegalArgumentException bad) {
-            address.setError(L10n.tr("账号服务地址无效，请使用可信的 HTTPS 地址。"));
-            return;
-        }
         final String label;
         try {
-            label = action == Action.START ? MobileAccountClient.checkedLabel(rawLabel) : "";
+            label = MobileAccountClient.checkedLabel(rawLabel);
         } catch (MobileAccountClient.Failure invalid) {
             deviceName.setError(L10n.tr("设备名称可留空，填写时请使用 1 至 24 个可显示字符。"));
             deviceName.requestFocus();
             return;
         }
         ((InputMethodManager)host.getSystemService(Context.INPUT_METHOD_SERVICE))
-                .hideSoftInputFromWindow(address.getWindowToken(), 0);
+                .hideSoftInputFromWindow(deviceName.getWindowToken(), 0);
         final int current = generation;
         withConsent.accept(() -> {
             if (destroyed || current != generation || screen == null || busy || !host.hasNetworkConsent()
-                    || address == null || deviceName == null || !rawOrigin.contentEquals(address.getText())
-                    || !rawLabel.contentEquals(deviceName.getText())) return;
-            MobileAccountClient client = new MobileAccountClient(origin);
-            if (action == Action.OPEN) {
-                openInBrowser(client.portal(false));
-                return;
-            }
+                    || !foreground || deviceName == null || !rawLabel.contentEquals(deviceName.getText())) return;
+            var client = accountClient();
             api = client;
             deviceDraft = rawLabel;
             note = "";
-            checked = null;
-            if (action == Action.CHECK) {
-                perform(client::checkService, result -> {
-                    checked = result;
-                    render();
-                }, ignored -> {});
-                render();
-                return;
-            }
-            String saved = preferences.getString("origin", "");
-            String installation = preferences.getString("installation", "");
-            if (!origin.equals(saved) || installation.isEmpty()) installation = UUID.randomUUID().toString();
-            final String installId = installation;
+            String origin = client.origin();
+            String installId = installation(origin);
             long requested = SystemClock.elapsedRealtime();
             perform(() -> client.start(installId, label), result -> {
                 deviceDraft = label;
@@ -747,6 +1146,7 @@ final class AccountPage {
     }
 
     private void acceptGrant(MobileAccountClient.Grant value, long now) {
+        host.hideKeyboard();
         challenge = null;
         deviceDraft = "";
         token = value.token();
@@ -761,6 +1161,476 @@ final class AccountPage {
         nextCheck = 0;
         note = "";
         render();
+    }
+
+    // 登录设备只在明确打开子页后查询，切换页面时取消旧列表和确认框的回写。
+    private void showLoginDevices() {
+        if (loginDevices != null || editor != null || screen == null || !foreground || expireIfNeeded()
+                || !hasProfile() || !host.hasNetworkConsent()) return;
+        generation++;
+        busy = resolving = false;
+        pendingComputer = null;
+        note = "";
+        host.setFormTitle(L10n.tr("登录设备"));
+        loginDevices = new LoginDevicesPage(ui, screen, this::requestSessions);
+        loginDevices.refresh();
+        schedule();
+    }
+
+    private boolean requestSessions(LoginDevicesPage owner, MobileAccountClient.LoginDevice selected) {
+        if (owner != loginDevices || screen == null || busy || !foreground || expireIfNeeded()
+                || !hasProfile() || !host.hasNetworkConsent()) return false;
+        var client = api;
+        String current = token;
+        perform(() -> selected == null ? client.sessions(current) : client.revokeSession(current, selected),
+                owner::received, ignored -> {});
+        return true;
+    }
+
+    private void closeLoginDevices() {
+        if (loginDevices == null) return;
+        loginDevices.close();
+        loginDevices = null;
+        generation++;
+        busy = false;
+    }
+
+    // 编辑期间暂停目录刷新，保留未提交的输入，并继续执行会话到期清理。
+    private void edit(boolean security) {
+        if (editor != null || loginDevices != null || screen == null || expireIfNeeded() || !hasProfile()) return;
+        generation++;
+        busy = false;
+        note = "";
+        pendingComputer = null;
+        resolving = false;
+        editor = new AccountEditor();
+        editor.show(security);
+        schedule();
+    }
+
+    private void endEdit() {
+        if (editor == null) return;
+        host.hideKeyboard();
+        editor.clear();
+        editor = null;
+        generation++;
+        busy = false;
+    }
+
+    private void closeEditor() {
+        boolean returnHome = editor != null && editor.fromHome;
+        endEdit();
+        if (returnHome) {
+            leave();
+            return;
+        }
+        nextCheck = retryAt;
+        render();
+        schedule();
+    }
+
+    void photoResult(Uri uri) {
+        if (destroyed || editor == null || !editor.picking || expireIfNeeded() || busy) return;
+        AccountEditor form = editor;
+        form.picking = false;
+        if (uri == null) return;
+        form.setBusy(true);
+        int sequence = generation;
+        var resolver = host.getContentResolver();
+        worker.execute(() -> {
+            String result;
+            try { result = AccountAvatar.photo(resolver, uri); }
+            catch (java.io.IOException | RuntimeException badImage) { result = ""; }
+            String value = result;
+            main.post(() -> {
+                if (destroyed || sequence != generation || form != editor || expireIfNeeded()) return;
+                form.setBusy(false);
+                if (value.isEmpty()) form.feedback("无法读取图片，请重新选择。", true);
+                else form.choose(value);
+            });
+        });
+    }
+
+    private final class AccountEditor {
+        private MobileAccountClient.Profile before = profile;
+        private final MobileAccountClient client = api;
+        private final String session = token;
+        private final Runnable countdown = this::updateCode;
+        private final TextView status = ui.text("", 14, false);
+        private String avatar = before.avatar();
+        private EditText nickname, label, current, code, next, confirm;
+        private TextView save, send, cooldown;
+        private android.widget.ImageView preview;
+        private LinearLayout presets;
+        private SegmentedControl method;
+        private boolean picking, submitting, sending, fromHome, needsRefresh;
+
+        void show(boolean security) {
+            screen.removeAllViews();
+            String title = security ? (before.passwordSet() ? "修改密码" : "设置密码") : "编辑资料";
+            host.setFormTitle(L10n.tr(title));
+            if (security) passwordFields();
+            else profileFields();
+            status.setSaveEnabled(false);
+            status.setPadding(0, ui.dp(12), 0, 0);
+            status.setVisibility(View.GONE);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            screen.addView(status, ui.size(-1, -2));
+            ui.gap(screen, 22);
+            save = ui.primary(L10n.tr("保存修改"), this::submit);
+            screen.addView(save, ui.size(-1, 52));
+            updateSave();
+            screen.post(() -> {
+                if (editor == this && screen.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, 0);
+            });
+        }
+
+        void profileFields() {
+            var box = ui.column();
+            box.setGravity(Gravity.CENTER);
+            box.setPadding(ui.dp(4), ui.dp(18), ui.dp(4), ui.dp(10));
+            ui.card(box, 15);
+            preview = AccountAvatar.view(ui, avatar);
+            preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            WorkspaceViews.command(preview, L10n.tr("更换头像"), this::pick);
+            box.addView(preview, ui.size(80, 80));
+            var photo = ui.action(L10n.tr("选择图片"), MobileUi.BLUE, this::pick);
+            photo.setTextSize(14);
+            box.addView(photo);
+            presets = ui.row();
+            presets.setGravity(Gravity.CENTER);
+            boolean small = host.getResources().getConfiguration().screenWidthDp < 345;
+            for (int i = 1; i <= 6; i++) {
+                var cell = ui.column();
+                cell.setGravity(Gravity.CENTER);
+                String value = "avatar-" + i;
+                WorkspaceViews.command(cell, L10n.tr("更换头像") + " " + i, () -> choose(value));
+                var icon = AccountAvatar.view(ui, value);
+                var ring = ui.row();
+                ring.setGravity(Gravity.CENTER);
+                int side = small ? 31 : 38;
+                ring.addView(icon, ui.size(side, side));
+                cell.addView(ring, ui.size(side + 8, side + 8));
+                presets.addView(cell, new LinearLayout.LayoutParams(0, ui.dp(50), 1));
+            }
+            box.addView(presets, ui.size(-1, -2));
+            screen.addView(box, ui.size(-1, -2));
+            choose(avatar);
+            nickname = profileInput("昵称", before.nickname());
+            nickname.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            label = profileInput("设备名称", before.deviceLabel());
+            onSubmit(label);
+        }
+
+        EditText profileInput(String name, String value) {
+            var line = ui.row();
+            var title = ui.text(L10n.tr(name), 14, true);
+            var count = ui.text("", 13, false);
+            count.setTextDirection(View.TEXT_DIRECTION_LTR);
+            line.setPadding(ui.dp(4), ui.dp(16), ui.dp(4), ui.dp(9));
+            line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            line.addView(count);
+            screen.addView(line);
+            EditText input = inputField(title, "", "", InputType.TYPE_TEXT_VARIATION_NORMAL);
+            input.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int before, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int after) {}
+                @Override public void afterTextChanged(Editable text) {
+                    // 与接口按 Unicode 码点计数，避免把一个表情误算成两个字符。
+                    String trimmed = text.toString().trim();
+                    int length = trimmed.codePointCount(0, trimmed.length());
+                    count.setText(length + " / 24");
+                    count.setTextColor(MobileAccountClient.displayable(trimmed) ? MobileUi.SECONDARY : MobileUi.RED);
+                    status.setVisibility(View.GONE);
+                    updateSave();
+                }
+            });
+            input.setText(value);
+            return input;
+        }
+
+        boolean profileChanged() {
+            return !before.nickname().contentEquals(nickname.getText().toString().trim())
+                    || !before.deviceLabel().contentEquals(label.getText().toString().trim())
+                    || !before.avatar().equals(avatar);
+        }
+
+        void updateSave() {
+            if (save == null) return;
+            boolean enabled = !submitting && (needsRefresh || nickname == null || profileChanged()
+                    && MobileAccountClient.displayable(nickname.getText().toString().trim())
+                    && MobileAccountClient.displayable(label.getText().toString().trim()));
+            save.setText(L10n.tr(needsRefresh ? "刷新" : "保存修改"));
+            save.setEnabled(enabled);
+            save.setAlpha(enabled ? 1f : .48f);
+        }
+
+        void choose(String value) {
+            if (submitting) return;
+            avatar = value;
+            updateSave();
+            AccountAvatar.show(ui, preview, value);
+            for (int i = 0; i < presets.getChildCount(); i++) {
+                var cell = presets.getChildAt(i);
+                boolean active = value.equals("avatar-" + (i + 1));
+                cell.setSelected(active);
+                var ring = ui.background(MobileUi.SURFACE, 30);
+                if (active) ring.setStroke(ui.dp(2), MobileUi.BLUE);
+                ((LinearLayout) cell).getChildAt(0).setBackground(ring);
+            }
+            status.setVisibility(View.GONE);
+        }
+
+        void pick() {
+            if (editor != this || submitting || !foreground) return;
+            try {
+                host.hideKeyboard();
+                picking = true;
+                host.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), MainActivity.PICK_AVATAR);
+            } catch (ActivityNotFoundException | SecurityException error) {
+                picking = false;
+                feedback("此设备没有可用的文件选择器", true);
+            }
+        }
+
+        EditText secret(TextView title, String hint) {
+            var field = passwordField(title, hint);
+            field.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            return field;
+        }
+
+        void onSubmit(EditText field) {
+            field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            field.setOnEditorActionListener((v, action, event) -> {
+                if (action != EditorInfo.IME_ACTION_DONE) return false;
+                submit();
+                return true;
+            });
+        }
+
+        void passwordFields() {
+            var hint = ui.text(L10n.tr("更新密码后，其他设备和网页将退出登录。"), 14, false);
+            hint.setTextColor(MobileUi.SECONDARY);
+            hint.setLineSpacing(ui.dp(4), 1);
+            screen.addView(hint);
+            var currentTitle = before.passwordSet() ? fieldTitle("当前密码") : null;
+            if (currentTitle != null) current = secret(currentTitle, "");
+            var codeTitle = fieldTitle("邮箱验证码");
+            code = inputField(codeTitle, "", L10n.tr("6 位验证码"), InputType.TYPE_TEXT_VARIATION_NORMAL);
+            prepareCodeInput(code);
+            code.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            screen.removeView(code);
+            var row = ui.row();
+            row.addView(code, new LinearLayout.LayoutParams(0, -2, 1));
+            send = ui.action("", MobileUi.BLUE, this::request);
+            send.setTextSize(14);
+            send.setBackground(ui.background(MobileUi.SOFT_BLUE, 10));
+            send.setSingleLine(false);
+            send.setMaxLines(2);
+            var params = ui.size(114, 52);
+            params.setMarginStart(ui.dp(10));
+            row.addView(send, params);
+            screen.addView(row, ui.size(-1, -2));
+            cooldown = ui.text(L10n.tr("请等倒计时结束后获取新验证码，登录验证码不能用于改密。"), 13, false);
+            cooldown.setPadding(0, ui.dp(8), 0, 0);
+            cooldown.setTextColor(MobileUi.SECONDARY);
+            screen.addView(cooldown, ui.size(-1, -2));
+            if (current != null) {
+                var currentBox = (View) current.getParent();
+                method = new SegmentedControl(ui, new String[]{L10n.tr("当前密码"), L10n.tr("验证码验证")},
+                        0, true, choice -> {
+                            if (submitting) return;
+                            host.hideKeyboard();
+                            status.setVisibility(View.GONE);
+                            current.setText("");
+                            code.setText("");
+                            currentBox.setVisibility(choice == 0 ? View.VISIBLE : View.GONE);
+                            currentTitle.setVisibility(currentBox.getVisibility());
+                            row.setVisibility(choice == 1 ? View.VISIBLE : View.GONE);
+                            codeTitle.setVisibility(row.getVisibility());
+                            updateCode();
+                        });
+                screen.addView(method, screen.indexOfChild(currentTitle), ui.size(-1, -2));
+                method.setPadding(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2));
+                ((LinearLayout.LayoutParams) method.getLayoutParams()).topMargin = ui.dp(16);
+                row.setVisibility(View.GONE);
+                codeTitle.setVisibility(row.getVisibility());
+            }
+            next = secret(fieldTitle("新密码"), L10n.tr("密码需为 8 至 64 个字符。"));
+            confirm = secret(fieldTitle("确认新密码"), "");
+            onSubmit(confirm);
+            updateCode();
+        }
+
+        void feedback(String text, boolean error) {
+            status.setTextColor(error ? MobileUi.RED : MobileUi.GREEN);
+            status.setText(L10n.tr(text));
+            status.setVisibility(View.VISIBLE);
+        }
+
+        void updateCode() {
+            main.removeCallbacks(countdown);
+            if (editor != this || send == null || !foreground) return;
+            long left = Math.max(0, (passwordRetryAt - SystemClock.elapsedRealtime() + 999) / 1000);
+            if (left == 0) waitingAfterLogin = false;
+            cooldown.setVisibility(waitingAfterLogin && ((View) code.getParent()).getVisibility() == View.VISIBLE
+                    ? View.VISIBLE : View.GONE);
+            send.setEnabled(!submitting && left == 0);
+            send.setText(left > 0 ? left + " s" : L10n.tr("获取验证码"));
+            send.setTextColor(send.isEnabled() ? MobileUi.BLUE : MobileUi.SECONDARY);
+            if (left > 0) main.postDelayed(countdown, 1000);
+        }
+
+        void setBusy(boolean value) {
+            submitting = value;
+            if (method != null) method.setOptionsEnabled(!value);
+            for (EditText input : new EditText[]{nickname, label, current, code, next, confirm})
+                if (input != null) input.setEnabled(!value);
+            updateSave();
+            if (value) status.setVisibility(View.GONE);
+            updateCode();
+        }
+
+        void clear() {
+            main.removeCallbacks(countdown);
+            for (EditText input : new EditText[]{code, current, next, confirm})
+                if (input != null) input.setText("");
+        }
+
+        boolean available() {
+            return editor == this && !busy && !submitting && !destroyed && foreground && host.hasNetworkConsent()
+                    && !expireIfNeeded() && session.equals(token);
+        }
+
+        void request() {
+            if (!available() || SystemClock.elapsedRealtime() < passwordRetryAt) return;
+            sending = true;
+            code.setText("");
+            setBusy(true);
+            perform(() -> client.requestPasswordCode(session), seconds -> {
+                passwordRetryAt = SystemClock.elapsedRealtime() + seconds * 1000L;
+                setBusy(false);
+                feedback("验证码已发出，请在 5 分钟内输入。", false);
+                code.requestFocus();
+            }, ignored -> {});
+        }
+
+        // 保留没有冲突的本地草稿。发生冲突的字段先展示服务端的新值，待用户核对后再保存。
+        void refreshProfile() {
+            needsRefresh = true;
+            setBusy(true);
+            perform(() -> client.me(session), latest -> {
+                if (!latest.userId().equals(before.userId())) {
+                    invalidate(L10n.tr("设备码或登录已失效，请重新获取设备码。"));
+                    if (host.hasNetworkConsent()) revoke(client, session);
+                    return;
+                }
+                var old = before;
+                before = profile = latest;
+                needsRefresh = false;
+                if (!latest.nickname().equals(old.nickname())) nickname.setText(latest.nickname());
+                if (!latest.deviceLabel().equals(old.deviceLabel())) label.setText(latest.deviceLabel());
+                setBusy(false);
+                if (!latest.avatar().equals(old.avatar()) || !latest.avatarRevision().equals(old.avatarRevision()))
+                    choose(latest.avatar());
+                host.refreshAccountEntry();
+                feedback("其他设备已更新资料，请核对后再保存。", false);
+            }, ignored -> {});
+        }
+
+        void failure(int http, int retry, MobileAccountClient.MailIssue issue) {
+            if (needsRefresh) {
+                setBusy(false);
+                feedback("资料已变化，请刷新后重试。", true);
+                return;
+            }
+            if (http == 409 || issue == MobileAccountClient.MailIssue.PROFILE_CHANGED) {
+                if (nickname != null) {
+                    refreshProfile();
+                    return;
+                }
+                Toast.makeText(host, L10n.tr("资料已变化，请刷新后重试。"), Toast.LENGTH_LONG).show();
+                closeEditor();
+                return;
+            }
+            if (sending && retry > 0) passwordRetryAt = SystemClock.elapsedRealtime() + retry * 1000L;
+            String message = switch (issue) {
+                case INVALID_CREDENTIALS -> "账号或密码错误";
+                case INVALID_CODE -> "请核对邮箱和验证码，过期后请重新获取。";
+                case INVALID_PASSWORD -> "密码需为 8 至 64 个字符。";
+                case EMAIL_REQUIRED -> "请先在网页绑定邮箱。";
+                case DELIVERY_FAILED -> "验证码邮件投递失败，请稍后重新获取。";
+                default -> switch (http) {
+                    case 429 -> "请求过于频繁，请稍后再试。";
+                    case 404 -> "当前服务暂不支持此操作。";
+                    default -> sending ? "无法确认验证码是否发出，请稍后重试。" : "保存失败，请重试";
+                };
+            };
+            setBusy(false);
+            feedback(message, true);
+        }
+
+        void submit() {
+            if (!available()) return;
+            if (needsRefresh) {
+                refreshProfile();
+                return;
+            }
+            Callable<MobileAccountClient.Profile> task;
+            if (nickname != null) {
+                if (!profileChanged()) return;
+                String name = nickname.getText().toString().trim(), device = label.getText().toString().trim();
+                if (!MobileAccountClient.displayable(name) || !MobileAccountClient.displayable(device)) {
+                    (MobileAccountClient.displayable(name) ? label : nickname).requestFocus();
+                    feedback("昵称和设备名需为 1 至 24 个可显示字符。", true);
+                    return;
+                }
+                String image = avatar;
+                task = () -> client.saveProfile(session, before, name, device, image);
+            } else {
+                boolean passwordMode = current != null && ((View) current.getParent()).getVisibility() == View.VISIBLE;
+                String old = passwordMode ? current.getText().toString() : "";
+                String digits = passwordMode ? "" : MobileAccountClient.normalDigits(code.getText().toString().trim());
+                String secret = next.getText().toString();
+                if (!passwordMode && !digits.matches("[0-9]{6}")) {
+                    code.requestFocus();
+                    feedback("请输入 6 位验证码", true);
+                    return;
+                }
+                if ((passwordMode && !MobileAccountClient.validPassword(old)) || !MobileAccountClient.validPassword(secret)) {
+                    (passwordMode && !MobileAccountClient.validPassword(old) ? current : next).requestFocus();
+                    feedback("密码需为 8 至 64 个字符。", true);
+                    return;
+                }
+                if (!secret.contentEquals(confirm.getText())) {
+                    confirm.requestFocus();
+                    feedback("两次输入的密码不一致", true);
+                    return;
+                }
+                task = () -> client.changePassword(session, old, secret, digits);
+            }
+            host.hideKeyboard();
+            sending = false;
+            setBusy(true);
+            perform(task, updated -> {
+                if (!updated.userId().equals(before.userId())) {
+                    invalidate(L10n.tr("设备码或登录已失效，请重新获取设备码。"));
+                    if (host.hasNetworkConsent()) revoke(client, session);
+                    return;
+                }
+                profile = updated;
+                host.refreshAccountEntry();
+                Toast.makeText(host, L10n.tr(nickname == null ? "密码已更新" : "资料已保存"), Toast.LENGTH_SHORT).show();
+                closeEditor();
+            }, updated -> {
+                // 用户按返回键后保存仍可能成功。只更新同一会话尚未变化的本地副本，不覆盖新表单。
+                if (!session.equals(token) || !before.equals(profile) || !before.userId().equals(updated.userId())) return;
+                profile = updated;
+                host.refreshAccountEntry();
+                if (screen != null && editor == null) render();
+            });
+        }
     }
 
     private void renderComputers() {
@@ -833,7 +1703,8 @@ final class AccountPage {
     }
 
     private void refreshComputers() {
-        if (busy || token == null || profile == null || screen == null || !foreground || !host.hasNetworkConsent()
+        if (busy || token == null || profile == null || screen == null || loginDevices != null
+                || !foreground || !host.hasNetworkConsent()
                 || expireIfNeeded() || SystemClock.elapsedRealtime() < retryAt) return;
         String current = token;
         var client = api;
@@ -847,6 +1718,7 @@ final class AccountPage {
             computers = list;
             note = "";
             render();
+            resumeConnection();
         }, ignored -> {});
     }
 
@@ -854,20 +1726,46 @@ final class AccountPage {
         return computer.available() && SystemClock.elapsedRealtime() - directoryReadAt < computer.validForMs();
     }
 
+    // 定时刷新与点击可能重叠。只在当前会话重新核对设备标识、名称、平台和有效期后继续。
+    private void resumeConnection() {
+        var selected = pendingComputer;
+        pendingComputer = null;
+        if (selected == null || !foreground || screen == null || editor != null || computers == null) return;
+        for (var computer : computers) {
+            if (computer.id().equals(selected.id()) && computer.label().equals(selected.label())
+                    && computer.platform().equals(selected.platform()) && fresh(computer)) {
+                resolve(computer);
+                return;
+            }
+        }
+        Toast.makeText(host, L10n.tr("电脑状态已变化，请刷新后重试。"), Toast.LENGTH_SHORT).show();
+    }
+
     private void resolve(MobileAccountClient.Computer computer) {
-        if (busy || !foreground || token == null || profile == null || !host.hasNetworkConsent() || expireIfNeeded()) return;
+        if (!foreground || screen == null || editor != null || loginDevices != null || token == null || profile == null
+                || !host.hasNetworkConsent() || expireIfNeeded() || resolving) return;
         if (computers == null || !computers.contains(computer) || !fresh(computer)) {
             refreshComputers();
             return;
         }
-        if (!host.accountNetworkReady()) {
-            host.enableAccountNetwork(() -> resolve(computer));
+        if (busy) {
+            pendingComputer = computer;
             return;
         }
         String current = token;
+        if (!host.accountNetworkReady()) {
+            int sequence = generation;
+            host.enableAccountNetwork(() -> {
+                if (sequence != generation || !current.equals(token)) return;
+                pendingComputer = computer;
+                resumeConnection();
+            });
+            return;
+        }
         var client = api;
-        directoryRequest = true;
+        resolving = directoryRequest = true;
         perform(() -> client.resolve(current, computer), peer -> {
+            resolving = false;
             if (!foreground || screen == null || !current.equals(token) || expireIfNeeded()
                     || !host.accountNetworkReady()) return;
             // 弱网下解析结果可能晚于在线凭据到期。先刷新目录，让用户重新确认目标。
@@ -885,7 +1783,7 @@ final class AccountPage {
         long now = SystemClock.elapsedRealtime();
         long delay = Math.max(0, expiresAt - now);
         // 后台、离开账号页或请求在途时只保留本地到期清理，不继续发起网络请求。
-        if (foreground && screen != null) {
+        if (foreground && screen != null && editor == null && loginDevices == null) {
             if (challenge != null || confirmedExpiresAt != 0) delay = Math.min(delay, 500);
             if (!busy) delay = Math.min(delay, Math.max(200, nextCheck - now));
             if (!busy && profile != null) delay = Math.min(delay, Math.max(200, Math.max(directoryAt, retryAt) - now));
@@ -894,7 +1792,8 @@ final class AccountPage {
     }
 
     private void tick() {
-        if (destroyed || expireIfNeeded() || !foreground || screen == null || !host.hasNetworkConsent()) return;
+        if (destroyed || expireIfNeeded() || !foreground || screen == null || editor != null
+                || loginDevices != null || !host.hasNetworkConsent()) return;
         long now = SystemClock.elapsedRealtime();
         if (challenge != null || confirmedExpiresAt != 0) showTime();
         if (!busy && profile != null && now >= Math.max(directoryAt, retryAt) && now < nextCheck) {
@@ -940,6 +1839,7 @@ final class AccountPage {
                 nextCheck = SystemClock.elapsedRealtime() + 60000;
                 note = "";
                 if (changed) render();
+                resumeConnection();
             }, ignored -> {});
             schedule();
         }
@@ -985,8 +1885,17 @@ final class AccountPage {
                         return;
                     }
                     if (sequence != generation || expireIfNeeded()) return;
-                    busy = false;
-                    if (listing && code != 401 && code != 403) {
+                    busy = resolving = false;
+                    pendingComputer = null;
+                    if (recovery != null) {
+                        recovery.failure(code, retry, issue);
+                    } else if (loginDevices != null && code != 401 && code != 403) {
+                        loginDevices.failed(code, retry);
+                        schedule();
+                    } else if (editor != null && code != 401 && code != 403) {
+                        editor.failure(code, retry, issue);
+                        schedule();
+                    } else if (listing && code != 401 && code != 403) {
                         computers = null;
                         retryAt = retry > 0 ? SystemClock.elapsedRealtime() + retry * 1000L : 0;
                         directoryAt = SystemClock.elapsedRealtime() + (code == 409 ? 3000 : 20000);
@@ -1002,7 +1911,8 @@ final class AccountPage {
                             mailLimit = Math.max(mailLimit, SystemClock.elapsedRealtime() + retry * 1000L);
                         }
                         mailError = L10n.tr(switch (code) {
-                            case 400 -> mailSubmitting ? "请核对邮箱和验证码，过期后请重新获取。"
+                            case 400 -> password != null ? "账号或密码错误"
+                                    : mailSubmitting ? "请核对邮箱和验证码，过期后请重新获取。"
                                     : issue == MobileAccountClient.MailIssue.QQ_ONLY ? "此服务仅支持 QQ 邮箱，请输入 QQ 号或 QQ 邮箱。"
                                     : "请核对邮箱地址和当前服务支持的邮箱类型。";
                             case 503 -> issue == MobileAccountClient.MailIssue.DELIVERY_FAILED
@@ -1011,12 +1921,16 @@ final class AccountPage {
                                     : "无法确认验证码是否发出，请稍后重试。";
                             case 409 -> "设备数量已达上限。请先在账号中心移除不用的设备。";
                             case 429 -> "请求过于频繁，请稍后再试。";
-                            case 404 -> "当前站点尚未开通客户端邮箱登录，可试用设备码登录。";
+                            case 404 -> password != null ? "当前服务暂不支持此操作。"
+                                    : "当前站点尚未开通客户端邮箱登录，可试用设备码登录。";
                             default -> !mailSubmitting && (timeout || malformed)
                                     ? "无法确认验证码是否发出，请稍后重试。" : "无法连接账号服务，请检查网络后重试。";
                         });
                         setMailBusy(false, mailSubmitting);
-                        if (mailSubmitting && verificationCode != null) {
+                        if (password != null) {
+                            password.setText("");
+                            if (foreground) password.requestFocus();
+                        } else if (mailSubmitting && verificationCode != null) {
                             verificationCode.setText("");
                             if (foreground) verificationCode.requestFocus();
                         }
@@ -1057,6 +1971,13 @@ final class AccountPage {
     }
 
     private void invalidate(String message) {
+        endEdit();
+        closeLoginDevices();
+        if (exitDialog != null) exitDialog.dismiss();
+        clearRecovery();
+        waitingAfterLogin = resolving = false;
+        pendingComputer = null;
+        passwordRetryAt = 0;
         generation++;
         busy = false;
         main.removeCallbacks(timer);
@@ -1069,8 +1990,7 @@ final class AccountPage {
         computers = null;
         directoryAt = directoryReadAt = 0;
         clearMail();
-        advanced = false;
-        checked = null;
+        mode = LoginMode.PASSWORD;
         deviceDraft = "";
         note = message;
         render();
@@ -1088,13 +2008,28 @@ final class AccountPage {
             } catch (Exception e) {
                 if (e instanceof MobileAccountClient.Failure f && f.status == 401) return;
                 main.post(() -> {
-                    if (!destroyed && generation == current && token == null) {
-                        note = L10n.tr("本机已退出。请在账号中心检查并撤销剩余会话。");
-                        render();
-                    }
+                    // 旧账号注销较慢时，新账号可能已经输入甚至开始登录。不得重建当前表单。
+                    if (!destroyed && generation == current && token == null && foreground && screen != null)
+                        Toast.makeText(host, L10n.tr("本机已退出。请在账号中心检查并撤销剩余会话。"),
+                                Toast.LENGTH_LONG).show();
                 });
             }
         });
+    }
+
+    private void confirmExit() {
+        if (exitDialog != null || !hasProfile() || !foreground) return;
+        String session = token;
+        exitDialog = new AlertDialog.Builder(host)
+                .setTitle(L10n.tr("确认退出登录？"))
+                .setMessage(profile.nickname())
+                .setNegativeButton(L10n.tr("取消"), null)
+                .setPositiveButton(L10n.tr("退出登录"), (dialog, button) -> {
+                    if (session.equals(token) && hasProfile()) signOut();
+                }).create();
+        exitDialog.setOnDismissListener(dialog -> exitDialog = null);
+        exitDialog.show();
+        exitDialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(MobileUi.RED);
     }
 
     private void signOut() {
@@ -1108,24 +2043,45 @@ final class AccountPage {
     }
 
     private void leave() {
+        if (recovery != null) {
+            // 提交已发出时返回，服务端仍可能已生效。丢弃迟到回执，不重复写入。
+            finishRecovery(recovery.submitting ? "未能确认重置结果，请先尝试用新密码登录。" : "", false);
+            return;
+        }
+        if (loginDevices != null) {
+            closeLoginDevices();
+            nextCheck = directoryAt = retryAt;
+            render();
+            schedule();
+            return;
+        }
+        if (editor != null) { closeEditor(); return; }
         detach();
         pageBack.run();
     }
 
     void detach() {
         if (screen == null) return;
+        endEdit();
+        closeLoginDevices();
+        if (exitDialog != null) exitDialog.dismiss();
+        clearRecovery();
+        resolving = false;
+        pendingComputer = null;
         screen = null;
         clearMail();
-        mailAddress = verificationCode = null;
+        // 转场动画还会短暂保留旧页面。离开时清除可见的密码和验证码。
+        if (verificationCode != null) verificationCode.setText("");
+        if (password != null) password.setText("");
+        mailAddress = verificationCode = password = null;
+        loginModes = null;
         agreed = null;
-        sendCode = loginAction = mailFeedback = options = null;
+        sendCode = loginAction = mailFeedback = forgot = register = null;
         computers = null;
-        advanced = false;
-        serverDraft = "";
-        address = deviceName = null;
+        mode = LoginMode.PASSWORD;
+        deviceName = null;
         deviceDraft = "";
         detail = null;
-        checked = null;
         generation++;
         busy = false;
         main.removeCallbacks(timer);
@@ -1134,8 +2090,16 @@ final class AccountPage {
     }
 
     void foreground(boolean value) {
+        boolean resumed = value && !foreground;
         foreground = value;
+        if (!value) pendingComputer = null;
         if (expireIfNeeded()) return;
+        if (editor != null) editor.updateCode();
+        if (recovery != null) recovery.update();
+        if (loginDevices != null) {
+            if (!value) loginDevices.dismissConfirmation();
+            else if (resumed) loginDevices.refresh();
+        }
         if (value && challenge == null) nextCheck = directoryAt = retryAt;
         updateSendButton();
         schedule();
@@ -1146,7 +2110,6 @@ final class AccountPage {
         worker.shutdownNow();
         if (!destroyed) worker = Executors.newSingleThreadExecutor();
         preferences.edit().clear().apply();
-        serverDraft = "";
         api = null;
         invalidate("");
     }

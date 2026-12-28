@@ -36,7 +36,7 @@ def read_message(name):
         return None
     address = re.fullmatch(r"收件人 ([a-z0-9._+%-]{1,64}@qianlimu\.test)", lines[0])
     action = re.fullmatch(r"千里目远程桌面 · (注册或登录千里目|为当前账号绑定邮箱|永久注销千里目账号|"
-                          r"重新验证千里目账号|更换千里目登录邮箱并验证[原新]邮箱)", lines[1])
+                          r"重新验证千里目账号|设置或重置千里目账号登录密码|找回千里目账号密码|更换千里目登录邮箱并验证[原新]邮箱)", lines[1])
     code = re.fullmatch(r"验证码为 ([0-9]{6})", lines[4])
     if address and action and code and lines[2] == "您正在" + action[1] + "。":
         return address[1], action[1], code[1]

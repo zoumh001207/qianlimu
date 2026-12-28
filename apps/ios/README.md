@@ -6,6 +6,10 @@ Build and sign the native QianLiMu controller for iPhone and iPad using the inst
 
 Enable device codes on the host computer and in the iOS app. Enter the host’s nine-digit code on the Devices screen, then verify the access password. The devices must use the same service. To include the preset in a build, pass the absolute path from the [RTC build guide](../rtc/README.md) as `QIANLIMU_RTC_PROFILE` to the native build and Xcode. Without a preset, configure your own service in Settings. During a session, choose **Native touch** in the floating menu to send gestures to a host that supports touch input. See [mobile input modes](../../docs/USER_GUIDE_EN.md#mobile-input).
 
+Open **Me** to sign in with your email address or QQ number and account password. Use an email code for the first sign-in or if you forgot your password. Tap the profile row to edit your nickname, this device’s name, or your avatar. Setting a password requires a separate email code. For subsequent changes you can also verify your current password. Saving a new password signs you out on other devices.
+
+**Me** offers quick controls for picture quality and remote audio. **Session settings** covers input, video, and per-device preferences. **App settings** covers connection services, pairing, privacy, and updates.
+
 If both devices use the built-in service, you can also sign in and select an online computer from **My Computers**. Check the device code and enter its access password. The app does not send account device IDs to a custom server.
 
 This target is a native MiniRTC controller. It uses the same WebSocket

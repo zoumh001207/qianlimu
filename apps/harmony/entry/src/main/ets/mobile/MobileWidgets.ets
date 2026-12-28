@@ -19,6 +19,12 @@ export struct MobileIcon {
   private context: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true), LengthMetricsUnit.PX);
   private paths(): string[] {
     switch (this.name) {
+      case 'avatar-1': return ['M2 19L10 5l4 7 2-3 6 10zM7 10l3 2 3-2'];
+      case 'avatar-2': return ['M12 3L6 11h3l-5 7h16l-5-7h3zM12 18v4'];
+      case 'avatar-3': return ['M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M19 5l-1 1M6 18l-1 1'];
+      case 'avatar-4': return ['M20 14A9 9 0 0 1 10 4a9 9 0 1 0 10 10z'];
+      case 'avatar-5': return ['M2 8q3-3 6 0t6 0t7 0M2 13q3-3 6 0t6 0t7 0M2 18q3-3 6 0t6 0t7 0'];
+      case 'avatar-6': return ['M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M8 6a4 4 0 0 1 8 0a4 4 0 0 1 3 6a4 4 0 0 1 -3 6a4 4 0 0 1 -8 0a4 4 0 0 1 -3-6a4 4 0 0 1 3-6z'];
       case 'search': return ['M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M15 15l6 6'];
       case 'plus': return ['M4 12h16M12 4v16'];
       case 'person': return ['M7 7a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M4 21a8 8 0 0 1 16 0'];
@@ -104,7 +110,7 @@ export struct MobileIconButton {
 }
 @Component
 export struct MobilePrimaryButton {
-  label: string = tr("连接");
+  @Prop label: string = tr("连接");
   @Prop available: boolean = true;
   arrow: boolean = false;
   buttonHeight: number = 48;
@@ -123,6 +129,7 @@ export struct MobilePrimaryButton {
 @Component
 export struct MobileSegment {
   @Prop labels: string[] = [];
+  @Prop large: boolean = false;
   @Prop @Watch('selectionChanged') selection: number = 0;
   @Prop available: boolean = true;
   changed: (index: number) => void = () => {};
@@ -132,18 +139,18 @@ export struct MobileSegment {
   private selectionChanged(): void { this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseInOut }, () => this.selected = this.selection); }
   build() {
     Stack({ alignContent: Alignment.Start }) {
-      Row() {}.width(Math.max(0, this.viewWidth - 4) / Math.max(1, this.labels.length)).height(28)
+      Row() {}.width(Math.max(0, this.viewWidth - 4) / Math.max(1, this.labels.length)).height(this.large ? 40 : 28)
         .visibility(this.selection < 0 ? Visibility.Hidden : Visibility.Visible)
         .backgroundColor(Color.White).borderRadius(7).shadow({ radius: 2, color: '#18000000', offsetY: 1 }).translate({ x: 2 + this.selected * Math.max(0, this.viewWidth - 4) / Math.max(1, this.labels.length) })
       Row() {
         ForEach(this.labels, (label: string, index: number) => {
-          Text(label).fontSize(12).minFontSize(9).maxFontSize(12).maxLines(2).fontWeight(this.selection === index ? 600 : 400).fontColor(MobileTheme.ink)
-            .textAlign(TextAlign.Center).height(32).layoutWeight(1).enabled(this.available)
+          Text(label).fontSize(this.large ? 15 : 12).minFontSize(10).maxFontSize(this.large ? 15 : 12).maxLines(2).fontWeight(this.selection === index ? 600 : 400).fontColor(MobileTheme.ink)
+            .textAlign(TextAlign.Center).height(this.large ? 44 : 32).layoutWeight(1).enabled(this.available)
             .accessibilityLevel('yes').accessibilityText(label).accessibilitySelected(this.selection === index)
             .onClick(() => this.changed(index))
         }, (label: string) => label)
       }.padding({ left: 2, right: 2 }).width('100%')
-    }.height(32).width('100%').backgroundColor('#E9E9EE').borderRadius(9).opacity(this.available ? 1 : 0.5)
+    }.height(this.large ? 44 : 32).width('100%').backgroundColor(this.large ? '#E5ECF8' : '#E9E9EE').borderRadius(9).opacity(this.available ? 1 : 0.5)
       .onAreaChange((_old: Area, next: Area) => this.viewWidth = Number(next.width))
   }
 }

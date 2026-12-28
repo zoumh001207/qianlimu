@@ -505,7 +505,7 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       screen.Click(682, 486);
       if (!Check(main->get_work_page() == 0, "传输空列表返回连接验证页")) return false;
     }
-    main->set_current_version("1.7.14");
+    main->set_current_version("1.7.15");
     main->set_mute_local_audio_available(true);
     main->set_lock_on_disconnect_available(true);
     main->set_pause_video_when_minimized(true);
@@ -533,9 +533,8 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
     screen.Settle();
     if (!SaveWorkspace(screen, key + "-settings")) return false;
     if (start.width == 1440) {
-      screen.Click(1065, 168);
+      screen.Click(960, 172);
       if (!SaveWorkspace(screen, key + "-quality")) return false;
-      screen.Click(1020, 286, 4);
       if (!Check(chosen_quality == 1 && main->get_workspace_quality() == 1 &&
                      main->get_pause_video_when_minimized(), "选择高清且不改变高级设置")) return false;
       writable = false;
@@ -544,15 +543,21 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       writable = true;
       screen.Click(1065, 272);
       if (!Check(!main->get_play_remote_audio() && main->get_mute_local_audio(), "远程声音与本机扬声器设置独立")) return false;
-      screen.Click(1065, 537);
+      screen.Click(1065, 491);
       if (!Check(preference == "lock" && main->get_lock_on_disconnect_enabled() &&
                      main->get_require_full_srtp(), "锁屏开关写入独立配置且不改变全程加密")) return false;
-      screen.Click(1065, 385);
+      screen.Click(1065, 358);
       if (!Check(main->get_trusted_devices_open(), "本机访问应进入可信设备管理")) return false;
       main->set_trusted_devices_open(false);
       screen.Settle();
-      screen.Click(1065, 726);
-      if (!Check(main->get_settings_open(), "高级设置保留原配置弹窗")) return false;
+      screen.Click(1042, 108);
+      if (!Check(main->get_settings_open(), "打开独立的高级设置分类面板")) return false;
+      if (!SaveWorkspace(screen, key + "-advanced")) return false;
+      for (int group = 1; group < 5; ++group) {
+        screen.Click(82, 108 + 52 * group);
+        if (!Check(main->get_settings_tab() == group, "切换到指定设置分类") ||
+            !SaveWorkspace(screen, key + "-advanced-" + std::to_string(group))) return false;
+      }
       main->set_settings_open(false);
     }
     main->set_work_page(0);
@@ -592,10 +597,68 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       if (!Check(screen.Light(835, 212) && screen.Light(960, 247), "设备列表空状态不应出现风景图") ||
           !SaveWorkspace(screen, key + "-devices-empty")) return false;
       main->set_work_page(0);
-      main->set_account_origin("https://qlm.zoumh.com");
       main->set_account_open(true);
       screen.Settle();
       if (!SaveWorkspace(screen, key + "-login")) return false;
+      // 找回密码只走重置通道，不能误触发注册、登录或进入个人中心。
+      int recovery_codes = 0, resets = 0, unintended_logins = 0;
+      main->on_account_action([&](slint::SharedString action) {
+        if (action == "recovery-code") ++recovery_codes;
+        if (action == "send-email" || action == "email-login" || action == "password-login") ++unintended_logins;
+      });
+      main->on_reset_account_password([&](slint::SharedString proof, slint::SharedString password, slint::SharedString confirm) {
+        if (proof == "123456" && password == "test-pass" && password == confirm) ++resets;
+      });
+      main->set_account_email_input("studio@example.com");
+      main->set_account_password("old-pass");
+      screen.Click(747, 453);
+      if (!Check(main->get_account_recover() && main->get_account_password().empty(), "找回时只保留收件邮箱") ||
+          !SaveWorkspace(screen, key + "-recover")) return false;
+      screen.Key(slint::platform::key_codes::Escape);
+      if (!Check(main->get_account_open() && !main->get_account_recover() && main->get_account_method() == 0,
+                 "找回页按 Esc 应返回密码登录")) return false;
+      screen.Click(747, 453);
+      screen.Click(720, 313);
+      if (!Check(recovery_codes == 1 && !unintended_logins, "只请求重置邮件")) return false;
+      main->set_account_email_ready(true);
+      main->set_account_resend_after(57);
+      main->set_account_stage(15);
+      screen.Settle();
+      screen.Click(720, 313);
+      auto fill = [&](int y, std::string_view text) {
+        screen.Click(450, y);
+        for (char c : text) {
+          const slint::SharedString k(std::string(1, c).c_str());
+          main->window().dispatch_key_press_event(k);
+          main->window().dispatch_key_release_event(k);
+        }
+        screen.Settle();
+      };
+      fill(313, "123456");
+      fill(392, "test-pass");
+      fill(471, "test-pass");
+      if (!SaveWorkspace(screen, key + "-recover-ready")) return false;
+      main->set_account_stage(11);
+      main->set_account_reset_after(30);
+      screen.Settle();
+      screen.Click(568, 574);
+      if (!Check(resets == 0, "验证限流期间不能重复提交")) return false;
+      main->set_account_stage(15);
+      main->set_account_reset_after(0);
+      screen.Settle();
+      screen.Click(568, 574);
+      if (!Check(resets == 1 && recovery_codes == 1 && !unintended_logins, "重置表单提交一次且不能重复发码")) return false;
+      main->set_account_email_ready(false);
+      main->set_account_resend_after(0);
+      main->set_account_stage(25);
+      screen.Settle();
+      if (!Check(!main->get_account_recover() && main->get_account_open() && main->get_account_method() == 0 &&
+                 main->get_account_email_input() == "studio@example.com" && main->get_account_password().empty(),
+                 "重置完成只保留登录邮箱") || !SaveWorkspace(screen, key + "-recover-done")) return false;
+      main->set_account_email_input("");
+      main->on_reset_account_password([](slint::SharedString, slint::SharedString, slint::SharedString) {});
+      main->on_account_action([](slint::SharedString) {});
+      main->set_account_method(1);
       main->set_account_stage(16);
       screen.Settle();
       if (!SaveWorkspace(screen, key + "-mail-error")) return false;
@@ -607,6 +670,138 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       main->set_account_resend_after(0);
       screen.Settle();
       if (!SaveWorkspace(screen, key + "-mail-unconfirmed")) return false;
+      main->set_account_stage(0);
+      main->set_account_method(2);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-device-login")) return false;
+      main->set_account_nickname("林知夏");
+      main->set_account_user_id("QM72XWV49F");
+      main->set_account_avatar("avatar-1");
+      main->set_account_avatar_revision("previous-revision");
+      main->set_account_device_label("书房电脑");
+      main->set_account_until("2027-01-03 14:32");
+      main->set_account_supported(true);
+      main->set_account_editable(true);
+      main->set_account_stage(3);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-profile")) return false;
+      int logouts = 0;
+      main->on_account_action([&](slint::SharedString action) { if (action == "logout") ++logouts; });
+      // 设备管理使用单独的会话编号，不得复用本机退出或远控回调。
+      crossdesk::ui::LoginDeviceRow local{}, phone{}, other{};
+      local.current = true;
+      local.id = "here";
+      local.label = "书房电脑";
+      local.platform = "Windows";
+      local.seen = "2026-12-28 11:46";
+      phone.mobile = true;
+      phone.id = "phone";
+      phone.label = "随身手机";
+      phone.platform = "Android";
+      phone.seen = "2026-12-28 11:35";
+      other.id = "mac";
+      other.label = "工作室的 Mac";
+      other.platform = "macOS";
+      other.seen = "2026-12-27 18:29";
+      int signouts = 0;
+      main->on_sign_out_device([&](slint::SharedString id, slint::SharedString label) {
+        signouts += id == phone.id && label == phone.label && main->get_login_device_target() == id ? 1 : 10;
+      });
+      main->set_login_devices(std::make_shared<slint::VectorModel<crossdesk::ui::LoginDeviceRow>>(
+          std::vector{local, phone, other}));
+      main->set_login_devices_ready(true);
+      main->set_login_devices_status(2);
+      screen.Click(667, 447);
+      if (!Check(main->get_account_page() == 3, "从个人中心打开登录设备") ||
+          !SaveWorkspace(screen, key + "-login-devices")) return false;
+      screen.Click(735, 246);
+      if (!Check(main->get_login_device_target().empty(), "当前设备只显示标记")) return false;
+      screen.Click(735, 320);
+      if (!Check(main->get_login_device_target() == "phone" && !signouts, "首次点击只打开指定设备确认") ||
+          !SaveWorkspace(screen, key + "-confirm-device")) return false;
+      screen.Key(slint::platform::key_codes::Escape);
+      if (!Check(main->get_login_device_target().empty() && !signouts && main->get_account_page() == 3,
+                 "确认页按 Esc 只回列表")) return false;
+      screen.Click(735, 320);
+      screen.Click(471, 565);
+      if (!Check(!signouts && main->get_login_device_target().empty(), "取消不能退出设备")) return false;
+      screen.Click(735, 320);
+      screen.Click(682, 565);
+      if (!Check(signouts == 1 && !logouts && main->get_login_device_target().empty(), "仅退出确认的那台设备")) return false;
+      main->set_login_devices(std::make_shared<slint::VectorModel<crossdesk::ui::LoginDeviceRow>>(
+          std::vector{local, other}));
+      main->set_login_devices_status(4);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-device-removed")) return false;
+      screen.Key(slint::platform::key_codes::Escape);
+      if (!Check(main->get_account_page() == 0 && main->get_account_open(), "登录设备列表按 Esc 返回个人中心")) return false;
+      screen.Click(457, 539);
+      if (!Check(logouts == 0, "首次点击退出需要确认") ||
+          !SaveWorkspace(screen, key + "-confirm-logout")) return false;
+      screen.Click(457, 539);
+      if (!Check(logouts == 0 && main->get_account_open(), "取消退出时保持登录")) return false;
+      screen.Click(735, 273);
+      if (!Check(main->get_account_page() == 1, "打开个人资料编辑页") ||
+          !SaveWorkspace(screen, key + "-profile-edit")) return false;
+      bool saved_profile = false;
+      main->on_save_account_profile([&](slint::SharedString name, slint::SharedString label, slint::SharedString avatar,
+                                       slint::SharedString original, slint::SharedString old_label,
+                                       slint::SharedString revision) {
+        saved_profile = name == "林知夏" && label == "书房电脑" && avatar == "avatar-2" &&
+                        original == name && old_label == label && revision == "previous-revision";
+      });
+      screen.Click(570, 558);
+      if (!Check(!saved_profile, "资料未修改时不应提交")) return false;
+      screen.Click(535, 278);
+      main->set_account_avatar_revision("updated-revision");
+      main->set_account_avatar("avatar-3");
+      main->set_account_can_submit(false);
+      screen.Settle();
+      screen.Click(570, 558);
+      if (!Check(!saved_profile && main->get_account_draft_avatar() == "avatar-2", "后台刷新时保留头像草稿")) return false;
+      main->set_account_can_submit(true);
+      screen.Settle();
+      screen.Click(570, 558);
+      if (!Check(saved_profile, "后台更新不能替换草稿打开时使用的头像版本")) return false;
+      saved_profile = false;
+      main->set_account_result(16);
+      screen.Settle();
+      screen.Click(570, 558);
+      if (!Check(main->get_account_draft_avatar() == "avatar-3" && !saved_profile,
+                 "冲突后展示其他设备刚保存的头像，不能再次提交旧选择")) return false;
+      main->on_save_account_profile([&](slint::SharedString, slint::SharedString, slint::SharedString avatar,
+                                       slint::SharedString, slint::SharedString, slint::SharedString revision) {
+        saved_profile = avatar == "avatar-2" && revision == "updated-revision";
+      });
+      screen.Click(535, 278);
+      screen.Click(570, 558);
+      if (!Check(saved_profile, "核对后再次选头像要带上最新版本")) return false;
+      main->set_account_result(2);
+      screen.Settle();
+      if (!Check(main->get_account_page() == 0, "保存后返回个人中心")) return false;
+      main->set_account_result(0);
+      screen.Click(750, 400);
+      if (!Check(main->get_account_page() == 2, "打开密码设置页") ||
+          !SaveWorkspace(screen, key + "-password-edit")) return false;
+      main->set_account_resend_after(41);
+      main->set_account_login_cooldown(true);
+      screen.Settle();
+      if (!SaveWorkspace(screen, key + "-password-wait")) return false;
+      main->set_account_login_cooldown(false);
+      main->set_account_resend_after(0);
+      screen.Click(383, 178);
+      if (!Check(main->get_account_page() == 0, "编辑页返回个人中心")) return false;
+      screen.Click(405, 275);
+      if (!Check(main->get_account_page() == 1, "点击头像可编辑资料")) return false;
+      screen.Key(slint::platform::key_codes::Escape);
+      if (!Check(main->get_account_page() == 0 && main->get_account_open(), "编辑页按 Esc 只返回一级")) return false;
+      main->set_account_password_set(true);
+      screen.Click(750, 400);
+      if (!SaveWorkspace(screen, key + "-password-change")) return false;
+      screen.Click(383, 178);
+      screen.Click(457, 539);
+      screen.Click(680, 539);
+      if (!Check(logouts == 1, "确认退出只执行一次")) return false;
       main->set_account_open(false);
     }
     main->hide();
@@ -684,12 +879,22 @@ bool VerifyLocalDevices(RenderTestPlatform& platform) {
              main->get_library_filter() == 0 && main->get_library_query().empty() &&
              main->get_remote_id_input() == "123 456 789", "保存后重置筛选，不发起连接")) return false;
   main->set_library_total(0);
+  int opened = 0, hidden = 0;
+  main->on_account_action([&](slint::SharedString action) {
+    if (action == "computers") ++opened;
+    if (action == "hide-computers") ++hidden;
+  });
   screen.Settle();
   screen.Click(490, 111);
   if (!SaveWorkspace(screen, "library-account") ||
       !Check(main->get_directory_account() && !connections, "未登录用户也能进入账号电脑")) return false;
   screen.Click(282, 111);
-  if (!Check(!main->get_directory_account(), "从账号电脑切回本地设备")) return false;
+  if (!Check(!main->get_directory_account() && opened == 1 && hidden == 1,
+             "从账号电脑切回本地设备后立即停止目录刷新和待连接请求")) return false;
+  main->invoke_report_connection_error("设备码已停用");
+  if (!Check(main->get_offline_warning() == "设备码已停用" && main->get_connection_input_error().empty(),
+             "设备页应在当前窗口显示错误，不把报错留到首页")) return false;
+  main->set_offline_warning("");
   main->set_work_page(2);
   screen.Settle();
   if (!SaveWorkspace(screen, "history-first")) return false;
@@ -737,27 +942,39 @@ bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   type("Office\n");
   if (!Check(saved == 1 && !main->get_alias_open(), "Enter must submit the alias exactly once")) return false;
 
-  // 编辑账号服务地址、设备名称时都能退出，不发起请求、不启动外部浏览器。
+  // 密码登录是默认入口；切换登录方式或按 Esc 时不保留密码。
   int closed = 0, submitted = 0;
   main->on_account_action([&](slint::SharedString action) {
     if (action == "close") ++closed;
-    else if (action != "show") ++submitted;
+    if (action == "password-login" || action == "start") ++submitted;
   });
-  for (int field = 0; field < 2; ++field) {
-    main->set_account_origin("");
-    main->set_account_label_input("");
-    main->set_account_advanced(true);
-    main->set_account_open(true);
-    screen.Settle();
-    screen.Click(width / 2, height / 2 - 15 + field * 68);
-    type(field == 0 ? "https://" : "Desk");
-    if (!Check(field == 0 ? main->get_account_origin() == "https://" : main->get_account_label_input() == "Desk",
-               "Account editor did not receive text")) return false;
-    screen.Key(slint::platform::key_codes::Escape);
-    if (!Check(!main->get_account_open() && closed == field + 1 && submitted == 0,
-               "Escape must close the active account editor without starting a request")) return false;
-  }
-  // 默认只打开邮箱表单，授权只在确认加入时触发，切换列表不发起连接。
+  main->set_account_open(true);
+  screen.Settle();
+  screen.Click(width / 2, height / 2 + 34);
+  type("sample-pass");
+  if (!Check(main->get_account_method() == 0 && main->get_account_password() == "sample-pass",
+             "密码框需能接收输入")) return false;
+  // 只比对文本开头，避开输入框末尾闪动的光标。
+  const auto password_pixels = [&] { return screen.Region(int(width / 2) - 188, int(height / 2) + 21, 36, 22); };
+  const auto masked = password_pixels();
+  screen.Click(width / 2 + 182, height / 2 + 34);
+  if (!Check(password_pixels() != masked &&
+             main->get_account_password() == "sample-pass", "查看密码不应改变内容")) return false;
+  main->set_window_active(false);
+  screen.Settle();
+  if (!Check(password_pixels() == masked,
+             "切换到其他窗口后自动遮盖密码")) return false;
+  main->set_window_active(true);
+  screen.Click(width / 2 + 130, height / 2 - 127);
+  if (!Check(main->get_account_method() == 2 && main->get_account_password().empty(),
+             "切换为设备码时清除密码")) return false;
+  screen.Click(width / 2, height / 2 + 6);
+  type("Desk");
+  if (!Check(main->get_account_label_input() == "Desk", "设备名称框需能接收输入")) return false;
+  screen.Key(slint::platform::key_codes::Escape);
+  if (!Check(!main->get_account_open() && closed == 1 && submitted == 0 && main->get_account_label_input().empty(),
+             "取消表单不应发起登录请求")) return false;
+  // 验证码注册保留原有协议确认与收件人校验。
   int sends = 0, logins = 0, requests = 0;
   main->on_account_action([&](slint::SharedString action) {
     if (action == "send-email") ++sends;
@@ -768,25 +985,27 @@ bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   });
   screen.Click(50, height - 30);
   screen.Settle();
-  if (!Check(main->get_account_open() && !main->get_account_advanced(), "未能打开 邮箱登录")) return false;
-  screen.Click(width / 2, height / 2 - 10);
+  if (!Check(main->get_account_open() && main->get_account_method() == 0, "未能打开密码登录")) return false;
+  screen.Click(width / 2, height / 2 - 127);
+  if (!Check(main->get_account_method() == 1, "切换验证码登录")) return false;
+  screen.Click(width / 2, height / 2 - 42);
   type("person+desk@sub.example.org");
-  screen.Click(width / 2 + 130, height / 2 + 66);
+  screen.Click(width / 2 + 130, height / 2 + 35);
   if (!Check(sends == 1 && main->get_account_email_input() == "person+desk@sub.example.org", "填写邮箱并请求验证码")) return false;
   // 发信失败时，服务端给出的倒计时也要禁止重复点按，不能将其视为投递成功。
   main->set_account_stage(19);
   main->set_account_resend_after(52);
   screen.Settle();
-  screen.Click(width / 2 + 130, height / 2 + 66);
+  screen.Click(width / 2 + 130, height / 2 + 35);
   if (!Check(sends == 1 && !main->get_account_email_ready(), "投递失败时重复发送或错误启用验证码")) return false;
   main->set_account_stage(15);
   main->set_account_resend_after(30);
   main->set_account_email_ready(true);
-  screen.Click(width / 2 + 130, height / 2 + 66);
-  screen.Click(width / 2 - 82, height / 2 + 66);
+  screen.Click(width / 2 + 130, height / 2 + 35);
+  screen.Click(width / 2 - 82, height / 2 + 35);
   type("456789");
-  screen.Click(width / 2 - 188, height / 2 + 114);
-  screen.Click(width / 2 + 92, height / 2 + 159);
+  screen.Click(width / 2 - 192, height / 2 + 84);
+  screen.Click(width / 2 + 92, height / 2 + 169);
   if (!Check(sends == 1 && logins == 1 && main->get_account_agreed() &&
              main->get_account_mail_code() == "456789", "验证码和协议确认")) return false;
   // 改用其他邮箱时，不沿用刚才输入的验证码和协议确认。
@@ -839,6 +1058,12 @@ bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   screen.Key(slint::platform::key_codes::Escape);
   screen.Settle();
   if (!Check(!main->get_computer_editing() && !requests, "取消后仅作控制端")) return false;
+  main->set_computer_ready(false);
+  screen.Settle();
+  screen.Click(width - 78, 284);
+  if (!Check(requests == 0, "刷新资料期间不可触发无效的连接")) return false;
+  main->set_computer_ready(true);
+  screen.Settle();
   screen.Click(width - 78, 284);
   if (!Check(requests == 1, "点击电脑应只解析一次编号")) return false;
   type("\n");
@@ -898,6 +1123,11 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   screen.Settle();
   screen.Click(50, 220);
   if (!Check(main->get_work_page() == 2, "分组筛选应在连接记录中打开")) return false;
+  main->invoke_report_connection_error("无法重连");
+  if (!Check(main->get_offline_warning() == "无法重连" && main->get_connection_input_error().empty(),
+             "历史页重连失败时错误必须可见")) return false;
+  main->set_offline_warning("");
+  screen.Settle();
   const auto filter_closed = screen.Region(width - 170, 106, 140, 70);
   screen.Click(width - 90, 84);
   if (!Check(screen.Region(width - 170, 106, 140, 70) != filter_closed,
@@ -916,15 +1146,41 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   };
   choose_menu_item(0);
   if (!Check(main->get_settings_open(), "Application menu must open settings on click")) return false;
-  // 高级设置占满工作区，分页和设置分组以内容区顶部为原点。
+  // 修改已确认的地址后再次取消，只回到上一次确认的地址，主设置仍然打开。
+  main->set_server_host("a.example.org");
+  main->set_server_port("443");
+  main->on_save_self_hosted_settings([] { return true; });
+  main->set_self_host_settings_open(true);
+  screen.Settle();
+  main->set_server_host("b.example.org");
+  main->set_server_port("8443");
+  screen.Click(width / 2 + 104, height / 2 + 99);
+  if (!Check(!main->get_self_host_settings_open(), "确认自建服务地址")) return false;
+  for (bool escape : {true, false}) {
+    main->set_self_host_settings_open(true);
+    screen.Settle();
+    main->set_server_host("c.example.org");
+    main->set_server_port("9443");
+    screen.Settle();
+    if (escape) {
+      screen.Click(width / 2, height / 2 - 38);
+      screen.Key(slint::platform::key_codes::Escape);
+    } else {
+      screen.Click(width / 2 + 12, height / 2 + 99);
+    }
+    if (!Check(main->get_settings_open() && !main->get_self_host_settings_open() &&
+               main->get_server_host() == "b.example.org" && main->get_server_port() == "8443",
+               "取消和 Esc 均应只撤销子窗口里的修改")) return false;
+  }
+  // 左边切换分类，右边的编辑区始终使用同一份设置草稿。
   if (!SaveWorkspace(screen, "advanced-settings")) return false;
-  screen.Click(width / 2 + 87, 76, 4);
-  if (!Check(main->get_settings_tab() == 1, "Settings tabs must switch without pointer movement")) return false;
-  screen.Click(width / 2 - 87, 76, 4);
+  screen.Click(82, 316, 4);
+  if (!Check(main->get_settings_tab() == 4, "Settings tabs must switch without pointer movement")) return false;
+  screen.Click(82, 108, 4);
   if (!Check(main->get_settings_tab() == 0, "Settings tabs must switch back immediately")) return false;
   // The first row uses the same CompactComboBox as codec/capture settings.
   const int combo_x = int(width - 96);
-  const int combo_y = 110 + 52 + 6 + 41;
+  const int combo_y = 86 + 6 + 36;
   const int popup_y = combo_y + 17 + 4;
   const auto combo_closed = screen.Region(combo_x - 35, popup_y + 2, 60, 60);
   screen.Click(combo_x, combo_y);
@@ -939,9 +1195,9 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   if (!Check(main->get_language_index() == 1, "Settings dropdown must apply a selected row")) return false;
   // A session starting while a codec menu is open disables the setting.
   // Existing popup rows must not remain actionable after that transition.
-  // 滚过常规设置的标题、内边距、六行选项及组间距，让编码器位于第一行。
-  const float general_height = 52 + 12 + 6 * 82 + 14;
-  main->window().dispatch_pointer_scroll_event(slint::LogicalPosition({width / 2, 260}), 0, -general_height);
+  // 在不同分组间切换，保留尚未保存的语言设置。
+  screen.Click(82, 160);
+  if (!Check(main->get_settings_tab() == 1 && main->get_language_index() == 1, "切换设置分组不丢失修改")) return false;
   screen.Settle();
   if (!SaveWorkspace(screen, "codec")) return false;
   const int codec_y = combo_y;
@@ -982,7 +1238,7 @@ bool VerifyAutostartSettings(RenderTestPlatform& platform) {
   main->show(); main->set_settings_open(true); screen.Settle();
   if (!Check(refreshes == 1, "Opening managed autostart settings must query the system")) return false;
   // 启动项在常规设置的第二行，最小窗口直接可见。
-  const float toggle_x = width - 64, toggle_y = 110 + 52 + 6 + 82 + 41;
+  const float toggle_x = width - 64, toggle_y = 86 + 6 + 72 + 36;
   const auto toggle_pixels = [&] {
     return screen.Region(int(toggle_x - 18), int(toggle_y - 10), 36, 20);
   };

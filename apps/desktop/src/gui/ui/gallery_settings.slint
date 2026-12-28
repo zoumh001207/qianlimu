@@ -7,9 +7,9 @@ export component GallerySettings inherits Rectangle {
     in-out property <int> frame-rate-index: 0;
     in-out property <int> bandwidth-index: 3;
     in property <string> error;
-    SettingsGroup {
+    presets := SettingsGroup {
         y: 0px; width: parent.width;
-        title: GalleryStrings.texts[145]; rows: 3;
+        rows: 3;
         SettingsRow {
             label: GalleryStrings.texts[146];
             label-reserve: self.width - 112px;
@@ -44,7 +44,7 @@ export component GallerySettings inherits Rectangle {
         }
     }
     if root.error != "": Text {
-        x: 2px; y: 144px; width: parent.width - 4px; height: 32px;
+        x: 2px; y: presets.height + 10px; width: parent.width - 4px; height: 48px;
         text: root.error; color: #c53e3e; font-size: 13px; wrap: word-wrap;
     }
 }

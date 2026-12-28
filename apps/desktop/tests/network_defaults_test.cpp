@@ -43,6 +43,15 @@ bool Run(const std::filesystem::path& directory) {
   const auto path = directory / "config.ini";
   ConfigCenter config(path);
   bool ok = Check(IsPaused(config), "首次启动暂停设备码联网，且没有 IP 监听");
+  // 与设置预检共用字节限制，非法路径不能把已生效的位置改成截断后的目录。
+  const std::string limit(511, 'x');
+  ok &= Check(ConfigCenter::ValidFileTransferSavePath(limit) && config.SetFileTransferSavePath(limit) == 0 &&
+              !ConfigCenter::ValidFileTransferSavePath(limit + "x") &&
+              config.SetFileTransferSavePath(limit + "x") != 0 &&
+              !ConfigCenter::ValidFileTransferSavePath("name\nfile") &&
+              config.GetFileTransferSavePath() == limit && ConfigCenter(path).GetFileTransferSavePath() == limit,
+              "接收文件夹超长或含控制字符时保留原值");
+  ok &= Check(config.SetFileTransferSavePath("") == 0, "允许恢复默认文件接收位置");
   ok &= Check(config.IsRequireFullSrtp(), "首次启动应默认要求全 SRTP");
   ok &= Check(config.SetRequireFullSrtp(false) == 0 && !config.IsRequireFullSrtp() &&
               !ConfigCenter(path).IsRequireFullSrtp(), "关闭全 SRTP 要求后重新读取仍关闭");

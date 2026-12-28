@@ -168,6 +168,14 @@ def main():
         print("PASS one pending receipt, four simultaneous client reads, one 7-day login")
         assert brief["nickname"] == "自动联测" and "emailRetryAfter" not in brief
         assert brief["deviceLabel"] == "虚拟客户端" and "devices" not in brief
+        listing = client.call("client/sessions", bearer=token)[1]
+        assert len(listing["sessions"]) == 1
+        current = listing["sessions"][0]
+        assert set(current) == {"id", "label", "platform", "current", "seenAt"}
+        assert current["current"] and current["id"] == session["id"] and current["label"] == brief["deviceLabel"]
+        assert 0 < current["seenAt"] <= listing["serverTime"]
+        client.call("client/sessions/revoke", {"id": current["id"], "expectedLabel": current["label"]},
+                    bearer=token, expected=(400,))
         device = owner.call("me")[1]["devices"][0]
         owner.call("devices/rename",{"id":device["id"], "label":"已改名", "expectedLabel":device["label"]})
         refused = owner.call("devices/rename", {"id":device["id"], "label":"旧页面", "expectedLabel":device["label"]},

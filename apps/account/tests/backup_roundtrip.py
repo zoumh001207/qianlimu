@@ -24,12 +24,13 @@ def sample_schema(jar, sha256):
     receipt = "V4__device_receipt.sql"
     computers = "V5__personal_computers.sql"
     status = "V6__user_status.sql"
-    require(set(scripts) == {*previous, receipt, computers, status}, "迁移清单已变化，请先更新演练用数据")
+    profile = "V7__client_profile.sql"
+    require(set(scripts) == {*previous, receipt, computers, status, profile}, "迁移清单已变化，请先更新演练用数据")
     upgrade.compatible({k: scripts[k] for k in previous}, scripts)
     with ZipFile(jar) as package:
         return (b"\n".join(package.read(upgrade.SCHEMA + path) for path in previous),
                 package.read(upgrade.SCHEMA + receipt), package.read(upgrade.SCHEMA + computers),
-                package.read(upgrade.SCHEMA + status))
+                package.read(upgrade.SCHEMA + status), package.read(upgrade.SCHEMA + profile))
 
 
 def sample_data():
@@ -65,7 +66,7 @@ def exercise(backup, folder, schema):
     # 同一时间只运行一个隔离容器。备份密钥仅留在此进程内，结束即删除演练文件。
     key = secrets.token_bytes(32)
     with backup.isolated_mysql() as (first, mysql):
-        previous, receipt, computers, status = schema
+        previous, receipt, computers, status, profile = schema
         backup.command(mysql, input=previous + b"\n" + sample_data())
         # 在已有会话的库上升级，然后分别模拟旧客户端服务和新服务的会话写入。
         backup.command(mysql, input=receipt + b"""
@@ -94,6 +95,13 @@ UPDATE qlm_user SET status='disabled' WHERE id='u2';
 """)
         states = b"SELECT status FROM qlm_user ORDER BY id;\n"
         require(backup.command(mysql, input=states).split() == [b"active", b"disabled"], "账号状态迁移异常")
+        backup.command(mysql, input=profile + b"""
+INSERT INTO flyway_schema_history VALUES (7, TRUE);
+UPDATE qlm_user SET avatar='avatar-2' WHERE id='u1';
+UPDATE qlm_identity SET password_hash='test-only' WHERE user_id='u1';
+""")
+        untouched = b"SELECT COUNT(*) FROM qlm_identity i JOIN qlm_user u ON u.id=i.user_id WHERE u.avatar IS NULL AND i.password_hash IS NULL;\n"
+        require(backup.command(mysql, input=untouched).strip() == b"1", "存量账号不应自动获得密码或头像")
         source = fingerprint(backup, mysql)
         sample = backup.command(mysql, input=b"SELECT HEX(nickname) FROM qlm_user WHERE id='u1';\n")
         require(sample.decode("ascii").strip() == "测试昵称 🌟".encode().hex().upper(), "测试字符集不符")

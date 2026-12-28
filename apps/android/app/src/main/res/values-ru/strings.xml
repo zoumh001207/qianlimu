@@ -654,4 +654,59 @@
     <string name="text_657d9cbf45ec9e6a" formatted="false">"Сбросить фильтр"</string>
     <string name="text_a14790539a9e82a9" formatted="false">"Устройств пока нет"</string>
     <string name="text_2c36dc93b4790598" formatted="false">"Устройства не найдены"</string>
+    <string name="text_58807745708ed726" formatted="false">"Пароли не совпадают"</string>
+    <string name="text_991bb7cfe5a81550" formatted="false">"Сохранить"</string>
+    <string name="text_08d00806241183c5" formatted="false">"Изменить пароль"</string>
+    <string name="text_326400c784ebeb7f" formatted="false">"Пароль обновлён"</string>
+    <string name="text_7bc96f0ded6264ed" formatted="false">"По паролю"</string>
+    <string name="text_a5f1ec4e6255a97f" formatted="false">"Пароль должен содержать от 8 до 64 символов."</string>
+    <string name="text_a114cfb687e67c69" formatted="false">"Текущий пароль"</string>
+    <string name="text_813c5d94dbc7dbba" formatted="false">"Этот сервис пока не поддерживает это действие."</string>
+    <string name="text_515e9c7cf7b29c98" formatted="false">"Новый пароль"</string>
+    <string name="text_798c4e01843d289f" formatted="false">"Не удалось прочитать изображение. Выберите другое."</string>
+    <string name="text_7a1e2b964b67224c" formatted="false">"Псевдоним"</string>
+    <string name="text_780ab771e0991f27" formatted="false">"Укажите от 1 до 24 видимых символов в каждом имени."</string>
+    <string name="text_42ece898483ffce7" formatted="false">"Сменить фото"</string>
+    <string name="text_dc5d4c50d4a29cfc" formatted="false">"После смены пароля вы выйдете из аккаунта на других устройствах и в браузерах."</string>
+    <string name="text_1e2df9c3075ae9e4" formatted="false">"Войти"</string>
+    <string name="text_2f398fe93be9c96c" formatted="false">"Войдите для просмотра ПК"</string>
+    <string name="text_6fde05a916c681da" formatted="false">"Повторите новый пароль"</string>
+    <string name="text_6e7ecbfdeb6ccef7" formatted="false">"Изменить"</string>
+    <string name="text_e2c6e03744a4da34" formatted="false">"Код устройства"</string>
+    <string name="text_0139e54b9887614d" formatted="false">"Задать пароль"</string>
+    <string name="text_8154e971793ee86e" formatted="false">"Сначала привяжите эл. почту на сайте."</string>
+    <string name="text_164c7afc61581e9e" formatted="false">"Пароль аккаунта"</string>
+    <string name="text_80eb55c9d8f69f60" formatted="false">"Неверный аккаунт или пароль"</string>
+    <string name="text_a5bb8284ea697feb" formatted="false">"Профиль сохранён"</string>
+    <string name="text_bc00ded930af5976" formatted="false">"Профиль изменился. Обновите и повторите попытку."</string>
+    <string name="text_ca1f5b603d7052fa" formatted="false">"Подключение и сеть"</string>
+    <string name="text_9ad12a1ab4f6b527" formatted="false">"Выбрать фото"</string>
+    <string name="text_b0efe6ca0c177c80" formatted="false">"Впервые здесь или забыли пароль? Войдите по коду и задайте пароль в профиле."</string>
+    <string name="text_9bea1245378257eb" formatted="false">"При первом входе создаётся аккаунт. Управление ПК требует отдельной проверки."</string>
+    <string name="text_d416ca7fcf23a2cc" formatted="false">"Код отправлен. Введите его в течение 5 минут."</string>
+    <string name="text_0b97d374fc00f7a6" formatted="false">"Код из письма"</string>
+    <string name="text_6ce5d4f3cc66206c" formatted="false">"По коду"</string>
+    <string name="text_a0b2e99ecab1e47d" formatted="false">"Выйти на этом устройстве?"</string>
+    <string name="text_1d02d7f1c5c47735" formatted="false">"Забыли пароль?"</string>
+    <string name="text_f3c2c7ecc72f1d2f" formatted="false">"Войдите по коду и смените пароль в профиле."</string>
+    <string name="text_fdc906ac21b62eb2" formatted="false">"Регистрация"</string>
+    <string name="text_a95f9a90d6321c19" formatted="false">"Дождитесь конца отсчёта и запросите новый код. Код входа не подходит для смены пароля."</string>
+    <string name="text_5a2cac68fd2d63f9" formatted="false">"Мой профиль"</string>
+    <string name="text_fb2496d4f2de1641" formatted="false">"Профиль изменён на другом устройстве. Проверьте данные перед сохранением."</string>
+    <string name="text_21bd738e0d7191a7" formatted="false">"Загрузка…"</string>
+    <string name="text_498e1d59b4d787ee" formatted="false">"Выход"</string>
+    <string name="text_cd438f5d0cca898b" formatted="false">"Устройства с активным входом"</string>
+    <string name="text_c68978537cf3b65c" formatted="false">"Это устройство"</string>
+    <string name="text_41f5cada11edbc9a" formatted="false">"Последняя активность"</string>
+    <string name="text_66c038a6a633cd9d" formatted="false">"Выйти из аккаунта только на этом устройстве. Регистрация и текущие сеансы удалённого управления сохранятся."</string>
+    <string name="text_555d612bd752cb93" formatted="false">"Состояние устройства изменилось. Проверьте обновлённый список."</string>
+    <string name="text_83d5c13a90d2942a" formatted="false">"Не удалось загрузить устройства. Обновите список."</string>
+    <string name="text_f846eb7a122563e5" formatted="false">"Вы вышли из аккаунта на этом устройстве."</string>
+    <string name="text_e970f920444d9bfd" formatted="false">"Не удалось подтвердить выход. Проверьте список устройств."</string>
+    <string name="text_06eb15b75f0110f9" formatted="false">"Восстановление пароля"</string>
+    <string name="text_d70928debc2e80cd" formatted="false">"Сбросить пароль"</string>
+    <string name="text_e1b6b5c6b85b9e91" formatted="false">"Введите код из письма. После сброса вы выйдете из аккаунта на всех устройствах и в браузерах."</string>
+    <string name="text_869f5bad7e0e2dee" formatted="false">"Пароль изменён. Войдите с новым паролем."</string>
+    <string name="text_7216297f8cf6042a" formatted="false">"Сброс не подтверждён. Сначала попробуйте войти с новым паролем."</string>
+    <string name="text_28ee6af30ee45cf2" formatted="false">"Если почта привязана к аккаунту, введите код сброса в течение 5 минут."</string>
 </resources>

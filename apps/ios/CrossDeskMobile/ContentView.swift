@@ -22,6 +22,7 @@ extension View {
 
 enum HomeDestination: Hashable {
     case settings
+    case connectionSettings
     case announcements
     case announcement(AnnouncementSelection)
 }
@@ -48,6 +49,8 @@ struct ContentView: View {
                             switch destination {
                             case .settings:
                                 ServerSettingsView(session: session)
+                            case .connectionSettings:
+                                ServerSettingsView(session: session, showConnection: true)
                             case .announcements:
                                 AnnouncementInboxView(session: session, inbox: session.announcements)
                             case .announcement(let selection):
@@ -553,11 +556,16 @@ private struct ConnectionHomeView: View {
                 switch section {
                 case .devices:
                     Button(action: openAccount) {
-                        ViewThatFits(in: .horizontal) {
-                            Text(NSLocalizedString(account.profile == nil ? "登录账号" : "账号中心", comment: ""))
-                                .font(.subheadline.bold()).fixedSize().padding(.horizontal, 6)
-                            Image(systemName: account.profile == nil ? "person" : "person.crop.circle.fill")
-                                .font(.system(size: 21))
+                        Group {
+                            if let profile = account.profile {
+                                AccountAvatar(value: profile.avatar ?? "", size: 34).privacySensitive()
+                            } else {
+                                ViewThatFits(in: .horizontal) {
+                                    Text(NSLocalizedString("登录账号", comment: ""))
+                                        .font(.subheadline.bold()).fixedSize().padding(.horizontal, 6)
+                                    Image(systemName: "person").font(.system(size: 21))
+                                }
+                            }
                         }
                         .frame(minWidth: 44, maxWidth: 86, minHeight: 48)
                         .foregroundStyle(WorkspaceStyle.blue)
@@ -617,15 +625,13 @@ private struct ConnectionHomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: openAccount) {
                 HStack(spacing: 14) {
-                    Image(systemName: "person").font(.system(size: 22, weight: .medium))
-                        .frame(width: 48, height: 48)
-                        .foregroundStyle(WorkspaceStyle.blue)
-                        .background(WorkspaceStyle.blue.opacity(0.09), in: Circle())
+                    AccountAvatar(value: account.profile?.avatar ?? "", size: 54).privacySensitive()
                     VStack(alignment: .leading, spacing: 5) {
                         Text(verbatim: account.profile?.nickname ?? NSLocalizedString("登录账号", comment: ""))
                             .font(.headline).lineLimit(2).privacySensitive()
-                        Text(NSLocalizedString(account.profile == nil ? "邮箱登录" : "我的电脑", comment: ""))
-                            .font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
+                        Text(verbatim: account.profile?.deviceLabel ?? NSLocalizedString(
+                            account.profile == nil ? "登录后查看我的电脑" : "个人中心", comment: ""))
+                            .font(.subheadline).lineLimit(1).foregroundStyle(WorkspaceStyle.secondary).privacySensitive()
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
@@ -635,24 +641,32 @@ private struct ConnectionHomeView: View {
                 .contentShape(Rectangle())
             }
 
-            profileGroupTitle(NSLocalizedString("画面与声音", comment: ""))
+            profileGroupTitle(NSLocalizedString("常用设置", comment: ""))
             VStack(spacing: 0) {
                 HStack {
-                    profilePreference(NSLocalizedString("默认画质", comment: ""),
-                                      NSLocalizedString("连接远程桌面时使用", comment: ""))
+                    Label(NSLocalizedString("默认画质", comment: ""), systemImage: "display")
                     Spacer(minLength: 8)
                     profileQualityMenu
-                }.frame(minHeight: 73)
+                }.frame(minHeight: 54)
                 Divider()
                 Toggle(isOn: $session.playRemoteAudioByDefault) {
-                    profilePreference(NSLocalizedString("远程声音", comment: ""),
-                                      NSLocalizedString("播放远程电脑上的声音", comment: ""))
-                }.tint(WorkspaceStyle.blue).frame(minHeight: 73)
+                    Label(NSLocalizedString("远程声音", comment: ""), systemImage: "speaker.wave.2")
+                }.tint(WorkspaceStyle.blue).frame(minHeight: 54)
+                Divider()
+                NavigationLink(value: HomeDestination.settings) {
+                    HStack {
+                        Label(NSLocalizedString("设置", comment: ""), systemImage: "gearshape")
+                        Spacer()
+                        if appUpdates.updateAvailable { Circle().fill(.red).frame(width: 9, height: 9) }
+                        Image(systemName: "chevron.right").font(.caption)
+                    }.frame(minHeight: 54).contentShape(Rectangle())
+                }
             }
+            .font(.body)
             .padding(.horizontal, 14)
-            .background(.white, in: RoundedRectangle(cornerRadius: 18))
+            .background(.white, in: RoundedRectangle(cornerRadius: 14))
 
-            profileGroupTitle(NSLocalizedString("关于与数据", comment: ""))
+            profileGroupTitle(NSLocalizedString("帮助与通知", comment: ""))
             VStack(spacing: 0) {
                 Button { guideVisible = true } label: {
                     HStack {
@@ -671,20 +685,10 @@ private struct ConnectionHomeView: View {
                         Image(systemName: "chevron.right").font(.caption)
                     }.frame(minHeight: 54).contentShape(Rectangle())
                 }
-                Divider()
-                NavigationLink(value: HomeDestination.settings) {
-                    HStack {
-                        Image(systemName: "gearshape").frame(width: 40, height: 40)
-                        Text(NSLocalizedString("设置", comment: ""))
-                        Spacer()
-                        if appUpdates.updateAvailable { Circle().fill(.red).frame(width: 9, height: 9) }
-                        Image(systemName: "chevron.right").font(.caption)
-                    }.frame(minHeight: 54).contentShape(Rectangle())
-                }
             }
-            .font(.system(size: 14, weight: .medium))
+            .font(.body)
             .padding(.horizontal, 14)
-            .background(.white, in: RoundedRectangle(cornerRadius: 18))
+            .background(.white, in: RoundedRectangle(cornerRadius: 14))
             HStack {
                 if session.hasNetworkConsent && session.customServer == nil && SignalServerConfiguration.preset != nil {
                     activationButton
@@ -704,13 +708,6 @@ private struct ConnectionHomeView: View {
         Text(title).font(.system(size: 14, weight: .semibold))
             .foregroundStyle(WorkspaceStyle.secondary).padding(.top, 8)
             .frame(minHeight: 49).accessibilityAddTraits(.isHeader)
-    }
-
-    private func profilePreference(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 14, weight: .semibold))
-            Text(detail).font(.system(size: 12)).foregroundStyle(WorkspaceStyle.secondary)
-        }
     }
 
     private var profileQualityMenu: some View {
@@ -857,12 +854,13 @@ private struct ConnectionHomeView: View {
                         .font(.footnote.bold()).lineLimit(2).minimumScaleFactor(0.83)
                         .foregroundStyle(selected ? WorkspaceStyle.ink : .white)
                         .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 44)
-                        .background(selected ? Color.white : Color.black.opacity(0.29),
-                                    in: RoundedRectangle(cornerRadius: 9))
+                        .background(selected ? Color.white : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+        .padding(3)
+        .background(Color.black.opacity(0.15), in: RoundedRectangle(cornerRadius: 11))
     }
 
     private func quickConnection() -> some View {
@@ -912,7 +910,7 @@ private struct ConnectionHomeView: View {
                 if SignalServerConfiguration.preset != nil {
                     activationButton.foregroundStyle(.white)
                 } else {
-                    NavigationLink(value: HomeDestination.settings) {
+                    NavigationLink(value: HomeDestination.connectionSettings) {
                         Label(NSLocalizedString("设置连接服务", comment: ""), systemImage: "gearshape")
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.white).frame(minHeight: 44)
                     }
@@ -923,9 +921,7 @@ private struct ConnectionHomeView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 15).padding(.top, 8).padding(.bottom, 16)
-        .background(LinearGradient(colors: [Color(red: 0.09, green: 0.27, blue: 0.69),
-                                             Color(red: 0.13, green: 0.36, blue: 0.85)],
-                                   startPoint: .leading, endPoint: .trailing))
+        .background(Color(red: 0.1, green: 0.29, blue: 0.73))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
@@ -1038,14 +1034,16 @@ private struct ConnectionHomeView: View {
             HStack(spacing: 10) {
                 workspaceTabs([NSLocalizedString("全部", comment: ""), NSLocalizedString("传输中", comment: ""),
                                NSLocalizedString("已完成", comment: "")], value: $transferTab)
-                Button(action: startFileTransfer) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "plus")
-                        Text(NSLocalizedString("新建传输", comment: "")).lineLimit(1)
+                if visible {
+                    Button(action: startFileTransfer) {
+                        HStack(spacing: 7) {
+                            Image(systemName: "plus")
+                            Text(NSLocalizedString("新建传输", comment: "")).lineLimit(1)
+                        }
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 13).frame(minHeight: 42)
+                        .background(WorkspaceStyle.blue, in: RoundedRectangle(cornerRadius: 9))
                     }
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 13).frame(minHeight: 42)
-                    .background(WorkspaceStyle.blue, in: RoundedRectangle(cornerRadius: 9))
                 }
             }
             if visible {
@@ -1071,9 +1069,8 @@ private struct ConnectionHomeView: View {
                         Text(NSLocalizedString("选择设备传文件", comment: ""))
                     }
                     .padding(.horizontal, 19).frame(minHeight: 46)
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(WorkspaceStyle.blue)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 12))
-                    .shadow(color: Color.black.opacity(0.05), radius: 8, y: 4)
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                    .background(WorkspaceStyle.blue, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .padding(.top, 22)
             }
@@ -1741,6 +1738,7 @@ private struct ServerSettingsView: View {
     @ObservedObject var session: RemoteSessionModel
     @ObservedObject private var pictureInPicture: RemotePictureInPicture
     @State private var profileDeviceID = ""
+    @State private var showingApplication = false
     @State private var serverConfigurationExpanded = false
     @State private var codeEnabled: Bool
     @State private var usesCustomServer: Bool
@@ -1775,9 +1773,11 @@ private struct ServerSettingsView: View {
         case host, port, proxy
     }
 
-    init(session: RemoteSessionModel) {
+    init(session: RemoteSessionModel, showConnection: Bool = false) {
         self.session = session
         self.pictureInPicture = session.pictureInPicture
+        _showingApplication = State(initialValue: showConnection)
+        _serverConfigurationExpanded = State(initialValue: showConnection)
         _proxyRemoteSession = State(initialValue: session.proxyRemoteSession)
         _proxyAddress = State(initialValue: session.signalingProxy)
         let server = session.customServer
@@ -1867,7 +1867,7 @@ private struct ServerSettingsView: View {
     }
 
     @ViewBuilder private var applicationSettings: some View {
-        Section {
+        Section(NSLocalizedString("画面设置", comment: "")) {
             Toggle(NSLocalizedString("切换应用时进入画中画", comment: ""), isOn: $pictureInPicture.automaticStartEnabled)
         }
         Section {
@@ -1919,6 +1919,8 @@ private struct ServerSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        } header: {
+            Text(NSLocalizedString("设置连接服务", comment: ""))
         } footer: {
             if let serverConfigurationError {
                 Text(serverConfigurationError)
@@ -1965,27 +1967,43 @@ private struct ServerSettingsView: View {
 
     var body: some View {
         Form {
-            if !session.recentConnections.isEmpty {
-                Section {
-                    Picker(NSLocalizedString("会话设置", comment: ""), selection: $profileDeviceID) {
-                        Text(NSLocalizedString("全局默认设置", comment: "")).tag("")
-                        ForEach(session.recentConnections) { device in
-                            Text(device.displayName == device.id ? device.id : "\(device.displayName) · \(device.id)")
-                                .tag(device.id)
+            Picker(NSLocalizedString("设置", comment: ""), selection: $showingApplication) {
+                Text(NSLocalizedString("会话设置", comment: "")).tag(false)
+                Text(NSLocalizedString("应用设置", comment: "")).tag(true)
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            if showingApplication {
+                applicationSettings
+            } else {
+                if !session.recentConnections.isEmpty {
+                    Section {
+                        Picker(NSLocalizedString("会话设置", comment: ""), selection: $profileDeviceID) {
+                            Text(NSLocalizedString("全局默认设置", comment: "")).tag("")
+                            ForEach(session.recentConnections) { device in
+                                Text(device.displayName == device.id ? device.id : "\(device.displayName) · \(device.id)")
+                                    .tag(device.id)
+                            }
+                        }
+                        if let key = profileKey {
+                            Toggle(NSLocalizedString("使用设备专属设置", comment: ""), isOn: Binding(
+                                get: { session.devicePreferences(for: key) != nil },
+                                set: { enabled in
+                                    if enabled { session.savePreferences(.global, for: key) }
+                                    else { session.removeDevicePreferences(for: key) }
+                                }))
                         }
                     }
-                    if let key = profileKey {
-                        Toggle(NSLocalizedString("使用设备专属设置", comment: ""), isOn: Binding(
-                            get: { session.devicePreferences(for: key) != nil },
-                            set: { enabled in
-                                if enabled { session.savePreferences(.global, for: key) }
-                                else { session.removeDevicePreferences(for: key) }
-                            }))
-                    }
                 }
+                if profileKey == nil || session.devicePreferences(for: profileKey) != nil { sessionSettings }
             }
-            if profileKey == nil || session.devicePreferences(for: profileKey) != nil { sessionSettings }
-            if profileKey == nil { applicationSettings }
+        }
+        .onValueChange(of: showingApplication) { application in
+            if !application {
+                focusedServerField = nil
+                serverConfigurationExpanded = false
+            }
         }
         .alert(NSLocalizedString("设置", comment: ""), isPresented: Binding(
             get: { toggleHelp != nil }, set: { if !$0 { toggleHelp = nil } })) {

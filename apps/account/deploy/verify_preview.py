@@ -74,7 +74,11 @@ def inspect_endpoints(bundle):
 
     require(api("health") == {"service": "qianlimu-account", "status": "UP"}, "账号服务尚未就绪")
     cfg = api("config")
-    require(set(cfg) == CONFIG_KEYS and cfg["testMailbox"] is True and cfg["email"] is True
+    # 兼容先前的演示包，只接受已知的新增登录开关及实际布尔值。
+    fields = set(cfg)
+    require(fields in (CONFIG_KEYS, CONFIG_KEYS | {"password"}, CONFIG_KEYS | {"password", "passwordRecovery"})
+            and all(cfg[name] is True for name in fields - CONFIG_KEYS)
+            and cfg["testMailbox"] is True and cfg["email"] is True
             and cfg["wechat"] is False and cfg["signedIn"] is False and type(cfg["qqOnly"]) is bool
             and type(cfg["serverTime"]) is int and cfg["serverTime"] > 0 and isinstance(cfg["agreement"], str)
             and cfg["agreement"].strip() and all(isinstance(cfg[k], str) for k in ("operator", "contact")),

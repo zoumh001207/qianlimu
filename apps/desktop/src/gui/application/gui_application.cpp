@@ -73,6 +73,7 @@
 #include "rendering/slint_video_presenter.h"
 #include "rendering/video_geometry.h"
 #include "rendering/video_frame_diagnostics.h"
+#include "runtime/account_avatar.h"
 #include "runtime/privacy_control_state.h"
 #include "runtime/display_window_frame.h"
 #if _WIN32
@@ -2517,54 +2518,98 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
         }
         return host;
       });
-      main->set_account_origin(UiText(ui_->account->origin()));
+      if (ui_->account->origin() != qianlimu::account::kOfficialOrigin)
+        main->set_account_custom_origin(UiText(ui_->account->origin()));
     }
     auto& account = *ui_->account;
     if (action == "computers") account.SetDirectoryVisible(true);
-    if (action == "switch") account.Cancel();
-    if (action == "use-server" && account.SetOrigin(std::string(main->get_account_origin()))) {
-      main->set_account_origin(UiText(account.origin()));
-      main->set_account_advanced(false);
-      main->set_account_agreed(false);
+    if (action == "switch" || action == "edit-email") {
+      // 切换表单清空输入的秘密，按收件人保留已发验证码的期限和重发倒计时。
+      account.EditEmail(main->get_account_method() == 1 ? std::string(main->get_account_email_input()) : "",
+                        main->get_account_recover());
     }
-    if (action == "edit-email") account.EditEmail(std::string(main->get_account_email_input()));
-    if (action == "send-email") {
+    if (action == "password-login" && !main->get_account_recover()) {
+      account.PasswordLogin(std::string(main->get_account_email_input()), std::string(main->get_account_password()));
+      main->set_account_password({});
+    }
+    if (action == "password-code") account.SendPasswordCode();
+    if (action == "refresh-login-devices" && main->get_account_open() && main->get_account_page() == 3)
+      account.RefreshLoginDevices();
+    if (action == "clear-result") account.ClearProfileResult();
+    if (action == "photo" && account.CanDraftProfile()) {
+      const auto id = account.view().user_id;
+      OpenFileDialog(std::string(main->global<ui::AccountStrings>().get_photo()), [this, main, id](std::string file) {
+        if (file.empty() || !ui_->account || ui_->account->view().user_id != id ||
+            !main->get_account_open() || main->get_account_page() != 1) return;
+        const auto jpeg = EncodeAccountAvatar(PathFromUtf8(file));
+        main->set_account_photo_error(jpeg.empty());
+        if (!jpeg.empty()) {
+          main->set_account_draft_photo(DecodeAccountAvatar(jpeg));
+          main->set_account_draft_avatar(UiText(jpeg));
+        }
+      });
+    }
+    if (action == "recovery-code" && main->get_account_open() && main->get_account_recover()) {
+      account.SendEmail(std::string(main->get_account_email_input()), true);
+    }
+    if (action == "send-email" && !main->get_account_recover()) {
       account.SendEmail(std::string(main->get_account_email_input()));
       main->set_account_mail_code({});
     }
-    if (action == "email-login") {
+    if (action == "email-login" && !main->get_account_recover()) {
       account.SignIn(std::string(main->get_account_email_input()), std::string(main->get_account_mail_code()),
                      main->get_account_agreed(), std::string(main->get_account_label_input()));
     }
     if ((action == "terms" || action == "privacy") && !account.origin().empty()) {
       OpenUrl(account.origin() + (action == "terms" ? "/terms/" : "/privacy/"));
     }
-    if (action == "start" || action == "portal" || action == "check") {
-      if (account.SetOrigin(std::string(main->get_account_origin()))) {
-        main->set_account_origin(UiText(account.origin()));
-        if (action == "start") account.Start(std::string(main->get_account_label_input()));
-        else if (action == "check") account.CheckService();
-        else OpenUrl(account.browser_url());
-      }
-    }
+    if (action == "start") account.Start(std::string(main->get_account_label_input()));
     if (action == "show") {
       account.CancelResolve();
-      main->set_account_origin(UiText(account.origin()));
+      account.ClearProfileResult();
       account.Refresh();
     }
     if (action == "close") {
-      main->set_account_label_input({});
+      main->set_account_draft_photo({});
       account.Cancel();
+      account.ClearProfileResult();
     }
     if (action == "logout") account.Logout();
     if (action == "browser" && !account.browser_url().empty()) {
       // 浏览器只接收固定站点和页面路径，禁止通过链接传输票据、短码和令牌。
-      if (!OpenUrl(account.browser_url())) main->set_account_origin(UiText(account.browser_url()));
+      OpenUrl(account.browser_url());
     }
     PollAccount();
   });
+  main->on_sign_out_device([this, main, gallery_window](slint::SharedString id, slint::SharedString label) {
+    if (gallery_window || !ui_->account || !main->get_account_open() || main->get_account_page() != 3 ||
+        id != main->get_login_device_target()) return;
+    ui_->account->SignOutDevice(std::string(id), std::string(label));
+    PollAccount();
+  });
+  main->on_save_account_profile([this, main, gallery_window](slint::SharedString nickname, slint::SharedString label,
+      slint::SharedString avatar, slint::SharedString old_name, slint::SharedString old_label, slint::SharedString revision) {
+    if (gallery_window || !ui_->account || !main->get_account_open() || main->get_account_page() != 1) return;
+    main->set_account_photo_error(false);
+    ui_->account->SaveProfile(std::string(nickname), std::string(label), std::string(avatar),
+                              std::string(old_name), std::string(old_label), std::string(revision));
+    PollAccount();
+  });
+  main->on_reset_account_password([this, main, gallery_window](slint::SharedString code, slint::SharedString password,
+                                                              slint::SharedString confirm) {
+    if (gallery_window || !ui_->account || !main->get_account_open() || !main->get_account_recover()) return;
+    ui_->account->ResetPassword(std::string(main->get_account_email_input()), std::string(code),
+                                std::string(password), std::string(confirm));
+    PollAccount();
+  });
+  main->on_change_account_password([this, main, gallery_window](slint::SharedString current, slint::SharedString password,
+      slint::SharedString confirm, slint::SharedString code, bool by_code) {
+    if (gallery_window || !ui_->account || !main->get_account_open() || main->get_account_page() != 2) return;
+    ui_->account->ChangePassword(std::string(current), std::string(password), std::string(confirm), std::string(code), by_code);
+    PollAccount();
+  });
   main->on_computer_action([this, main, gallery_window](slint::SharedString action, slint::SharedString value) {
-    if (gallery_window || !ui_->account || main->get_work_page() != 1) return;
+    if (gallery_window || !ui_->account || main->get_work_page() != 1 || !main->get_directory_account()) return;
     auto& account = *ui_->account;
     if (action == "refresh") account.RefreshComputers();
     if (action == "join") account.JoinComputer(std::string(value));
@@ -2790,7 +2835,10 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_format_remote_id([](slint::SharedString value) {
     return UiText(FormatRemotePeerIdInput(std::string_view(value)));
   });
-  main->on_recent_connect(connect);
+  main->on_recent_connect([this, main](slint::SharedString id) {
+    // 首页的模式选择只属于该页。从设备页明确选“仅观看”仍走独立的回调。
+    ConnectFromUi(std::string(id), main->get_work_page() == 0 && main->get_connect_view_only());
+  });
   main->on_save_device([this](slint::SharedString input, slint::SharedString name) -> slint::SharedString {
     const auto error = [this](const char* zh) {
       return UiText(localization::Literal(zh, localization_language_index_));
@@ -3016,15 +3064,6 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   main->on_save_self_hosted_settings([this, main] {
     // Stage the endpoint until the surrounding settings dialog is confirmed.
     return ValidateSelfHostedSettingsFromUi(main->get_gallery_mode());
-  });
-  main->on_cancel_self_hosted_settings([this, main] {
-    main->set_self_host_settings_error("");
-    const std::string host = config_center_->GetSignalServerHost();
-    main->set_server_host(UiText(host));
-    const int signal_port = config_center_->GetSignalServerPort();
-    main->set_server_port(signal_port > 0
-                                   ? UiText(std::to_string(signal_port))
-                                   : slint::SharedString{});
   });
   main->on_cancel_update([this] {
 #if CROSSDESK_HAS_UPDATER
@@ -4116,6 +4155,18 @@ void GuiApplication::PollAccount() {
   if (!ui_->account) return;
   auto& client = *ui_->account;
   auto& main = ui_->main;
+#if defined(_WIN32) || defined(__APPLE__)
+  // 主窗口切换到后台时，及时遮住用户手动展开的账号密码。
+  auto& window = main->window();
+  const bool visible = window.is_visible() && !window.is_minimized();
+#if defined(_WIN32)
+  const auto hwnd = visible ? window.win32_hwnd() : nullptr;
+  const bool active = hwnd && GetForegroundWindow() == hwnd;
+#else
+  const bool active = visible && IsStreamWindowActive(window.appkit_view());
+#endif
+  if (main->get_window_active() != active) main->set_window_active(active);
+#endif
 #ifdef QIANLIMU_RTC_PRESET
   // 允许从账号页启用已配置的官方服务。使用自建服务时不切换，也不解析账号设备。
   const bool preset = config_center_->HasSignalPreset(qianlimu::rtc::kHost, qianlimu::rtc::kSignalPort);
@@ -4123,37 +4174,75 @@ void GuiApplication::PollAccount() {
 #endif
   const bool available = AccountIdMode() && signal_connected_ && client_id_[0];
   if (main->get_computer_network() != available) main->set_computer_network(available);
-  if (!available || main->get_work_page() != 1 || main->get_account_open() ||
+  const bool directory_open = main->get_work_page() == 1 && main->get_directory_account();
+  if (!available || !directory_open || main->get_account_open() ||
       main->get_settings_open() || main->get_computer_editing() != 0) client.CancelResolve();
+  client.SetLoginDevicesVisible(main->get_account_open() && main->get_account_page() == 3 &&
+                                !client.view().user_id.empty());
   client.Tick();
-  if (auto id = client.TakePeer(); !id.empty() && id != client_id_) {
-    ConnectFromUi(id, main->get_connect_view_only(), true);
+  if (auto id = client.TakePeer(); !id.empty()) {
+    ConnectFromUi(id, false, true);
   }
   const auto& state = client.view();
   const auto query = std::string(main->get_computer_query());
   const bool online_only = main->get_computer_online_only();
   const bool code_paused = !IdConnectionsAllowed();
+  // 资料查询和目录限流都可能暂时阻止操作，即使展示数据没变也要及时恢复按钮。
+  const bool ready = client.CanUseDirectory();
+  if (main->get_computer_ready() != ready) main->set_computer_ready(ready);
+  const bool devices_ready = client.CanManageLoginDevices();
+  if (main->get_login_devices_ready() != devices_ready) main->set_login_devices_ready(devices_ready);
+  const bool draft = client.CanDraftProfile();
+  const bool submit = client.CanEditProfile();
+  if (main->get_account_editable() != draft) main->set_account_editable(draft);
+  if (main->get_account_can_submit() != submit) main->set_account_can_submit(submit);
   if (ui_->displayed_account == state && ui_->computer_query == query &&
       ui_->computer_online_only == online_only && ui_->computer_code_paused == code_paused) return;
   const bool just_signed_in = state.stage == qianlimu::account::Stage::SignedIn &&
       (!ui_->displayed_account || ui_->displayed_account->user_id.empty());
+  if (!ui_->displayed_account || ui_->displayed_account->avatar != state.avatar) {
+    main->set_account_photo(DecodeAccountAvatar(state.avatar));
+    main->set_account_avatar(UiText(state.avatar));
+  }
+  if (state.user_id.empty() && main->get_account_page() != 0) main->set_account_page(0);
+  if (!ui_->displayed_account || ui_->displayed_account->login_devices != state.login_devices) {
+    std::vector<ui::LoginDeviceRow> rows;
+    for (const auto& device : state.login_devices) {
+      ui::LoginDeviceRow row{};
+      row.id = UiText(device.id);
+      row.label = UiText(device.label);
+      const auto& os = device.platform;
+      row.mobile = os == "android" || os == "ios" || os == "harmony";
+      row.platform = UiText(os == "android" ? "Android" : os == "ios" ? "iOS" : os == "harmony" ? "HarmonyOS" :
+                            os == "windows" ? "Windows" : os == "macos" ? "macOS" : "Linux");
+      row.seen = LocalDateTime(device.seen_at_ms / 1000);
+      row.current = device.current;
+      rows.push_back(std::move(row));
+    }
+    main->set_login_devices(std::make_shared<slint::VectorModel<ui::LoginDeviceRow>>(std::move(rows)));
+  }
+  main->set_login_devices_status(static_cast<int>(state.login_devices_status));
   ui_->displayed_account = state;
   ui_->computer_query = query;
   ui_->computer_online_only = online_only;
   ui_->computer_code_paused = code_paused;
   main->set_account_resend_after(state.resend_after);
+  main->set_account_reset_after(state.reset_after);
+  main->set_account_login_cooldown(state.login_mail_cooldown);
   main->set_account_email_ready(state.email_ready);
   main->set_account_stage(static_cast<int>(state.stage));
   main->set_account_slowed(state.slowed);
   main->set_account_confirming(state.confirming);
   main->set_account_until(state.user_id.empty() ? slint::SharedString{} :
       LocalDateTime(std::chrono::system_clock::to_time_t(state.expires_at)));
-  main->set_account_methods(static_cast<int>(state.methods));
-  main->set_account_checked_origin(UiText(state.checked_origin));
+  main->set_account_password_set(state.password_set);
+  main->set_account_supported(state.profile_supported);
+  main->set_account_avatar_revision(UiText(state.avatar_revision));
   main->set_account_device_label(UiText(state.device_label));
   main->set_account_code(UiText(state.code));
   main->set_account_nickname(UiText(state.nickname));
   main->set_account_user_id(UiText(state.user_id));
+  main->set_account_result(static_cast<int>(state.profile_result));
   char remaining[16]{};
   std::snprintf(remaining, sizeof(remaining), "%02d:%02d", state.remaining / 60, state.remaining % 60);
   main->set_account_remaining(state.confirming && state.remaining == 0 ? slint::SharedString{} : UiText(remaining));
@@ -4203,7 +4292,7 @@ void GuiApplication::PollAccount() {
   if (state.directory == qianlimu::account::DirectoryStatus::Ready && !state.syncing) {
     if ((main->get_computer_editing() == 1 && publishing) ||
         (main->get_computer_editing() == 2 && !local)) main->set_computer_editing(0);
-    if (ui_->offer_computer && main->get_work_page() == 1 && !main->get_account_open() &&
+    if (ui_->offer_computer && directory_open && !main->get_account_open() &&
         !main->get_settings_open()) {
       ui_->offer_computer = false;
       if (!publishing) {
@@ -7690,11 +7779,19 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
 #endif
   auto& main = ui_->Window(gallery_window);
   main->set_settings_save_error("");
+  // 先验证完整路径，再处理会写入磁盘或影响运行中会话的选项。
+  const std::string path(main->get_file_save_path());
+  if (!ConfigCenter::ValidFileTransferSavePath(path)) {
+    main->set_settings_tab(0);
+    main->set_settings_save_error(UiText(std::string(localization::file_transfer_save_path[localization_language_index_])
+        + " · " + localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
   const bool ip_only = main->get_ip_only_draft();
   const bool saved_ip_only = config_center_->IsIpDirectOnly();
   const bool change_ip_only = ip_only != saved_ip_only;
   if (!ip_only && !main->get_self_hosted_enabled()) {
-    main->set_settings_tab(0);
+    main->set_settings_tab(2);
     main->set_settings_save_error(UiText(localization::self_hosted_required[localization_language_index_]));
     return false;
   }
@@ -7715,7 +7812,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
       proxy.mode == ProxyMode::SignalingOnly ? ConfigCenter::NormalizeSignalingProxy(address) :
       ConfigCenter::NormalizeNetworkProxy(proxy.mode == ProxyMode::Off ? "" : address);
   if (!url || (proxy.mode != ProxyMode::Off && url->empty())) {
-    main->set_settings_tab(0);
+    main->set_settings_tab(2);
     main->set_settings_save_error(UiText((proxy.mode == ProxyMode::System ? localization::proxy_system_missing :
         localization::network_proxy_invalid)[localization_language_index_]));
     return false;
@@ -7747,7 +7844,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
       !std::string(main->get_server_host()).empty() ||
       !std::string(main->get_server_port()).empty();
   if (has_endpoint && !ValidateSelfHostedSettingsFromUi(gallery_window)) {
-    main->set_settings_tab(0);
+    main->set_settings_tab(2);
     main->set_self_host_settings_open(true);
     return false;
   }
@@ -7774,7 +7871,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   if (!wall_settings || (wall_changed && (!wall_readable || !updated_wall.Save(shared_wall_path)))) {
     main->set_gallery_settings_error(UiText(
         localization::Literal("保存失败，请重试", localization_language_index_)));
-    main->set_settings_tab(1);
+    main->set_settings_tab(4);
     return false;
   }
   if ((has_endpoint && config_center_->SetServerEndpoint(
@@ -7784,7 +7881,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
       LOG_ERROR("Failed to restore DeskHub settings after common save failure");
     main->set_self_host_settings_error(UiText(
         localization::self_hosted_save_failed[localization_language_index_]));
-    main->set_settings_tab(0);
+    main->set_settings_tab(2);
     main->set_self_host_settings_open(true);
     return false;
   }
@@ -7864,8 +7961,13 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
-  language_button_value_ =
-      std::clamp(main->get_language_index(), 0, localization::kSystemLanguage);
+  const int language = std::clamp(main->get_language_index(), 0, localization::kSystemLanguage);
+  if (config_center_->SetLanguage(static_cast<ConfigCenter::LANGUAGE>(language)) != 0) {
+    if (wall_changed) previous_wall.Save(shared_wall_path);
+    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
+  language_button_value_ = language;
   video_encode_format_button_value_ = std::clamp(
       main->get_codec_index(), 0, static_cast<int>(ConfigCenter::kVideoEncodeFormats.size()) - 1);
   enable_self_hosted_ = main->get_self_hosted_enabled();
@@ -7877,7 +7979,6 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   localization_language_ =
       static_cast<ConfigCenter::LANGUAGE>(language_button_value_);
   localization_language_index_ = localization::detail::ClampLanguageIndex(language_button_value_);
-  config_center_->SetLanguage(localization_language_);
   SyncPrivacyScreenSettings();
   if (config_center_->SetVideoEncodeFormat(
           ConfigCenter::kVideoEncodeFormats[video_encode_format_button_value_]) != 0) {
@@ -7932,7 +8033,9 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
   if (config_center_->SetSaveRemotePreviews(main->get_save_remote_previews()) != 0) {
-    LOG_ERROR("Failed to save remote preview preference");
+    main->set_settings_tab(0);
+    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
   }
   reload_recent_connections_ = true;
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
@@ -7944,17 +8047,21 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   }
   if (config_center_->SetPrivacyScreen(main->get_privacy_on_connect_enabled()) !=
       0) {
-    main->set_privacy_on_connect_enabled(
-        config_center_->IsEnablePrivacyScreen());
+    main->set_settings_tab(3);
+    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
   }
 #endif
 
-  const std::string path(main->get_file_save_path());
+  if (config_center_->SetFileTransferSavePath(path) != 0) {
+    main->set_settings_tab(0);
+    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
+    return false;
+  }
   std::memset(file_transfer_save_path_buf_, 0,
               sizeof(file_transfer_save_path_buf_));
   std::strncpy(file_transfer_save_path_buf_, path.c_str(),
                sizeof(file_transfer_save_path_buf_) - 1);
-  config_center_->SetFileTransferSavePath(path);
 
   if (wall_changed) {
     ui_->gallery.stream_settings = *wall_settings;
@@ -8098,17 +8205,17 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
 void GuiApplication::ConnectFromUi(const std::string& input, bool view_only, bool prompt) {
   ui_->gallery_auth_id.clear();
   if (!IdConnectionsAllowed()) {
-    ui_->main->set_connection_input_error(UiText(localization::ip_only_id_disabled[localization_language_index_]));
+    ui_->main->invoke_report_connection_error(UiText(localization::ip_only_id_disabled[localization_language_index_]));
     return;
   }
   const std::string remote_id = CompactPeerId(input);
   if (!gallery::Workspace::ValidId(remote_id)) {
-    ui_->main->set_connection_input_error(
+    ui_->main->invoke_report_connection_error(
         UiText(localization::Literal("请输入有效的 9 位设备码", localization_language_index_)));
     return;
   }
   if (remote_id == client_id_) {
-    ui_->main->set_connection_input_error(
+    ui_->main->invoke_report_connection_error(
         UiText(localization::Literal("不能连接本机", localization_language_index_)));
     return;
   }

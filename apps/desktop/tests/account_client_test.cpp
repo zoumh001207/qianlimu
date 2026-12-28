@@ -31,7 +31,11 @@ struct Fixture {
   std::atomic_int cancellations{0};
   std::atomic_int logouts{0};
   std::atomic_int profiles{0};
+  std::atomic_int device_mode{0}, device_reads{0}, device_writes{0};
+  const std::string here = "11111111-1111-4111-8111-111111111111";
+  const std::string there = "22222222-2222-4222-9222-222222222222";
   std::atomic_int checks{0}, config{0}, mail_requests{0}, mail_logins{0};
+  std::atomic_int recovery_mode{0}, recovery_sent{0}, recovery_resets{0};
   std::mutex lock;
   std::string installation, last_label;
   std::string origin;
@@ -59,6 +63,36 @@ struct Fixture {
       if (test == 10) { body["testMailbox"] = true; body["wechat"] = true; }
       if (test == 11) { body["testMailbox"] = true; body["email"] = false; }
       response.set_content(body.dump(),test == 15 ? "text/html" : "application/json");
+    });
+    server.Post("/api/v1/client/password/recovery/request", [&](const auto& request, auto& response) {
+      ++recovery_sent;
+      assert(!request.has_header("Authorization") && request.params.empty());
+      auto data = nlohmann::json::parse(request.body);
+      assert(data.size() == 1 && data.at("email") == "studio@qq.com");
+      if (recovery_mode == 1) { response.status = 404; return; }
+      if (recovery_mode == 5) std::this_thread::sleep_for(80ms);
+      response.set_content(nlohmann::json{{"challenge", recovery_mode == 2 ? "bad" : ticket},
+                                          {"expiresIn",300},{"retryAfter",60}}.dump(), "application/json");
+    });
+    server.Post("/api/v1/client/password/recovery/reset", [&](const auto& request, auto& response) {
+      ++recovery_resets;
+      assert(!request.has_header("Authorization") && request.params.empty());
+      auto data = nlohmann::json::parse(request.body);
+      assert(data.size() == 4 && data.at("email") == "studio@qq.com" && data.at("challenge") == ticket);
+      assert(data.at("newPassword") == "new-pass");
+      if (data.at("code") != "123456") {
+        response.status = 400;
+        response.set_content(R"({"error":"invalid_code"})", "application/json");
+        return;
+      }
+      if (recovery_mode == 6) {
+        response.status = 429;
+        response.set_header("Retry-After", "30");
+        return;
+      }
+      if (recovery_mode == 3) { response.status = 504; return; }
+      if (recovery_mode == 4) { response.set_content(R"({"reset":"true"})", "application/json"); return; }
+      response.set_content(R"({"reset":true})", "application/json");
     });
     server.Post("/api/v1/client/email/request", [&](const auto& request, auto& response) {
       ++mail_requests;
@@ -102,7 +136,80 @@ struct Fixture {
       auto body = nlohmann::json::parse(request.body);
       assert(body.at("email") == "12345678@qq.com" && body.at("code") == "456789" &&
              body.at("agreement") == "2026.12");
+      if (mode == 49) {
+        response.set_content(nlohmann::json{{"status","accepted"},{"token",token},
+                             {"expiresIn",604800},{"confirmWithin",120}}.dump(), "application/json");
+        return;
+      }
       response.status = 400;
+    });
+    server.Post("/api/v1/client/password/login", [&](const auto& req, auto& response) {
+      assert(!req.has_header("Authorization") && req.get_header_value("X-Qlm-Request") == "1");
+      auto body = nlohmann::json::parse(req.body);
+      assert((body.at("email") == "12345678@qq.com" || body.at("email") == "studio@qq.com") &&
+             body.at("installation") == installation && !body.at("platform").empty() && !body.at("label").empty());
+      if (body.at("password") != "demo-pass") {
+        response.status = 400;
+        response.set_content(R"({"error":"invalid_credentials"})", "application/json");
+        return;
+      }
+      response.set_content(nlohmann::json{{"status","accepted"},{"token",token},
+                           {"expiresIn",604800},{"confirmWithin",120}}.dump(), "application/json");
+    });
+    const auto list = [this](bool revoked) {
+      auto rows = nlohmann::json::array();
+      rows.push_back({{"id",here},{"label","书房"},{"platform","windows"},{"seenAt",1735000000000LL},{"current",true}});
+      if (!revoked) rows.push_back({{"id",there},{"label","手机"},{"platform","android"},{"seenAt",1734999900000LL},{"current",false}});
+      if (device_mode == 2) rows.push_back(rows.front());
+      if (device_mode == 3) rows[0]["current"] = false;
+      if (device_mode == 4) rows[0]["seenAt"] = 1736000000000LL;
+      if (device_mode == 5) rows[0]["platform"] = "web";
+      return nlohmann::json{{"serverTime",1735000000000LL},{"sessions",rows}}.dump();
+    };
+    server.Get("/api/v1/client/sessions", [this, list](const auto& req, auto& response) {
+      ++device_reads;
+      assert(req.get_header_value("Authorization") == "Bearer " + token &&
+             req.get_header_value("Cache-Control") == "no-store" && req.body.empty());
+      if (device_mode == 1) { response.status = 404; return; }
+      if (device_mode == 8) { response.status = 401; return; }
+      response.set_content(list(false), "application/json");
+    });
+    server.Post("/api/v1/client/sessions/revoke", [this, list](const auto& req, auto& response) {
+      ++device_writes;
+      assert(req.get_header_value("Authorization") == "Bearer " + token);
+      const auto body = nlohmann::json::parse(req.body);
+      assert(body.size() == 2 && body.at("id") == there && body.at("expectedLabel") == "手机");
+      if (device_mode == 6) { response.status = 409; return; }
+      if (device_mode == 7) { response.status = 503; return; }
+      response.set_content(list(true), "application/json");
+    });
+    server.Post("/api/v1/client/profile", [&](const auto& req, auto& response) {
+      assert(req.get_header_value("Authorization") == "Bearer " + token);
+      auto body = nlohmann::json::parse(req.body);
+      if (body.contains("expectedAvatarRevision")) {
+        assert(body.at("expectedAvatarRevision") == std::string(64, 'a') && body.at("avatar") == "avatar-3");
+        response.status = 409;
+        response.set_content(R"({"error":"profile_changed"})", "application/json");
+        return;
+      }
+      assert(body.at("expectedDeviceLabel") == "Desk" && body.at("expectedNickname") == "QianLiMu" &&
+             body.at("avatar") == "avatar-2" && body.at("nickname") == "云杉" && body.at("deviceLabel") == "书房");
+      response.set_content(R"({"userId":"QM72XWV49F","nickname":"云杉","deviceLabel":"书房","avatar":"avatar-2","passwordSet":false})", "application/json");
+    });
+    server.Post("/api/v1/client/password/request", [&](const auto& req, auto& response) {
+      assert(req.get_header_value("Authorization") == "Bearer " + token && req.body == "{}");
+      response.set_content(R"({"retryAfter":60})", "application/json");
+    });
+    server.Post("/api/v1/client/password/change", [&](const auto& req, auto& response) {
+      assert(req.get_header_value("Authorization") == "Bearer " + token);
+      auto body = nlohmann::json::parse(req.body);
+      assert(body.at("newPassword") == "sample-2");
+      if (body.at("currentPassword") != "" || body.at("code") != "012345") {
+        response.status = 400;
+        response.set_content(R"({"error":"invalid_credentials"})", "application/json");
+        return;
+      }
+      response.set_content(R"({"userId":"QM72XWV49F","nickname":"云杉","deviceLabel":"书房","avatar":"avatar-2","passwordSet":true})", "application/json");
     });
     server.Post("/api/v1/client/start", [&](const auto& request, auto& response) {
       assert(request.get_header_value("X-Qlm-Request") == "1");
@@ -177,6 +284,12 @@ struct Fixture {
       if (mode == 31 || mode == 45) { response.status = 503;return; }
       if (mode == 46) { response.status = 429; response.set_header("Retry-After","90"); return; }
       auto body = nlohmann::json{{"nickname","QianLiMu"},{"userId","QM72XWV49F"}};
+      if (mode == 49 || mode == 50) {
+        if (mode == 50) body["avatarRevision"] = std::string(64, 'b');
+        body["deviceLabel"] = "Desk";
+        body["passwordSet"] = false;
+        body["avatar"] = "";
+      }
       if (mode == 11) body["nickname"] = "本机\u202e异常";
       if (mode == 12) body["nickname"] = std::string(25, 'a');
       if (mode == 13) body["nickname"] = 42;
@@ -629,6 +742,17 @@ int main(int argc, char** argv) {
     Wait(client, Stage::Unreachable, 5);
     assert(f.logouts == before + 1 && f.profiles == profiles && client.view().nickname.empty());
   }
+  // 离线确认期间取消，之后恢复网络也不能在后台完成登录。
+  f.mode = 45;
+  client.Start();
+  Wait(client, Stage::Waiting);
+  Wait(client, Stage::Offline, 5);
+  const int cancelled_sign_in = f.logouts;
+  client.Cancel();
+  Wait(client, Stage::Idle);
+  f.mode = 0;
+  client.Tick(Client::Clock::now() + 90s);
+  assert(f.logouts == cancelled_sign_in + 1 && client.view().stage == Stage::Idle && !client.view().confirming);
   // 首次确认临时失败时，资料仍不可见。重试成功后按原起点计算，不能从重试时刻重新计时。
   f.mode = 45;
   client.Start();
@@ -750,6 +874,8 @@ int main(int argc, char** argv) {
   Client mail(f.work, f.origin);
   mail.SendEmail("１２３４５６７８");
   Wait(mail, Stage::EmailSent);
+  mail.EditEmail("");
+  assert(!mail.view().email_ready);
   mail.EditEmail("12345678@qq.com");
   assert(mail.view().email_ready && mail.view().resend_after > 0);
   mail.EditEmail("studio@qq.com");
@@ -821,5 +947,183 @@ int main(int argc, char** argv) {
   Wait(mail, Stage::MailboxRejected);
   assert(!mail.view().email_ready && f.mail_requests == 10);
   mail.Cancel();
+  // 密码登录沿用两步确认；改密失败不能丢失当前账号和资料。
+  f.mode = 49;
+  f.active = true;
+  // 登录成功后仍显示同一邮箱的冷却倒计时，避免首次设密直接触发限流。
+  mail.SendEmail("12345678");
+  Wait(mail, Stage::EmailSent);
+  mail.SignIn("12345678", "456789", true);
+  Wait(mail, Stage::SignedIn);
+  mail.Tick();
+  assert(!mail.view().email_ready && mail.view().resend_after > 0 && mail.view().login_mail_cooldown);
+  mail.SendPasswordCode();
+  assert(!ClientTestPeer::Busy(mail));
+  mail.Logout();
+  Wait(mail, Stage::Idle);
+  mail.PasswordLogin("12345678", "wrong-pass");
+  Wait(mail, Stage::InvalidCredentials);
+  mail.PasswordLogin("１２３４５６７８", "demo-pass");
+  Wait(mail, Stage::SignedIn);
+  assert(mail.view().profile_supported && mail.view().device_label == "Desk" && !mail.view().password_set);
+  const auto deadline = mail.view().expires_at;
+  auto expect_result = [&](ProfileResult result) {
+    const auto end = Client::Clock::now() + 5s;
+    while (ClientTestPeer::Busy(mail) && Client::Clock::now() < end) {
+      mail.Tick();
+      std::this_thread::sleep_for(4ms);
+    }
+    assert(mail.view().stage == Stage::SignedIn && mail.view().expires_at == deadline);
+    assert(mail.view().profile_result == result);
+  };
+  mail.Refresh();
+  assert(mail.CanDraftProfile() && !mail.CanEditProfile());
+  expect_result(ProfileResult::None);
+  assert(!mail.CanUseDirectory() && mail.view().avatar_revision.empty());
+  mail.SetDirectoryVisible(true);
+  assert(mail.CanUseDirectory());
+  mail.Refresh();
+  assert(!mail.CanUseDirectory());
+  expect_result(ProfileResult::None);
+  assert(mail.CanUseDirectory());
+  mail.SetDirectoryVisible(false);
+  f.mode = 50;
+  const int before_conflict = f.profiles;
+  mail.SaveProfile("云杉", "书房", "avatar-3", "QianLiMu", "Desk", std::string(64, 'a'));
+  expect_result(ProfileResult::Refreshed);
+  assert(mail.view().avatar_revision == std::string(64, 'b') && mail.view().device_label == "Desk" &&
+         f.profiles == before_conflict + 1);
+  f.mode = 49;
+  mail.SaveProfile("", "书房", "avatar-2", "QianLiMu", "Desk");
+  expect_result(ProfileResult::InvalidName);
+  mail.SaveProfile("云杉", "书房", "avatar-2", "QianLiMu", "Desk");
+  assert(!mail.CanDraftProfile() && !mail.CanEditProfile());
+  expect_result(ProfileResult::Saved);
+  assert(mail.view().nickname == "云杉" && mail.view().avatar == "avatar-2" && mail.view().device_label == "书房");
+  mail.SendPasswordCode();
+  expect_result(ProfileResult::CodeSent);
+  mail.Tick();
+  assert(mail.view().resend_after > 0);
+  mail.ChangePassword("", "sample-2", "otherpwd", "012345", true);
+  expect_result(ProfileResult::Mismatch);
+  mail.ChangePassword("", "sample-2", "sample-2", "0123456", true);
+  expect_result(ProfileResult::InvalidCode);
+  mail.ChangePassword("", "sample-2", "sample-2", "０１２-３４５", true);
+  expect_result(ProfileResult::PasswordChanged);
+  assert(mail.view().password_set);
+  mail.ChangePassword("", "sample-2", "sample-2", "", false);
+  expect_result(ProfileResult::WrongPassword);
+  mail.ChangePassword("wrong-pass", "sample-2", "sample-2", "", false);
+  expect_result(ProfileResult::WrongPassword);
+  const auto devices = [&](LoginDevicesStatus status) {
+    const auto end = Client::Clock::now() + 5s;
+    do {
+      mail.Tick();
+      if (mail.view().login_devices_status == status && !ClientTestPeer::Busy(mail)) return;
+      std::this_thread::sleep_for(5ms);
+    } while (Client::Clock::now() < end);
+    assert(false && "设备列表状态未按期更新");
+  };
+  assert(f.device_reads == 0);
+  mail.SetLoginDevicesVisible(true);
+  devices(LoginDevicesStatus::Ready);
+  assert(mail.view().login_devices.size() == 2 && mail.view().login_devices.front().current);
+  mail.SignOutDevice(f.here, "书房");
+  mail.SignOutDevice(f.there, "旧称");
+  mail.SignOutDevice("others", "手机");
+  assert(!ClientTestPeer::Busy(mail) && f.device_writes == 0);
+  for (int mode : {6, 7, 0}) {
+    const int before = f.device_reads;
+    f.device_mode = mode;
+    mail.SignOutDevice(f.there, "手机");
+    mail.SignOutDevice(f.there, "手机");
+    devices(mode == 0 ? LoginDevicesStatus::Revoked : mode == 6 ?
+            LoginDevicesStatus::Changed : LoginDevicesStatus::Unconfirmed);
+    assert(f.device_reads == before + (mode == 0 ? 0 : 1));
+    assert(mail.view().login_devices.size() == (mode == 0 ? 1 : 2));
+  }
+  assert(f.device_writes == 3 && mail.view().password_set);
+  for (int mode : {1, 2, 3, 4, 5}) {
+    f.device_mode = mode;
+    mail.RefreshLoginDevices();
+    devices(mode == 1 ? LoginDevicesStatus::Unsupported : LoginDevicesStatus::Failed);
+    assert(mail.view().login_devices.empty() && mail.view().stage == Stage::SignedIn);
+  }
+  f.device_mode = 0;
+  mail.RefreshLoginDevices();
+  mail.SetLoginDevicesVisible(false);
+  devices(LoginDevicesStatus::Empty);
+  assert(mail.view().login_devices.empty() && !mail.CanManageLoginDevices());
+  mail.Logout();
+  Wait(mail, Stage::Idle);
+  assert(mail.view().avatar.empty() && !mail.view().password_set);
+  mail.PasswordLogin("12345678", "demo-pass");
+  Wait(mail, Stage::SignedIn);
+  f.device_mode = 8;
+  mail.SetLoginDevicesVisible(true);
+  Wait(mail, Stage::Expired);
+  assert(mail.view().login_devices.empty() && mail.view().nickname.empty());
+  // 找回密码与登录共用发信倒计时，但只有同邮箱、同用途的回执能提交。
+  Client recovery(f.work, f.origin);
+  const int profiles_before = f.profiles, logins_before = f.mail_logins;
+  const std::string address = "studio@qq.com";
+  recovery.SendEmail(address, true);
+  Wait(recovery, Stage::EmailSent);
+  recovery.SignIn(address, "123456", true);
+  assert(recovery.view().stage == Stage::InvalidMailCode && f.mail_logins == logins_before);
+  recovery.SendEmail(address);
+  assert(!recovery.view().email_ready && recovery.view().resend_after > 0);
+  recovery.EditEmail("other@qq.com", true);
+  assert(!recovery.view().email_ready && !recovery.view().resend_after);
+  recovery.PasswordLogin(address, "wrong-pass");
+  Wait(recovery, Stage::InvalidCredentials);
+  recovery.EditEmail("STUDIO@qq.com", true);
+  assert(recovery.view().email_ready && recovery.view().resend_after > 0);
+  recovery.ResetPassword(address, "123456", "short", "short");
+  assert(recovery.view().stage == Stage::RecoveryInvalidPassword);
+  recovery.ResetPassword(address, "123456", "new-pass", "another-pass");
+  assert(recovery.view().stage == Stage::RecoveryMismatch && f.recovery_resets == 0);
+  recovery.ResetPassword(address, "000000", "new-pass", "new-pass");
+  Wait(recovery, Stage::InvalidMailCode);
+  recovery.ResetPassword(address, "123 456", "new-pass", "new-pass");
+  recovery.ResetPassword(address, "123456", "new-pass", "new-pass");
+  Wait(recovery, Stage::PasswordReset);
+  assert(!recovery.view().email_ready && recovery.view().user_id.empty() && f.profiles == profiles_before);
+  assert(f.recovery_sent == 1 && f.recovery_resets == 2);
+  recovery.SendEmail(address);
+  Wait(recovery, Stage::EmailSent);
+  recovery.ResetPassword(address, "123456", "new-pass", "new-pass");
+  assert(recovery.view().stage == Stage::InvalidMailCode && f.recovery_resets == 2);
+  for (int mode : {1, 2, 3, 4, 5}) {
+    recovery.Cancel();
+    f.recovery_mode = mode;
+    recovery.SendEmail(address, true);
+    if (mode == 5) recovery.Cancel();
+    Wait(recovery, mode == 1 ? Stage::Unavailable : mode == 2 ? Stage::Unreachable :
+                   mode == 5 ? Stage::Idle : Stage::EmailSent);
+    if (mode == 3 || mode == 4) {
+      recovery.ResetPassword(address, "123456", "new-pass", "new-pass");
+      Wait(recovery, Stage::ResetUnconfirmed);
+      assert(!recovery.view().email_ready);
+    }
+  }
+  assert(f.recovery_resets == 4 && f.profiles == profiles_before && f.mail_logins == logins_before);
+  f.recovery_mode = 6;
+  recovery.SendEmail(address, true);
+  Wait(recovery, Stage::EmailSent);
+  recovery.ResetPassword(address, "123456", "new-pass", "new-pass");
+  Wait(recovery, Stage::RateLimited);
+  assert(recovery.view().reset_after == 30 && recovery.view().resend_after > 30);
+  recovery.EditEmail("");
+  recovery.EditEmail(address, true);
+  recovery.ResetPassword(address, "123456", "new-pass", "new-pass");
+  assert(!ClientTestPeer::Busy(recovery) && f.recovery_resets == 5);
+  recovery.Tick(Client::Clock::now() + 31s);
+  assert(recovery.view().reset_after == 0 && recovery.view().resend_after > 0 &&
+         recovery.view().stage == Stage::EmailSent);
+  f.recovery_mode = 0;
+  recovery.ResetPassword(address, "123456", "new-pass", "new-pass");
+  Wait(recovery, Stage::PasswordReset);
+  assert(f.recovery_resets == 6);
   std::cout << "账号客户端验证完成，未向外部服务器发出请求。\n";
 }

@@ -8,6 +8,8 @@ const labels = {
   admin_active: "管理员启用了账号",
   admin_revoke_sessions: "管理员结束了全部会话",
   admin_rename: "管理员修改了昵称",
+  avatar: "更换头像",
+  change_password: "更新账号密码",
 };
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => (

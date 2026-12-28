@@ -109,14 +109,19 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
           <button type="button" class="link" id="login-only">只登录账号</button>
         </div>
         <p id="wechat-note" role="status"></p>
-        <form id="login-form">
+        <form id="login-form" method="post">
           <div id="mail-inputs">
+            <div id="login-methods" role="group" aria-label="邮箱登录方式">
+              <button id="mode-code" type="button" aria-pressed="true">验证码登录</button>
+              <button id="mode-password" type="button" aria-pressed="false">密码登录</button>
+            </div>
             <label for="email" id="mail-label">邮箱地址</label>
             <div class="field">
               <svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>
               <input id="email" type="email" name="email" aria-describedby="email-error" enterkeyhint="next" required maxlength="254" autocomplete="email" placeholder="邮箱地址或 QQ 号" spellcheck="false" autocapitalize="none">
             </div>
             <p class="field-error" id="email-error" hidden></p>
+            <div id="verification-fields">
             <div class="code-caption">
               <label for="code">邮箱验证码</label>
               <button type="button" id="delivery-help" class="link" aria-expanded="false" aria-controls="delivery-tips">收不到验证码？</button>
@@ -130,6 +135,18 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
             <div class="delivery-tips" id="delivery-tips" hidden>
               <p id="delivery-copy">核对邮箱地址，再查看收件箱和垃圾邮件。倒计时结束后可以重发，请使用最新一封邮件中的验证码。</p>
               <p>邮箱验证码只用于登录。请勿填入访问密码或设备码。</p>
+            </div>
+            </div>
+            <div id="password-fields" hidden>
+              <div class="code-caption">
+                <label for="login-password">账号密码</label>
+                <button type="button" id="forgot-password" class="link">忘记密码？</button>
+              </div>
+              <div id="password-input">
+                <svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>
+                <input id="login-password" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="请输入千里目账号密码" aria-describedby="login-password-error" disabled required>
+              </div>
+              <p class="field-error" id="login-password-error" hidden></p>
             </div>
           </div>
           <div class="consent">
@@ -166,7 +183,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       <section id="overview" aria-labelledby="overview-name" hidden>
         <div class="overview-hero">
           <div class="identity">
-            <span class="avatar" id="avatar" aria-hidden="true"></span>
+            <button id="edit-avatar" aria-label="更换头像" title="更换头像"><span class="avatar" id="avatar" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
             <div><h1 id="overview-name"><bdi id="nickname"></bdi><button class="icon-button" id="rename" aria-label="修改昵称" title="修改昵称"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button></h1><p id="user-no"></p></div>
           </div>
           <div class="usage">
@@ -290,7 +307,10 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       <section id="security" hidden>
         <div class="heading"><h1>账号安全</h1></div>
         <p class="muted" id="identity-help"></p>
-        <div class="panel stack" id="identities"></div>
+        <div class="panel stack">
+          <div id="identities"></div>
+          <div id="credential-settings" hidden></div>
+        </div>
         <div id="verification-status" hidden>
           <svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>
           <p id="verify-window" role="status"></p>

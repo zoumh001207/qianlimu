@@ -17,6 +17,7 @@ CREDENTIAL = re.compile("[A-Za-z0-9_-]{43}")
 MIGRATIONS = (
     "V1__account.sql", "V2__identity_environment.sql", "V3__session_verification.sql",
     "V4__device_receipt.sql", "V5__personal_computers.sql", "V6__user_status.sql",
+    "V7__client_profile.sql",
 )
 
 
@@ -33,9 +34,18 @@ def candidate(root, name):
 def compatible(before, after):
     require(all(after.get(key) == value for key, value in before.items()), "旧迁移已变化")
     # 旧包必须是已知迁移的连续前缀，避免把漏装中间版本当作正常升级。
-    require(set(after) == set(MIGRATIONS), "候选包须包含完整的 V1 至 V6 迁移")
+    require(set(after) == set(MIGRATIONS), "候选包须包含完整的 V1 至 V7 迁移")
     require(len(before) >= 3 and set(before) == set(MIGRATIONS[:len(before)]),
             "基线服务包须至少包含 V1 至 V3，后续迁移不得跳号")
+
+
+def same_client_login(legacy, current):
+    # 临时账号未设密码或头像。仅补齐旧服务不返回的已知新增字段，其余资料和原截止时间必须完全一致。
+    revision = current.get("avatarRevision")
+    if not isinstance(revision, str) or not ID.fullmatch(revision):
+        return False
+    expected = {"avatar":"", "avatarRevision":revision, "passwordSet":False, **legacy}
+    return current == expected
 
 
 def baseline(upgrade, root, current, previous):
@@ -200,7 +210,7 @@ def exercise(backup, upgrade, previous, newer, check_expiry=False):
             require(original["deviceLabel"] == "升级演练", "旧应用未写入登记名称")
             print("通过  旧应用全新建库，测试信箱注册和设备登录", flush=True)
         with serve(backup, upgrade, database, newer, env) as new:
-            require(new.request("client/me", token=first)[0] == original, "升级改变了原登录")
+            require(same_client_login(original, new.request("client/me", token=first)[0]), "升级改变了原登录")
             fresh = new.grant(cookie)
             issued, _ = new.request("me", cookie=cookie)
             pending = [s for s in issued["sessions"] if s.get("pendingReceipt")]
@@ -217,7 +227,7 @@ def exercise(backup, upgrade, previous, newer, check_expiry=False):
                 require(waiting["expiresAt"] - waiting["startedAt"] == 120000, "凭据期限不是两分钟")
             print("通过  新应用完成迁移，旧登录期限不变，新设备两分钟确认", flush=True)
         with serve(backup, upgrade, database, previous, env) as old:
-            require(old.request("client/me", token=fresh)[0] == second, "应用回退影响了新登录")
+            require(same_client_login(old.request("client/me", token=fresh)[0], second), "应用回退影响了新登录")
             if check_expiry:
                 verify_waiting(old.request("me", cookie=cookie)[0], waiting)
             third = old.grant(cookie)
@@ -225,17 +235,22 @@ def exercise(backup, upgrade, previous, newer, check_expiry=False):
             require(item["userId"] == original["userId"], "旧应用回退后不能正常登录")
             print("通过  不逆向迁移，旧应用能启动并读写新结构", flush=True)
         with serve(backup, upgrade, database, newer, env) as new:
-            require(new.request("client/me", token=third)[0] == item, "再升级影响了回退期间写入的记录")
+            require(same_client_login(item, new.request("client/me", token=third)[0]), "再升级影响了回退期间写入的记录")
             if check_expiry:
                 final = verify_real_expiry(new, waiting, unclaimed, cookie)
             else:
                 final, _ = new.request("me", cookie=cookie)
             require(len(final["devices"]) == (4 if check_expiry else 3) and len(final["sessions"]) == 4
                     and not any(s["pendingReceipt"] for s in final["sessions"]), "再升级后会话不完整")
+            listing, _ = new.request("client/sessions", token=third)
+            rows = listing["sessions"]
+            require(len(rows) == 3 and [s["current"] for s in rows] == [True, False, False]
+                    and {s["id"] for s in rows} == {s["id"] for s in final["sessions"] if s["deviceId"]},
+                    "新旧版本签发的已确认登录与客户端设备列表不一致")
             versions = backup.command(mysql, input=(
                 b"SELECT script FROM flyway_schema_history WHERE success=1 AND type='SQL' ORDER BY installed_rank;\n"))
             require(versions.decode("ascii").splitlines() == list(MIGRATIONS), "数据库迁移顺序或次数异常")
-            print("通过  再升级后原浏览器与三台设备仍可用，V1 至 V6 迁移完整且无重复", flush=True)
+            print("通过  再升级后原浏览器与三台设备仍可用，V1 至 V7 迁移完整且无重复", flush=True)
     require(not backup.temporary_exists(database), "未释放演练数据库")
     print("通过  演练容器已释放，无外部网络或端口映射", flush=True)
 

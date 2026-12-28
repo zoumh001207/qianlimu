@@ -25,7 +25,7 @@ class TestMailboxReader(unittest.TestCase):
 
     def test_supported_purposes(self):
         for action in ("注册或登录千里目", "为当前账号绑定邮箱", "永久注销千里目账号", "重新验证千里目账号",
-                       "更换千里目登录邮箱并验证原邮箱", "更换千里目登录邮箱并验证新邮箱"):
+                       "更换千里目登录邮箱并验证原邮箱", "更换千里目登录邮箱并验证新邮箱", "设置或重置千里目账号登录密码", "找回千里目账号密码"):
             with patch.object(preview_mailbox, "account", return_value=self.template.format(action)):
                 self.assertEqual(preview_mailbox.read_message(self.name), ("demo@qianlimu.test", action, "001234"))
 
@@ -189,6 +189,17 @@ class EncryptedBackupTests(unittest.TestCase):
 
 
 class RehearsalTests(unittest.TestCase):
+    def test_upgrade_preserves_logins_with_only_known_profile_additions(self):
+        older = {"userId":"demo", "deviceLabel":"升级演练", "expiresAt":1000, "nickname":"测试"}
+        original = {**older, "avatar":"", "passwordSet":False}
+        current = {**original, "avatarRevision":"a" * 64}
+        for baseline in (older, original, current):
+            self.assertTrue(rehearsal.same_client_login(baseline, current))
+            for changed in ({"avatar":"avatar-1"}, {"passwordSet":True}, {"expiresAt":900},
+                            {"avatarRevision":"无效"}, {"deviceLabel":"别的设备"}, {"email":"其他字段"}):
+                self.assertFalse(rehearsal.same_client_login(baseline, {**current, **changed}))
+        self.assertFalse(rehearsal.same_client_login(current, {**current, "avatarRevision":"b" * 64}))
+
     def test_only_verified_staged_names_and_compatible_schema(self):
         root = Path("/example")
         self.assertEqual(rehearsal.candidate(root, "release.jar"), root / "stage/release.jar")
@@ -200,18 +211,18 @@ class RehearsalTests(unittest.TestCase):
         for name, digest in upgrade.ADDITIVE.items():
             self.assertEqual(actual[name], digest)
         self.assertEqual(set(actual), set(rehearsal.MIGRATIONS))
-        for count in range(3, 7):
+        for count in range(3, len(rehearsal.MIGRATIONS) + 1):
             previous = {k: actual[k] for k in rehearsal.MIGRATIONS[:count]}
             rehearsal.compatible(previous, actual)
             self.assertEqual(upgrade.compatible(previous, actual), list(rehearsal.MIGRATIONS[count:]))
-        old = {k: v for k, v in actual.items() if not k.startswith("V6__")}
+        old = {k: v for k, v in actual.items() if not k.startswith("V7__")}
         gap = {k: v for k, v in actual.items() if not k.startswith("V5__")}
         with self.assertRaises(upgrade.Refused):
-            upgrade.compatible(old, {**actual, "V6__user_status.sql": "modified"})
+            upgrade.compatible(old, {**actual, "V7__client_profile.sql": "modified"})
         for before, after in ((old, old), ({}, actual), (old, {**actual, "V1__account.sql": "modified"}),
                               (gap, actual), (old, gap), (actual, old),
                               (actual, {**actual, "V6__user_status.sql": "modified"}),
-                              (old, {**actual, "V7__unexpected.sql": "new"})):
+                              (old, {**actual, "V8__unexpected.sql": "new"})):
             with self.assertRaises(RuntimeError):
                 rehearsal.compatible(before, after)
 

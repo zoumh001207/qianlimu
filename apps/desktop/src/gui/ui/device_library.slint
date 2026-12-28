@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { FlatSurface, SurfaceSeparator, UiSurface } from "ui_surface.slint";
-import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
+import { WorkbenchButton, WorkbenchStyle, WorkbenchTooltip } from "workbench_controls.slint";
 import { WorkspaceStrings, WorkspaceEmpty } from "computer_directory.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { GalleryStrings } from "device_strings.slint";
@@ -216,10 +216,11 @@ export component DeviceLibrary inherits Rectangle {
                 private property <string> address: pc.formatted-id == "" ? pc.remote-id : pc.formatted-id;
                 outline-enabled: root.tile; border-radius: root.tile ? 13px : 0px;
                 background: white;
-                WorkbenchButton {
+                connect-area := WorkbenchButton {
                     x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
                     quiet: true; border-radius: parent.border-radius;
                     accessible-label: WorkspaceStrings.assist + " " + pc.display-name;
+                    accessible-description: device-card.address;
                     clicked => { root.connect(pc); }
                 }
                 preview := LibraryPreview {
@@ -240,7 +241,7 @@ export component DeviceLibrary inherits Rectangle {
                     height: 22px; text: pc.display-name; vertical-alignment: center; overflow: elide;
                     font-size: 14px; font-weight: 600; color: WorkbenchStyle.text;
                 }
-                Text {
+                subtitle := Text {
                     x: device-name.x; y: device-name.y + 24px; width: device-name.width; height: 21px;
                     text: root.tile || root.small ? device-card.address : pc.saved-only ? WorkspaceStrings.saved-device : pc.platform == "macos" ? "macOS" :
                         pc.platform == "windows" ? "Windows" : pc.platform == "linux" ? "Linux" :
@@ -249,7 +250,9 @@ export component DeviceLibrary inherits Rectangle {
                 }
                 address := Text {
                     visible: !root.tile && !root.small;
-                    x: parent.width * 0.465; width: presence.x - self.x - 6px; height: parent.height;
+                    // 保留分组显示的九位设备码所需宽度，窄窗口下只收缩左侧名称列。
+                    x: min(parent.width * 0.465, presence.x - 106px);
+                    width: presence.x - self.x - 10px; height: parent.height;
                     text: device-card.address; color: #415a80; font-size: 13px;
                     vertical-alignment: center; overflow: elide;
                 }
@@ -296,6 +299,15 @@ export component DeviceLibrary inherits Rectangle {
                 if !root.tile && i < root.devices.length - 1: SurfaceSeparator {
                     x: device-card.margin; y: parent.height - 1px; width: parent.width - 2 * self.x;
                     outline-color: #e6edfb;
+                }
+                // 长名称或地址在行内展开，首尾行也不会被滚动容器裁掉。
+                if connect-area.hovered && (device-name.preferred-width > device-name.width
+                    || (address.visible ? address.preferred-width > address.width : subtitle.preferred-width > subtitle.width)): WorkbenchTooltip {
+                    x: root.tile ? 8px : device-name.x;
+                    y: root.tile ? max(4px, 108px - self.height) : max(0px, (parent.height - self.height) / 2);
+                    width-limit: root.tile ? parent.width - 16px : presence.x - self.x - 8px;
+                    text: pc.display-name == pc.remote-id || pc.display-name == device-card.address
+                        ? device-card.address : pc.display-name + "\n" + device-card.address;
                 }
             }
         }

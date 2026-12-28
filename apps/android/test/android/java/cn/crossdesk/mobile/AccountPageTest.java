@@ -147,18 +147,20 @@ public class AccountPageTest {
     }
 
     private static void showAdvanced(MainActivity activity) {
-        if (field(page(activity), "address") == null) {
+        if (field(page(activity), "deviceName") == null) {
             assertNotNull(field(page(activity), "mailAddress"));
-            assertTrue(action(root(activity), "设备码登录与服务设置").performClick());
+            assertTrue(action(root(activity), "设备码登录").performClick());
         }
-        assertNotNull(field(page(activity), "address"));
+        assertNull(find(root(activity), L10n.tr("账号服务地址")));
+        assertNull(find(root(activity), L10n.tr("检查服务")));
+        assertNotNull(field(page(activity), "deviceName"));
     }
 
     private static void start(MainActivity activity, String origin) {
         showAdvanced(activity);
-        EditText address = (EditText) field(page(activity), "address");
-        assertNotNull(address);
-        address.setText(origin);
+        // 只在隔离联测中替换请求实例，正式界面不提供站点输入框。
+        assertTrue(origin.startsWith("https://127.0.0.1:"));
+        assign(page(activity), "api", new MobileAccountClient(origin));
         assertTrue(action(root(activity), "获取设备码").performClick());
     }
 
@@ -222,9 +224,10 @@ public class AccountPageTest {
             scenario.onActivity(activity -> {
                 Dialog initial = (Dialog) field(activity, "privacyDialog");
                 action(initial.getWindow().getDecorView(), "暂不同意").performClick();
-                assertTrue(action(root(activity), "我的电脑").performClick());
+                assertTrue(action(root(activity), "登录账号").performClick());
+                assertTrue(action(root(activity), "验证码登录").performClick());
                 var page = page(activity);
-                assertNull(field(page, "address"));
+                assertNull(find(root(activity), L10n.tr("账号服务地址")));
                 assertNull(field(page, "api"));
                 var email = (EditText) field(page, "mailAddress");
                 var code = (EditText) field(page, "verificationCode");
@@ -257,14 +260,995 @@ public class AccountPageTest {
                 assertFalse(activity.hasNetworkConsent());
                 showAdvanced(activity);
                 assertNull(field(page, "mailChallenge"));
-                assertEquals(MobileAccountClient.OFFICIAL, ((EditText) field(page, "address")).getText().toString());
-                assertTrue(action(root(activity), "使用千里目官方服务").performClick());
-                assertEquals("", ((EditText) field(page, "mailAddress")).getText().toString());
-                assertEquals("", ((EditText) field(page, "verificationCode")).getText().toString());
+                assertTrue(action(root(activity), "密码登录").performClick());
+                assertEquals("87654321", ((EditText) field(page, "mailAddress")).getText().toString());
+                var secret = (EditText) field(page, "password");
+                assertEquals("", secret.getText().toString());
+                secret.setText("local-password");
+                command(root(activity), "显示密码").performClick();
                 invoke(activity, "navigateBack");
+                assertEquals("", secret.getText().toString());
                 assertEquals("home", field(activity, "page"));
                 assertNull(field(page, "mailAddress"));
                 assertTrue(account.getAll().isEmpty());
+            });
+        }
+    }
+
+    private static void confirmSignOut(MainActivity activity) {
+        assertTrue(action(root(activity), "退出登录").performClick());
+        var dialog = (android.app.AlertDialog) field(page(activity), "exitDialog");
+        assertTrue(dialog.isShowing());
+        assertTrue(page(activity).hasProfile());
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+    }
+
+    private static final String RECOVERY_EMAIL = "reader@qianlimu.test";
+    private static final String RECOVERY_ID = "x".repeat(41) + "_-";
+
+    private static org.json.JSONObject receipt() throws org.json.JSONException {
+        return new org.json.JSONObject().put("challenge", RECOVERY_ID).put("expiresIn", 300).put("retryAfter", 60);
+    }
+
+    private static EditText input(Object form, String name) { return (EditText) field(form, name); }
+
+    private void openRecovery(ActivityScenario<MainActivity> scenario, MobileAccountClient.Transport transport) {
+        scenario.onActivity(activity -> {
+            var dialog = (Dialog) field(activity, "privacyDialog");
+            action(dialog.getWindow().getDecorView(), "暂不同意").performClick();
+            action(root(activity), "登录账号").performClick();
+            var account = page(activity);
+            input(account, "mailAddress").setText(RECOVERY_EMAIL);
+            var oldPassword = input(account, "password");
+            oldPassword.setText("sample-password");
+            assign(account, "api", new MobileAccountClient("https://example.test", transport));
+            action(root(activity), "忘记密码？").performClick();
+            assertFalse(activity.hasNetworkConsent());
+            assertEquals("", oldPassword.getText().toString());
+            assertEquals(RECOVERY_EMAIL, input(field(account, "recovery"), "address").getText().toString());
+            assertNull(find(root(activity), L10n.tr("登录 / 注册")));
+            settings.edit().putBoolean("networkConsent", true).apply();
+        });
+    }
+
+    private static void fillRecovery(Object form) {
+        input(form, "code").setText("０１２-３４５");
+        input(form, "next").setText("example-new");
+        input(form, "confirm").setText("example-new");
+    }
+
+    @Test public void recoveryUsesOneAnonymousEmailAndRequiresExplicitPasswordLogin() throws Exception {
+        var sends = new AtomicInteger();
+        var resets = new AtomicInteger();
+        var original = new AtomicReference<>();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openRecovery(scenario, (url, body, token) -> {
+                assertNull(token);
+                assertEquals(RECOVERY_EMAIL, body.getString("email"));
+                if (url.endsWith("/password/recovery/request")) {
+                    assertEquals(1, body.length());
+                    sends.incrementAndGet();
+                    return receipt();
+                }
+                assertTrue(url.endsWith("/password/recovery/reset"));
+                assertEquals(4, body.length());
+                assertEquals("012345", body.getString("code"));
+                assertEquals(RECOVERY_ID, body.getString("challenge"));
+                assertEquals("example-new", body.getString("newPassword"));
+                resets.incrementAndGet();
+                return new org.json.JSONObject().put("reset", true);
+            });
+            capture("recovery");
+            scenario.onActivity(activity -> {
+                assertEquals(0, sends.get());
+                var form = field(page(activity), "recovery");
+                assertFalse(((View) field(form, "submit")).isEnabled());
+                invoke(form, "submit");
+                invoke(form, "request");
+                invoke(form, "request");
+            });
+            await(scenario, "未收到找回回执", p -> sends.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var form = field(page(activity), "recovery");
+                original.set(form);
+                assertFalse(((View) field(form, "send")).isEnabled());
+                fillRecovery(form);
+                input(form, "confirm").setText("mismatch");
+                invoke(form, "submit");
+                assertNotNull(input(form, "confirm").getError());
+                assertEquals(0, resets.get());
+                input(form, "confirm").setText("example-new");
+                assertNull(input(form, "confirm").getError());
+                activity.hideKeyboard();
+            });
+            capture("recovery-filled");
+            scenario.onActivity(activity -> {
+                var form = field(page(activity), "recovery");
+                ((TextView) field(form, "submit")).performClick();
+                invoke(form, "submit");
+            });
+            await(scenario, "重置后未关闭找回页面", p -> resets.get() == 1 && field(p, "recovery") == null);
+            scenario.onActivity(activity -> {
+                var account = page(activity);
+                assertEquals(RECOVERY_EMAIL, input(account, "mailAddress").getText().toString());
+                assertEquals("", input(account, "password").getText().toString());
+                for (var name : new String[]{"code", "next", "confirm"})
+                    assertEquals("", input(original.get(), name).getText().toString());
+                assertNull(field(account, "token"));
+                assertFalse(account.hasProfile());
+                action(root(activity), "密码已重置，请使用新密码登录。");
+                assertEquals(1, sends.get());
+                assertEquals(1, resets.get());
+            });
+            capture("recovery-success");
+        }
+    }
+
+    @Test public void recoveryIsolatesMailboxesLoginCodesAndExpiredReceipts() throws Exception {
+        var sends = new AtomicInteger();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openRecovery(scenario, (url, body, token) -> {
+                assertNull(token);
+                if (url.endsWith("/email/request")) return new org.json.JSONObject().put("agreement", "qa")
+                        .put("expiresIn", 300).put("retryAfter", 60);
+                assertTrue(url.endsWith("/password/recovery/request"));
+                sends.incrementAndGet();
+                return receipt();
+            });
+            scenario.onActivity(activity -> action(root(activity), "获取验证码").performClick());
+            await(scenario, "找回回执未到", p -> sends.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var account = page(activity);
+                var form = field(account, "recovery");
+                fillRecovery(form);
+                input(form, "address").setText("12345678");
+                for (var key : new String[]{"code", "next", "confirm"})
+                    assertEquals("", input(form, key).getText().toString());
+                assertFalse(((View) field(form, "submit")).isEnabled());
+                assertTrue(((View) field(form, "send")).isEnabled());
+                input(form, "address").setText(RECOVERY_EMAIL.toUpperCase(java.util.Locale.ROOT));
+                assertTrue(((View) field(form, "submit")).isEnabled());
+                assertFalse(((View) field(form, "send")).isEnabled());
+                invoke(activity, "navigateBack");
+                action(root(activity), "验证码登录").performClick();
+                assertNull(field(account, "mailChallenge"));
+                assertFalse(((View) field(account, "sendCode")).isEnabled());
+                input(account, "mailAddress").setText("12345678");
+                action(root(activity), "获取验证码").performClick();
+            });
+            await(scenario, "邮箱登录回执未到", p -> field(p, "mailChallenge") != null);
+            scenario.onActivity(activity -> {
+                var account = page(activity);
+                action(root(activity), "密码登录").performClick();
+                action(root(activity), "忘记密码？").performClick();
+                var form = field(account, "recovery");
+                assertFalse(((View) field(form, "send")).isEnabled());
+                assertFalse(((View) field(form, "submit")).isEnabled());
+                input(form, "address").setText(RECOVERY_EMAIL);
+                fillRecovery(form);
+                @SuppressWarnings("unchecked")
+                var receipts = (Map<String, AccountPage.RecoveryReceipt>) field(account, "resetReceipts");
+                var issued = receipts.get(RECOVERY_EMAIL);
+                receipts.put(RECOVERY_EMAIL, new AccountPage.RecoveryReceipt(issued.challenge(), issued.retryAt(),
+                        SystemClock.elapsedRealtime() - 1, 0));
+                invoke(form, "submit");
+                assertFalse(((View) field(form, "submit")).isEnabled());
+                assertEquals("", input(form, "code").getText().toString());
+                action(root(activity), "请为这个邮箱重新获取验证码");
+                assertEquals(1, sends.get());
+            });
+        }
+    }
+
+    @Test public void unsupportedOrAmbiguousRecoveryNeverFallsBackOrRetries() throws Exception {
+        var sends = new AtomicInteger();
+        var resets = new AtomicInteger();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openRecovery(scenario, (url, body, token) -> {
+                assertNull(token);
+                if (url.endsWith("/password/recovery/request")) {
+                    if (sends.incrementAndGet() == 1) throw new MobileAccountClient.Failure(404);
+                    return receipt();
+                }
+                assertTrue(url.endsWith("/password/recovery/reset"));
+                if (resets.incrementAndGet() == 1) throw MobileAccountClient.Failure.mail(400, "",
+                        new org.json.JSONObject().put("error", "invalid_code"));
+                throw new java.net.SocketTimeoutException();
+            });
+            scenario.onActivity(activity -> action(root(activity), "获取验证码").performClick());
+            await(scenario, "没有提示旧服务", p -> sends.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                action(root(activity), "当前服务暂不支持此操作。");
+                action(root(activity), "获取验证码").performClick();
+            });
+            await(scenario, "未收到回执", p -> sends.get() == 2 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var form = field(page(activity), "recovery");
+                fillRecovery(form);
+                invoke(form, "submit");
+            });
+            await(scenario, "无效码未处理", p -> resets.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var form = field(page(activity), "recovery");
+                assertEquals("", input(form, "code").getText().toString());
+                input(form, "code").setText("654321");
+                invoke(form, "submit");
+            });
+            await(scenario, "未处理超时", p -> field(p, "recovery") == null);
+            scenario.onActivity(activity -> {
+                action(root(activity), "未能确认重置结果，请先尝试用新密码登录。");
+                action(root(activity), "忘记密码？").performClick();
+                var form = field(page(activity), "recovery");
+                assertFalse(((View) field(form, "submit")).isEnabled());
+                assertFalse(((View) field(form, "send")).isEnabled());
+                assertEquals(2, sends.get());
+                assertEquals(2, resets.get());
+                assertNull(field(page(activity), "token"));
+            });
+        }
+    }
+
+    @Test public void resetRateLimitBlocksRetriesSeparatelyFromMailDelivery() throws Exception {
+        var resets = new AtomicInteger();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openRecovery(scenario, (url, body, token) -> {
+                assertNull(token);
+                if (url.endsWith("/password/recovery/request")) return receipt();
+                assertTrue(url.endsWith("/password/recovery/reset"));
+                if (resets.incrementAndGet() == 1) throw new MobileAccountClient.Failure(429, "30");
+                return new org.json.JSONObject().put("reset", true);
+            });
+            scenario.onActivity(activity -> action(root(activity), "获取验证码").performClick());
+            await(scenario, "找回回执未到", p -> !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var form = field(page(activity), "recovery");
+                assertFalse(((View) field(form, "send")).isEnabled());
+                assertTrue(((View) field(form, "submit")).isEnabled());
+                fillRecovery(form);
+                invoke(form, "submit");
+            });
+            await(scenario, "重置限流未处理", p -> resets.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var account = page(activity);
+                var form = field(account, "recovery");
+                action(root(activity), "请求过于频繁，请稍后再试。");
+                assertFalse(((View) field(form, "submit")).isEnabled());
+                fillRecovery(form);
+                input(form, "confirm").onEditorAction(EditorInfo.IME_ACTION_DONE);
+                invoke(form, "submit");
+                assertFalse((boolean) field(account, "busy"));
+                invoke(activity, "navigateBack");
+                action(root(activity), "忘记密码？").performClick();
+                form = field(account, "recovery");
+                assertFalse(((View) field(form, "submit")).isEnabled());
+                @SuppressWarnings("unchecked")
+                var receipts = (Map<String, AccountPage.RecoveryReceipt>) field(account, "resetReceipts");
+                var issued = receipts.get(RECOVERY_EMAIL);
+                assertTrue(issued.blockedUntil() > SystemClock.elapsedRealtime());
+                assertTrue(issued.blockedUntil() < issued.retryAt());
+                // 只推进重置限流，发信的 60 秒仍未结束。
+                receipts.put(RECOVERY_EMAIL, new AccountPage.RecoveryReceipt(issued.challenge(), issued.retryAt(),
+                        issued.expiresAt(), SystemClock.elapsedRealtime() - 1));
+                invoke(form, "update");
+                assertFalse(((View) field(form, "send")).isEnabled());
+                assertTrue(((View) field(form, "submit")).isEnabled());
+                assertEquals(1, resets.get());
+                fillRecovery(form);
+                invoke(form, "submit");
+            });
+            await(scenario, "重置限流结束后未恢复", p -> resets.get() == 2 && field(p, "recovery") == null);
+        }
+    }
+
+    @Test public void leavingRecoveryRejectsLateReceiptAndRespectsRateLimits() throws Exception {
+        var sends = new AtomicInteger();
+        var release = new CountDownLatch(1);
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openRecovery(scenario, (url, body, token) -> {
+                assertTrue(url.endsWith("/password/recovery/request"));
+                int pass = sends.incrementAndGet();
+                if (pass == 1) {
+                    try { assertTrue(release.await(8, TimeUnit.SECONDS)); }
+                    catch (InterruptedException e) { throw new java.io.IOException(e); }
+                    return receipt();
+                }
+                throw new MobileAccountClient.Failure(429, "90");
+            });
+            scenario.onActivity(activity -> {
+                action(root(activity), "获取验证码").performClick();
+                invoke(activity, "navigateBack");
+                action(root(activity), "忘记密码？").performClick();
+                var form = field(page(activity), "recovery");
+                assertFalse(((View) field(form, "send")).isEnabled());
+                input(form, "address").setText("12345678");
+                action(root(activity), "获取验证码").performClick();
+                release.countDown();
+            });
+            await(scenario, "限流未处理", p -> sends.get() == 2 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var form = field(page(activity), "recovery");
+                action(root(activity), "请求过于频繁，请稍后再试。");
+                invoke(form, "request");
+                assertFalse(((View) field(form, "send")).isEnabled());
+                input(form, "address").setText(RECOVERY_EMAIL);
+                assertFalse(((View) field(form, "submit")).isEnabled());
+                assertEquals(2, sends.get());
+            });
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test public void passwordChangeRespectsLoginCooldown() throws Exception {
+        var requests = new AtomicInteger();
+        var originalDeadline = new AtomicReference<Long>();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                var dialog = (Dialog) field(activity, "privacyDialog");
+                action(dialog.getWindow().getDecorView(), "暂不同意").performClick();
+                assertTrue(action(root(activity), "登录账号").performClick());
+                var account = page(activity);
+                ((EditText) field(account, "mailAddress")).setText("12345678");
+                var oldPassword = (EditText) field(account, "password");
+                oldPassword.setText("sample-password");
+                assertTrue(action(root(activity), "验证码登录").performClick());
+                assertEquals("", oldPassword.getText().toString());
+                assertEquals("12345678", ((EditText) field(account, "mailAddress")).getText().toString());
+                assertFalse(activity.hasNetworkConsent());
+                settings.edit().putBoolean("networkConsent", true).apply();
+                assign(account, "api", new MobileAccountClient("https://example.test", (url, body, token) -> {
+                    if (url.endsWith("/email/request")) return new org.json.JSONObject().put("agreement", "qa")
+                            .put("expiresIn", 300).put("retryAfter", 60);
+                    if (url.endsWith("/email/login")) {
+                        assertEquals("123456", body.getString("code"));
+                        return accepted(604800).put("confirmWithin", 120);
+                    }
+                    assertEquals(ISSUED, token);
+                    if (url.endsWith("/me")) return testProfile().put("passwordSet", true);
+                    if (url.endsWith("/computers")) return new org.json.JSONObject()
+                            .put("serverTime", 10000L).put("computers", new org.json.JSONArray());
+                    assertTrue(url.endsWith("/password/request"));
+                    requests.incrementAndGet();
+                    return new org.json.JSONObject().put("retryAfter", 60);
+                }));
+                action(root(activity), "获取验证码").performClick();
+            });
+            await(scenario, "没有登录验证码回执", p -> field(p, "mailChallenge") != null);
+            scenario.onActivity(activity -> {
+                var account = page(activity);
+                originalDeadline.set((long) field(account, "resendAfter"));
+                ((EditText) field(account, "verificationCode")).setText("123456");
+                ((android.widget.CheckBox) field(account, "agreed")).setChecked(true);
+                action(root(activity), "登录 / 注册").performClick();
+            });
+            await(scenario, "验证码登录未完成", p -> p.hasProfile() && field(p, "computers") != null);
+            scenario.onActivity(activity -> {
+                var account = page(activity);
+                assertNull(field(account, "editor"));
+                command(root(activity), "修改密码").performClick();
+                action(root(activity), "验证码验证").performClick();
+                assertEquals(originalDeadline.get(), field(account, "passwordRetryAt"));
+                var editor = field(account, "editor");
+                assertEquals("", ((EditText) field(editor, "code")).getText().toString());
+                assertTrue(((View) field(editor, "code")).isShown());
+                assertFalse(((View) field(editor, "current")).isShown());
+                assertFalse(((TextView) field(editor, "send")).isEnabled());
+                assertTrue(((TextView) field(editor, "cooldown")).isShown());
+                invoke(editor, "request");
+                assertFalse((boolean) field(editor, "submitting"));
+                assertEquals(0, requests.get());
+            });
+            capture("change-by-code");
+            scenario.onActivity(activity -> {
+                var account = page(activity);
+                var editor = field(account, "editor");
+                assign(account, "passwordRetryAt", SystemClock.elapsedRealtime() - 1);
+                invoke(editor, "updateCode");
+                assertFalse(((TextView) field(editor, "cooldown")).isShown());
+                assertTrue(action(root(activity), "获取验证码").performClick());
+            });
+            await(scenario, "冷却结束后未发出改密验证码", p -> requests.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                invoke(activity, "navigateBack");
+                assertTrue(action(root(activity), "退出登录").performClick());
+                var dialog = (android.app.AlertDialog) field(page(activity), "exitDialog");
+                dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+            });
+            await(scenario, "取消退出后弹窗未关闭", p -> field(p, "exitDialog") == null);
+            scenario.onActivity(activity -> assertTrue(page(activity).hasProfile()));
+        }
+    }
+
+    @Test public void passwordAndProfileFormsSubmitOnlyExplicitChanges() throws Exception {
+        var changes = new AtomicInteger();
+        var profile = new AtomicReference<>(testProfile().put("passwordSet", false)
+                .put("deviceLabel", "随身平板").put("avatar", "avatar-1"));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                var dialog = (Dialog) field(activity, "privacyDialog");
+                action(dialog.getWindow().getDecorView(), "暂不同意").performClick();
+                assertTrue(action(root(activity), "登录账号").performClick());
+                var page = page(activity);
+                assertNull(find(root(activity), L10n.tr("账号服务地址")));
+                assertNull(field(page, "verificationCode"));
+                var mail = (EditText) field(page, "mailAddress");
+                var password = (EditText) field(page, "password");
+                assertFalse(password.isSaveEnabled());
+                assertTrue(password.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod);
+                mail.setText("12345678");
+                password.setText("short");
+                action(root(activity), "登录").performClick();
+                action(root(activity), "密码需为 8 至 64 个字符。");
+                command(root(activity), "显示密码").performClick();
+                assertNull(password.getTransformationMethod());
+                command(root(activity), "隐藏密码").performClick();
+                assertTrue(password.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod);
+                assertFalse(activity.hasNetworkConsent());
+                settings.edit().putBoolean("networkConsent", true).apply();
+                assign(page, "api", new MobileAccountClient("https://example.test", (url, body, token) -> {
+                    if (url.endsWith("/password/login")) {
+                        assertNull(token);
+                        assertEquals("12345678@qq.com", body.getString("email"));
+                        assertEquals("1234 密码 ab", body.getString("password"));
+                        assertEquals("android", body.getString("platform"));
+                        assertEquals("Android", body.getString("label"));
+                        assertFalse(body.has("code"));
+                        return accepted(604800).put("confirmWithin", 120);
+                    }
+                    assertEquals(ISSUED, token);
+                    if (url.endsWith("/me")) return profile.get();
+                    if (url.endsWith("/computers")) return new org.json.JSONObject()
+                            .put("serverTime", 10000L).put("computers", new org.json.JSONArray());
+                    if (url.endsWith("/profile")) {
+                        assertEquals("一川", body.getString("expectedNickname"));
+                        assertEquals("随身平板", body.getString("expectedDeviceLabel"));
+                        assertEquals("avatar-4", body.getString("avatar"));
+                        assertEquals("北辰", body.getString("nickname"));
+                        assertEquals("阅读平板", body.getString("deviceLabel"));
+                        profile.set(testProfile().put("nickname", "北辰").put("passwordSet", false)
+                                .put("avatar", "avatar-4").put("deviceLabel", "阅读平板"));
+                        return profile.get();
+                    }
+                    if (url.endsWith("/password/request")) {
+                        assertEquals(0, body.length());
+                        return new org.json.JSONObject().put("retryAfter", 60);
+                    }
+                    if (url.endsWith("/password/change")) {
+                        int count = changes.incrementAndGet();
+                        assertEquals(count == 1 ? "012345" : "", body.getString("code"));
+                        assertEquals(count == 1 ? "" : "new-password", body.getString("currentPassword"));
+                        assertEquals(count == 1 ? "new-password" : "new-password-2", body.getString("newPassword"));
+                        return profile.get().put("passwordSet", true);
+                    }
+                    assertTrue(url.endsWith("/logout"));
+                    return new org.json.JSONObject();
+                }));
+                password.setText("1234 密码 ab");
+                action(root(activity), "登录").performClick();
+            });
+            await(scenario, "密码登录未完成", p -> p.hasProfile() && field(p, "computers") != null);
+            capture("personal");
+            scenario.onActivity(activity -> {
+                invoke(activity, "navigateBack");
+                assertTrue(command(root(activity), "我的").performClick());
+                assertTrue(action(root(activity), "编辑资料").isClickable());
+                assertTrue(action(root(activity), "设置密码").isClickable());
+            });
+            capture("profile-signed");
+            scenario.onActivity(activity -> {
+                action(root(activity), "编辑资料").performClick();
+                assertNotNull(field(page(activity), "editor"));
+                invoke(activity, "navigateBack");
+                assertEquals("home", field(activity, "page"));
+                assertTrue(command(root(activity), "我的").isSelected());
+                assertTrue(command(root(activity), "账号中心").performClick());
+                action(root(activity), "编辑资料").performClick();
+                var editor = field(page(activity), "editor");
+                var name = (EditText) field(editor, "nickname");
+                var save = action(root(activity), "保存修改");
+                assertFalse(save.isEnabled());
+                invoke(editor, "submit");
+                assertFalse((boolean) field(editor, "submitting"));
+                name.setText("一川🌟");
+                assertTrue(save.isEnabled());
+                assertNotNull(find(root(activity), "3 / 24"));
+                name.setText("1234567890123456789012345");
+                assertFalse(save.isEnabled());
+                assertNotNull(find(root(activity), "25 / 24"));
+                name.setText("一川");
+                assertFalse(save.isEnabled());
+                ((LinearLayout) field(editor, "presets")).getChildAt(3).performClick();
+                assertTrue(save.isEnabled());
+                name.setText("北辰");
+                ((EditText) field(editor, "label")).setText("阅读平板");
+                ((LinearLayout) field(editor, "presets")).getChildAt(3).performClick();
+                invoke(page(activity), "tick");
+                assertSame(editor, field(page(activity), "editor"));
+            });
+            capture("edit");
+            scenario.onActivity(activity -> action(root(activity), "保存修改").performClick());
+            await(scenario, "资料未保存", p -> field(p, "editor") == null && p.profileTitle().equals("北辰"));
+            scenario.onActivity(activity -> {
+                assertEquals("avatar-4", page(activity).profileAvatar());
+                assertEquals("阅读平板", page(activity).profileDetail());
+                command(root(activity), "设置密码").performClick();
+                assertNull(field(field(page(activity), "editor"), "current"));
+                action(root(activity), "获取验证码").performClick();
+            });
+            await(scenario, "未进入验证码冷却", p -> (long) field(p, "passwordRetryAt") > SystemClock.elapsedRealtime());
+            capture("set-password");
+            scenario.onActivity(activity -> {
+                var editor = field(page(activity), "editor");
+                EditText verify = (EditText) field(editor, "code");
+                verify.setText("验证码 012345");
+                assertEquals("", verify.getText().toString());
+                verify.setText("０１２-３４５");
+                assertEquals("012345", verify.getText().toString());
+                ((EditText) field(editor, "next")).setText("new-password");
+                ((EditText) field(editor, "confirm")).setText("mismatch");
+                action(root(activity), "保存修改").performClick();
+                action(root(activity), "两次输入的密码不一致");
+                assertEquals(0, changes.get());
+                ((EditText) field(editor, "confirm")).setText("new-password");
+                action(root(activity), "保存修改").performClick();
+            });
+            await(scenario, "首次设置密码未完成", p -> changes.get() == 1 && field(p, "editor") == null);
+            scenario.onActivity(activity -> command(root(activity), "修改密码").performClick());
+            if ("1".equals(InstrumentationRegistry.getArguments().getString("qlmScreenshots")))
+                SystemClock.sleep(3500);
+            capture("change-password");
+            scenario.onActivity(activity -> {
+                var editor = field(page(activity), "editor");
+                ((EditText) field(editor, "current")).setText("new-password");
+                ((EditText) field(editor, "next")).setText("new-password-2");
+                ((EditText) field(editor, "confirm")).setText("new-password-2");
+                action(root(activity), "保存修改").performClick();
+            });
+            await(scenario, "修改密码未完成", p -> changes.get() == 2 && field(p, "editor") == null);
+            scenario.onActivity(activity -> {
+                assertEquals(2, account.getAll().size());
+                assertTrue(account.contains("origin") && account.contains("installation"));
+                assertTrue(page(activity).hasProfile());
+                confirmSignOut(activity);
+            });
+            await(scenario, "未清除个人资料", p -> !p.hasProfile());
+            scenario.onActivity(activity -> {
+                assertEquals("", page(activity).profileAvatar());
+                assertNull(field(page(activity), "editor"));
+            });
+        }
+    }
+
+    private static final String THIS_SESSION = "a2a944ae-1d5f-47c1-b3f2-18382018f907";
+    private static final String LAPTOP_SESSION = "b3e1e932-b181-4bcc-998d-0ba4b66751fe";
+
+    private static org.json.JSONObject sessions(String laptop) throws org.json.JSONException {
+        long now = System.currentTimeMillis();
+        var rows = new org.json.JSONArray();
+        rows.put(new org.json.JSONObject().put("id", THIS_SESSION).put("label", "随身平板")
+                .put("platform", "android").put("current", true).put("seenAt", now));
+        if (laptop != null) rows.put(new org.json.JSONObject().put("id", LAPTOP_SESSION)
+                .put("label", laptop).put("platform", "windows").put("current", false).put("seenAt", now - 264000));
+        rows.put(new org.json.JSONObject().put("id", "e3d8c606-9442-4e24-a7fd-8404cacb0ff5")
+                .put("label", "工作室 MacBook").put("platform", "macos").put("current", false).put("seenAt", now - 3600000));
+        return new org.json.JSONObject().put("serverTime", now).put("sessions", rows);
+    }
+
+    private static android.app.AlertDialog deviceDialog(MainActivity activity) {
+        return (android.app.AlertDialog) field(field(page(activity), "loginDevices"), "dialog");
+    }
+
+    private void openLoginDevices(ActivityScenario<MainActivity> scenario, MobileAccountClient.Transport transport) {
+        scenario.onActivity(AccountPageTest::enter);
+        scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+            if (url.endsWith("/poll")) return accepted(300);
+            assertEquals(ISSUED, token);
+            if (url.endsWith("/me")) return testProfile().put("deviceLabel", "随身平板")
+                    .put("avatar", "avatar-1").put("passwordSet", true);
+            return transport.request(url, body, token);
+        }));
+        await(scenario, "原登录未确认", p -> field(p, "computers") != null);
+        scenario.onActivity(activity -> {
+            assertNull(field(page(activity), "loginDevices"));
+            assertTrue(command(root(activity), "登录设备").performClick());
+        });
+    }
+
+    @Test public void loginDevicesOnlyRevokeTheConfirmedOtherSession() throws Exception {
+        var reads = new AtomicInteger();
+        var writes = new AtomicInteger();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openLoginDevices(scenario, (url, body, token) -> {
+                if (url.endsWith("/sessions")) {
+                    assertNull(body);
+                    reads.incrementAndGet();
+                    return sessions("书房电脑");
+                }
+                assertTrue(url.endsWith("/sessions/revoke"));
+                writes.incrementAndGet();
+                assertEquals(2, body.length());
+                assertEquals(LAPTOP_SESSION, body.getString("id"));
+                assertEquals("书房电脑", body.getString("expectedLabel"));
+                return sessions(null);
+            });
+            await(scenario, "设备未显示", p -> reads.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                View root = root(activity);
+                assertNotNull(action(root, "当前设备"));
+                assertNotNull(find(root, "随身平板"));
+                assertNotNull(find(root, "Android"));
+                assertNotNull(find(root, "Windows"));
+                assertNotNull(find(root, "macOS"));
+                assertTrue(containsText(root, L10n.tr("最近活动")));
+                assertNull(command(root, "退出登录 随身平板 Android"));
+                assertNull(find(root, THIS_SESSION));
+                assertNull(find(root, LAPTOP_SESSION));
+                assertTrue(action(root, "刷新").performClick());
+            });
+            await(scenario, "手动刷新未完成", p -> reads.get() == 2 && !(boolean) field(p, "busy"));
+            capture("sessions");
+            scenario.onActivity(activity -> {
+                assertTrue(action(root(activity), "退出登录").performClick());
+                var dialog = deviceDialog(activity);
+                assertTrue(dialog.isShowing());
+                assertEquals(0, writes.get());
+                dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+            });
+            await(scenario, "取消应关闭确认框", p -> field(field(p, "loginDevices"), "dialog") == null);
+            scenario.onActivity(activity -> {
+                assertEquals(0, writes.get());
+                assertTrue(action(root(activity), "退出登录").performClick());
+                assertTrue(deviceDialog(activity).isShowing());
+            });
+            capture("sessions-confirm");
+            scenario.onActivity(activity -> {
+                var button = deviceDialog(activity).getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+                button.performClick();
+                button.performClick();
+            });
+            await(scenario, "单台退出未完成", p -> writes.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                assertTrue(page(activity).hasProfile());
+                assertNull(find(root(activity), "书房电脑"));
+                assertNotNull(find(root(activity), "工作室 MacBook"));
+                assertNotNull(action(root(activity), "当前设备"));
+                assertNotNull(action(root(activity), "已退出该设备上的账号。"));
+                assertEquals(2, reads.get());
+                assertEquals(1, writes.get());
+            });
+            capture("sessions-revoked");
+            scenario.onActivity(activity -> {
+                invoke(activity, "navigateBack");
+                assertNull(field(page(activity), "loginDevices"));
+                assertTrue(page(activity).hasProfile());
+                assertNotNull(command(root(activity), "登录设备"));
+            });
+            await(scenario, "个人中心未恢复", p -> field(p, "computers") != null && !(boolean) field(p, "busy"));
+            capture("sessions-personal");
+        }
+    }
+
+    @Test public void uncertainDeviceLogoutOnlyReadsAndUnsupportedServiceKeepsProfile() {
+        var reads = new AtomicInteger();
+        var writes = new AtomicInteger();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openLoginDevices(scenario, (url, body, token) -> {
+                if (url.endsWith("/sessions")) {
+                    assertNull(body);
+                    return switch (reads.incrementAndGet()) {
+                        case 1 -> sessions("书房电脑");
+                        case 2 -> sessions("已改名");
+                        case 3 -> throw new MobileAccountClient.Failure(503);
+                        case 4 -> sessions(null);
+                        case 5 -> throw new MobileAccountClient.Failure(404);
+                        case 6 -> throw new MobileAccountClient.Failure(401);
+                        default -> throw new AssertionError("出现多余的读请求");
+                    };
+                }
+                assertTrue(url.endsWith("/sessions/revoke"));
+                assertEquals(LAPTOP_SESSION, body.getString("id"));
+                if (writes.incrementAndGet() == 1) {
+                    assertEquals("书房电脑", body.getString("expectedLabel"));
+                    throw new MobileAccountClient.Failure(409);
+                }
+                assertEquals("已改名", body.getString("expectedLabel"));
+                throw new java.net.SocketTimeoutException();
+            });
+            await(scenario, "设备尚未显示", p -> reads.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                action(root(activity), "退出登录").performClick();
+                deviceDialog(activity).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            });
+            await(scenario, "冲突后未自动重读", p -> reads.get() == 2 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                assertEquals(1, writes.get());
+                assertNotNull(find(root(activity), "已改名"));
+                assertNotNull(action(root(activity), "设备状态已变化，请核对最新列表。"));
+                action(root(activity), "退出登录").performClick();
+                deviceDialog(activity).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            });
+            await(scenario, "超时后未重读", p -> reads.get() == 3 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                assertEquals(2, writes.get());
+                assertNull(find(root(activity), L10n.tr("退出登录")));
+                assertTrue(containsText(root(activity), L10n.tr("未能确认退出结果，请核对设备列表。")));
+                action(root(activity), "刷新").performClick();
+            });
+            await(scenario, "刷新未恢复", p -> reads.get() == 4 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                assertEquals(2, writes.get());
+                assertNull(find(root(activity), "已改名"));
+                assertNotNull(action(root(activity), "未能确认退出结果，请核对设备列表。"));
+                action(root(activity), "刷新").performClick();
+            });
+            await(scenario, "未处理旧服务", p -> reads.get() == 5 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                assertTrue(page(activity).hasProfile());
+                assertNotNull(action(root(activity), "当前服务暂不支持此操作。"));
+                action(root(activity), "刷新").performClick();
+            });
+            await(scenario, "401 后仍保留登录", p -> field(p, "token") == null);
+            scenario.onActivity(activity -> {
+                assertNull(field(page(activity), "loginDevices"));
+                assertNotNull(field(page(activity), "password"));
+                assertEquals(2, writes.get());
+            });
+        }
+    }
+
+    @Test public void leavingDeviceListIgnoresLateRepliesAndClosesOldDialogs() throws Exception {
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var reads = new AtomicInteger();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openLoginDevices(scenario, (url, body, token) -> {
+                assertTrue(url.endsWith("/sessions"));
+                if (reads.incrementAndGet() == 1) return sessions("书房电脑");
+                started.countDown();
+                try { assertTrue(release.await(8, TimeUnit.SECONDS)); }
+                catch (InterruptedException e) { throw new java.io.IOException(e); }
+                return sessions("旧页面设备");
+            });
+            await(scenario, "设备尚未显示", p -> reads.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                action(root(activity), "退出登录").performClick();
+                var dialog = deviceDialog(activity);
+                page(activity).foreground(false);
+                assertFalse(dialog.isShowing());
+                page(activity).foreground(true);
+            });
+            assertTrue(started.await(8, TimeUnit.SECONDS));
+            scenario.onActivity(activity -> {
+                invoke(activity, "navigateBack");
+                release.countDown();
+                assertNull(field(page(activity), "loginDevices"));
+            });
+            await(scenario, "返回后个人中心未恢复", p -> field(p, "computers") != null && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                assertNull(find(root(activity), "旧页面设备"));
+                assertTrue(page(activity).hasProfile());
+                assertNotNull(command(root(activity), "登录设备"));
+            });
+        } finally { release.countDown(); }
+    }
+
+    @Test public void expiringDuringSettingsClearsPreviousAccountName() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(AccountPageTest::enter);
+            scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+                if (url.endsWith("/poll")) return accepted(300);
+                assertTrue(url.endsWith("/me"));
+                return testProfile();
+            }));
+            await(scenario, "账号资料未显示", p -> p.hasProfile());
+            scenario.onActivity(activity -> {
+                invoke(activity, "navigateBack");
+                assertEquals("settings", field(activity, "page"));
+                assertNotNull(find(root(activity), "一川"));
+                var account = page(activity);
+                assign(account, "expiresAt", SystemClock.elapsedRealtime() - 1);
+                invoke(account, "tick");
+                assertNull(find(root(activity), "一川"));
+                assertNotNull(find(root(activity), L10n.tr("登录账号")));
+                assertFalse(account.hasProfile());
+            });
+        }
+    }
+
+    @Test public void selectingAccountComputerRespectsWatchModeAndLeavesTheCodeDraftIntact() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                var privacy = (Dialog) field(activity, "privacyDialog");
+                action(privacy.getWindow().getDecorView(), "暂不同意").performClick();
+                ((EditText) field(activity, "remote")).setText("123456789");
+                assertTrue(command(root(activity), "添加设备").performClick());
+                View sheet = ((Dialog) field(activity, "quickSheet")).getWindow().getDecorView();
+                var watch = (android.widget.RadioButton) action(sheet, "仅观看");
+                watch.performClick();
+                assertTrue(watch.isChecked());
+                action(sheet, "我的电脑").performClick();
+                assertEquals("account", field(activity, "page"));
+                assertEquals(true, field(activity, "connectViewOnly"));
+                invoke(activity, "navigateBack");
+                assertTrue(command(root(activity), "仅观看").isSelected());
+                assertEquals("123 456 789", ((EditText) field(activity, "remote")).getText().toString());
+                assertNull(field(activity, "session"));
+                assertNull(field(activity, "signaling"));
+            });
+        }
+    }
+
+    @Test public void previousLogoutFailureCannotDestroyTheNextLoginForm() throws Exception {
+        var release = new CountDownLatch(1);
+        var nextLogin = new AtomicInteger();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(AccountPageTest::enter);
+            scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+                if (url.endsWith("/poll")) return accepted(300);
+                if (url.endsWith("/me")) return testProfile();
+                if (url.endsWith("/logout")) {
+                    assertEquals(ISSUED, token);
+                    try { assertTrue(release.await(8, TimeUnit.SECONDS)); }
+                    catch (InterruptedException e) { throw new java.io.IOException(e); }
+                    throw new MobileAccountClient.Failure(503);
+                }
+                assertTrue(url.endsWith("/password/login"));
+                assertNull(token);
+                nextLogin.incrementAndGet();
+                throw new MobileAccountClient.Failure(400);
+            }));
+            await(scenario, "原账号尚未登录", p -> field(p, "computers") != null);
+            scenario.onActivity(activity -> {
+                var account = page(activity);
+                invoke(account, "signOut");
+                ((EditText) field(account, "mailAddress")).setText("87654321");
+                ((EditText) field(account, "password")).setText("second-login");
+                assertTrue(action(root(activity), "登录").performClick());
+                assertTrue((boolean) field(account, "busy"));
+                release.countDown();
+            });
+            await(scenario, "新登录未处理完", p -> nextLogin.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var account = page(activity);
+                assertFalse(account.hasProfile());
+                assertEquals("87654321", ((EditText) field(account, "mailAddress")).getText().toString());
+                assertEquals("", ((EditText) field(account, "password")).getText().toString());
+                assertTrue(action(root(activity), "登录").isEnabled());
+                assertTrue(action(root(activity), "账号或密码错误").isShown());
+            });
+        } finally { release.countDown(); }
+    }
+
+    @Test public void conflictingAvatarRefreshesBeforeSavingOnlyTheLocalDeviceDraft() throws Exception {
+        String oldRevision = "a".repeat(64), latestRevision = "b".repeat(64);
+        var data = new AtomicReference<>(testProfile().put("avatar", "avatar-1")
+                .put("avatarRevision", oldRevision).put("deviceLabel", "随身平板"));
+        var writes = new AtomicInteger();
+        var failRefresh = new AtomicBoolean();
+        var releaseSave = new CountDownLatch(1);
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(AccountPageTest::enter);
+            scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+                if (url.endsWith("/poll")) return accepted(300);
+                assertEquals(ISSUED, token);
+                if (url.endsWith("/me")) {
+                    if (failRefresh.getAndSet(false)) throw new MobileAccountClient.Failure(503);
+                    return data.get();
+                }
+                assertTrue(url.endsWith("/profile"));
+                assertEquals("通勤平板", body.getString("deviceLabel"));
+                if (writes.incrementAndGet() == 1) {
+                    assertEquals("avatar-4", body.getString("avatar"));
+                    assertEquals(oldRevision, body.getString("expectedAvatarRevision"));
+                    data.set(testProfile().put("nickname", "新昵称").put("avatar", "avatar-6")
+                            .put("avatarRevision", latestRevision).put("deviceLabel", "随身平板"));
+                    failRefresh.set(true);
+                    throw MobileAccountClient.Failure.mail(409, null,
+                            new org.json.JSONObject().put("error", "profile_changed"));
+                }
+                assertFalse(body.has("avatar"));
+                assertFalse(body.has("expectedAvatarRevision"));
+                assertEquals("新昵称", body.getString("nickname"));
+                assertEquals("新昵称", body.getString("expectedNickname"));
+                assertEquals("随身平板", body.getString("expectedDeviceLabel"));
+                try { assertTrue(releaseSave.await(8, TimeUnit.SECONDS)); }
+                catch (InterruptedException e) { throw new java.io.IOException(e); }
+                return data.get().put("deviceLabel", "通勤平板");
+            }));
+            await(scenario, "等待账号资料", p -> field(p, "computers") != null);
+            scenario.onActivity(activity -> {
+                invoke(activity, "navigateBack");
+                invoke(activity, "navigateBack");
+                assertTrue(command(root(activity), "我的").performClick());
+                action(root(activity), "编辑资料").performClick();
+                Object editor = field(page(activity), "editor");
+                ((EditText) field(editor, "label")).setText("通勤平板");
+                ((LinearLayout) field(editor, "presets")).getChildAt(3).performClick();
+                action(root(activity), "保存修改").performClick();
+            });
+            await(scenario, "冲突后未进入刷新状态", p -> writes.get() == 1 && !(boolean) field(p, "busy")
+                    && field(p, "editor") != null && (boolean) field(field(p, "editor"), "needsRefresh"));
+            scenario.onActivity(activity -> {
+                assertEquals(1, writes.get());
+                assertTrue(action(root(activity), "刷新").performClick());
+            });
+            await(scenario, "未获取其他设备刚保存的头像", p -> p.profileAvatar().equals("avatar-6"));
+            scenario.onActivity(activity -> {
+                Object editor = field(page(activity), "editor");
+                assertEquals("新昵称", ((EditText) field(editor, "nickname")).getText().toString());
+                assertEquals("通勤平板", ((EditText) field(editor, "label")).getText().toString());
+                assertEquals("avatar-6", field(editor, "avatar"));
+                assertEquals(1, writes.get());
+                assertTrue(action(root(activity), "保存修改").performClick());
+                // 模拟点击保存后立即返回，成功回执仍应更新同一账号的个人页。
+                invoke(activity, "navigateBack");
+                assertEquals("home", field(activity, "page"));
+                releaseSave.countDown();
+            });
+            await(scenario, "保存完成后个人页仍显示旧设备名", p -> "通勤平板".equals(p.profileDetail()));
+            scenario.onActivity(activity -> {
+                assertNotNull(find(root(activity), "通勤平板"));
+                assertNotNull(find(root(activity), "新昵称"));
+                assertEquals(2, writes.get());
+            });
+        } finally { releaseSave.countDown(); }
+    }
+
+    @Test public void tappingDuringDirectoryRefreshRechecksTargetBeforeResolution() {
+        String preset = NativeSession.publicServerPreset();
+        assumeTrue(DeviceCode.hasPreset(preset));
+        var reads = new AtomicInteger();
+        var resolved = new AtomicInteger();
+        String device = "12345678-1234-1234-1234-123456789abc";
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(AccountPageTest::enter);
+            scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+                if (url.endsWith("/poll")) return accepted(300);
+                return testProfile();
+            }));
+            await(scenario, "等待设备列表", p -> field(p, "computers") != null);
+            scenario.onActivity(activity -> {
+                int split = preset.indexOf(':');
+                assign(activity, "host", preset.substring(0, split));
+                assign(activity, "port", Integer.parseInt(preset.substring(split + 1)));
+                assign(activity, "localIdentity", "123456789");
+                var account = page(activity);
+                assign(account, "api", new MobileAccountClient("https://example.test", (url, body, token) -> {
+                    assertEquals(ISSUED, token);
+                    if (url.endsWith("/computers/resolve")) {
+                        assertEquals(device, body.getString("id"));
+                        resolved.incrementAndGet();
+                        return new org.json.JSONObject().put("peer", "123456789");
+                    }
+                    assertTrue(url.endsWith("/computers"));
+                    int number = reads.incrementAndGet();
+                    var row = new org.json.JSONObject().put("id", device).put("label", number < 2 ? "书房" : "已改名")
+                            .put("platform", "windows").put("state", "online").put("self", false)
+                            .put("validUntil", 60000).put("reportedAt", 10000);
+                    return new org.json.JSONObject().put("serverTime", 10000)
+                            .put("computers", new org.json.JSONArray().put(row));
+                }));
+                assign(account, "computers", java.util.Collections.singletonList(
+                        new MobileAccountClient.Computer(device, "书房", "windows", "online", 15000L, 0L)));
+                assign(account, "directoryReadAt", SystemClock.elapsedRealtime());
+                invoke(account, "render");
+                invoke(account, "refreshComputers");
+                assertTrue(action(root(activity), "连接").performClick());
+            });
+            await(scenario, "刷新过程中点击连接被丢弃", p -> resolved.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                assertNull(field(activity, "passwordDialog"));
+                assertEquals("account", field(activity, "page"));
+                invoke(page(activity), "refreshComputers");
+                assertTrue(action(root(activity), "连接").performClick());
+            });
+            await(scenario, "新列表未生效", p -> reads.get() == 2 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                assertNotNull(find(root(activity), "已改名"));
+                assertEquals(1, resolved.get());
+                assertNull(field(activity, "passwordDialog"));
+                assign(activity, "host", "");
+                assign(activity, "localIdentity", "");
             });
         }
     }
@@ -296,7 +1280,11 @@ public class AccountPageTest {
                 assign(page, "directoryReadAt", SystemClock.elapsedRealtime() - 16000L);
                 invoke(page, "render");
                 assertNull(find(root(activity), L10n.tr("连接")));
-                assertTrue(action(root(activity), "退出登录").performClick());
+                confirmSignOut(activity);
+            });
+            await(scenario, "未清除目录", p -> !p.hasProfile());
+            scenario.onActivity(activity -> {
+                var page = page(activity);
                 assertNull(field(page, "computers"));
                 assertNull(find(root(activity), "测试电脑"));
                 assertNotNull(field(page, "mailAddress"));
@@ -409,7 +1397,7 @@ public class AccountPageTest {
                 assertNull(field(page, "challenge"));
                 assertNull(field(page, "token"));
                 assertNotNull(field(page, "mailAddress"));
-                assertNull(field(page, "address"));
+                assertNull(find(root(activity), L10n.tr("账号服务地址")));
                 invoke(page, "tick");
             });
             assertEquals(1, polls.get());
@@ -447,7 +1435,7 @@ public class AccountPageTest {
                 assertNull(field(page, "profile"));
                 assertNull(field(page, "challenge"));
                 assertNotNull(field(page, "mailAddress"));
-                assertNull(field(page, "address"));
+                assertNull(find(root(activity), L10n.tr("账号服务地址")));
                 invoke(page, "tick");
             });
             assertEquals(2, calls.get());
@@ -607,7 +1595,10 @@ public class AccountPageTest {
                 assertNull(find(root(activity), "书房平板"));
                 assertNotNull(find(root(activity), "书房平板 🌟"));
                 assertTrue(account.getAll().isEmpty());
-                assertTrue(action(root(activity), "退出登录").performClick());
+                confirmSignOut(activity);
+            });
+            await(scenario, "未清除设备信息", p -> !p.hasProfile());
+            scenario.onActivity(activity -> {
                 assertNull(find(root(activity), "书房平板 🌟"));
                 assertNull(field(page(activity), "profile"));
             });
@@ -674,7 +1665,7 @@ public class AccountPageTest {
                 page.show();
                 invoke(page, "tick");
                 assertNotNull(field(page, "mailAddress"));
-                assertNull(field(page, "address"));
+                assertNull(find(root(activity), L10n.tr("账号服务地址")));
                 assertNull(find(root(activity), "一川"));
             });
             assertEquals(2, calls.get());
@@ -791,17 +1782,15 @@ public class AccountPageTest {
         }
     }
 
-    @Test public void optionalDeviceNameIsLocalUntilTheAddressAndNameAreValid() {
+    @Test public void optionalDeviceNameIsValidatedBeforeNetworkConsent() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(AccountPageTest::enter);
             scenario.onActivity(activity -> {
                 AccountPage page = page(activity);
-                EditText address = (EditText) field(page, "address");
                 EditText name = (EditText) field(page, "deviceName");
                 assertFalse(name.isSaveEnabled());
                 assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO, name.getImportantForAutofill());
                 assertEquals(EditorInfo.IME_ACTION_GO, name.getImeOptions() & EditorInfo.IME_MASK_ACTION);
-                address.setText("https://example.test");
                 for (String invalid : new String[]{"　", "别\u202e名", "abcdefghijklmnopqrstuvwxyz"}) {
                     name.setText(invalid);
                     name.onEditorAction(EditorInfo.IME_ACTION_GO);
@@ -810,9 +1799,6 @@ public class AccountPageTest {
                     assertFalse(activity.hasNetworkConsent());
                     assertTrue(account.getAll().isEmpty());
                 }
-                name.setText("测试名称");
-                address.append("1");
-                assertEquals("", name.getText().toString());
                 name.setText("临时名称");
                 invoke(activity, "navigateBack");
                 assertNull(field(page, "deviceName"));
@@ -826,15 +1812,10 @@ public class AccountPageTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(AccountPageTest::enter);
             scenario.onActivity(activity -> {
-                EditText input = (EditText) field(page(activity), "address");
-                assertFalse(input.isSaveEnabled());
-                assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO, input.getImportantForAutofill());
-                assertEquals(EditorInfo.IME_ACTION_GO, input.getImeOptions() & EditorInfo.IME_MASK_ACTION);
-                input.setText("http://example.test");
-                input.onEditorAction(EditorInfo.IME_ACTION_GO);
-                assertNotNull(((EditText) field(page(activity), "address")).getError());
+                assertThrows(IllegalArgumentException.class, () -> new MobileAccountClient("http://example.test"));
+                assertNull(find(root(activity), L10n.tr("账号服务地址")));
                 assertNull(field(page(activity), "api"));
-                start(activity, "https://127.0.0.1:1");
+                assertTrue(action(root(activity), "获取设备码").performClick());
                 Dialog dialog = (Dialog) field(activity, "privacyDialog");
                 assertNotNull(dialog);
                 action(dialog.getWindow().getDecorView(), "暂不同意").performClick();
@@ -900,6 +1881,12 @@ public class AccountPageTest {
             assertTrue(status.getHeight() >= Math.round(48 * activity.getResources().getDisplayMetrics().density));
             assertTrue(command(root(activity), "连接").getHeight() >= Math.round(
                     48 * activity.getResources().getDisplayMetrics().density));
+            var homeEntry = (EditText) field(activity, "remote");
+            if (L10n.tr("设备码").equals("设备码") && activity.getResources().getConfiguration().fontScale <= 1.15f
+                    && activity.getResources().getConfiguration().screenWidthDp >= 320) {
+                int width = homeEntry.getWidth() - homeEntry.getCompoundPaddingLeft() - homeEntry.getCompoundPaddingRight();
+                assertTrue("设备码提示应完整显示", android.text.Layout.getDesiredWidth(homeEntry.getHint(), homeEntry.getPaint()) <= width);
+            }
             TextView title = action(root(activity), "我的设备");
             assertNotNull(title.getLayout());
             if (L10n.tr("我的设备").equals("我的设备")
@@ -933,12 +1920,26 @@ public class AccountPageTest {
         });
         capture("login");
         scenario.onActivity(activity -> {
+            assertTrue(action(root(activity), "验证码注册").performClick());
+            assertTrue(action(root(activity), "验证码登录").isSelected());
+            assertTrue(action(root(activity), "登录 / 注册").isClickable());
+            assertFalse(activity.hasNetworkConsent());
+        });
+        capture("otp");
+        scenario.onActivity(activity -> {
+            assertTrue(action(root(activity), "设备码登录").performClick());
+            assertTrue(action(root(activity), "获取设备码").isClickable());
+            assertFalse(activity.hasNetworkConsent());
+        });
+        capture("device-login");
+        scenario.onActivity(activity -> {
             invoke(activity, "navigateBack");
             assertTrue(command(root(activity), "仅观看").isSelected());
             assertEquals("123 456 789", ((EditText) field(activity, "remote")).getText().toString());
             invoke(activity, "settings");
         });
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+        capture("settings");
         scenario.onActivity(activity -> {
             View item = (View) action(root(activity), "账号中心").getParent();
             assertTrue(item.isClickable());
@@ -948,7 +1949,7 @@ public class AccountPageTest {
             assertEquals("account", field(activity, "page"));
             assertFalse(settings.getBoolean("networkConsent", true));
             assertNotNull(field(page(activity), "mailAddress"));
-            assertNull(field(page(activity), "address"));
+            assertNull(find(root(activity), L10n.tr("账号服务地址")));
         });
     }
 
@@ -1021,13 +2022,13 @@ public class AccountPageTest {
                 float density = activity.getResources().getDisplayMetrics().density;
                 int touch = Math.round(48 * density);
                 View screen = root(activity);
-                for (String key : new String[]{"address","deviceName"}) {
+                for (String key : new String[]{"deviceName"}) {
                     EditText input = (EditText) field(page(activity), key);
                     assertTrue(input.getHeight() >= touch);
                     assertFalse(input.getContentDescription().toString().isEmpty());
                     assertTrue(input.getBackground().isStateful());
                 }
-                for (String label : new String[]{"检查服务","获取设备码","打开账号中心"}) {
+                for (String label : new String[]{"获取设备码", "密码登录", "验证码登录", "设备码登录"}) {
                     TextView item = action(screen, label);
                     assertTrue(label, item.getHeight() >= touch);
                     assertTrue(label, item.getWidth() >= touch);
@@ -1061,14 +2062,14 @@ public class AccountPageTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             openFromLocalHome(scenario);
             capture("intro");
+            scenario.onActivity(activity -> action(root(activity), "验证码登录").performClick());
+            // 沿用联测输出文件名，换成登录方式切换后的空白验证码表单。
+            capture("checked");
             scenario.onActivity(activity -> {
                 showAdvanced(activity);
-                EditText address = (EditText) field(page(activity), "address");
-                address.setText(origin);
-                ((EditText) field(page(activity), "deviceName")).setText("客厅平板");
-                assertTrue(action(root(activity), "检查服务").performClick());
+                start(activity, origin);
                 assertFalse(activity.hasNetworkConsent());
-                assertNull(field(page(activity), "api"));
+                assertNull(field(page(activity), "challenge"));
                 assertTrue(account.getAll().isEmpty());
             });
             scenario.onActivity(activity -> {
@@ -1077,28 +2078,6 @@ public class AccountPageTest {
                 View decor = dialog.getWindow().getDecorView();
                 action(decor, "我已阅读并同意《隐私政策》").performClick();
                 action(decor, "同意并继续").performClick();
-            });
-            await(scenario, "同意后未能读取登录方式", p -> field(p, "checked") != null);
-            scenario.onActivity(activity -> {
-                assertEquals(MobileAccountClient.LoginMethods.EMAIL, field(page(activity), "checked"));
-                assertEquals("客厅平板", ((EditText) field(page(activity), "deviceName")).getText().toString());
-                assertNull(field(page(activity), "challenge"));
-                assertNull(field(page(activity), "token"));
-                assertTrue(account.getAll().isEmpty());
-                TextView methods = action(root(activity), "支持邮箱登录");
-                assertEquals(View.VISIBLE, methods.getVisibility());
-                assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, methods.getAccessibilityLiveRegion());
-            });
-            capture("checked");
-            scenario.onActivity(activity -> {
-                TextView methods = action(root(activity), "支持邮箱登录");
-                EditText address = (EditText) field(page(activity), "address");
-                address.append("1");
-                assertNull(field(page(activity), "checked"));
-                assertEquals(View.GONE, methods.getVisibility());
-                assertEquals("", ((EditText) field(page(activity), "deviceName")).getText().toString());
-                assertTrue(account.getAll().isEmpty());
-                start(activity, origin);
             });
             await(scenario, "点击同意后未获得设备码", p -> field(p, "challenge") != null);
             scenario.onActivity(activity -> {
@@ -1169,10 +2148,10 @@ public class AccountPageTest {
                 assertNull(field(page(activity), "api"));
                 assertNull(field(page(activity), "token"));
                 assertNull(field(page(activity), "challenge"));
-                assertNull(field(page(activity), "address"));
+                assertNull(find(root(activity), L10n.tr("账号服务地址")));
                 assertEquals("", ((EditText) field(page(activity), "mailAddress")).getText().toString());
                 showAdvanced(activity);
-                assertEquals(MobileAccountClient.OFFICIAL, ((EditText) field(page(activity), "address")).getText().toString());
+                assertNull(find(root(activity), L10n.tr("账号服务地址")));
             });
         } finally {
             HttpsURLConnection.setDefaultSSLSocketFactory(original);

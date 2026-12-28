@@ -135,6 +135,7 @@ class ConfigCenter {
   int SetStreamWindowSize(const std::string& device, StreamWindowSize size);
   int SetPortableServicePromptSuppressed(bool suppressed);
   int SetLastPresentedRelease(const std::string& version);
+  static bool ValidFileTransferSavePath(std::string_view path);
   int SetFileTransferSavePath(const std::string& path);
 
   // read config

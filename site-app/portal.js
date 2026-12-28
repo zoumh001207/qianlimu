@@ -7,6 +7,7 @@ const events = {
   change_email:'更换登录邮箱', verify_email:'重新验证邮箱', verify_wechat:'重新验证微信', account_export:'下载账号资料',
   registered: '注册千里目账号', login_email: '邮箱验证码登录', login_wechat: '微信授权登录',
   login_device: '客户端登录', logout: '退出登录', revoke: '撤销登录会话', nickname: '修改昵称',
+  avatar: '更换头像', change_password: '更新账号密码', login_password: '账号密码登录',
   cancel_approval:'撤销待领取的授权', approved: '确认设备登录', rename_device: '修改设备名称', remove_device: '移除设备',
   join_computer:'加入我的电脑', rename_computer:'修改电脑名称', leave_computer:'从我的电脑移除',
   bind_wechat: '绑定微信', bind_email: '绑定邮箱', unlink_wechat: '解除微信绑定', unlink_email: '解除邮箱绑定'
@@ -186,7 +187,30 @@ function openModal(title) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
-const loginFields = ['email','code','agreed'];
+const loginFields = ['email','code','login-password','agreed'];
+function loginMode(password, reset = false) {
+  if (!reset && (signingIn || $('send-code').hasAttribute('aria-busy'))) return;
+  $('mode-password').setAttribute('aria-pressed', String(password));
+  $('mode-code').setAttribute('aria-pressed', String(!password));
+  $('verification-fields').hidden = password;
+  $('password-fields').hidden = !password;
+  $('password-input').classList.toggle('field', password);
+  $('code').disabled = password || !state.config.email;
+  $('login-password').disabled = !password;
+  $('email').autocomplete = password ? 'username' : 'email';
+  for (const id of ['code','login-password']) {
+    $(id).value = '';
+    $(id).setCustomValidity('');
+    fieldFeedback($(id));
+  }
+  setDeliveryHelp(false);
+  const c = state.config;
+  $('intro').textContent = password ? '使用已绑定的邮箱和千里目账号密码登录。' :
+    c.email && c.wechat ? '首次登录会自动注册。已有账号请用原方式登录，再到「账号安全」绑定另一种方式。' :
+    c.email ? '首次使用的邮箱验证通过后将自动注册。' :
+    (c.wechat ? '首次使用微信授权后，将自动创建千里目账号。' : '账号服务暂未开放注册和登录。');
+  syncMailButtons();
+}
 function fieldFeedback(input, text='') {
   const feedback = $(input.id + '-error');
   if (!feedback) return;
@@ -224,6 +248,7 @@ function wireLoginForm() {
     const hint = input.validity.customError ? input.validationMessage :
       input.id === 'email' ? (state.config?.testMailbox ? '请输入完整的测试邮箱地址。' :
         state.config?.qqOnly ? '请填写 QQ 号或以 @qq.com 结尾的邮箱。' : '请输入完整的邮箱地址或 QQ 号。') :
+      input.id === 'login-password' ? '请输入千里目账号密码。' :
       input.id === 'code' ? '请输入邮件中的 6 位数字验证码。' : '请先阅读并同意用户协议和隐私政策。';
     fieldFeedback(input, hint);
     if (!focusScheduled) {
@@ -237,7 +262,11 @@ function wireLoginForm() {
   for (const id of loginFields) {
     $(id).addEventListener('input',() => {
       fieldFeedback($(id));
-      if (id === 'email') fieldFeedback($('code'));
+      if (id === 'email') {
+        fieldFeedback($('code'));
+        fieldFeedback($('login-password'));
+        $('login-password').value = '';
+      }
     });
   }
   form.addEventListener('reset',() => {
@@ -248,8 +277,12 @@ function wireLoginForm() {
     setDeliveryHelp(false);
   });
   $('delivery-help').onclick = () => setDeliveryHelp($('delivery-tips').hidden);
+  $('mode-code').onclick = () => { if ($('code').disabled) loginMode(false); };
+  $('mode-password').onclick = () => { if ($('login-password').disabled) loginMode(true); };
+  $('forgot-password').onclick = recoverPassword;
   $('login-only').onclick = () => {
     returnToAdmin = state.loginForDevice = false;
+    $('login-methods').hidden = !state.config.password;
     history.replaceState(null,'',location.pathname);
     showLoginIntent();
     (state.config?.email ? $('email') : $('wx-go')).focus();
@@ -259,7 +292,8 @@ function wireLoginForm() {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
     if (!$('email').reportValidity()) return;
-    ($('send-code').disabled || $('code').value ? $('code') : $('send-code')).focus();
+    if (!$('login-password').disabled) $('login-password').focus();
+    else ($('send-code').disabled || $('code').value ? $('code') : $('send-code')).focus();
   });
 }
 function errorText(err) {
@@ -277,14 +311,15 @@ function errorText(err) {
   else {
     if (!state.me && !$('login').hidden && state.config?.email) {
       const field = ['invalid_email','test_only','qq_only'].includes(err.message) ? $('email') :
+        !$('login-password').disabled ? $('login-password') :
         ['invalid_code','mail_failed','slow_down'].includes(err.message) ? $('code') : null;
       if (field && err.message !== 'slow_down' && err.message !== 'mail_failed') {
         fieldFeedback(field, text);
         field.focus();
         if (field === $('code')) field.select();
       } else if (field) {
-        $('code-error').textContent = text;
-        $('code-error').hidden = false;
+        $(field.id + '-error').textContent = text;
+        $(field.id + '-error').hidden = false;
       }
     }
     message(text);
@@ -333,6 +368,23 @@ async function request(path, body, valid = () => true) {
     }
     // 更旧的响应不能触发退出、恢复旧表单或覆盖新账号。先校验页面，再读响应内容。
     if (revision !== authRevision || !valid()) throw superseded;
+    if (path.startsWith('password/recovery/') && [404,405].includes(r.status)) {
+      const error = new Error('recovery_unavailable');
+      error.status = r.status;
+      error.publicMessage = recoveryUnavailable;
+      throw error;
+    }
+    if (path.startsWith('password/recovery/') && r.status === 429) {
+      // 代理可能只返回重试响应头，或改写限流页。只接受有界的正整数秒数。
+      let body;
+      try { body = JSON.parse(content); } catch { /* 缺少正文时沿用响应头。 */ }
+      const duration = n => Number.isSafeInteger(n) && n > 0 && n <= 3600 ? n : 0;
+      const error = new Error('slow_down');
+      error.status = 429;
+      error.publicMessage = '操作过于频繁，请稍后再试。';
+      error.retry = Math.max(duration(body?.retryAfter),duration(Number(r.headers.get('Retry-After')))) || 60;
+      throw error;
+    }
     const data = content ? JSON.parse(content) : {};
     if (!r.ok) {
       const error = new Error(data.error || 'failed');
@@ -417,6 +469,8 @@ function confirmAction(title, prompt, label, callback, danger=false) {
 }
 const identityChecks = new Map([
   ['email/login','没有收到完整的登录结果。请恢复网络后重新加载，核对是否已经登录。'],
+  ['password/login','没有收到完整的登录结果。请恢复网络后重新加载，核对是否已经登录。'],
+  ['password/change','没有收到完整的改密结果。请先核对登录状态，也可用邮箱验证码重置密码。'],
   ['email/verify-session','没有收到完整的验证结果。请恢复网络后重新加载，核对当前身份和验证时间。'],
   ['email/change','没有收到完整的换绑结果。请恢复网络后重新加载，在“账号安全”核对邮箱。'],
   ['email/bind','没有收到完整的绑定结果。请恢复网络后重新加载，核对绑定邮箱。'],
@@ -548,6 +602,7 @@ function mailTime(seconds) {
 }
 function wireCode(el, email, code, purpose) {
   const original = purpose === 'change_old';
+  const recovery = purpose === 'recovery';
   const linked = !email || original;
   if (email && !original) wireMailbox(email);
   numericCode(code);
@@ -561,7 +616,7 @@ function wireCode(el, email, code, purpose) {
   code.setAttribute('aria-describedby',[code.getAttribute('aria-describedby'),info.id].filter(Boolean).join(' '));
   code.parentElement.after(info);
   el.dataset.mailAction = purpose;
-  let timer, receipt;
+  let timer, receipt, challenge, requestedEmail;
   let codeVersion = 0, addressVersion = 0, uncertainDelivery = false;
   code.addEventListener('input',() => codeVersion++);
   const sync = () => {
@@ -582,11 +637,12 @@ function wireCode(el, email, code, purpose) {
     // 只提示本表单刚申请的验证码。允许输入用户在别处取得的新码，最终由服务端判断。
     const lifetime = receipt ? Math.ceil(receipt()/1000) : 0;
     const expired = !!receipt && lifetime <= 0;
-    const hint = uncertainDelivery ?
+    const hint = uncertainDelivery && recovery ?
+      '没有收到完整的找回凭证，请稍后重新获取验证码。' : uncertainDelivery ?
       '发送结果待确认。若已收到本次验证码，可以直接填写。未收到时请稍后重新获取。' :
       receipt ? (expired ? '上次获取的验证码已到期，请重新获取。' :
       '本次验证码约 ' + mailTime(lifetime) + ' 后到期') :
-      (remaining && linked ? '同一邮箱共用发送间隔，请稍后获取本次操作的验证码。' : '');
+      (remaining && (linked || recovery) ? '同一邮箱共用发送间隔，请稍后获取本次操作的验证码。' : '');
     info.classList.toggle('expired',expired);
     if (hint !== info.textContent) info.textContent = hint;
     info.hidden = !hint;
@@ -597,6 +653,7 @@ function wireCode(el, email, code, purpose) {
     addressVersion++;
     uncertainDelivery = false;
     receipt = null;
+    challenge = requestedEmail = null;
     code.value = '';
     code.setCustomValidity('');
     if (purpose === 'login') $('agreed').checked = false;
@@ -628,9 +685,13 @@ function wireCode(el, email, code, purpose) {
     };
     let result;
     try {
-      result = await request('email/request', {email:email?.value.trim(),purpose});
+      result = recovery ? await request('password/recovery/request', {email:recipient}) :
+        purpose === 'password' ? await request('password/request', {}) :
+        await request('email/request', {email:email?.value.trim(),purpose});
       if (!Number.isSafeInteger(result?.expiresIn) || result.expiresIn < 1 || result.expiresIn > 300 ||
-          !Number.isSafeInteger(result.retryAfter) || result.retryAfter < 0 || result.retryAfter > 3600)
+          !Number.isSafeInteger(result.retryAfter) || result.retryAfter < 0 || result.retryAfter > 3600 ||
+          (recovery && (result.expiresIn !== 300 || result.retryAfter < 1 ||
+            typeof result.challenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(result.challenge))))
         throw new Error('incomplete_mail_receipt');
     } catch (e) {
       if (e === superseded) throw e;
@@ -638,12 +699,14 @@ function wireCode(el, email, code, purpose) {
       const uncertain = e.message !== 'mail_failed' && (!e.status || e.status >= 500);
       if ((e.message === 'mail_failed' || uncertain) && visible()) {
         receipt = null;
+        challenge = requestedEmail = null;
         uncertainDelivery = uncertain;
         clearPreviousCode();
       }
       syncMailButtons();
       if (!visible() && e.status !== 401 && e.message !== 'session_changed') return;
       if (uncertain) {
+        if (recovery) return;
         const text = state.config.testMailbox ?
           '未收到完整的发送结果，请先查看测试信箱。' : '未收到完整的发送结果，请先查收邮件。';
         if (dialog.open) dialogNote(text);
@@ -658,6 +721,10 @@ function wireCode(el, email, code, purpose) {
     clearPreviousCode();
     uncertainDelivery = false;
     receipt = countdown(result.expiresIn * 1000,0,start,300000);
+    if (recovery) {
+      challenge = result.challenge;
+      requestedEmail = recipient;
+    }
     sync();
     if (purpose === 'login') {
       fieldFeedback(code);
@@ -672,6 +739,8 @@ function wireCode(el, email, code, purpose) {
     else message(note);
     code.focus();
   }));
+  // 找回凭证仅由当前表单持有，不进入网址、页面属性和浏览器存储。
+  if (recovery) return () => requestedEmail === target() && receipt?.() > 0 ? challenge : null;
 }
 
 function showLogin() {
@@ -722,6 +791,7 @@ function showLogin() {
   $('sessions').replaceChildren();
   clearEvents();
   $('identities').replaceChildren();
+  $('credential-settings').replaceChildren();
   $('nickname').textContent = $('avatar').textContent = $('user-no').textContent = '';
   document.title = '登录千里目 · 账号中心';
   const c = state.config;
@@ -750,10 +820,8 @@ function showLogin() {
   $('wx-go').disabled = !c.wechat;
   for (const id of ['email','code','login-go']) $(id).disabled = !c.email;
   if (!$('send-code').dataset.cooldown) $('send-code').disabled = !c.email;
-  $('intro').textContent = c.email && c.wechat ?
-    '首次登录会自动注册。已有账号请用原方式登录，再到「账号安全」绑定另一种方式。' :
-    c.email ? '首次使用的邮箱验证通过后将自动注册。' :
-    (c.wechat ? '首次使用微信授权后，将自动创建千里目账号。' : '账号服务暂未开放注册和登录。');
+  $('login-methods').hidden = returnToAdmin || !c.password;
+  loginMode(false, true);
   if (c.email && window.innerWidth > 740) $('email').focus({preventScroll:true});
 }
 
@@ -802,7 +870,8 @@ async function updateProfile(path,data,describe) {
       '操作已完成，当前仍显示旧资料。请恢复网络后刷新' : '暂时无法确认操作结果，请恢复网络后刷新核对');
     return;
   }
-  if (outcome === 'changed') finish('名称或登录状态已变化，本次未修改。请核对最新资料');
+  if (outcome === 'changed') finish(path === 'me/avatar' ?
+    '头像已在其他地方更新，本次未修改。请核对最新头像' : '名称或登录状态已变化，本次未修改。请核对最新资料');
   else if (browser === currentSession(state.me)) finish(describe(state.me,outcome));
 }
 function saveName(device,name,previous) {
@@ -824,6 +893,139 @@ function removeDevice(device,expectedSessionId) {
     return outcome === 'ok' ? '设备已移除' : '已核对，原设备已不在列表中';
   });
 }
+// 与桌面和移动端共用头像编号。只在画布中绘制本地预设或本人资料里的缩略图。
+const avatarPresets = [
+  ['山峰','#e1ebff','#3066d5','M6 34L18 14L26 26L31 19L42 34ZM31 10A4 4 0 1 0 31 18A4 4 0 1 0 31 10'],
+  ['松树','#d7f4e4','#168854','M24 7L14 20H18L10 30H21V39H27V30H38L30 20H34Z'],
+  ['太阳','#ffedcc','#ee8b13','M24 14A10 10 0 1 0 24 34A10 10 0 1 0 24 14M22 6H26V12H22ZM22 36H26V42H22ZM6 22H12V26H6ZM36 22H42V26H36ZM10 13L13 10L17 14L14 17ZM31 34L34 31L38 35L35 38ZM10 35L14 31L17 34L13 38ZM31 14L35 10L38 13L34 17Z'],
+  ['月亮','#ede5ff','#794bca','M25 8A16 16 0 1 0 40 29A14 14 0 0 1 25 8M33 10L35 15L40 17L35 19L33 24L31 19L26 17L31 15Z'],
+  ['海浪','#d7f4f7','#018299','M7 22Q15 13 24 19T41 16V22Q33 30 24 24T7 28ZM7 31Q15 22 24 28T41 25V31Q33 39 24 33T7 37Z'],
+  ['花朵','#ffe2ec','#ce4778','M24 15C13 0 2 15 15 24C0 35 15 46 24 33C35 46 46 33 33 24C46 13 33 2 24 15M24 20A4 4 0 1 0 24 28A4 4 0 1 0 24 20']
+];
+
+function squareCanvas() {
+  const canvas = tag('canvas');
+  canvas.width = canvas.height = 96;
+  return canvas;
+}
+async function showAvatar(container, value, fallback) {
+  container.textContent = fallback;
+  if (!value || typeof value !== 'string' || value.length > 16000) return;
+  const canvas = squareCanvas();
+  const context = canvas.getContext('2d');
+  if (/^avatar-[1-6]$/.test(value)) {
+    const [,base,ink,path] = avatarPresets[Number(value.at(-1))-1];
+    context.scale(2,2);
+    context.fillStyle = base;
+    context.fillRect(0,0,48,48);
+    context.fillStyle = ink;
+    context.fill(new Path2D(path),'evenodd');
+    container.replaceChildren(canvas);
+    return;
+  }
+  // 先替换为当前画布，迟到的解码结果只能写入旧画布，不覆盖其他账号的头像。
+  container.replaceChildren(canvas);
+  try {
+    const bytes = Uint8Array.from(atob(value),char => char.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes],{type:'image/jpeg'}));
+    context.drawImage(image,0,0,96,96);
+    image.close();
+  } catch {
+    if (canvas.parentNode === container) container.textContent = fallback;
+  }
+}
+
+function editAvatar() {
+  const me = state.me;
+  if (!me || hideExpiredSession()) return;
+  openModal('更换头像');
+  let selected = me.avatar;
+  let revision = 0;
+  const {form,actions} = actionForm('保存头像',async () => {
+    if (selected === me.avatar) return dialog.close();
+    // 只在服务端提供版本时回传打开弹窗时的值。中途刷新不能把旧草稿变成新版本的改动。
+    const data = {avatar:selected};
+    if (me.avatarRevision) data.expectedAvatarRevision = me.avatarRevision;
+    await updateProfile('me/avatar',data,(latest,outcome) => {
+      if (outcome === 'missing') return '当前账号服务暂不支持更新头像';
+      if (outcome !== 'ok') return '未收到完整的保存结果，请核对当前头像';
+      // 上传的照片会重新压缩，不能按原始字节比对。
+      if (selected.startsWith('/9j/') ? !latest.avatar?.startsWith('/9j/') : latest.avatar !== selected)
+        return '当前头像与提交的内容不同，请核对后再修改';
+      return '头像已更新';
+    });
+  });
+  const submit = actions.querySelector('button[type=submit]');
+  const preview = tag('div',undefined,'avatar');
+  preview.id = 'avatar-preview';
+  const choices = tag('div',undefined,'avatar-choices');
+  const select = value => {
+    if (submit.hasAttribute('aria-busy')) return;
+    revision++;
+    selected = value;
+    submit.disabled = selected === me.avatar;
+    dialogNote('');
+    showAvatar(preview, value, [...me.nickname][0]);
+    [...choices.children].forEach((el,i) => el.setAttribute('aria-pressed',String(value === 'avatar-'+(i+1))));
+  };
+  avatarPresets.forEach(([name],i) => {
+    const value = 'avatar-'+(i+1);
+    const choice = button('', '', () => select(value));
+    choice.setAttribute('aria-label',name);
+    showAvatar(choice,value,name);
+    choices.append(choice);
+  });
+  const file = tag('input');
+  Object.assign(file,{type:'file',accept:'image/jpeg,image/png',hidden:true});
+  file.onchange = async () => {
+    const source = file.files[0];
+    file.value = '';
+    if (!source || submit.hasAttribute('aria-busy')) return;
+    const current = ++revision;
+    // 处理期间不能保存先前的选择。改选预设时立即解除等待，迟到的解码结果只能丢弃。
+    submit.disabled = true;
+    if (source.size > 12 * 1024 * 1024 || !['image/jpeg','image/png'].includes(source.type)) {
+      submit.disabled = selected === me.avatar;
+      dialogNote('请选择不超过 12 MB 的 JPG 或 PNG 文件。');
+      return;
+    }
+    dialogNote('正在处理图片…');
+    try {
+      const image = await createImageBitmap(source);
+      if (!form.isConnected || current !== revision) {
+        image.close();
+        return;
+      }
+      const size = Math.min(image.width,image.height);
+      const canvas = squareCanvas();
+      const context = canvas.getContext('2d');
+      context.fillStyle = 'white';
+      context.fillRect(0,0,96,96);
+      context.drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,0,0,96,96);
+      image.close();
+      for (const quality of [0.85,0.7,0.5]) {
+        const thumbnail = canvas.toDataURL('image/jpeg',quality).split(',')[1];
+        if (thumbnail?.startsWith('/9j/') && thumbnail.length <= 16000) {
+          select(thumbnail);
+          return;
+        }
+      }
+      dialogNote('无法将图片缩小到允许的大小，请重新选择。');
+    } catch {
+      if (form.isConnected && current === revision) dialogNote('无法读取这张图片，请重新选择。');
+    } finally {
+      if (form.isConnected && current === revision) submit.disabled = selected === me.avatar;
+    }
+  };
+  const tools = tag('div',undefined,'avatar-files');
+  tools.append(file,button('选择图片','link',() => {
+    if (!submit.hasAttribute('aria-busy')) file.click();
+  }),button('恢复默认','link',() => select('')));
+  form.append(preview,choices,tools,tag('p','图片会居中裁成正方形，仅上传缩小后的头像。','dialog-tip'),actions);
+  select(selected);
+  choices.firstElementChild.focus();
+}
+
 function rename(device,computer = false) {
   openModal(computer ? '修改电脑名称' : device ? '修改设备名称' : '修改昵称');
   const before = device ? device.label : state.me.nickname;
@@ -1243,6 +1445,16 @@ function renderSecurity(me) {
     }
     $('identities').append(row);
   }
+  const security = $('credential-settings');
+  security.hidden = !me.canVerifyEmail || typeof me.passwordSet !== 'boolean';
+  security.replaceChildren();
+  if (!security.hidden) {
+    const row = record('key','账号密码',me.passwordSet ? '已设置，可用邮箱和密码登录' : '设置后可用邮箱和密码登录','h2');
+    const edit = button(me.passwordSet ? '修改密码' : '设置密码','link',() => editPassword(!me.passwordSet));
+    edit.id = 'edit-password';
+    row.append(edit);
+    security.append(row);
+  }
   $('verification-status').hidden = !me.canVerifyEmail && !me.canVerifyWechat;
   $('sessions').replaceChildren();
   $('revoke-others').hidden = me.sessions.length <= 1 && !me.approvals.length;
@@ -1250,7 +1462,7 @@ function renderSecurity(me) {
   for (const s of sorted) {
     const device = me.devices.find(d => d.id === s.deviceId);
     const title = device ? devices[device.platform] + ' · ' + device.label :
-      '浏览器 · ' + (s.method === 'wechat' ? '微信登录' : '邮箱登录');
+      '浏览器 · ' + (s.method === 'wechat' ? '微信登录' : s.method === 'password' ? '密码登录' : '邮箱登录');
     const row = record(device ? deviceGlyph(device.platform) : 'window',title);
     if (s.pendingReceipt) row.querySelector('.record-title').append(tag('span','待客户端确认','session-state waiting'));
     const times = tag('p',undefined,'session-times');
@@ -1422,7 +1634,7 @@ function validProfile(me) {
   const entries = (items,valid) => Array.isArray(items) && items.every(item => item && name(item.id) && valid(item))
     && new Set(items.map(item => item.id)).size === items.length;
   const platform = row => name(row.label) && Object.hasOwn(devices,row.platform);
-  const browser = method => method === 'email' || method === 'wechat';
+  const browser = method => method === 'email' || method === 'wechat' || method === 'password';
   if (!me || !name(me.userId) || !name(me.nickname) || !browser(me.loginMethod) ||
       ![me.serverTime,me.createdAt,me.expiresAt,me.freshUntil].every(time) ||
       !Number.isSafeInteger(me.maxDevices) || me.maxDevices < 1 ||
@@ -1457,6 +1669,7 @@ async function refresh(reauthenticated = false) {
       $('profile-warning').hidden = false;
       renderComputers(state.me);
       scheduleComputerRefresh(30000);
+      scheduleApprovals(12000);
     }
     throw e;
   }
@@ -1484,7 +1697,9 @@ async function refresh(reauthenticated = false) {
   // 两字中文名整体显示，避免“一”等单字看起来像操作符号。
   const shortName = /^\p{Script=Han}{2}$/u.test(me.nickname);
   $('avatar').classList.toggle('short-name', shortName);
-  $('avatar').textContent = shortName ? me.nickname : [...me.nickname][0];
+  const fallback = shortName ? me.nickname : [...me.nickname][0];
+  $('edit-avatar').disabled = typeof me.avatar !== 'string';
+  showAvatar($('avatar'), me.avatar, fallback);
   $('user-no').textContent = 'ID  ' + me.userId;
   $('profile-warning').hidden = true;
   const stamp = $('profile-at');
@@ -1573,6 +1788,175 @@ function unlinkIdentity(provider) {
   confirmAction('解除'+name+'绑定？','解绑后请使用'+next+'登录。其他会话将全部退出，待领取的设备授权也会取消。',
     '确认解绑',() => change('identities/unlink',{provider},'已解除绑定'),true);
 }
+const recoveryUnavailable = '当前账号服务暂不支持直接找回密码。请用邮箱验证码登录，再到「账号安全」设置密码。';
+function passwordField(form,title,id,hint,type='new-password') {
+  const input = field(form,title,id,hint,'password');
+  // 服务端按 Unicode 码点计数，浏览器不能按 UTF-16 长度截断用户输入。
+  input.removeAttribute('maxlength');
+  input.autocomplete = type;
+  return input;
+}
+function validNewPassword(next,confirm) {
+  const count = [...next.value].length;
+  if (count < 8 || count > 64 || !next.value.trim() || /[\p{Cc}\p{Cs}]/u.test(next.value)) {
+    dialogNote('请输入 8 至 64 个字符，不能全为空格或包含控制字符。');
+    next.focus();
+    return false;
+  }
+  if (next.value !== confirm.value) {
+    dialogNote('两次输入的新密码不一致。');
+    confirm.focus();
+    return false;
+  }
+  return true;
+}
+function recoverPassword() {
+  if (signingIn || state.me || !state.config?.email || dialog.open) return;
+  $('login-password').value = '';
+  fieldFeedback($('login-password'));
+  if (state.config.passwordRecovery !== true) {
+    confirmAction('找回账号密码',recoveryUnavailable,'使用验证码登录',() => {
+      dialog.close();
+      loginMode(false);
+      $('email').focus();
+    });
+    return;
+  }
+  openModal('找回账号密码');
+  const tip = tag('p','请用已绑定的邮箱验证。重置后所有设备都要重新登录，远控密码不变。','dialog-tip');
+  tip.id = 'recovery-tip';
+  dialog.setAttribute('aria-describedby',tip.id);
+  root.append(tip);
+  // 验证次数按来源限流，换邮箱或重开弹窗仍须等待。取验证码和提交新密码分别计时。
+  const limit = 'action/recovery/reset';
+  let timer;
+  const syncReset = () => {
+    clearTimeout(timer);
+    if (!form.isConnected) return;
+    const submit = actions.lastElementChild;
+    const left = Math.ceil((cooldown.get(limit)?.() || 0)/1000);
+    if (left > 0) {
+      submit.dataset.cooldown = '1';
+      submit.disabled = true;
+      submit.textContent = left <= 60 ? left + ' 秒后重试' : mailTime(left) + ' 后重试';
+      timer = setTimeout(syncReset,500);
+    } else {
+      delete submit.dataset.cooldown;
+      submit.disabled = submit.hasAttribute('aria-busy');
+      submit.textContent = '重置密码';
+    }
+  };
+  const {form,actions} = actionForm('重置密码',async () => {
+    if (cooldown.get(limit)?.() > 0) {
+      syncReset();
+      return;
+    }
+    const challenge = getChallenge();
+    if (!challenge) {
+      dialogNote('请在本窗口获取找回密码的专用验证码。');
+      (send.disabled ? email : send).focus();
+      return;
+    }
+    if (!validNewPassword(next,confirm)) return;
+    const address = email.value.trim();
+    const controls = [...form.querySelectorAll('input,button:not([type=submit])'),$('dismiss')];
+    const active = () => dialog.open && form.isConnected;
+    controls.forEach(el => el.disabled = true);
+    const stay = event => event.preventDefault();
+    dialog.addEventListener('cancel',stay);
+    try {
+      const result = await request('password/recovery/reset',
+        {email:address,challenge,code:code.value,newPassword:next.value},active);
+      if (result?.reset !== true) throw new Error('incomplete_recovery');
+    } catch (error) {
+      if (error === superseded) return;
+      if (error.status && error.status < 500) {
+        if (error.status === 429) {
+          rememberWait(limit,error.retry);
+          syncReset();
+          dialogNote('验证次数过多，请在倒计时结束后再重置密码。');
+          return;
+        }
+        if (error.message === 'invalid_code') {
+          dialogNote('请检查绑定邮箱和本次找回密码的验证码。验证码过期后需要重新获取。');
+          code.disabled = false;
+          code.select();
+          return;
+        }
+        throw error;
+      }
+      // 结果不明时清除输入，提醒用户恢复网络后直接尝试新密码，不重放提交。
+      lockForReview('暂时无法确认密码是否已重置。恢复网络后，请重新加载并尝试用新密码登录。');
+      return;
+    } finally {
+      dialog.removeEventListener('cancel',stay);
+      $('dismiss').disabled = false;
+      if (active()) {
+        controls.forEach(el => el.disabled = false);
+        syncMailButtons();
+      }
+    }
+    dialog.close();
+    $('email').value = address;
+    $('email').dispatchEvent(new Event('input',{bubbles:true}));
+    loginMode(true);
+    $('intro').textContent = '密码已重置，请使用新密码登录。';
+    $('login-password').focus();
+  });
+  form.id = 'recovery-form';
+  const email = field(form,'绑定邮箱','recovery-email',$('email').placeholder,'email',254);
+  email.autocomplete = 'username';
+  email.value = $('email').value;
+  const code = field(form,'邮箱验证码','recovery-code','6 位验证码');
+  Object.assign(code,{inputMode:'numeric',autocomplete:'one-time-code'});
+  const send = button('获取验证码','inline');
+  code.parentElement.append(send);
+  const getChallenge = wireCode(send,email,code,'recovery');
+  const next = passwordField(form,'新密码','new-password','8 至 64 个字符');
+  const confirm = passwordField(form,'确认新密码','confirm-password','再次输入新密码');
+  form.append(actions);
+  syncReset();
+  email.addEventListener('input',() => {
+    next.value = confirm.value = '';
+    dialogNote('');
+  });
+  email.addEventListener('keydown',event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    if (email.reportValidity()) (send.disabled ? code : send).focus();
+  });
+  (email.checkValidity() && !send.disabled ? send : email).focus();
+}
+function editPassword(useCode) {
+  const me = state.me;
+  if (!me?.canVerifyEmail || hideExpiredSession()) return;
+  openModal(me.passwordSet ? (useCode ? '重置账号密码' : '修改账号密码') : '设置账号密码');
+  root.append(tag('p','其他设备将退出登录。远控访问密码保持不变。','dialog-tip'));
+  const {form,actions} = actionForm('保存密码', async () => {
+    if (!validNewPassword(next,confirm)) return;
+    await change('password/change', {currentPassword:current?.value,code:code?.value,newPassword:next.value}, '账号密码已更新');
+  });
+  let current, code;
+  if (useCode) {
+    code = field(form,'验证码将发送至 '+me.email,'password-code','6 位验证码');
+    Object.assign(code, {inputMode:'numeric',autocomplete:'one-time-code'});
+    const send = button('获取验证码','inline');
+    code.parentElement.append(send);
+    wireCode(send,null,code,'password');
+  } else {
+    current = passwordField(form,'当前密码','current-password','输入当前账号密码','current-password');
+  }
+  if (me.passwordSet) {
+    form.append(button(useCode ? '使用当前密码验证' : '忘记密码？用邮箱验证','link password-alternative',() => {
+      if (!form.querySelector('[aria-busy]')) editPassword(!useCode);
+    }));
+  }
+  const next = passwordField(form,'新密码','new-password','8 至 64 个字符');
+  const confirm = passwordField(form,'确认新密码','confirm-password','再次输入新密码');
+  form.append(actions);
+  (current || code).focus();
+}
+
 function changeMailbox() {
   if (needsVerification()) return;
   const me = state.me;
@@ -1823,7 +2207,7 @@ function addDevice() {
   showSection('devices');
   if (needsVerification()) return;
   openModal('输入 8 位登录码');
-  root.append(tag('p','在自己的千里目客户端打开「设备码登录与服务设置」，在下方填写 8 位登录码。远程连接使用的 9 位设备码不能在这里登录。'));
+  root.append(tag('p','在自己的千里目客户端选择「设备码登录」，在下方填写 8 位登录码。9 位设备码仅用于远程连接。'));
   const {form,actions} = actionForm('核对设备', async () => {
     const input = {code:code.value.trim().toUpperCase()};
     const challenge = modalNumber;
@@ -1844,7 +2228,7 @@ async function signIn(source, task) {
   // 邮箱登录提交后锁住本次输入，等待登录结果。微信跳转仍允许主动撤回同意。
   const byEmail = source === $('login-go');
   if (byEmail) {
-    $('email').readOnly = $('code').readOnly = true;
+    $('email').readOnly = $('code').readOnly = $('login-password').readOnly = true;
     $('agreed').disabled = $('send-code').disabled = true;
     $('login-label').textContent = '正在登录…';
     $('login-form').setAttribute('aria-busy','true');
@@ -1856,7 +2240,7 @@ async function signIn(source, task) {
   } finally {
     signingIn = false;
     if (byEmail) {
-      $('email').readOnly = $('code').readOnly = false;
+      $('email').readOnly = $('code').readOnly = $('login-password').readOnly = false;
       $('agreed').disabled = false;
       $('login-label').textContent = '登录';
       $('login-form').removeAttribute('aria-busy');
@@ -1952,6 +2336,7 @@ function documentPage(key) {
       tag('h3','确认后还要做什么？'),tag('p','请保持客户端打开，等待它自动读取资料。领取后两分钟内没有确认，凭据会过期。恢复网络后，可以在上次核对时间旁点「刷新」，查看最新设备状态。'),
       tag('h3','退出登录和移除设备有什么区别？'),tag('p','退出登录保留设备名称和登记记录。移除设备还会释放名额并撤销该设备待领取的授权。这两项操作都不会中断已建立的远控连接。'),
       tag('h3','没有收到验证码？'),tag('p',c.testMailbox ? '演示环境使用 @qianlimu.test 测试地址。请查看预览启动窗口中的测试信箱，未向外部地址投递。' : '请核对邮箱拼写和垃圾邮件目录。验证码 5 分钟有效，仅能使用一次。发送后请等待 60 秒再试。'),
+      tag('h3','忘记账号密码怎么办？'),tag('p',c.passwordRecovery ? '在「密码登录」选择「忘记密码」，用已绑定邮箱获取一次专用验证码。请在原窗口填写验证码和新密码，重置后使用新密码登录。远控访问密码不受影响。' : recoveryUnavailable),
       tag('h3','登录方式变更'),tag('p','在「账号安全」中选择「更换邮箱」，分别验证原邮箱和新邮箱，确认后其他会话将退出。'+(wx ? '若无法使用原邮箱，已绑定微信的用户可先用微信复核，解除旧邮箱后再绑定新邮箱。' : '请保持原邮箱可收信。')));
   } else if (key === 'terms') {
     openModal('千里目用户协议');
@@ -1964,6 +2349,7 @@ function documentPage(key) {
     openModal('千里目账号隐私政策');
     root.append(tag('p','版本 '+c.agreement+' · '+contact),
       tag('h3','登录信息'),tag('p','使用邮箱登录会保存已验证的邮箱地址。'+binding+(wx ? '如选择微信授权登录，将向微信开放平台请求授权并保留微信身份标识的摘要，用于识别账号。' : '')),
+      tag('h3','个人资料'),tag('p','修改昵称或头像后会同步至本人登录的设备。账号密码只保存带随机盐的验证摘要，可通过已绑定邮箱重置。'),
       tag('h3','设备与访问记录'),tag('p','仅在主动确认登录时，登记设备名称、平台、随机安装标识摘要和访问时间。账号服务不接收屏幕内容、剪贴板、远程控制密码或系统密码。'),
       tag('h3','我的电脑'),tag('p','主动加入后保存电脑名称、关联设备、公钥摘要和最近报告时间，定期核对状态和签名。启用千里目 ID 时，服务核对识别码与设备公钥，匹配后保存当前识别码。只有同账号客户端选择在线电脑时才会获得识别码。退出发布会话即清理连接信息，移除电脑还会清理该关联。'),
       tag('h3','使用期限'),tag('p',(wx ? '邮箱验证码、登录码和微信授权状态' : '邮箱验证码和登录码')+'最多可用 5 分钟。浏览器会话最长 12 小时。设备领取凭据后需在两分钟内确认，确认后的有效期从领取时起算，最长 7 天。登录活动保留 30 天。为限制滥用，来源地址、邮箱等限流键以摘要形式短期保存。过期数据定期清理。'),
@@ -1990,14 +2376,19 @@ $('login-form').addEventListener('submit',event => {
     return;
   }
   signIn($('login-go'),async () => {
-    if (!await submitOnce('email/login',{email:$('email').value.trim(),code:$('code').value,agreement:state.config.agreement})) return;
+    const login = {email:$('email').value.trim(),agreement:state.config.agreement};
+    const byPassword = !$('login-password').disabled;
+    if (byPassword) login.password = $('login-password').value;
+    else login.code = $('code').value;
+    if (!await submitOnce(byPassword ? 'password/login' : 'email/login',login)) return;
     announceSession();
     try {
       await refresh();
     } catch (e) {
       if (e === superseded || e.status === 401) throw e;
       $('login-form').reset();
-      readyError('邮箱验证已完成，暂时无法加载资料。请恢复网络后重新加载，避免重复使用验证码。');
+      readyError(byPassword ? '登录已完成，暂时无法加载资料。请恢复网络后重新加载。' :
+        '邮箱验证已完成，暂时无法加载资料。请恢复网络后重新加载，避免重复使用验证码。');
       return;
     }
     if (continueToAdmin()) return;
@@ -2051,6 +2442,7 @@ $('clear-computers').onclick = () => {
   $('computer-search').focus();
 };
 $('rename').onclick = () => rename(null);
+$('edit-avatar').onclick = editAvatar;
 $('device-search').oninput = $('device-state').onchange = filterDevices;
 $('clear-devices').onclick = () => {
   clearDeviceFilter();
@@ -2059,11 +2451,16 @@ $('clear-devices').onclick = () => {
 $('refresh').onclick = () => busy($('refresh'),eventCategory === 'all' ? refresh : () => readEvents(eventCategory));
 function checkProfile() {
   if (!state.me || document.hidden || dialog.open || hideExpiredSession()) return;
+  // 手动刷新和恢复联网都由本次读取重新安排轮询，不能让旧定时器插入另一份资料。
+  clearTimeout(approvalTimer);
+  clearTimeout(computerTimer);
   return busy($('profile-refresh'),refresh);
 }
 $('profile-refresh').onclick = checkProfile;
 // 网络事件只触发资料读取，不能重放验证码、授权或退出等写操作。回环服务仍允许手动核对。
 window.addEventListener('offline',() => {
+  clearTimeout(approvalTimer);
+  clearTimeout(computerTimer);
   if (state.me && !hideExpiredSession()) {
     $('profile-warning').hidden = false;
     renderComputers(state.me);

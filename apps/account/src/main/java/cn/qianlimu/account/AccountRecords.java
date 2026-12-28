@@ -42,11 +42,11 @@ class AccountRecords {
     private static String categoryFilter(String category) {
         return switch (category) {
             case "all" -> "";
-            case "login" -> "AND event_type IN ('registered','login_email','login_wechat','login_device',"
+            case "login" -> "AND event_type IN ('registered','login_email','login_wechat','login_device','login_password',"
                     + "'verify_email','verify_wechat','logout','revoke') ";
             case "devices" -> "AND event_type IN ('approved','cancel_approval','rename_device','remove_device',"
                     + "'join_computer','rename_computer','leave_computer') ";
-            case "account" -> "AND event_type IN ('nickname','account_export','change_email','bind_email',"
+            case "account" -> "AND event_type IN ('nickname','avatar','change_password','account_export','change_email','bind_email',"
                     + "'bind_wechat','unlink_email','unlink_wechat') ";
             default -> throw Problem.invalid();
         };

@@ -1353,8 +1353,12 @@ std::string ConfigCenter::GetLastPresentedRelease() const {
   return last_presented_release_;
 }
 
+bool ConfigCenter::ValidFileTransferSavePath(std::string_view path) {
+  return path.size() < 512 && std::none_of(path.begin(), path.end(), [](unsigned char c) { return c < 32 || c == 127; });
+}
+
 int ConfigCenter::SetFileTransferSavePath(const std::string& path) {
-  if (path.size() >= 512 || std::any_of(path.begin(), path.end(), [](unsigned char c) { return c < 32 || c == 127; })) return -1;
+  if (!ValidFileTransferSavePath(path)) return -1;
   std::lock_guard<std::mutex> lock(file_path_mutex_);
   if (StoreValues({{"file_transfer_save_path", path}}) != 0) return -1;
   file_transfer_save_path_ = path;

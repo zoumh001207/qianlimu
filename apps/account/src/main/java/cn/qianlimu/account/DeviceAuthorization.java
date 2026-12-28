@@ -41,6 +41,10 @@ class DeviceAuthorization {
     record Poll(String ticket) {
         @Override public String toString() { return "Poll[已隐藏设备票据]"; }
     }
+    record Profile(String nickname, String deviceLabel, String avatar, String expectedNickname, String expectedDeviceLabel,
+                   String expectedAvatarRevision) {
+        @Override public String toString() { return "Profile[已隐藏个人资料]"; }
+    }
 
     private String installation(Request request) {
         if (request == null || request.platform() == null
@@ -218,8 +222,13 @@ class DeviceAuthorization {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> loginEmail(String email, Request request) {
-        String install = installation(request);
         String user = accounts.findOrCreateUser("email", email);
+        return loginDevice(user, request);
+    }
+
+    // 调用方须先在当前事务内锁定并核验账号。不同登录方式共用设备名额和首读确认逻辑。
+    Map<String, Object> loginDevice(String user, Request request) {
+        String install = installation(request);
         ensureCapacity(user, install);
         return grant(user, install, request.platform(), Accounts.name(request.label()));
     }
@@ -260,6 +269,23 @@ class DeviceAuthorization {
         if (db.update("UPDATE qlm_device SET label=? WHERE user_id=? AND id=?", Accounts.name(label), s.user(), id) != 1)
             throw Problem.denied();
         accounts.event(s.user(), "rename_device");
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> updateProfile(Accounts.Session session, Profile body) {
+        String nickname = Accounts.name(body.nickname());
+        String label = Accounts.name(body.deviceLabel());
+        // 同一事务只修改本人的资料和本次登录设备。任一名称已变化都必须先重新读取。
+        accounts.confirm(session, false);
+        var before = accounts.summary(session);
+        if (!before.get("nickname").equals(body.expectedNickname())
+                || !before.get("deviceLabel").equals(body.expectedDeviceLabel())) throw Problem.profileChanged();
+        if (!nickname.equals(body.expectedNickname())) accounts.rename(session, nickname, body.expectedNickname());
+        if (!label.equals(body.expectedDeviceLabel())) rename(session, session.device(), label, body.expectedDeviceLabel());
+        if (body.avatar() != null) {
+            accounts.avatar(session, body.avatar(), body.expectedAvatarRevision());
+        }
+        return accounts.summary(session);
     }
 
     @Transactional

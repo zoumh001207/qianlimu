@@ -172,6 +172,595 @@ class AccountApiTest {
         }
     }
 
+    private MockHttpServletResponse clientPost(String token, String action, Object body) throws Exception {
+        return run(postJson("client/" + action, body).header("Authorization", "Bearer " + token));
+    }
+
+    private MockHttpServletResponse clientSessions(String token) throws Exception {
+        return run(get(BASE + "client/sessions").header("Authorization", "Bearer " + token));
+    }
+
+    private String pairClient(Cookie web, String platform, String label) throws Exception {
+        var pending = parse(ok("client/start", Map.of("platform", platform, "label", label,
+                "installation", UUID.randomUUID().toString()), null));
+        return accept(pending, web, label);
+    }
+
+    @Test void clientSessionsShowOnlyConfirmedNativeLoginsAndKeepCallerFirst() throws Exception {
+        var web = login(EMAIL);
+        var other = login(ALT);
+        String current = accept(start(), web);
+        assertThat(clientSessions(current).getStatus()).isEqualTo(403);
+        assertThat(clientPost(current, "sessions/revoke", Map.of()).getStatus()).isEqualTo(403);
+        assertThat(accounts.authorize(current, false).pendingReceipt()).isTrue();
+        assertThat(clientMe(current).getStatus()).isEqualTo(200);
+        var own = accounts.authorize(current, false);
+        assertThat(clientSessions(web.getValue()).getStatus()).isEqualTo(403);
+        assertThat(run(get(BASE + "client/sessions")).getStatus()).isEqualTo(401);
+        assertThat(run(get(BASE + "client/sessions").cookie(web).header("Authorization", "Bearer " + current))
+                .getStatus()).isEqualTo(403);
+        assertThat(clientPost(web.getValue(), "sessions/revoke", Map.of()).getStatus()).isEqualTo(403);
+        var webId = accounts.authorize(web.getValue(), true).id();
+        String foreign = pairClient(other, "android", "其他账号");
+        clientMe(foreign);
+        String pending = pairClient(web, "ios", "尚未确认");
+        String expired = pairClient(web, "linux", "已过期");
+        clientMe(expired);
+        var stale = accounts.authorize(expired, false);
+        db.update("UPDATE qlm_session SET expires_at=? WHERE id=?", time.get(), stale.id());
+        var confirmed = new ArrayList<String>();
+        for (String platform : List.of("macos", "linux", "ios", "android", "harmony")) {
+            time.addAndGet(1000);
+            String token = pairClient(web, platform, "同名设备 🌟");
+            clientMe(token);
+            confirmed.add(accounts.authorize(token, false).id());
+        }
+        // 模拟读取快照时另一个请求已推进活动时间，客户端不应看到未来时间。
+        db.update("UPDATE qlm_session SET seen_at=? WHERE id=?", time.get() + 10, confirmed.getLast());
+        var reply = clientSessions(current);
+        assertThat(reply.getStatus()).isEqualTo(200);
+        assertThat(reply.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(reply.getContentAsString()).doesNotContain(EMAIL, ALT, current, pending, expired, foreign,
+                own.device(), webId, web.getValue(), "random-installation-id-00");
+        var result = parse(reply);
+        assertThat(result.size()).isEqualTo(2);
+        assertThat(result.path("serverTime").asLong()).isEqualTo(time.get());
+        var rows = result.get("sessions");
+        assertThat(rows).hasSize(6);
+        assertThat(rows.get(0).get("id").asText()).isEqualTo(own.id());
+        assertThat(rows.get(0).get("label").asText()).isEqualTo("书房电脑");
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.get(i);
+            assertThat(row.size()).isEqualTo(5);
+            assertThat(row.get("current").booleanValue()).isEqualTo(i == 0);
+            assertThat(row.get("platform").asText()).isEqualTo(
+                    List.of("windows", "harmony", "android", "ios", "linux", "macos").get(i));
+            assertThat(row.get("id").asText()).isEqualTo(i == 0 ? own.id() : confirmed.get(5 - i));
+            assertThat(row.get("seenAt").asLong()).isBetween(1L, time.get());
+            if (i > 0) assertThat(row.get("label").asText()).isEqualTo("同名设备 🌟");
+        }
+        for (var target : List.of(Map.entry(webId, "网页"), Map.entry(accounts.authorize(foreign, false).id(), "其他账号"),
+                Map.entry(accounts.authorize(pending, false).id(), "尚未确认"), Map.entry(stale.id(), "已过期"),
+                Map.entry(own.device(), "书房电脑"))) {
+            var denied = clientPost(current, "sessions/revoke",
+                    Map.of("id", target.getKey(), "expectedLabel", target.getValue()));
+            assertThat(denied.getStatus()).isEqualTo(409);
+            assertThat(parse(denied).path("error").asText()).isEqualTo("profile_changed");
+        }
+        for (Object body : List.of(Map.of(), Map.of("id", confirmed.getFirst()),
+                Map.of("id", own.id(), "expectedLabel", "书房电脑"), Map.of("id", "others", "expectedLabel", "同名设备 🌟"),
+                Map.of("id", confirmed.getLast(), "expectedLabel", "同名设备 🌟", "userId", own.user()))) {
+            assertThat(clientPost(current, "sessions/revoke", body).getStatus()).isEqualTo(400);
+        }
+        assertThat(me(web).get("sessions")).hasSize(8);
+        assertThat(clientMe(foreign).getStatus()).isEqualTo(200);
+        assertThat(accounts.authorize(pending, false).pendingReceipt()).isTrue();
+        assertThat(clientSessions(current).getStatus()).isEqualTo(200);
+    }
+
+    @Test void nativeRevokeChecksTheOriginalNameAndLoginAndKeepsDeviceAndComputer() throws Exception {
+        var web = login(EMAIL);
+        var phone = pairClient(web, "android", "随身手机");
+        clientMe(phone);
+        String desktop = accept(start(), web);
+        clientMe(desktop);
+        var old = accounts.authorize(desktop, false);
+        var selection = new HashMap<>(Map.of("id", old.id(), "expectedLabel", "书房电脑"));
+        ok("devices/rename", Map.of("id", old.device(), "label", "Work PC"), web);
+        assertThat(clientPost(phone, "sessions/revoke", selection).getStatus()).isEqualTo(409);
+        selection.put("expectedLabel", "work pc");
+        assertThat(clientPost(phone, "sessions/revoke", selection).getStatus()).isEqualTo(409);
+        selection.put("expectedLabel", "Work PC");
+        String replacement = accept(start(), web);
+        assertThat(parse(clientMe(replacement)).get("deviceLabel").asText()).isEqualTo("Work PC");
+        assertThat(clientPost(phone, "sessions/revoke", selection).getStatus()).isEqualTo(409);
+        var report = new HostKey().sign(directory(replacement), true, "", "lan", "");
+        assertThat(nativeCall(replacement, "join", report).getStatus()).isEqualTo(200);
+        assertThat(directory(phone).get("computers").get(0).get("state").asText()).isEqualTo("lan");
+        var listed = parse(clientSessions(phone)).get("sessions").get(1);
+        selection.put("id", listed.get("id").asText());
+        assertThat(selection.get("id")).isNotEqualTo(old.id());
+        int events = count("qlm_event");
+        // 两个确认窗口同时提交同一项。只记录一次退出，迟到的确认提示用户刷新。
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Callable<MockHttpServletResponse> attempt = () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return clientPost(phone, "sessions/revoke", selection);
+            };
+            var first = pool.submit(attempt);
+            var second = pool.submit(attempt);
+            var results = List.of(first.get(12, TimeUnit.SECONDS), second.get(12, TimeUnit.SECONDS));
+            assertThat(results).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 409);
+            var success = results.stream().filter(r -> r.getStatus() == 200).findFirst().orElseThrow();
+            assertThat(parse(success)).isEqualTo(parse(clientSessions(phone)));
+            assertThat(parse(success).get("sessions")).hasSize(1);
+        }
+        assertThat(count("qlm_event")).isEqualTo(events + 1);
+        assertThat(clientMe(replacement).getStatus()).isEqualTo(401);
+        assertThat(clientSessions(replacement).getStatus()).isEqualTo(401);
+        assertThat(clientPost(replacement, "sessions/revoke", selection).getStatus()).isEqualTo(401);
+        assertThat(clientMe(phone).getStatus()).isEqualTo(200);
+        assertThat(me(web).get("devices")).hasSize(2);
+        assertThat(count("qlm_computer_status")).isZero();
+        assertThat(directory(phone).get("computers").get(0).get("state").asText()).isEqualTo("offline");
+        var again = accept(start(), web);
+        assertThat(parse(clientMe(again)).get("deviceLabel").asText()).isEqualTo("Work PC");
+        assertThat(clientPost(phone, "sessions/revoke", selection).getStatus()).isEqualTo(409);
+        assertThat(clientMe(again).getStatus()).isEqualTo(200);
+    }
+
+    @Test void clientSessionReadAndRevokeLimitsAreIndependent() throws Exception {
+        String token = nativeToken(EMAIL, "windows", "session-limit-installation");
+        var caller = accounts.authorize(token, false);
+        for (int i = 0; i < 60; i++) limits.take("client/sessions", caller.id(), 60, 60);
+        assertThat(clientSessions(token).getStatus()).isEqualTo(429);
+        var stale = Map.of("id", UUID.randomUUID().toString(), "expectedLabel", "旧登录");
+        assertThat(clientPost(token, "sessions/revoke", stale).getStatus()).isEqualTo(409);
+        for (int i = 1; i < 30; i++) limits.take("client/sessions/revoke", caller.user(), 30, 600);
+        assertThat(clientPost(token, "sessions/revoke", stale).getStatus()).isEqualTo(429);
+        time.addAndGet(61000);
+        assertThat(clientSessions(token).getStatus()).isEqualTo(200);
+        assertThat(clientPost(token, "sessions/revoke", stale).getStatus()).isEqualTo(429);
+        assertThat(clientMe(token).getStatus()).isEqualTo(200);
+    }
+
+    private Map<String, String> passwordForm(String email, String password) {
+        return Map.of("email", email, "password", password, "platform", "ios",
+                "installation", "phone-password-installation", "label", "我的手机");
+    }
+
+    private static final String RECOVER = "client/password/recovery/request";
+    private static final String RESET = "client/password/recovery/reset";
+
+    private Map<String, String> recovery(String address) throws Exception {
+        var sent = ok(RECOVER, Map.of("email", address), null);
+        assertThat(sent.getHeader("Set-Cookie")).isNull();
+        assertThat(sent.getHeader("Cache-Control")).isEqualTo("no-store");
+        var receipt = parse(sent);
+        assertThat(receipt.size()).isEqualTo(3);
+        assertThat(receipt.path("expiresIn").asLong()).isEqualTo(300);
+        assertThat(receipt.path("retryAfter").asLong()).isBetween(1L, 3600L);
+        String challenge = receipt.path("challenge").asText();
+        assertThat(challenge).matches("[A-Za-z0-9_-]{43}");
+        verify(delivery, atLeastOnce()).deliver(eq(address), anyString(), eq("recovery"));
+        return new HashMap<>(Map.of("email", address, "challenge", challenge, "code", inbox.get(address),
+                "newPassword", "新密码-仅供测试-1234"));
+    }
+
+    private void invalidRecovery(Map<String, String> request) throws Exception {
+        var rejected = call(RESET, request, null);
+        assertThat(rejected.getStatus()).isEqualTo(400);
+        assertThat(parse(rejected).path("error").asText()).isEqualTo("invalid_code");
+        assertThat(rejected.getHeader("Set-Cookie")).isNull();
+    }
+
+    @Test void anonymousRecoveryRevokesAllLoginsAndOutstandingGrantsWithoutRegisteringADevice() throws Exception {
+        var untouched = login(ALT);
+        var web = login(EMAIL);
+        var user = me(web).get("userId").asText();
+        String desktop = accept(start(), web);
+        clientMe(desktop);
+        String pending = pairClient(web, "android", "待确认");
+        var ticket = parse(ok("client/start", Map.of("platform", "ios", "label", "待领取",
+                "installation", UUID.randomUUID().toString()), null));
+        ok("devices/approve", Map.of("code", ticket.path("code").asText()), web);
+        int devices = count("qlm_device");
+        var request = Map.of("email", EMAIL);
+        assertThat(call(RECOVER, request, null).getStatus()).isEqualTo(429);
+        time.addAndGet(61000);
+        var form = recovery(EMAIL);
+        verify(delivery, times(1)).deliver(eq(EMAIL), anyString(), eq("recovery"));
+        assertThat(call("email/request", Map.of("email", EMAIL, "purpose", "login"), null).getStatus()).isEqualTo(429);
+        assertThat(clientPost(desktop, "password/request", Map.of()).getStatus()).isEqualTo(429);
+        assertThat(run(postJson(RESET, form).header("Authorization", "Bearer " + desktop)).getStatus()).isEqualTo(403);
+        assertThat(call(RESET, form, web).getStatus()).isEqualTo(403);
+        assertThat(parse(call("email/login", credentials(EMAIL, form.get("code")), null)).path("error").asText())
+                .isEqualTo("invalid_code");
+        assertThat(parse(clientPost(desktop, "password/change", Map.of("code", form.get("code"),
+                "newPassword", form.get("newPassword")))).path("error").asText()).isEqualTo("invalid_code");
+        var malformed = new HashMap<>(form);
+        malformed.put("newPassword", "短密码");
+        assertThat(parse(call(RESET, malformed, null)).path("error").asText()).isEqualTo("invalid_password");
+        malformed.put("newPassword", form.get("newPassword"));
+        malformed.put("challenge", secrets.token());
+        invalidRecovery(malformed);
+        malformed.put("challenge", "格式不正确");
+        invalidRecovery(malformed);
+        assertThat(count("qlm_pairing")).isOne();
+        assertThat(count("qlm_session")).isEqualTo(4);
+        form.put("email", "  " + EMAIL.toUpperCase(Locale.ROOT) + " ");
+        var success = ok(RESET, form, null);
+        assertThat(success.getHeader("Set-Cookie")).isNull();
+        assertThat(parse(success)).isEqualTo(json.valueToTree(Map.of("reset", true)));
+        assertThat(count("qlm_device")).isEqualTo(devices);
+        assertThat(count("qlm_user")).isEqualTo(2);
+        assertThat(count("qlm_session")).isOne();
+        assertThat(count("qlm_email_code")).isZero();
+        assertThat(count("qlm_pairing")).isZero();
+        assertThat(clientMe(desktop).getStatus()).isEqualTo(401);
+        assertThat(clientMe(pending).getStatus()).isEqualTo(401);
+        assertThat(call("client/poll", Map.of("ticket", ticket.path("ticket").asText()), null).getStatus()).isEqualTo(404);
+        assertThat(run(get(BASE + "me").cookie(web)).getStatus()).isEqualTo(401);
+        me(untouched);
+        invalidRecovery(form);
+        var next = parse(ok("client/password/login", passwordForm(EMAIL, form.get("newPassword")), null));
+        assertThat(parse(clientMe(next.get("token").asText())).path("userId").asText()).isEqualTo(user);
+    }
+
+    @Test void recoveryNeverRegistersOrChangesAUserWhoseBindingWasNotActiveAtIssue() throws Exception {
+        var form = recovery(EMAIL);
+        invalidRecovery(form);
+        assertThat(count("qlm_user")).isZero();
+        assertThat(count("qlm_session")).isZero();
+        assertThat(count("qlm_device")).isZero();
+        // 在同一封邮件的有效时间内建立绑定，之前的请求仍无权设置这个账号的密码。
+        String raw = accounts.login("email", EMAIL, null);
+        var session = accounts.authorize(raw, true);
+        invalidRecovery(form);
+        time.addAndGet(61000);
+        db.update("UPDATE qlm_user SET status='disabled' WHERE id=?", session.user());
+        var inactive = recovery(EMAIL);
+        invalidRecovery(inactive);
+        db.update("UPDATE qlm_user SET status='active' WHERE id=?", session.user());
+        invalidRecovery(inactive);
+        time.addAndGet(61000);
+        var bound = recovery(EMAIL);
+        db.update("UPDATE qlm_identity SET linked_at=linked_at+1 WHERE user_id=?", session.user());
+        invalidRecovery(bound);
+        time.addAndGet(61000);
+        var changed = recovery(EMAIL);
+        db.update("UPDATE qlm_identity SET password_hash=? WHERE user_id=?", LoginPassword.create("新的测试密码-1234"), session.user());
+        invalidRecovery(changed);
+        time.addAndGet(61000);
+        var priorOwner = recovery(EMAIL);
+        db.update("DELETE FROM qlm_user WHERE id=?", session.user());
+        String later = accounts.login("email", EMAIL, null);
+        invalidRecovery(priorOwner);
+        assertThat(accounts.summary(accounts.authorize(later, true))).containsEntry("passwordSet", false);
+    }
+
+    @Test void recoverySharesAttemptLimitAndExpiryAndBindsTheLatestRequest() throws Exception {
+        String raw = accounts.login("email", EMAIL, null);
+        var saved = recovery(EMAIL);
+        var other = recovery(ALT);
+        var wrong = new HashMap<>(saved);
+        wrong.put("challenge", other.get("challenge"));
+        for (int i = 0; i < 5; i++) invalidRecovery(wrong);
+        invalidRecovery(saved);
+        time.addAndGet(61000);
+        var expired = recovery(EMAIL);
+        time.addAndGet(300000);
+        invalidRecovery(expired);
+        var previous = recovery(EMAIL);
+        time.addAndGet(61000);
+        var replacement = recovery(EMAIL);
+        assertThat(previous.get("challenge")).isNotEqualTo(replacement.get("challenge"));
+        previous.put("code", replacement.get("code"));
+        invalidRecovery(previous);
+        time.addAndGet(61000);
+        replacement.put("code", send(EMAIL));
+        invalidRecovery(replacement);
+        assertThat(accounts.summary(accounts.authorize(raw, true))).containsEntry("passwordSet", false);
+        time.addAndGet(61000);
+        var last = recovery(EMAIL);
+        assertThat(call(RECOVER, Map.of("email", EMAIL), null).getHeader("Retry-After")).isNotBlank();
+        ok(RESET, last, null);
+    }
+
+    @Test void recoverySendAndResetLimitsRemainIndependentAndFailedDeliveryInvalidatesTheReceipt() throws Exception {
+        accounts.login("email", EMAIL, null);
+        for (int i = 0; i < 75; i++) limits.take("check/ip", "127.0.0.1", 75, 600);
+        time.addAndGet(590000);
+        var form = recovery(EMAIL);
+        var throttled = call(RESET, form, null);
+        assertThat(throttled.getStatus()).isEqualTo(429);
+        assertThat(throttled.getHeader("Retry-After")).isEqualTo("10");
+        assertThat(parse(throttled).path("retryAfter").asLong()).isEqualTo(10);
+        time.addAndGet(10000);
+        assertThat(call(RECOVER, Map.of("email", EMAIL), null).getStatus()).isEqualTo(429);
+        ok(RESET, form, null);
+        time.addAndGet(51000);
+        doThrow(new Problem(503, "mail_failed", "模拟投递失败")).when(delivery).deliver(eq(EMAIL), anyString(), eq("recovery"));
+        var failed = call(RECOVER, Map.of("email", EMAIL), null);
+        assertThat(failed.getStatus()).isEqualTo(503);
+        assertThat(failed.getHeader("Retry-After")).isEqualTo("60");
+        assertThat(parse(failed).path("error").asText()).isEqualTo("mail_failed");
+        assertThat(failed.getContentAsString()).doesNotContain(EMAIL, "challenge", "模拟投递失败");
+        assertThat(count("qlm_email_code")).isZero();
+    }
+
+    @Test void onlyOneConcurrentRecoveryCanConsumeAReceiptAndChangeThePassword() throws Exception {
+        accounts.login("email", EMAIL, null);
+        var form = recovery(EMAIL);
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Callable<MockHttpServletResponse> attempt = () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return call(RESET, form, null);
+            };
+            var first = pool.submit(attempt);
+            var second = pool.submit(attempt);
+            var results = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+            assertThat(results).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 400);
+            var refused = results.stream().filter(r -> r.getStatus() == 400).findFirst().orElseThrow();
+            assertThat(parse(refused).path("error").asText()).isEqualTo("invalid_code");
+        }
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM qlm_event WHERE event_type='change_password'", Integer.class)).isOne();
+        assertThat(count("qlm_session")).isZero();
+    }
+
+    @Test void recoveryRequiresAnonymousSameOriginWebPageAndNeverReturnsALogin() throws Exception {
+        var web = login(EMAIL);
+        time.addAndGet(61000);
+        var input = Map.of("email", EMAIL);
+        String request = "password/recovery/request";
+        String reset = "password/recovery/reset";
+        assertThat(parse(run(get(BASE + "config"))).path("passwordRecovery").asBoolean()).isTrue();
+        assertThat(call(request, input, null).getStatus()).isEqualTo(403);
+        assertThat(run(post(BASE + request).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(input))
+                .header("X-Qlm-Request", "1").header("X-Qlm-Session", "anonymous")).getStatus()).isEqualTo(403);
+        assertThat(run(postJson(request, input).header("X-Qlm-Session", "anonymous").cookie(web)).getStatus()).isEqualTo(409);
+        assertThat(run(postJson(RECOVER, input).header("Authorization", "anything")).getStatus()).isEqualTo(403);
+        assertThat(parse(call(RECOVER, Map.of("email", "bad"), null)).path("error").asText()).isEqualTo("invalid_email");
+        assertThat(parse(call(RECOVER, Map.of("email", "name@other.com"), null)).path("error").asText()).isEqualTo("qq_only");
+        var sent = run(postJson(request, input).header("X-Qlm-Session", "anonymous"));
+        assertThat(sent.getHeader("Set-Cookie")).isNull();
+        var form = Map.of("email", EMAIL, "challenge", parse(sent).get("challenge").asText(),
+                "code", inbox.get(EMAIL), "newPassword", "测试重置密码123");
+        assertThat(run(postJson(reset, form).header("X-Qlm-Session", "anonymous").cookie(web)).getStatus()).isEqualTo(409);
+        assertThat(run(postJson(reset, form).header("X-Qlm-Session", "anonymous").header("Authorization", "x")).getStatus()).isEqualTo(403);
+        var result = run(postJson(reset, form).header("X-Qlm-Session", "anonymous"));
+        assertThat(result.getStatus()).isEqualTo(200);
+        assertThat(result.getHeader("Set-Cookie")).isNull();
+        assertThat(count("qlm_session")).isZero();
+        assertThat(count("qlm_device")).isZero();
+        assertThat(count("qlm_user_agreement")).isOne();
+        invalidRecovery(form);
+    }
+
+    private String issuePasswordCode(String token) throws Exception {
+        time.addAndGet(61000);
+        var reply = clientPost(token, "password/request", Map.of());
+        assertThat(reply.getStatus()).isEqualTo(200);
+        assertThat(parse(reply).get("retryAfter").asInt()).isEqualTo(60);
+        verify(delivery, atLeastOnce()).deliver(eq(EMAIL), anyString(), eq("password"));
+        return inbox.get(EMAIL);
+    }
+
+    @Test void passwordNeedsVerifiedMailboxThenOldPasswordOrSessionBoundCode() throws Exception {
+        String first = " 白帆12345🌊 ";
+        String second = "星".repeat(64);
+        var signin = passwordForm(EMAIL, first);
+        assertThat(parse(call("client/password/login", signin, null)).path("error").asText()).isEqualTo("invalid_credentials");
+        assertThat(count("qlm_user")).isZero();
+        var web = login(EMAIL);
+        String desktop = accept(start(), web);
+        assertThat(clientPost(desktop, "password/request", Map.of()).getStatus()).isEqualTo(403);
+        assertThat(clientMe(desktop).getStatus()).isEqualTo(200);
+        assertThat(clientPost(desktop, "password/request", Map.of("email", ALT)).getStatus()).isEqualTo(400);
+        assertThat(clientPost(desktop, "password/request", Map.of()).getStatus()).isEqualTo(429);
+        time.addAndGet(61000);
+        var phone = nativeToken(EMAIL, "android", "password-android-installation");
+        var create = new HashMap<>(Map.of("newPassword", first, "code", issuePasswordCode(desktop), "currentPassword", ""));
+        assertThat(parse(clientPost(phone, "password/change", create)).path("error").asText()).isEqualTo("invalid_code");
+        assertThat(parse(call("client/password/login", signin, null)).path("error").asText()).isEqualTo("invalid_credentials");
+        for (String bad : List.of("1234567", " ".repeat(8), "a".repeat(65), "1234567\n")) {
+            var invalid = new HashMap<>(create);
+            invalid.put("newPassword", bad);
+            assertThat(parse(clientPost(desktop, "password/change", invalid)).path("error").asText()).isEqualTo("invalid_password");
+        }
+        var profile = parse(clientPost(desktop, "password/change", create));
+        assertThat(profile.get("passwordSet").booleanValue()).isTrue();
+        String hash = db.queryForObject("SELECT password_hash FROM qlm_identity", String.class);
+        assertThat(hash).startsWith("pbkdf2-sha256$").doesNotContain(first);
+        assertThat(profile.toString()).doesNotContain(first, hash, EMAIL, create.get("code"));
+        assertThat(clientMe(phone).getStatus()).isEqualTo(401);
+        assertThat(run(get(BASE + "me").cookie(web)).getStatus()).isEqualTo(401);
+        assertThat(parse(clientPost(desktop, "password/change", create)).path("error").asText()).isEqualTo("invalid_code");
+        var result = ok("client/password/login", signin, null);
+        assertThat(result.getHeader("Set-Cookie")).isNull();
+        assertThat(parse(result).get("confirmWithin").asInt()).isEqualTo(120);
+        var ios = parse(result).get("token").asText();
+        assertThat(parse(clientMe(ios)).get("userId")).isEqualTo(profile.get("userId"));
+        assertThat(clientPost(ios, "password/login", signin).getStatus()).isEqualTo(403);
+        var wrong = Map.of("currentPassword", first.strip(), "newPassword", second);
+        assertThat(parse(clientPost(ios, "password/change", wrong)).path("error").asText()).isEqualTo("invalid_credentials");
+        assertThat(clientPost(ios, "password/change", Map.of("currentPassword", first, "newPassword", second, "code", "")).getStatus()).isEqualTo(200);
+        assertThat(clientMe(desktop).getStatus()).isEqualTo(401);
+        assertThat(parse(call("client/password/login", signin, null)).path("error").asText()).isEqualTo("invalid_credentials");
+        var next = passwordForm(EMAIL, second);
+        String replacement = parse(ok("client/password/login", next, null)).get("token").asText();
+        assertThat(clientMe(ios).getStatus()).isEqualTo(401);
+        assertThat(clientMe(replacement).getStatus()).isEqualTo(200);
+        var reset = Map.of("code", issuePasswordCode(replacement), "newPassword", first);
+        assertThat(clientPost(replacement, "password/change", reset).getStatus()).isEqualTo(200);
+        assertThat(db.queryForObject("SELECT password_hash FROM qlm_identity", String.class)).isNotEqualTo(hash);
+        db.update("UPDATE qlm_user SET status='disabled'");
+        assertThat(parse(call("client/password/login", signin, null)).path("error").asText()).isEqualTo("invalid_credentials");
+    }
+
+    @Test void passwordAttemptsAreLimitedBeforeAuthenticationAndNeverCreateAnAccount() throws Exception {
+        var body = passwordForm(EMAIL, "bad");
+        for (int i = 0; i < 10; i++)
+            assertThat(parse(call("client/password/login", body, null)).path("error").asText()).isEqualTo("invalid_credentials");
+        assertThat(call("client/password/login", body, null).getStatus()).isEqualTo(429);
+        assertThat(call("client/password/login", body, login(ALT)).getStatus()).isEqualTo(403);
+        assertThat(count("qlm_user")).isOne();
+    }
+
+    private static String jpeg(int size) throws Exception {
+        var image = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var random = new Random(100);
+        for (int x = 0; x < size; x++) for (int y = 0; y < size; y++) image.setRGB(x, y, random.nextInt());
+        var output = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "jpeg", output);
+        return Base64.getEncoder().encodeToString(output.toByteArray());
+    }
+
+    @Test void nativeProfileUpdatesOnlyOwnDeviceAndValidatesAvatarAtomically() throws Exception {
+        String desktop = nativeToken(EMAIL, "windows", "desktop-profile-install");
+        var before = parse(clientMe(desktop));
+        time.addAndGet(61000);
+        String mobile = nativeToken(EMAIL, "android", "android-profile-install");
+        var form = new HashMap<>(Map.of("nickname", "晨曦", "deviceLabel", "卧室主机",
+                "expectedNickname", before.get("nickname").asText(), "expectedDeviceLabel", "测试终端"));
+        for (String bad : List.of("avatar-7", "https://example.invalid/a.jpg", "abc=", jpeg(97), "a".repeat(16001))) {
+            form.put("avatar", bad);
+            assertThat(parse(clientPost(desktop, "profile", form)).path("error").asText()).isEqualTo("invalid_avatar");
+            assertThat(parse(clientMe(desktop))).isEqualTo(before);
+        }
+        form.put("avatar", "a".repeat(20480));
+        assertThat(clientPost(desktop, "profile", form).getStatus()).isEqualTo(413);
+        form.put("avatar", "avatar-4");
+        var saved = parse(clientPost(desktop, "profile", form));
+        assertThat(saved).isEqualTo(parse(clientMe(desktop)));
+        var other = parse(clientMe(mobile));
+        assertThat(other.path("avatar").asText()).isEqualTo("avatar-4");
+        assertThat(other.path("nickname").asText()).isEqualTo("晨曦");
+        assertThat(other.path("deviceLabel").asText()).isEqualTo("测试终端");
+        assertThat(saved.path("deviceLabel").asText()).isEqualTo("卧室主机");
+        assertThat(parse(clientPost(desktop, "profile", form)).path("error").asText()).isEqualTo("profile_changed");
+        form.put("expectedNickname", "晨曦");
+        assertThat(clientPost(desktop, "profile", form).getStatus()).isEqualTo(409);
+        form.put("expectedDeviceLabel", "卧室主机");
+        form.put("avatar", jpeg(96));
+        assertThat(json.writeValueAsBytes(form).length).isGreaterThan(4096);
+        var response = clientPost(desktop, "profile", form);
+        assertThat(response.getContentAsByteArray().length).isLessThan(8192);
+        var avatar = parse(response).get("avatar").asText();
+        var decoded = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(Base64.getDecoder().decode(avatar)));
+        assertThat(decoded.getWidth()).isEqualTo(96);
+        form.remove("avatar");
+        assertThat(parse(clientPost(desktop, "profile", form)).get("avatar").asText()).isEqualTo(avatar);
+        form.put("avatar", "");
+        assertThat(parse(clientPost(desktop, "profile", form)).get("avatar").asText()).isEmpty();
+    }
+
+    @Test void staleAvatarCannotOverwriteAnotherDeviceOrPartiallyCommitNames() throws Exception {
+        var web = login(EMAIL);
+        var token = accept(start(), web);
+        var initial = parse(clientMe(token));
+        var edit = new HashMap<>(Map.of("nickname", "归舟", "deviceLabel", "新名称",
+                "expectedNickname", initial.get("nickname").asText(),
+                "expectedDeviceLabel", initial.get("deviceLabel").asText(), "avatar", "avatar-2"));
+        // 与真实客户端一样，只有本次资料读取带版本时才回传，兼容旧服务。
+        if (initial.has("avatarRevision")) edit.put("expectedAvatarRevision", initial.get("avatarRevision").asText());
+        ok("me/avatar", Map.of("avatar", "avatar-1"), web);
+        int events = count("qlm_event");
+        var conflict = clientPost(token, "profile", edit);
+        assertThat(conflict.getStatus()).isEqualTo(409);
+        assertThat(parse(conflict).path("error").asText()).isEqualTo("profile_changed");
+        var current = parse(clientMe(token));
+        assertThat(current.get("nickname")).isEqualTo(initial.get("nickname"));
+        assertThat(current.get("deviceLabel")).isEqualTo(initial.get("deviceLabel"));
+        assertThat(current.get("avatar").asText()).isEqualTo("avatar-1");
+        assertThat(current.get("avatarRevision").asText()).matches("[a-f0-9]{64}")
+                .isNotEqualTo(initial.get("avatarRevision").asText());
+        assertThat(count("qlm_event")).isEqualTo(events);
+
+        // 重新打开后可上传本机图片。另一个旧网页不能用此前看到的版本清空新图。
+        var previous = me(web).get("avatarRevision").asText();
+        assertThat(previous).isEqualTo(current.get("avatarRevision").asText());
+        edit.put("expectedAvatarRevision", previous);
+        edit.put("avatar", jpeg(96));
+        var saved = parse(clientPost(token, "profile", edit));
+        assertThat(saved.get("nickname").asText()).isEqualTo("归舟");
+        assertThat(saved.get("deviceLabel").asText()).isEqualTo("新名称");
+        assertThat(saved.get("avatar").asText()).startsWith("/9j/");
+        assertThat(saved.get("avatarRevision").asText()).isNotEqualTo(previous);
+        assertThat(saved.get("avatarRevision")).isEqualTo(me(web).get("avatarRevision"));
+        var clear = Map.of("avatar", "", "expectedAvatarRevision", previous);
+        assertThat(call("me/avatar", clear, web).getStatus()).isEqualTo(409);
+        assertThat(parse(clientMe(token))).isEqualTo(saved);
+        ok("me/avatar", Map.of("avatar", "", "expectedAvatarRevision", saved.get("avatarRevision").asText()), web);
+        assertThat(parse(clientMe(token)).get("avatar").asText()).isEmpty();
+    }
+
+    @Test void webAndNativeAvatarEditsFromTheSameVersionHaveOneWinner() throws Exception {
+        var web = login(EMAIL);
+        var token = accept(start(), web);
+        var initial = parse(clientMe(token));
+        String revision = initial.get("avatarRevision").asText();
+        assertThat(revision).matches("[a-f0-9]{64}").isNotEqualTo(me(login(ALT)).get("avatarRevision").asText());
+        String nickname = initial.get("nickname").asText();
+        String label = initial.get("deviceLabel").asText();
+        int events = count("qlm_event");
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var nativeEdit = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return clientPost(token, "profile", Map.of("avatar", "avatar-3", "expectedAvatarRevision", revision,
+                        "nickname", nickname, "deviceLabel", label,
+                        "expectedNickname", nickname, "expectedDeviceLabel", label)).getStatus();
+            });
+            var webEdit = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return call("me/avatar", Map.of("avatar", "avatar-5", "expectedAvatarRevision", revision), web).getStatus();
+            });
+            assertThat(List.of(nativeEdit.get(15, TimeUnit.SECONDS), webEdit.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+        assertThat(count("qlm_event")).isEqualTo(events + 1);
+        assertThat(me(web).get("avatar").asText()).isIn("avatar-3", "avatar-5");
+    }
+
+    @Test void webPasswordUsesSameCredentialWithoutElevatingSessionOrCreatingAccount() throws Exception {
+        String password = "真实测试密码123";
+        var body = Map.of("email", EMAIL, "password", password, "agreement", AccountSettings.AGREEMENT);
+        assertThat(call("password/login", body, null).getStatus()).isEqualTo(400);
+        assertThat(count("qlm_user")).isZero();
+        var web = login(EMAIL);
+        var session = me(web).get("sessions").get(0).get("id").asText();
+        assertThat(run(postJson("password/login", body).cookie(web)
+                .header("X-Qlm-Session", "anonymous")).getStatus()).isEqualTo(409);
+        time.addAndGet(61000);
+        ok("password/request", Map.of(), web);
+        var create = Map.of("newPassword", password, "code", inbox.get(EMAIL));
+        assertThat(run(postJson("password/change", create).cookie(web)
+                .header("X-Qlm-Session", "stale")).getStatus()).isEqualTo(409);
+        assertThat(run(postJson("password/change", create).cookie(web)
+                .header("X-Qlm-Session", session)).getStatus()).isEqualTo(200);
+        assertThat(me(web).get("passwordSet").asBoolean()).isTrue();
+        ok("me/avatar", Map.of("avatar", "avatar-3"), web);
+        var client = parse(ok("client/password/login", passwordForm(EMAIL, password), null)).get("token").asText();
+        assertThat(parse(clientMe(client)).get("avatar").asText()).isEqualTo("avatar-3");
+        var credential = ok("password/login", body, null).getCookie("__Host-qlm");
+        var me = me(credential);
+        assertThat(me.get("loginMethod").asText()).isEqualTo("password");
+        assertThat(me.get("freshUntil").asLong()).isZero();
+        assertThat(call("account/export", Map.of("confirmed", true), credential).getStatus()).isEqualTo(403);
+        assertThat(call("devices/review", Map.of("code", start().get("code").asText()), credential).getStatus()).isEqualTo(403);
+        var change = Map.of("newPassword", "next-password-123", "currentPassword", password);
+        ok("password/change", change, credential);
+        assertThat(clientMe(client).getStatus()).isEqualTo(401);
+        assertThat(run(get(BASE + "me").cookie(web)).getStatus()).isEqualTo(401);
+        assertThat(me(credential).get("sessions")).hasSize(1);
+        assertThat(call("password/login", body, null).getStatus()).isEqualTo(400);
+        assertThat(call("password/login", Map.of("email", EMAIL, "password", "next-password-123", "agreement", "old"), null)
+                .getStatus()).isEqualTo(400);
+    }
+
     @Test void standaloneDocumentsUseLocalPortalAndDiscardQueryParameters() throws Exception {
         for (var document : List.of("terms", "privacy")) {
             var response = run(get("/" + document + "/").param("next", "https://example.invalid/"));
@@ -625,6 +1214,31 @@ class AccountApiTest {
         assertThat(me(valid.getCookie("__Host-qlm")).get("userId")).isNotEqualTo(firstId);
     }
 
+    @Test void legacyPasswordLoginOnlyReplacesThePreviousBrowserSessionAfterSuccess() throws Exception {
+        var original = login(EMAIL);
+        var old = login(ALT);
+        time.addAndGet(61000);
+        ok("password/request", Map.of(), original);
+        String next = "本地密码验证123";
+        ok("password/change", Map.of("newPassword", next, "code", inbox.get(EMAIL)), original);
+        var pending = start();
+        ok("devices/approve", Map.of("code", pending.get("code").asText()), old);
+        var data = Map.of("email", EMAIL, "password", next, "agreement", AccountSettings.AGREEMENT);
+        // 带会话标记的过时登录页和失败的登录都不能影响已有登录与授权。
+        assertThat(run(postJson("password/login", data).cookie(old)
+                .header("X-Qlm-Session", "anonymous")).getStatus()).isEqualTo(409);
+        assertThat(call("password/login", Map.of("email", EMAIL, "password", "不匹配的密码123",
+                "agreement", AccountSettings.AGREEMENT), old).getStatus()).isEqualTo(400);
+        assertThat(me(old).get("approvals")).hasSize(1);
+        // 旧版调用不携带会话标记。成功写入新凭据时，旧浏览器会话和它批准的登录应一同失效。
+        var replacement = ok("password/login", data, old).getCookie("__Host-qlm");
+        assertThat(run(get(BASE + "me").cookie(old)).getStatus()).isEqualTo(401);
+        assertThat(call("client/poll", Map.of("ticket", pending.get("ticket").asText()), null).getStatus())
+                .isEqualTo(404);
+        assertThat(me(replacement).get("userId")).isEqualTo(me(original).get("userId"));
+        assertThat(me(original).get("sessions")).hasSize(2);
+    }
+
     @Test void switchingBrowserAccountDoesNotApplyStaleActionsOrClearItsCookie() throws Exception {
         var old = login(EMAIL);
         String first = me(old).get("sessions").get(0).get("id").asText();
@@ -778,7 +1392,10 @@ class AccountApiTest {
         var desktop = parse(run(get(BASE + "client/me").header("Authorization", "Bearer " + local)));
         assertThat(desktop.get("deviceLabel").asText()).isEqualTo("书房电脑");
         assertThat(desktop.toString()).doesNotContain("移动设备", "devices", "session", "installation", "email");
-        assertThat(desktop.size()).isEqualTo(5);
+        assertThat(desktop.size()).isEqualTo(8);
+        assertThat(desktop.get("avatarRevision").asText()).matches("[a-f0-9]{64}");
+        assertThat(desktop.get("passwordSet").booleanValue()).isFalse();
+        assertThat(desktop.get("avatar").asText()).isEmpty();
         var webProfile = me(web);
         assertThat(webProfile.has("deviceLabel")).isFalse();
         var id = db.queryForObject("SELECT id FROM qlm_device WHERE platform='android'", String.class);
@@ -875,7 +1492,8 @@ class AccountApiTest {
         assertThat(call("client/poll", ticket, null).getStatus()).isEqualTo(404);
         var cli = run(get(BASE + "client/me").header("Authorization", "Bearer " + raw));
         assertThat(cli.getStatus()).isEqualTo(200);
-        assertThat(cli.getContentAsString()).doesNotContain("email", "sessions", "wechat", "password", "address");
+        assertThat(cli.getContentAsString()).doesNotContain("email", "sessions", "wechat", "\"password\"", "hash", "address");
+        assertThat(parse(cli).get("passwordSet").isBoolean()).isTrue();
         assertThat(run(get(BASE + "me").cookie(new Cookie("__Host-qlm", raw))).getStatus()).isEqualTo(403);
         assertThat(run(get(BASE + "client/me").header("Authorization", "Bearer " + web.getValue())).getStatus()).isEqualTo(403);
         String id = me(web).get("devices").get(0).get("id").asText();

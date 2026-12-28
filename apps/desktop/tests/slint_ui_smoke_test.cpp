@@ -37,7 +37,7 @@ constexpr float kHomeHistoryY = 332.0f;
 // renderer to export deterministic active and inactive visual-check images.
 bool WriteWindowSnapshot(const slint::Window &window, const char *path,
                          float home_height = 0, int account_stage = -1, bool spacious = false,
-                         bool email = false, int workspace = 0, bool joining = false) {
+                         int method = 0, int workspace = 0, bool joining = false) {
   const auto snapshot = window.take_snapshot();
   if (!snapshot) {
     return false;
@@ -48,31 +48,30 @@ bool WriteWindowSnapshot(const slint::Window &window, const char *path,
     const float scale = snapshot->height() / home_height;
     const float body_height = spacious ? 612.0f : kHomeHeight;
     const float title_height = home_height - body_height;
-    // 地址及名称表单比设备码和账号资料多一行。按当前面板的逻辑边界核对实际像素。
+    // 按密码、验证码、设备码以及个人资料的实际布局检查渲染区域。
     const bool account_panel = account_stage >= 0;
     const bool editing = account_panel && account_stage != 2 && account_stage != 3 && account_stage != 9;
-    const float panel_height = editing ? 436.0f : 368.0f;
+    const float panel_height = editing ? (method == 2 ? 340.0f : 430.0f) : account_stage == 3 ? 422.0f : 346.0f;
     const float top = (body_height - panel_height) * 0.5f;
     const float bottom = top + panel_height;
-    int logo = 0, connect = 0, name_label = 0, device = 0, origin = 0, expiry = 0;
+    int logo = 0, connect = 0, name_label = 0, device = 0, expiry = 0;
     size_t index = 0;
     for (const auto &pixel : *snapshot) {
       const float x = (index % snapshot->width()) / scale;
       const float y = (index / snapshot->width()) / scale - title_height;
       ++index;
-      if (editing && x >= 165 && x < 536 && y >= top + (email ? 220 : 225) && y < top + (email ? 239 : 252) &&
+      if (editing && x >= 165 && x < 536 && y >= top + (method == 2 ? 132 : 205) && y < top + (method == 2 ? 153 : 226) &&
           pixel.r < 150 && pixel.g < 164 && pixel.b < 195) ++name_label;
       if ((account_stage == 2 || account_stage == 3) && x >= 165 && x < 536 &&
           pixel.r < 158 && pixel.g < 170 && pixel.b < 199) {
-        if (y >= top + 244 && y < top + 263) ++device;
-        if (y >= top + 264 && y < top + 284) ++origin;
+        if (y >= top + 173 && y < top + 202) ++device;
       }
       if ((account_stage == 3 || account_stage == 9) && x >= 165 && x < 536 &&
-          y >= top + (account_stage == 3 ? 204 : 198) && y < top + (account_stage == 3 ? 225 : 220) && pixel.r < 160 && pixel.g < 175 && pixel.b < 200) ++expiry;
+          y >= top + (account_stage == 3 ? 275 : 143) && y < top + (account_stage == 3 ? 296 : 167) && pixel.r < 160 && pixel.g < 175 && pixel.b < 200) ++expiry;
       if (pixel.b < 175 || pixel.r > 100 || pixel.g > 150) continue;
       if (account_panel) {
         // 弹窗会主动遮住主页，改为核对弹窗内的标志和主要操作按钮。
-        if (x >= 138 && x < 174 && y >= top + 29 && y < top + 65) ++logo;
+        if (x >= 145 && x < 182 && y >= top + 20 && y < top + 54) ++logo;
         if (x >= 360 && x < 564 && y >= bottom - 59 && y < bottom - 28) ++connect;
       } else {
         if (x >= 10 && x < 54 && y >= 10 && y < 42) ++logo;
@@ -84,8 +83,8 @@ bool WriteWindowSnapshot(const slint::Window &window, const char *path,
       }
     }
     if ((account_stage == 2 || account_stage == 3) &&
-        (device < 32 * scale * scale || origin < 32 * scale * scale)) {
-      std::cerr << "设备名称或服务地址未能分行显示 " << device << " / " << origin << "\n";
+        device < 32 * scale * scale) {
+      std::cerr << "设备名称未能显示 " << device << "\n";
       return false;
     }
     if ((account_stage == 3 || account_stage == 9) && expiry < 46 * scale * scale) {
@@ -93,7 +92,7 @@ bool WriteWindowSnapshot(const slint::Window &window, const char *path,
       return false;
     }
     if (editing && name_label < 32 * scale * scale) {
-      std::cerr << (email ? "邮箱验证码标签未渲染 " : "设备名称标签未渲染 ") << name_label << "\n";
+      std::cerr << "登录输入框标签未渲染 " << name_label << "\n";
       return false;
     }
     // 加入弹窗会遮住底层标志，历史页的控件为低饱和度配色。
@@ -313,7 +312,7 @@ void ConfigureMainCapturePage(
   } else if (options.page == "settings-deskhub" ||
              options.page == "settings-deskhub-error") {
     window->set_settings_open(true);
-    window->set_settings_tab(1);
+    window->set_settings_tab(4);
     if (options.page == "settings-deskhub-error") {
       window->set_gallery_settings_error(
           window->global<crossdesk::ui::GalleryStrings>().invoke_tr(
@@ -596,23 +595,16 @@ int RunCaptureMode(
       }
     }
     if (options.page.starts_with("main-code-account")) {
-      window->set_account_advanced(!options.page.starts_with("main-code-account-email"));
+      window->set_account_method(options.page.starts_with("main-code-account-email") ? 1 :
+                                 options.page == "main-code-account-named" || options.page == "main-code-account-name-error" ? 2 : 0);
       window->set_account_open(true);
-      window->set_account_origin(options.page.starts_with("main-code-account-email") ?
-          "https://qlm.zoumh.com" : "http://127.0.0.1:18581");
       if (options.page == "main-code-account-email-sent") {
         window->set_account_stage(15);
         window->set_account_email_ready(true);
         window->set_account_email_input("12345678@qq.com");
         window->set_account_resend_after(47);
       }
-      if (options.page == "main-code-account-checked" || options.page == "main-code-account-qq" ||
-          options.page == "main-code-account-disabled" || options.page == "main-code-account-edited") {
-        window->set_account_checked_origin("http://127.0.0.1:18581");
-        window->set_account_methods(options.page == "main-code-account-qq" ? 6 :
-                                    options.page == "main-code-account-disabled" ? 7 : 1);
-        if (options.page == "main-code-account-edited") window->set_account_origin("https://example.test");
-      } else if (options.page == "main-code-account-wait" || options.page == "main-code-account-slow") {
+      if (options.page == "main-code-account-wait" || options.page == "main-code-account-slow") {
         window->set_account_stage(2);
         window->set_account_slowed(options.page == "main-code-account-slow");
         window->set_account_code("QJHF-3BC9");
@@ -629,6 +621,9 @@ int RunCaptureMode(
         window->set_account_device_label("书房电脑");
         window->set_account_user_id("QM72XWV49F");
         window->set_account_until("2026-12-20 08:30");
+        window->set_account_supported(true);
+        window->set_account_editable(true);
+        window->set_account_avatar("avatar-2");
       } else if (options.page == "main-code-account-confirming") {
         window->set_account_stage(9);
         window->set_account_confirming(true);
@@ -844,7 +839,7 @@ int RunCaptureMode(
                                 options.page.starts_with("main-code-account")
                                     ? window->get_account_stage() : -1,
                                 window->get_spacious_workspace(),
-                                options.page.starts_with("main-code-account-email"),
+                                window->get_account_method(),
                                 window->get_work_page(), window->get_computer_editing() != 0);
         slint::quit_event_loop();
       });
@@ -996,14 +991,14 @@ bool VerifyWorkbenchActions() {
   click(width - 38, 26);
   click(width - 78, 64);
   if (!window->get_settings_open()) return failed("设置入口");
-  // 两个分页位于工作区顶部，报错后也不能移动。
-  click(width / 2 + 87, 76);
-  if (window->get_settings_tab() != 1) return failed("设置分页");
-  click(width / 2 - 87, 76);
+  // 报错时左侧分类的位置和其他页面草稿均保持不变。
+  click(82, 316);
+  if (window->get_settings_tab() != 4) return failed("设置分页");
+  click(82, 108);
   if (window->get_settings_tab() != 0) return failed("常规分页");
-  click(width / 2 + 87, 76);
+  click(82, 316);
   window->set_gallery_settings_error("Unable to save settings. Please try again.");
-  click(width / 2 - 87, 76);
+  click(82, 108);
   if (window->get_settings_tab() != 0) return failed("保存失败");
   window->set_gallery_settings_error("");
   window->set_settings_open(false);

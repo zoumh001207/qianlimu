@@ -1,0 +1,513 @@
+import { ScrollView } from "std-widgets.slint";
+import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
+import { WorkspaceStrings } from "computer_directory.slint";
+import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { FlatSurface, UiSurface } from "ui_surface.slint";
+import { UiRadius } from "ui_radius.slint";
+import { GalleryStrings } from "device_strings.slint";
+
+export global AccountStrings {
+    in-out property <string> devices: "登录设备";
+    in-out property <string> this-device: "当前设备";
+    in-out property <string> activity: "最近活动";
+    in-out property <string> loading: "正在加载…";
+    in-out property <string> sign-out-hint: "仅退出这台设备的账号，保留设备登记和正在进行的远控。";
+    in-out property <string> devices-changed: "设备状态已变化，请核对最新列表。";
+    in-out property <string> devices-failed: "无法获取登录设备，请刷新重试。";
+    in-out property <string> device-signed-out: "已退出该设备上的账号。";
+    in-out property <string> device-unconfirmed: "未能确认退出结果，请核对设备列表。";
+    in-out property <string> sign-out-device: "退出登录";
+    in-out property <string> password-login: "密码登录";
+    in-out property <string> code-login: "验证码登录";
+    in-out property <string> device-login: "设备码登录";
+    in-out property <string> profile: "个人中心";
+    in-out property <string> account-password: "账号密码";
+    in-out property <string> account: "账号";
+    in-out property <string> login: "登录";
+    in-out property <string> nickname: "昵称";
+    in-out property <string> device: "本机名称";
+    in-out property <string> set-password: "设置密码";
+    in-out property <string> change-password: "修改密码";
+    in-out property <string> current-password: "当前密码";
+    in-out property <string> new-password: "新密码";
+    in-out property <string> confirm-password: "确认新密码";
+    in-out property <string> save: "保存修改";
+    in-out property <string> edit: "编辑资料";
+    in-out property <string> use-code: "验证码验证";
+    in-out property <string> avatar: "更换头像";
+    in-out property <string> photo: "选择图片";
+    in-out property <string> updated: "密码已更新";
+    in-out property <string> saved: "资料已保存";
+    in-out property <string> credentials: "账号或密码错误";
+    in-out property <string> mismatch: "两次输入的密码不一致";
+    in-out property <string> reset: "忘记密码？";
+    in-out property <string> register: "验证码注册";
+    in-out property <string> password-hint: "8–64 个字符";
+    in-out property <string> validation: "昵称和设备名需为 1 至 24 个可显示字符。";
+    in-out property <string> verify-mail: "请先在网页绑定邮箱。";
+    in-out property <string> changed: "资料已变化，请返回并刷新。";
+    in-out property <string> reviewed: "其他设备已更新资料，请核对后再保存。";
+    in-out property <string> retry: "保存失败，请重试";
+    in-out property <string> unsupported: "当前服务暂不支持此操作。";
+    in-out property <string> photo-error: "请选择不超过 12 MB 的 JPG 或 PNG 图片";
+    in-out property <string> sign-out-others: "更新密码后，其他设备和网页将退出登录。";
+    in-out property <string> recover-title: "找回密码";
+    in-out property <string> recovery-submit: "重置密码";
+    in-out property <string> recover-hint: "使用已绑定邮箱的验证码重置密码，所有设备和网页将退出登录。";
+    in-out property <string> recovery-success: "密码已重置，请使用新密码登录。";
+    in-out property <string> recovery-unknown: "未能确认重置结果，请先尝试用新密码登录。";
+    in-out property <string> recovery-sent: "如果邮箱已绑定账号，请在 5 分钟内输入重置验证码。";
+    in-out property <string> device-hint: "在网页账号中心确认本次登录。";
+    in-out property <string> password-error: "当前密码不正确。";
+    in-out property <string> account-settings: "账号与应用";
+    in-out property <string> confirm-logout: "确认退出登录？";
+    in-out property <string> password-wait: "请等倒计时结束后获取新验证码，登录验证码不能用于改密。";
+}
+
+export component AccountAvatar inherits Rectangle {
+    in property <string> value;
+    in property <image> photo;
+    private property <bool> preset: value == "avatar-1" || value == "avatar-2" || value == "avatar-3"
+        || value == "avatar-4" || value == "avatar-5" || value == "avatar-6";
+    private property <bool> custom: !root.preset && root.value != "" && root.photo.width > 0;
+    border-radius: self.width / 2;
+    clip: true;
+    background: value == "avatar-2" ? #d7f4e4 : value == "avatar-3" ? #ffedcc
+        : value == "avatar-4" ? #ede5ff : value == "avatar-5" ? #d7f4f7
+        : value == "avatar-6" ? #ffe2ec : #e1ebff;
+    if root.custom: Image { source: root.photo; image-fit: cover; }
+    if !root.custom && !root.preset: Image {
+        width: parent.width * 0.64; height: self.width;
+        x: (parent.width - self.width) / 2; y: self.x;
+        source: @image-url("icons/home-account.svg"); colorize: WorkbenchStyle.accent-deep;
+    }
+    if root.preset: Path {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        viewbox-width: 48; viewbox-height: 48;
+        fill: root.value == "avatar-2" ? #168854 : root.value == "avatar-3" ? #ee8b13
+            : root.value == "avatar-4" ? #794bca : root.value == "avatar-5" ? #018299
+            : root.value == "avatar-6" ? #ce4778 : #3066d5;
+        commands: root.value == "avatar-2" ? "M24 7L14 20H18L10 30H21V39H27V30H38L30 20H34Z"
+            : root.value == "avatar-3" ? "M24 14A10 10 0 1 0 24 34A10 10 0 1 0 24 14M22 6H26V12H22ZM22 36H26V42H22ZM6 22H12V26H6ZM36 22H42V26H36ZM10 13L13 10L17 14L14 17ZM31 34L34 31L38 35L35 38ZM10 35L14 31L17 34L13 38ZM31 14L35 10L38 13L34 17Z"
+            : root.value == "avatar-4" ? "M25 8A16 16 0 1 0 40 29A14 14 0 0 1 25 8M33 10L35 15L40 17L35 19L33 24L31 19L26 17L31 15Z"
+            : root.value == "avatar-5" ? "M7 22Q15 13 24 19T41 16V22Q33 30 24 24T7 28ZM7 31Q15 22 24 28T41 25V31Q33 39 24 33T7 37Z"
+            : root.value == "avatar-6" ? "M24 15C13 0 2 15 15 24C0 35 15 46 24 33C35 46 46 33 33 24C46 13 33 2 24 15M24 20A4 4 0 1 0 24 28A4 4 0 1 0 24 20"
+            : "M6 34L18 14L26 26L31 19L42 34ZM31 10A4 4 0 1 0 31 18A4 4 0 1 0 31 10";
+    }
+}
+
+export component AccountLabel inherits Text {
+    x: 0px; height: 21px;
+    font-size: 14px; font-weight: 600;
+    color: WorkbenchStyle.text; vertical-alignment: center; overflow: elide;
+}
+
+export component AccountInput inherits RoundedLineEdit {
+    x: 0px; height: 42px; font-size: 15px; tint-opacity: 0;
+    in property <bool> invalid;
+    normal-outline-color: root.invalid ? #cb3642 : #bfcde1;
+}
+
+// 显示密码只作用于当前字段。窗口失焦、切换验证方式、清空或提交后恢复遮盖。
+export component AccountSecret inherits FlatSurface {
+    in property <string> label;
+    background: root.enabled ? white : #f5f7fc;
+    border-radius: UiRadius.control;
+    outline-color: root.invalid ? UiSurface.error : input.has-focus ? UiSurface.focus : #bfcde1;
+    outline-focused: input.has-focus;
+    clip: true;
+    in-out property <string> text;
+    in property <string> placeholder-text;
+    in property <bool> enabled: true;
+    in property <bool> invalid;
+    in property <bool> window-active;
+    in property <bool> code;
+    private property <bool> revealed;
+    callback accepted();
+    callback edited();
+    forward-focus: input;
+    x: 0px; height: 42px;
+    changed text => { if root.text == "" { root.revealed = false; } }
+    changed window-active => { if !root.window-active { root.revealed = false; } }
+    changed enabled => { if !root.enabled { root.revealed = false; } }
+    changed code => { root.revealed = false; }
+    // 标准密码编辑器在聚焦时还会添加一个显隐按钮。这里统一由右侧按钮控制，验证码始终遮盖。
+    TouchArea { enabled: root.enabled; mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    if root.text == "": Text {
+        x: input.x; width: input.width; height: parent.height;
+        vertical-alignment: center; font-size: 15px; color: #66748b;
+        text: root.placeholder-text; overflow: elide;
+    }
+    input := TextInput {
+        x: 10px; y: 2px; width: parent.width - (root.code ? 20px : 54px); height: parent.height - 4px;
+        text <=> root.text; single-line: true; enabled: root.enabled;
+        input-type: root.revealed && root.window-active && !root.code ? InputType.text : InputType.password;
+        accessible-label: root.label; font-size: 15px; color: WorkbenchStyle.text; vertical-alignment: center;
+        selection-foreground-color: white; selection-background-color: WorkbenchStyle.accent;
+        accepted => { root.accepted(); }
+        edited => { root.edited(); }
+    }
+    if !root.code: WorkbenchButton {
+        x: parent.width - 40px; y: 3px; width: 36px; height: parent.height - 6px;
+        quiet: true; enabled: root.enabled; icon-size: 19px;
+        icon-image: root.revealed ? @image-url("icons/desk-hide.svg") : @image-url("icons/desk-eye.svg");
+        icon-color: root.revealed ? WorkbenchStyle.accent : WorkbenchStyle.muted-text;
+        tooltip: root.revealed ? GalleryStrings.texts[80] : GalleryStrings.texts[81];
+        accessible-checkable: true; accessible-checked: root.revealed;
+        clicked => { root.revealed = !root.revealed; input.focus(); }
+    }
+}
+
+export component AccountLink inherits WorkbenchButton {
+    quiet: true; height: 32px; label-padding: 4px;
+    text-color: WorkbenchStyle.accent-deep;
+}
+
+
+export struct LoginDeviceRow {
+    id: string,
+    label: string,
+    platform: string,
+    seen: string,
+    current: bool,
+    mobile: bool,
+}
+
+component DeviceMark inherits Rectangle {
+    in property <bool> mobile;
+    background: #edf3ff; border-radius: 10px;
+    Image {
+        width: parent.width * 0.6; height: self.width;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        source: parent.mobile ? @image-url("icons/recent-mobile.svg") : @image-url("icons/recent-laptop.svg");
+    }
+}
+
+// 确认页保留点击时的会话编号、名称和时间，列表顺序变化时不会改变退出目标。
+export component LoginDevices inherits Rectangle {
+    in property <[LoginDeviceRow]> rows;
+    in property <int> status;
+    in property <bool> ready;
+    in property <string> expiration;
+    in property <string> limited;
+    in property <string> offline;
+    in-out property <string> selected-id;
+    private property <string> selected-label;
+    private property <string> selected-detail;
+    private property <bool> selected-mobile;
+    private property <bool> confirming: self.selected-id != "";
+    callback sign-out(string, string);
+    callback cancel;
+    if !root.confirming: ScrollView {
+        x: 0px; y: 0px; width: parent.width; height: parent.height - 55px;
+        content-width: self.visible-width;
+        content-height: root.rows.length * 77px;
+        for row[i] in root.rows: Rectangle {
+            x: 0px; y: i * 77px; width: parent.width; height: 77px;
+            DeviceMark { x: 0px; y: 18px; width: 40px; height: 40px; mobile: row.mobile; }
+            AccountLabel {
+                x: 52px; y: 13px; width: parent.width - self.x - 125px; height: 24px;
+                font-size: 15px; text: row.label;
+            }
+            Text {
+                x: 52px; y: 39px; width: parent.width - self.x - 100px; height: 22px;
+                color: WorkbenchStyle.muted-text; font-size: 12px;
+                text: row.platform + "  ·  " + row.seen; vertical-alignment: center; overflow: elide;
+            }
+            if row.current: Text {
+                x: parent.width - self.width - 12px; y: 15px; height: 23px; width: 116px;
+                text: AccountStrings.this-device; color: WorkbenchStyle.success;
+                horizontal-alignment: right; vertical-alignment: center; font-size: 13px; font-weight: 600; overflow: elide;
+            }
+            if !row.current: AccountLink {
+                x: parent.width - self.width - 5px; y: 14px; height: 40px;
+                width: clamp(self.content-width + 6px, 70px, 96px);
+                text: AccountStrings.sign-out-device; enabled: root.ready;
+                accessible-label: self.text + " " + row.label;
+                clicked => {
+                    root.selected-label = row.label;
+                    root.selected-detail = row.platform + "  ·  " + AccountStrings.activity + "  " + row.seen;
+                    root.selected-mobile = row.mobile;
+                    root.selected-id = row.id;
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; width: parent.width - 7px; background: WorkbenchStyle.separator; }
+        }
+    }
+    if !root.confirming: Text {
+        x: 0px; width: parent.width;
+        y: root.rows.length == 0 ? 0px : parent.height - 50px;
+        height: root.rows.length == 0 ? parent.height - 42px : 50px;
+        font-size: root.rows.length == 0 ? 14px : 13px;
+        color: root.offline != "" || root.status >= 5 ? #a24b14 : root.status == 4 ? WorkbenchStyle.success : WorkbenchStyle.muted-text;
+        horizontal-alignment: root.rows.length == 0 ? center : left;
+        vertical-alignment: center; wrap: word-wrap; overflow: elide;
+        text: root.offline != "" ? root.offline
+            : root.status == 2 ? root.expiration
+            : root.status == 4 ? AccountStrings.device-signed-out
+            : root.status == 5 ? AccountStrings.devices-changed
+            : root.status == 6 ? AccountStrings.device-unconfirmed
+            : root.status == 7 ? AccountStrings.devices-failed
+            : root.status == 8 ? AccountStrings.unsupported
+            : root.status == 9 ? root.limited : AccountStrings.loading;
+    }
+    if root.confirming: Rectangle {
+        DeviceMark { x: (parent.width - 54px) / 2; y: 12px; width: 54px; height: 54px; mobile: root.selected-mobile; }
+        AccountLabel {
+            y: 76px; width: parent.width; height: 51px; wrap: word-wrap; horizontal-alignment: center;
+            font-size: 18px; text: root.selected-label;
+        }
+        Text {
+            y: 130px; width: parent.width; height: 42px; horizontal-alignment: center;
+            color: WorkbenchStyle.muted-text; font-size: 13px; wrap: word-wrap; overflow: elide; text: root.selected-detail;
+        }
+        Text {
+            y: 181px; width: parent.width; height: parent.height - self.y - 62px;
+            text: root.offline != "" ? root.offline : AccountStrings.sign-out-hint;
+            color: WorkbenchStyle.text; font-size: 14px; wrap: word-wrap;
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        }
+        WorkbenchButton {
+            x: 0px; y: parent.height - 44px; height: 44px; width: (parent.width - 12px) / 2;
+            text: WorkspaceStrings.cancel; clicked => { root.cancel(); }
+        }
+        WorkbenchButton {
+            x: parent.width / 2 + 6px; y: parent.height - 44px; height: 44px; width: (parent.width - 12px) / 2;
+            text: AccountStrings.sign-out-device; enabled: root.ready; destructive: true;
+            clicked => { root.sign-out(root.selected-id, root.selected-label); }
+        }
+    }
+}
+
+export component ProfileEditor inherits Rectangle {
+    in property <string> nickname;
+    in property <string> device;
+    in property <string> avatar;
+    in property <string> avatar-revision;
+    in property <image> photo;
+    in property <bool> enabled;
+    in property <int> result;
+    in property <bool> can-submit;
+    in-out property <bool> photo-error;
+    in-out property <string> draft-avatar;
+    in-out property <image> draft-photo;
+    private property <string> original-avatar;
+    private property <string> original-revision;
+    private property <string> original-name;
+    private property <string> original-device;
+    callback action(string);
+    callback save(string, string, string, string, string, string);
+    function load-profile(refresh: bool) {
+        // 多端冲突后只替换已在别处改动的字段，未冲突的本地编辑继续保留。
+        if !refresh || root.original-name != root.nickname { name.text = root.nickname; }
+        if !refresh || root.original-device != root.device { machine.text = root.device; }
+        if !refresh || root.original-avatar != root.avatar || root.original-revision != root.avatar-revision {
+            root.draft-avatar = root.avatar;
+            root.draft-photo = root.photo;
+            root.photo-error = false;
+        }
+        root.original-avatar = root.avatar;
+        root.original-revision = root.avatar-revision;
+        root.original-name = root.nickname;
+        root.original-device = root.device;
+    }
+    init => { root.load-profile(false); }
+    changed result => { if root.result == 16 { root.load-profile(true); } }
+    AccountAvatar {
+        x: 0px; y: 6px; width: 64px; height: 64px;
+        value: root.draft-avatar; photo: root.draft-photo;
+    }
+    AccountLabel { x: 82px; y: 0px; width: parent.width - 192px; text: AccountStrings.avatar; }
+    AccountLink {
+        x: parent.width - self.width; y: -6px; width: min(self.content-width, 125px);
+        text: AccountStrings.photo; enabled: root.enabled; clicked => { root.action("photo"); }
+    }
+    for item[index] in ["avatar-1","avatar-2","avatar-3","avatar-4","avatar-5","avatar-6"]: WorkbenchButton {
+        width: min(46px, (parent.width - 82px) / 6); height: self.width;
+        x: 82px + (parent.width - 82px - self.width) * index / 5; y: 30px;
+        quiet: true; border-radius: self.width / 2; enabled: root.enabled;
+        accessible-label: AccountStrings.avatar + " " + (index + 1);
+        accessible-checkable: true; accessible-checked: root.draft-avatar == item;
+        outline-enabled: root.draft-avatar == item || self.has-focus;
+        outline-color: WorkbenchStyle.accent;
+        AccountAvatar { x: 4px; y: 4px; width: parent.width - 8px; height: self.width; value: item; }
+        clicked => { root.draft-avatar = item; root.photo-error = false; }
+    }
+    AccountLabel { y: 95px; text: AccountStrings.nickname; }
+    Text {
+        x: parent.width - self.width; y: 95px; width: 76px; height: 21px;
+        text: name.text.character-count + " / 24"; font-size: 12px; horizontal-alignment: right;
+        color: name.text.character-count > 24 ? #ad2e2a : WorkbenchStyle.muted-text;
+    }
+    name := AccountInput {
+        y: 120px; width: parent.width; enabled: root.enabled;
+        invalid: self.text.character-count > 24 || (root.result == 5 && self.text == "");
+        edited => { if root.result == 5 { root.action("clear-result"); } }
+        accepted => { machine.focus(); }
+    }
+    AccountLabel { y: 181px; text: AccountStrings.device; }
+    Text {
+        x: parent.width - self.width; y: 181px; width: 76px; height: 21px;
+        text: machine.text.character-count + " / 24"; font-size: 12px; horizontal-alignment: right;
+        color: machine.text.character-count > 24 ? #ad2e2a : WorkbenchStyle.muted-text;
+    }
+    machine := AccountInput {
+        y: 206px; width: parent.width; enabled: root.enabled;
+        invalid: self.text.character-count > 24 || (root.result == 5 && self.text == "");
+        edited => { if root.result == 5 { root.action("clear-result"); } }
+        accepted => { if save-button.enabled { save-button.clicked(); } }
+    }
+    save-button := WorkbenchButton {
+        y: parent.height - 44px; width: parent.width; height: 44px; primary: true;
+        text: AccountStrings.save; text-size: 15px;
+        enabled: root.enabled && root.can-submit && !root.photo-error
+            && name.text != "" && name.text.character-count <= 24 && machine.text != "" && machine.text.character-count <= 24
+            && (name.text != root.original-name
+            || machine.text != root.original-device || root.draft-avatar != root.original-avatar);
+        clicked => {
+            // 只改名称时省略头像，以免旧草稿覆盖网页或其他设备刚上传的图片。
+            root.save(name.text, machine.text, root.draft-avatar == root.original-avatar ? "" : root.draft-avatar,
+                      root.original-name, root.original-device, root.original-revision);
+        }
+    }
+}
+
+// 验证码和新密码只保存在找回表单内，切回登录页时随组件销毁。
+export component RecoveryEditor inherits Rectangle {
+    in-out property <string> email;
+    in property <bool> busy;
+    in property <bool> sent;
+    in property <bool> window-active;
+    in property <int> stage;
+    in property <int> wait-seconds;
+    in property <int> reset-after;
+    in property <string> custom-origin;
+    callback action(string);
+    callback submit(string, string, string);
+    private property <length> offset: root.custom-origin == "" ? 0px : 22px;
+    private property <length> step: (root.height - root.offset - 112px) / 4;
+    private property <length> input-height: min(42px, root.step - 27px);
+    if root.custom-origin != "": Text {
+        height: 21px; width: parent.width; font-size: 12px;
+        color: #995013; text: root.custom-origin; overflow: elide;
+    }
+    AccountLabel { y: root.offset; text: AccountStrings.account; }
+    AccountInput {
+        y: root.offset + 23px; width: parent.width; height: root.input-height;
+        text <=> root.email; enabled: !root.busy; placeholder-text: WorkspaceStrings.mail-placeholder;
+        invalid: root.stage == 16 || root.stage == 21;
+        edited => {
+            proof.text = ""; password.text = ""; confirm.text = "";
+            root.action("edit-email");
+        }
+        accepted => { if send.enabled && !root.sent { send.clicked(); } else { proof.focus(); } }
+    }
+    AccountLabel { y: root.offset + root.step; text: WorkspaceStrings.mail-code; }
+    proof := AccountSecret {
+        label: WorkspaceStrings.mail-code;
+        y: root.offset + root.step + 23px; width: parent.width - 142px; height: root.input-height;
+        window-active: root.window-active; enabled: !root.busy; code: true;
+        invalid: root.stage == 17; placeholder-text: WorkspaceStrings.six-digits;
+        edited => { if self.invalid { root.action("edit-email"); } }
+        accepted => { password.focus(); }
+    }
+    send := WorkbenchButton {
+        x: parent.width - self.width; y: proof.y; width: 132px; height: proof.height;
+        text: root.wait-seconds > 0 ? root.wait-seconds + "s · " + WorkspaceStrings.resent : WorkspaceStrings.send;
+        normal-background: #eef4ff; normal-outline-color: #c5dafb;
+        enabled: !root.busy && root.wait-seconds == 0;
+        opacity: 1; text-color: self.enabled ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
+        clicked => { proof.text = ""; root.action("recovery-code"); }
+    }
+    AccountLabel { y: root.offset + 2 * root.step; text: AccountStrings.new-password; }
+    password := AccountSecret {
+        label: AccountStrings.new-password;
+        y: root.offset + 2 * root.step + 23px; width: parent.width; height: root.input-height;
+        window-active: root.window-active; enabled: !root.busy;
+        invalid: root.stage == 23; placeholder-text: AccountStrings.password-hint;
+        edited => { if self.invalid || root.stage == 24 { root.action("edit-email"); } }
+        accepted => { confirm.focus(); }
+    }
+    AccountLabel { y: root.offset + 3 * root.step; text: AccountStrings.confirm-password; }
+    confirm := AccountSecret {
+        label: AccountStrings.confirm-password;
+        y: root.offset + 3 * root.step + 23px; width: parent.width; height: root.input-height;
+        window-active: root.window-active; enabled: !root.busy; invalid: root.stage == 24;
+        edited => { if self.invalid { root.action("edit-email"); } }
+        accepted => { if reset.enabled { reset.clicked(); } }
+    }
+    reset := WorkbenchButton {
+        y: parent.height - 66px; width: parent.width; height: 44px; primary: true;
+        text: AccountStrings.recovery-submit + (root.reset-after > 0 ? " (" + root.reset-after + "s)" : ""); text-size: 15px;
+        enabled: !root.busy && root.reset-after == 0 && root.sent && proof.text != "" && password.text != "" && confirm.text != "";
+        clicked => { root.submit(proof.text, password.text, confirm.text); }
+    }
+}
+
+export component PasswordEditor inherits Rectangle {
+    in property <bool> password-set;
+    in property <bool> enabled;
+    in property <int> wait-seconds;
+    in property <bool> login-cooldown;
+    in property <bool> window-active;
+    in property <int> result;
+    in property <bool> can-submit;
+    private property <bool> use-code: !root.password-set;
+    callback action(string);
+    callback save(string, string, string, string, bool);
+    AccountLabel { y: 0px; width: parent.width / 2; text: root.use-code ? WorkspaceStrings.mail-code : AccountStrings.current-password; }
+    if root.password-set: AccountLink {
+        x: parent.width - self.width; y: -6px; width: min(parent.width / 2, self.content-width);
+        enabled: root.enabled; text: root.use-code ? AccountStrings.current-password : AccountStrings.use-code;
+        clicked => { root.use-code = !root.use-code; proof.text = ""; root.action("clear-result"); }
+    }
+    proof := AccountSecret {
+        label: root.use-code ? WorkspaceStrings.mail-code : AccountStrings.current-password;
+        y: 25px; width: root.use-code ? parent.width - 142px : parent.width;
+        enabled: root.enabled && !(root.login-cooldown && root.use-code);
+        code: root.use-code; window-active: root.window-active;
+        invalid: root.result == 7 || root.result == 8;
+        edited => { if self.invalid { root.action("clear-result"); } }
+        placeholder-text: root.use-code ? WorkspaceStrings.six-digits : "";
+        accepted => { password.focus(); }
+    }
+    if root.use-code: WorkbenchButton {
+        x: parent.width - self.width; y: proof.y; width: 132px; height: proof.height;
+        text: root.wait-seconds > 0 ? root.wait-seconds + "s · " + WorkspaceStrings.resent : WorkspaceStrings.send;
+        normal-background: #eef4ff; normal-outline-color: #c5dafb;
+        enabled: root.enabled && root.can-submit && root.wait-seconds == 0;
+        opacity: 1;
+        text-color: self.enabled ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
+        clicked => { proof.text = ""; root.action("password-code"); }
+    }
+    AccountLabel { y: 82px; text: AccountStrings.new-password; }
+    password := AccountSecret {
+        label: AccountStrings.new-password;
+        y: 107px; width: parent.width; window-active: root.window-active; invalid: root.result == 6;
+        edited => { if self.invalid || root.result == 14 { root.action("clear-result"); } }
+        placeholder-text: AccountStrings.password-hint; enabled: root.enabled;
+        accepted => { confirm.focus(); }
+    }
+    AccountLabel { y: 164px; text: AccountStrings.confirm-password; }
+    confirm := AccountSecret {
+        label: AccountStrings.confirm-password;
+        y: 189px; width: parent.width; enabled: root.enabled; window-active: root.window-active;
+        invalid: root.result == 14 && self.text != password.text;
+        edited => { if root.result == 14 { root.action("clear-result"); } }
+        accepted => { if save-button.enabled { save-button.clicked(); } }
+    }
+    Text {
+        y: 236px; width: parent.width; height: 32px;
+        font-size: 13px; color: WorkbenchStyle.muted-text;
+        text: root.login-cooldown && root.use-code ? AccountStrings.password-wait : AccountStrings.sign-out-others;
+        wrap: word-wrap; overflow: elide;
+    }
+    save-button := WorkbenchButton {
+        y: parent.height - 44px; width: parent.width; height: 44px; primary: true;
+        text: AccountStrings.save; text-size: 15px;
+        enabled: root.enabled && root.can-submit && !(root.login-cooldown && root.use-code);
+        clicked => {
+            root.save(root.use-code ? "" : proof.text, password.text, confirm.text, root.use-code ? proof.text : "", root.use-code);
+        }
+    }
+}

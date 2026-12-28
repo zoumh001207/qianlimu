@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "cn.qianlimu.mobile",
     "vendor": "QianLiMu",
-    "versionCode": 10009,
-    "versionName": "1.7.14",
+    "versionCode": 10010,
+    "versionName": "1.7.15",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

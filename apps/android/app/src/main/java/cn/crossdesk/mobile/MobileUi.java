@@ -304,6 +304,10 @@ final class MobileUi {
                     path(c,6,10,10,10);path(c,8,8,8,12);c.drawPoint(15,11,paint);c.drawPoint(18,9,paint);break;
                 case "keyboard":
                     c.drawRoundRect(2,5,22,19,3,3,paint);for(int y=9;y<=12;y+=3)for(int x=6;x<=18;x+=4)c.drawPoint(x,y,paint);c.drawLine(7,16,17,16,paint);break;
+                case "phone":
+                    c.drawRoundRect(5.5f,2,18.5f,22,2.5f,2.5f,paint);
+                    path(c,10,18.7f,14,18.7f);
+                    break;
                 case "laptop":
                     c.drawRoundRect(4,4,20,16,2,2,paint);
                     path(c,2,16,22,16,21,19,19,20,5,20,3,19,2,16);
