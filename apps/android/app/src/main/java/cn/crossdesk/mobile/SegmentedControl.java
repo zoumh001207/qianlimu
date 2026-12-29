@@ -43,7 +43,7 @@ final class SegmentedControl extends LinearLayout {
         }
     }
 
-    // 设置页和账号表单可纵向滚动。会话工具栏的高度固定，仍使用原有紧凑模式。
+    // 设置、账号表单和会话菜单都可纵向滚动，宽度不足时允许选项改为上下排列。
     static SegmentedControl settings(MobileUi ui, String[] titles, int selection, boolean enabled,
                                      IntConsumer changed) {
         var control = new SegmentedControl(ui, titles, selection, enabled, changed);
@@ -65,9 +65,12 @@ final class SegmentedControl extends LinearLayout {
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         if (adaptive) {
             int available = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
-            int total = 0, largest = 0;
+            int total = 0, largest = 0, visible = 0;
             for (int i = 0; i < getChildCount(); i++) {
                 TextView choice = (TextView) getChildAt(i);
+                // 不支持高帧率的设备不会显示后两档，也不应为隐藏选项预留空间。
+                if (choice.getVisibility() == GONE) continue;
+                visible++;
                 int label = (int) Math.ceil(android.text.Layout.getDesiredWidth(choice.getText(), choice.getPaint()));
                 int width = Math.max(choice.getMinWidth(),
                         label + choice.getCompoundPaddingLeft() + choice.getCompoundPaddingRight() + 1);
@@ -78,9 +81,10 @@ final class SegmentedControl extends LinearLayout {
             // 等分能放下时保持对齐，长短悬殊时先满足每项的最小宽度，再均分余量。
             boolean bounded = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED;
             boolean stack = bounded && total > available;
-            boolean equal = bounded && largest * getChildCount() <= available;
+            boolean equal = bounded && largest * visible <= available;
             setOrientation(stack ? VERTICAL : HORIZONTAL);
             for (int i = 0; i < getChildCount(); i++) {
+                if (getChildAt(i).getVisibility() == GONE) continue;
                 LayoutParams item = (LayoutParams) getChildAt(i).getLayoutParams();
                 item.height = LayoutParams.WRAP_CONTENT;
                 item.width = stack ? LayoutParams.MATCH_PARENT : equal ? 0 : labelWidths[i];
@@ -90,7 +94,12 @@ final class SegmentedControl extends LinearLayout {
         super.onMeasure(widthSpec, heightSpec);
     }
 
-    private RectF selectedBounds(){if(selected<0)return new RectF();View choice=getChildAt(selected);return new RectF(choice.getLeft(),choice.getTop(),choice.getRight(),choice.getBottom());}
+    private RectF selectedBounds() {
+        if (selected < 0 || selected >= getChildCount()) return new RectF();
+        View choice = getChildAt(selected);
+        if (choice.getVisibility() != VISIBLE) return new RectF();
+        return new RectF(choice.getLeft(), choice.getTop(), choice.getRight(), choice.getBottom());
+    }
     void enableSliding() {
         slideThreshold = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }

@@ -69,15 +69,13 @@ final class SessionControls extends FrameLayout {
     private String transferStatus="";
     private boolean hasReceivedFile;
     private String menuPage="controls";
+    private boolean fromControlMenu;
+    private int controlScrollY;
+    private int pendingScrollY = -1;
     private RemoteNetworkStatistics.Snapshot network=new RemoteNetworkStatistics().snapshot(0);
     private RemoteVideoSettings settings=new RemoteVideoSettings(1);
     private final java.util.List<SettingRow> settingRows=new java.util.ArrayList<>();
-    private TextView[][] trafficCells;
-    private LinearLayout[] trafficRows;
-    private static final int CONNECTION_MODE = 4, LOCAL_ENDPOINT = 5, REMOTE_ENDPOINT = 6, ENCRYPTION = 7;
-    private TextView[] networkDetails;
-    private boolean endpointsExpanded;
-    private View encryptionLock,encryptionOpen;
+    private SessionNetworkPanel networkPanel;
     private boolean muted,relative=true;
     private boolean orbDockedLeft, orbDragging, orbPressed, orbHovered, orbIdle;
     private float orbDragX, orbY;
@@ -266,12 +264,17 @@ final class SessionControls extends FrameLayout {
     boolean menuOpen() { return menu != null || portrait.marking(); }
     void dismissPanelOnBack() {
         if (portrait.marking()) portraitAction("done");
+        else if (menu != null && fromControlMenu) openMenu("controls");
         else if (menuOpen()) closeMenu();
         else closeKeyboard();
     }
     void videoSize(int width,int height){waiting.setVisibility(GONE);if(gameActive)gamePad.setVisibility(VISIBLE);positionMouse();syncPortrait();}
     void resetVideoStatistics(){statistics(new RemoteNetworkStatistics.Snapshot(network.report,0,0,0,Double.NaN,network.rtt,network.remoteEncoder,network.localDecoder,network.host,network.captureMethod));}
-    void statistics(RemoteNetworkStatistics.Snapshot value){network=value;portrait.stats(value.rtt);renderNetwork();}
+    void statistics(RemoteNetworkStatistics.Snapshot value) {
+        network = value;
+        portrait.stats(value.rtt);
+        if (networkPanel != null) networkPanel.update(value);
+    }
     void videoSettings(RemoteVideoSettings value){
         settings=value;
         if(gameVideo!=null)gameVideo.setStreamFrameRate(value.applied.frameRate);
@@ -305,8 +308,9 @@ final class SessionControls extends FrameLayout {
         if (portrait.marking() && (!enabled || viewing())) portrait.mark(false);
         if (enabled) portrait.show(videoBottom, viewing(), actions.canRotate());
         else portrait.setVisibility(GONE);
-        // 保留悬浮球的布局位置，高级菜单依赖它定位，并在合适的模式下恢复拖动。
-        orb.setVisibility(enabled && menu == null ? INVISIBLE : VISIBLE);
+        // 竖屏工作台已有菜单按钮。窄屏弹层两侧空间不足时也隐藏悬浮球，避免遮挡关闭操作。
+        boolean compact = menu != null && getWidth() < panelWidth(getWidth()) + ui.dp(54 + 12 + 8);
+        orb.setVisibility(enabled || compact ? INVISIBLE : VISIBLE);
     }
 
     private void portraitAction(String command) {
@@ -361,25 +365,89 @@ final class SessionControls extends FrameLayout {
         if(saveFileButton!=null)saveFileButton.setVisibility(hasReceivedFile?VISIBLE:GONE);
     }
     private void closeMenu(){closeMenu(true);}
-    private void closeMenu(boolean restoreMouse){if(resolutionDialog!=null){resolutionDialog.dismiss();resolutionDialog=null;}resolutionButton=resolutionFeedback=null;if(menu!=null){removeView(menu);menu=null;menuScroll=null;}if(shield!=null){removeView(shield);shield=null;}videoFeedback=transferLabel=saveFileButton=null;privacyFeedback=privacyCaption=null;privacyButton=null;privacyIcon=null;pointerShackle=null;trafficCells=null;trafficRows=null;networkDetails=null;encryptionLock=encryptionOpen=null;settingRows.clear();orb.setContentDescription(L10n.tr("展开远程控制菜单"));if(restoreMouse)positionMouse();updateOrbIdleTimer();}
-    private void openMenu(String page){
+    private void closeMenu(boolean restoreMouse) {
+        if (resolutionDialog != null) {
+            resolutionDialog.dismiss();
+            resolutionDialog = null;
+        }
+        resolutionButton = resolutionFeedback = null;
+        if (menu != null) {
+            removeView(menu);
+            menu = null;
+            menuScroll = null;
+        }
+        if (shield != null) {
+            removeView(shield);
+            shield = null;
+        }
+        videoFeedback = transferLabel = saveFileButton = null;
+        privacyFeedback = privacyCaption = null;
+        privacyButton = null;
+        privacyIcon = null;
+        pointerShackle = null;
+        networkPanel = null;
+        settingRows.clear();
+        orb.setContentDescription(L10n.tr("展开远程控制菜单"));
+        if (restoreMouse) {
+            portrait.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+            portrait.setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
+            syncPortrait();
+            positionMouse();
+        }
+        updateOrbIdleTimer();
+    }
+
+    private void openMenu(String page) {
         cancelMouseInput();
-        closeMenu(false);menuPage=page;
-        shield=new View(getContext());
-        shield.setOnClickListener(v->closeMenu());addView(shield,new LayoutParams(-1,-1));
+        // 刷新静音等开关、从子页返回时保留原浏览位置。重新打开菜单从第一项开始。
+        boolean hadControls = menu != null && menuPage.equals("controls");
+        if (menu == null) controlScrollY = 0;
+        else if (hadControls && pendingScrollY < 0) controlScrollY = menuScroll.getScrollY();
+        fromControlMenu = hadControls && !page.equals("controls");
+        pendingScrollY = page.equals("controls") ? controlScrollY : -1;
+        closeMenu(false);
+        menuPage = page;
+        portrait.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        portrait.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+        shield = new View(getContext());
+        shield.setBackgroundColor(0x55061126);
+        shield.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        shield.setOnClickListener(v -> closeMenu());
+        addView(shield, new LayoutParams(-1, -1));
         menu=ui.column();menu.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));ui.card(menu,18);menu.setElevation(ui.dp(12));
         menu.setClickable(true);
         menu.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout header=ui.row();
-        if(!page.equals("controls"))header.addView(ui.iconButton("back",L10n.tr("返回控制栏"),()->openMenu("controls")),ui.size(40,40));
-        TextView title=ui.text(page.equals("controls")?L10n.tr("●  已连接"):page.equals("video")?L10n.tr("画面设置"):L10n.tr("网络状态"),14,true);
-        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭控制栏"),this::closeMenu),ui.size(40,40));menu.addView(header);ui.gap(menu,9);
-        if(page.equals("video")){videoFeedback=ui.text("",12,false);videoFeedback.setOnClickListener(v -> actions.retryVideoSettings());videoFeedback.setPadding(0,0,0,ui.dp(9));menu.addView(videoFeedback);}
-        ScrollView scroll=new ScrollView(getContext());menuScroll=scroll;menu.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));LinearLayout body=ui.column();scroll.addView(body);
-        if(page.equals("network")){
-            // Reserve the scrollbar's width plus a gap before right-aligned statistics.
-            scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_INSET);body.setPadding(0,0,ui.dp(6),0);
+        LinearLayout header = ui.row();
+        if (!page.equals("controls")) {
+            header.addView(ui.iconButton("back", L10n.tr("返回控制栏"), () -> openMenu("controls")), ui.size(48, 48));
         }
+        String heading = page.equals("controls") ? L10n.tr(viewing() ? "仅观看" : "●  已连接")
+                : page.equals("video") ? L10n.tr("画面设置") : L10n.tr("网络状态");
+        var title = ui.text(heading, 15, true);
+        MobileUi.wrapLabel(title);
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            menu.setAccessibilityPaneTitle(heading);
+            title.setAccessibilityHeading(true);
+        }
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(ui.iconButton("close", L10n.tr("关闭控制栏"), this::closeMenu), ui.size(48, 48));
+        menu.addView(header);
+        ui.gap(menu, 6);
+        var scroll = new ScrollView(getContext());
+        menuScroll = scroll;
+        menu.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout body = ui.column();
+        scroll.addView(body);
+        // 长错误说明要随内容滚动，横屏时也能找到画质选项和断开按钮。
+        if (page.equals("video")) {
+            videoFeedback = ui.text("", 12, false);
+            videoFeedback.setOnClickListener(v -> actions.retryVideoSettings());
+            videoFeedback.setPadding(0, 0, 0, ui.dp(9));
+            body.addView(videoFeedback);
+        }
+        // 让按钮与数字都避开滚动条，兼顾从右到左的布局。
+        scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_INSET);
+        if (page.equals("network")) body.setPaddingRelative(0, 0, ui.dp(6), 0);
         if(page.equals("controls")){
             boolean pinned = inputDefaults != null && inputDefaults.getBoolean(VirtualMousePreference.FIXED_POINTER_KEY, false);
             String[] labels={L10n.tr("键盘"),mouseVisible?L10n.tr("收起鼠标"):L10n.tr("虚拟鼠标"),relative?L10n.tr("相对鼠标"):L10n.tr("绝对鼠标"),L10n.tr("显示器"),L10n.tr("画面设置"),muted?L10n.tr("静音"):L10n.tr("声音"),L10n.tr("发送文件"),L10n.tr("网络状态"),L10n.tr("剪贴板"),L10n.tr("隐私屏"),L10n.tr(gameActive?"退出游戏模式":"游戏模式"),L10n.tr("原生触控"),L10n.tr("仅观看"),L10n.tr("自动旋转屏幕"),L10n.tr("编辑游戏按键"),
@@ -415,33 +483,88 @@ final class SessionControls extends FrameLayout {
                 if (index == 9 && !privacy.desktopAvailable) continue;
                 visibleControls.add(index);
             }
-            int controlCount=visibleControls.size();
-            for(int row=0;row<(controlCount+menuColumns-1)/menuColumns;row++){LinearLayout line=ui.row();for(int col=0;col<menuColumns;col++){int position=row*menuColumns+col;if(position>=controlCount){View spacer=new View(getContext());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(52),1);if(col>0)p.leftMargin=ui.dp(7);line.addView(spacer,p);continue;}int index=visibleControls.get(position);LinearLayout control=ui.column();control.setGravity(Gravity.CENTER);control.setBackground(ui.background(SURFACE_SOFT,10));MobileUi.Icon icon=ui.icon(icons[index],INK);
-                    control.addView(index == PIN_POINTER ? pointerLockIcon(icon, pinned) : icon, ui.size(19,19));
-                    ui.gap(control,4);TextView caption=ui.text(labels[index],10,false);caption.setMaxLines(2);caption.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);caption.setGravity(Gravity.CENTER);control.addView(caption);control.setContentDescription(labels[index]);control.setClickable(true);control.setFocusable(true);control.setOnClickListener(v->clicks[index].run());
-                    if ((index == 11 && gameVideo.nativeTouchEnabled()) || (index == 12 && gameSession.isViewOnly())
-                            || (index == 15 && gameSession.microphoneSharing) || (index == 13 && actions.autoRotate())
-                            || (index == PIN_POINTER && pinned)) {
-                        control.setSelected(true);
-                        control.setBackground(ui.background(SELECTED, 10));
+            for (int start = 0; start < visibleControls.size(); start += menuColumns) {
+                if (start > 0) ui.gap(body, 7);
+                var line = ui.row();
+                line.setBaselineAligned(false);
+                for (int col = 0; col < menuColumns; col++) {
+                    int position = start + col;
+                    var size = new LinearLayout.LayoutParams(0, -1, 1);
+                    if (col > 0) size.setMarginStart(ui.dp(7));
+                    if (position >= visibleControls.size()) {
+                        line.addView(new View(getContext()), size);
+                        continue;
                     }
-                    if(index==9){privacyButton=control;privacyIcon=icon;privacyCaption=caption;}
-                    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,ui.dp(52),1);if(col>0)p.leftMargin=ui.dp(7);line.addView(control,p);
-                }body.addView(line);if((row+1)*menuColumns<controlCount)ui.gap(body,7);}
+                    int index = visibleControls.get(position);
+                    var control = ui.column();
+                    control.setGravity(Gravity.CENTER);
+                    control.setPadding(ui.dp(4), ui.dp(7), ui.dp(4), ui.dp(7));
+                    control.setMinimumHeight(ui.dp(60));
+                    var icon = ui.icon(icons[index], INK);
+                    control.addView(index == PIN_POINTER ? pointerLockIcon(icon, pinned) : icon, ui.size(19, 19));
+                    ui.gap(control, 4);
+                    // 保留用户的字体设置和完整的译名。同排按钮按最长标签等高，以免图文重叠。
+                    var caption = ui.text(labels[index], 12, false);
+                    MobileUi.wrapLabel(caption);
+                    caption.setGravity(Gravity.CENTER);
+                    caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    control.addView(caption, ui.size(-1, -2));
+                    WorkspaceViews.command(control, labels[index], clicks[index]);
+                    boolean selected = (index == 11 && gameVideo.nativeTouchEnabled())
+                            || (index == 12 && viewing()) || (index == 15 && gameSession.microphoneSharing)
+                            || (index == 13 && actions.autoRotate()) || (index == PIN_POINTER && pinned);
+                    control.setSelected(selected);
+                    control.setBackground(ui.background(selected ? SELECTED : SURFACE_SOFT, 10));
+                    if (index == 9) {
+                        privacyButton = control;
+                        privacyIcon = icon;
+                        privacyCaption = caption;
+                    }
+                    line.addView(control, size);
+                }
+                body.addView(line, ui.size(-1, -2));
+            }
             privacyFeedback=ui.text("",11,false);privacyFeedback.setTextColor(SECONDARY);privacyFeedback.setPadding(0,ui.dp(7),0,0);privacyFeedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(privacyFeedback);renderPrivacy();
             ui.gap(body,7);transferLabel=ui.text(transferStatus,11,false);transferLabel.setTextColor(SECONDARY);transferLabel.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(transferLabel);
-            saveFileButton=ui.action(L10n.tr("保存收到的文件"),accent(),actions::saveFile);body.addView(saveFileButton);renderFileStatus();
+            saveFileButton = ui.action(L10n.tr("保存收到的文件"), accent(), actions::saveFile);
+            saveFileButton.setSingleLine(false);
+            saveFileButton.setEllipsize(null);
+            saveFileButton.setPadding(ui.dp(6), ui.dp(8), ui.dp(6), ui.dp(8));
+            saveFileButton.setTextSize(14);
+            MobileUi.wrapLabel(saveFileButton);
+            body.addView(saveFileButton, ui.size(-1, -2));
+            renderFileStatus();
         }else if(page.equals("network")){
-            networkPage(body);
+            networkPanel = new SessionNetworkPanel(ui);
+            body.addView(networkPanel, ui.size(-1, -2));
+            networkPanel.update(network);
         }else{
             TextView resolutionTitle=ui.text(L10n.tr("被控端分辨率"),12,false);resolutionTitle.setTextColor(SECONDARY);body.addView(resolutionTitle);ui.gap(body,5);
-            resolutionButton=ui.action("",INK,this::chooseResolution);resolutionButton.setTextSize(13);resolutionButton.setBackground(ui.background(SURFACE_SOFT,7));body.addView(resolutionButton,ui.size(-1,44));
+            resolutionButton = ui.action("", INK, this::chooseResolution);
+            resolutionButton.setSingleLine(false);
+            resolutionButton.setEllipsize(null);
+            resolutionButton.setPadding(ui.dp(9), ui.dp(7), ui.dp(9), ui.dp(7));
+            resolutionButton.setTextSize(13);
+            resolutionButton.setBackground(ui.background(SURFACE_SOFT, 7));
+            body.addView(resolutionButton, ui.size(-1, -2));
             resolutionFeedback=ui.text("",12,false);resolutionFeedback.setTextColor(SECONDARY);resolutionFeedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(resolutionFeedback);ui.gap(body,12);renderResolutions();
             settingRows.add(new SettingRow(body,0,L10n.tr("画面质量"),new String[]{L10n.tr("低"),L10n.tr("中"),L10n.tr("高")},new int[]{0,1,2}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,1,L10n.tr("画面采集帧率"),new String[]{"30 fps","60 fps","120 fps","144 fps"},new int[]{30,60,120,144}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,2,L10n.tr("画面偏好"),RemoteVideoSettings.preferences(),new int[]{0,1,2}));renderVideoSettings();
         }
-        ui.gap(menu,9);TextView disconnect=ui.action(L10n.tr("断开连接"),Color.WHITE,()->{closeMenu();closeKeyboard();actions.disconnect();});disconnect.setMinHeight(ui.dp(44));disconnect.setTextSize(14);disconnect.setBackground(ui.background(RED_BG,8));menu.addView(disconnect,ui.size(-1,44));
+        ui.gap(menu, 8);
+        var disconnect = ui.action(L10n.tr("断开连接"), Color.WHITE, () -> {
+            closeMenu();
+            closeKeyboard();
+            actions.disconnect();
+        });
+        disconnect.setSingleLine(false);
+        disconnect.setEllipsize(null);
+        disconnect.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+        disconnect.setTextSize(14);
+        MobileUi.wrapLabel(disconnect);
+        disconnect.setBackground(ui.background(RED_BG, 8));
+        menu.addView(disconnect, ui.size(-1, -2));
         addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));
         positionMouse();
         updateOrbIdleTimer();
@@ -476,11 +599,11 @@ final class SessionControls extends FrameLayout {
         SettingRow(LinearLayout body,int field,String title,String[] labels,int[] values){
             this.field=field;this.values=values;
             TextView label=ui.text(title,12,false);label.setTextColor(SECONDARY);body.addView(label);ui.gap(body,5);
-            group=new SegmentedControl(ui,labels,selectionIndex(),settings.supported,index->actions.videoSettings(field,values[index]));
-            group.setPadding(ui.dp(2),ui.dp(2),ui.dp(2),ui.dp(2));body.addView(group);
-            for(int i=0;i<labels.length;i++){
-                TextView button=(TextView)group.getChildAt(i);button.setTextSize(12);button.setMinHeight(ui.dp(32));button.setSingleLine();button.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);button.setContentDescription(title+"，"+labels[i]);
-                button.setLayoutParams(new LinearLayout.LayoutParams(0,ui.dp(32),1));
+            group = SegmentedControl.settings(ui, labels, selectionIndex(), settings.supported,
+                    index -> actions.videoSettings(field, values[index]));
+            body.addView(group, ui.size(-1, -2));
+            for (int i = 0; i < labels.length; i++) {
+                group.getChildAt(i).setContentDescription(title + "，" + labels[i]);
             }
         }
         int selectionIndex(){
@@ -524,66 +647,6 @@ final class SessionControls extends FrameLayout {
         }
         for(SettingRow row:settingRows)row.render();
     }
-    private void networkPage(LinearLayout body){
-        endpointsExpanded = false;
-        trafficCells=new TextView[4][3];trafficRows=new LinearLayout[4];String[] names={L10n.tr("视频"),L10n.tr("音频"),L10n.tr("数据"),L10n.tr("合计")};
-        LinearLayout heading=trafficRow(body,"",new TextView[3],false);((TextView)heading.getChildAt(1)).setText(L10n.tr("接收"));((TextView)heading.getChildAt(2)).setText(L10n.tr("发送"));((TextView)heading.getChildAt(3)).setText(L10n.tr("丢包率"));
-        for(int i=0;i<heading.getChildCount();i++)((TextView)heading.getChildAt(i)).setTextColor(SECONDARY);
-        for(int i=0;i<4;i++)trafficRows[i]=trafficRow(body,names[i],trafficCells[i],i==3);
-        ui.gap(body,10);ui.divider(body);ui.gap(body,10);
-        String[] titles={L10n.tr("帧率"),L10n.tr("分辨率"),L10n.tr("画面延时"),L10n.tr("连接延时（RTT）"),L10n.tr("连接方式"),L10n.tr("本端地址"),L10n.tr("对端地址"),L10n.tr("媒体加密"),L10n.tr("控制端"),L10n.tr("被控端"),L10n.tr("采集方式"),L10n.tr("被控端编码器"),L10n.tr("控制端解码器")};networkDetails=new TextView[titles.length];
-        for(int i=0;i<titles.length;i++){LinearLayout row=ui.row();
-            boolean longValue=i>=LOCAL_ENDPOINT && i!=ENCRYPTION;
-            TextView title=ui.text(titles[i],12,false);title.setTextColor(SECONDARY);row.addView(title,longValue?new LinearLayout.LayoutParams(-2,-2):new LinearLayout.LayoutParams(0,-2,1));
-            if(i==ENCRYPTION){encryptionLock=ui.icon("lock",GREEN);encryptionOpen=ui.icon("unlock",SECONDARY);for(View icon:new View[]{encryptionLock,encryptionOpen}){LinearLayout.LayoutParams p=ui.size(14,14);p.rightMargin=ui.dp(4);row.addView(icon,p);}}
-            TextView value=ui.text("—",12,false);value.setFontFeatureSettings("tnum");
-            if(longValue){value.setGravity(Gravity.END);value.setSingleLine();value.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);value.setMarqueeRepeatLimit(-1);value.setSelected(true);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=ui.dp(8);row.addView(value,p);}else row.addView(value);
-            if(i==CONNECTION_MODE) {
-                row.setOnClickListener(v -> { endpointsExpanded=!endpointsExpanded; renderNetwork(); });
-            }
-            networkDetails[i]=value;
-            LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);
-            if(i>0)layout.topMargin=ui.dp(7);
-            body.addView(row,layout);
-        }
-        renderNetwork();
-    }
-    private LinearLayout trafficRow(LinearLayout body,String title,TextView[] cells,boolean total){
-        LinearLayout row=ui.row();row.setPadding(ui.dp(4),ui.dp(5),ui.dp(4),ui.dp(5));body.addView(row);if(total)row.setBackground(ui.background(0x122E7ADB,5));
-        TextView label=ui.text(title,11,total);row.addView(label,ui.size(28,-2));
-        for(int i=0;i<3;i++){TextView cell=ui.text("—",11,total);cell.setGravity(Gravity.END);cell.setSingleLine();cell.setFontFeatureSettings("tnum");cell.setAutoSizeTextTypeUniformWithConfiguration(8,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            LinearLayout.LayoutParams p=i==2?ui.size(46,16):new LinearLayout.LayoutParams(0,ui.dp(16),1);p.leftMargin=ui.dp(4);row.addView(cell,p);cells[i]=cell;}
-        return row;
-    }
-    private void renderNetwork(){
-        if(trafficCells==null)return;
-        String[] names={L10n.tr("视频"),L10n.tr("音频"),L10n.tr("数据"),L10n.tr("合计")};
-        for(int i=0;i<4;i++){
-            RemoteNetworkStatistics.Traffic traffic=network.report==null?null:network.report.traffic[i];
-            String in=RemoteNetworkStatistics.bitrate(traffic==null?-1:traffic.inbound),out=RemoteNetworkStatistics.bitrate(traffic==null?-1:traffic.outbound),loss=RemoteNetworkStatistics.loss(traffic==null?Double.NaN:traffic.loss);
-            trafficCells[i][0].setText(in);trafficCells[i][1].setText(out);trafficCells[i][2].setText(loss);trafficRows[i].setContentDescription(L10n.format("{0}，接收 {1}，发送 {2}，丢包率 {3}",names[i],in,out,loss));
-        }
-        boolean direct=network.report!=null && network.report.mode==0
-                && !network.report.localEndpoint.isEmpty() && !network.report.remoteEndpoint.isEmpty();
-        if(!direct) endpointsExpanded=false;
-        View modeRow=(View)networkDetails[CONNECTION_MODE].getParent();
-        modeRow.setClickable(direct);
-        modeRow.setFocusable(direct);
-        String mode=network.mode();
-        if(direct) mode+=endpointsExpanded?"  ▾":"  ▸";
-        String[] values={network.fps+" FPS",network.resolution(),RemoteNetworkStatistics.latency(network.latency),
-                RemoteNetworkStatistics.latency(network.rtt),mode,direct?network.report.localEndpoint:"",
-                direct?network.report.remoteEndpoint:"",network.report==null?"—":network.report.srtp?L10n.tr("SRTP 已启用"):L10n.tr("未启用"),
-                "Android / "+BuildConfig.VERSION_NAME,network.host,network.captureMethod.isEmpty()?"—":network.captureMethod,
-                network.remoteEncoder.isEmpty()?"—":network.remoteEncoder,network.localDecoder.isEmpty()?"—":network.localDecoder};
-        for(int i=LOCAL_ENDPOINT;i<=REMOTE_ENDPOINT;i++)
-            ((View)networkDetails[i].getParent()).setVisibility(endpointsExpanded?VISIBLE:GONE);
-        // Reassigning identical text every statistics tick restarts the marquee.
-        for(int i=0;i<values.length;i++)if(!android.text.TextUtils.equals(networkDetails[i].getText(),values[i]))networkDetails[i].setText(values[i]);
-        networkDetails[CONNECTION_MODE].setTextColor(direct?accent():INK);
-        networkDetails[ENCRYPTION].setTextColor(network.report!=null&&network.report.srtp?GREEN:SECONDARY);
-        encryptionLock.setVisibility(network.report!=null&&network.report.srtp?VISIBLE:GONE);encryptionOpen.setVisibility(network.report!=null&&!network.report.srtp?VISIBLE:GONE);
-    }
     private View pointerLockIcon(MobileUi.Icon body, boolean pinned) {
         FrameLayout icon = new FrameLayout(getContext());
         icon.addView(body);
@@ -594,8 +657,18 @@ final class SessionControls extends FrameLayout {
         return icon;
     }
 
-    private int controlColumns(){return getMeasuredHeight()<ui.dp(400)&&getMeasuredWidth()>=ui.dp(400)?4:3;}
-    private int panelWidth(int width){return Math.max(1,Math.min(width-ui.dp(16),controlColumns()==4?ui.dp(380):Math.max(ui.dp(280),Math.min(ui.dp(340),width-ui.dp(160)))));}
+    private int controlColumns() {
+        if (getResources().getConfiguration().fontScale > 1.4f) return 2;
+        return getMeasuredHeight() < ui.dp(400) && getMeasuredWidth() >= ui.dp(400) ? 4 : 3;
+    }
+
+    private int panelWidth(int width) {
+        int target = controlColumns() == 4 ? ui.dp(380)
+                : controlColumns() == 2 ? ui.dp(360)
+                : Math.max(ui.dp(280), Math.min(ui.dp(340), width - ui.dp(160)));
+        return Math.max(1, Math.min(width - ui.dp(16), target));
+    }
+
     private int panelHeight(int height){
         // First measure every row at its natural height, then cap only to the
         // safe viewport. The weighted ScrollView takes any remaining space.
@@ -608,7 +681,22 @@ final class SessionControls extends FrameLayout {
         menu.forceLayout();menuScroll.forceLayout();
         return Math.min(contentHeight,Math.max(1,height-ui.dp(16)));
     }
-    private void positionMenu(){if(menu==null)return;float x=orbDockedLeft?orb.getRight()+ui.dp(12):orb.getLeft()-ui.dp(12)-menu.getWidth();menu.setX(bound(x,ui.dp(8),getWidth()-menu.getWidth()-ui.dp(8)));menu.setY(bound(orb.getY(),ui.dp(8),getHeight()-menu.getHeight()-ui.dp(8)));}
+    private void positionMenu() {
+        if (menu == null) return;
+        if (orb.getVisibility() != VISIBLE) {
+            menu.setX((getWidth() - menu.getWidth()) / 2f);
+            menu.setY((getHeight() - menu.getHeight()) / 2f);
+        } else {
+            float x = orbDockedLeft ? orb.getRight() + ui.dp(12)
+                    : orb.getLeft() - ui.dp(12) - menu.getWidth();
+            menu.setX(bound(x, ui.dp(8), getWidth() - menu.getWidth() - ui.dp(8)));
+            menu.setY(bound(orb.getY(), ui.dp(8), getHeight() - menu.getHeight() - ui.dp(8)));
+        }
+        if (pendingScrollY >= 0) {
+            menuScroll.scrollTo(0, pendingScrollY);
+            pendingScrollY = -1;
+        }
+    }
     private void layoutOrb() {
         int width = orb.getMeasuredWidth(), height = orb.getMeasuredHeight();
         int maxX = Math.max(0, getWidth() - width);
@@ -741,11 +829,11 @@ final class SessionControls extends FrameLayout {
         super.onLayout(changed,left,top,right,bottom);
         keyboardInsetChanged.accept(keyboard.isOpen() ? getHeight() - keyboard.getTop() : 0);
         layoutOrb();
-        // New/rebuilt menus have real dimensions now; position them in the same frame.
+        // 先确认悬浮球是否显示，再按同一帧的安全区域定位菜单。
+        syncPortrait();
         positionMenu();
         positionMouse();
         positionPrivacyNotice();
-        syncPortrait();
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);

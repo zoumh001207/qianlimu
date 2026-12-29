@@ -599,11 +599,46 @@ public class WorkspaceRenderingTest {
     }
 
     private static void capture(String name) throws Exception {
+        capture(name, null);
+    }
+
+    private static void capture(String name, SessionControls session) throws Exception {
         var runner = InstrumentationRegistry.getInstrumentation();
         runner.waitForIdleSync();
-        if (!"1".equals(InstrumentationRegistry.getArguments().getString("qlmWorkspace"))) return;
-        SystemClock.sleep(300);
-        Bitmap frame = runner.getUiAutomation().takeScreenshot();
+        boolean save = name != null && "1".equals(InstrumentationRegistry.getArguments().getString("qlmWorkspace"));
+        Bitmap frame;
+        if (session == null) {
+            if (!save) return;
+            SystemClock.sleep(300);
+            frame = runner.getUiAutomation().takeScreenshot();
+        } else {
+            // 连续切换菜单时，模拟器的桌面合成可能仍指向上一帧。等窗口提交再读取应用表面。
+            var rendered = new java.util.concurrent.CountDownLatch(1);
+            runner.runOnMainSync(() -> {
+                if (android.os.Build.VERSION.SDK_INT >= 29 && session.isHardwareAccelerated()) {
+                    session.getViewTreeObserver().registerFrameCommitCallback(rendered::countDown);
+                    session.invalidate();
+                } else {
+                    session.postOnAnimation(() -> session.postOnAnimation(rendered::countDown));
+                }
+            });
+            assertTrue("等待窗口刷新超时", rendered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            if (!save) return;
+            var result = new java.util.concurrent.CompletableFuture<Bitmap>();
+            runner.runOnMainSync(() -> {
+                var window = ((android.app.Activity) session.getContext()).getWindow();
+                var view = window.getDecorView();
+                var bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
+                android.view.PixelCopy.request(window, bitmap, code -> {
+                    if (code == android.view.PixelCopy.SUCCESS) result.complete(bitmap);
+                    else {
+                        bitmap.recycle();
+                        result.completeExceptionally(new AssertionError("读取窗口失败 " + code));
+                    }
+                }, session.getHandler());
+            });
+            frame = result.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
         assertNotNull(frame);
         try (FileOutputStream output = runner.getTargetContext().openFileOutput("qa-workspace-" + name + ".png",
                 Context.MODE_PRIVATE)) {
@@ -672,6 +707,39 @@ public class WorkspaceRenderingTest {
         });
     }
 
+    private static void checkSessionLabels(View view) {
+        if (view.getVisibility() != View.VISIBLE) return;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); ++i) checkSessionLabels(group.getChildAt(i));
+        } else if (view instanceof TextView text && text.length() > 0) {
+            String title = text.getText().toString();
+            var layout = text.getLayout();
+            assertNotNull(title, layout);
+            int last = layout.getLineCount() - 1;
+            assertTrue(title, last >= 0 && text.getWidth() > 0);
+            assertEquals(title, text.length(), layout.getLineEnd(last));
+            assertEquals(title, 0, layout.getEllipsisCount(last));
+            assertTrue(title + " 高度不足 " + layout.getHeight() + "/" + text.getHeight(),
+                    layout.getHeight() <= text.getHeight() + 1);
+            for (int i = 0; i <= last; i++) {
+                // 换行时行尾空格不绘制，按实际可见的字形宽度核验，排除控件内边距。
+                int room = text.getWidth() - text.getCompoundPaddingLeft() - text.getCompoundPaddingRight();
+                float width = layout.getLineMax(i);
+                assertTrue(title + " 第 " + (i + 1) + " 行宽度 " + width + "/" + room, width <= room + 2);
+            }
+        }
+    }
+
+    private static RemoteNetworkStatistics.Snapshot sampleNetwork(String peer) throws Exception {
+        // 只使用文档示例地址和内存快照，测试不会发起连接。
+        var report = new JSONObject().put("mode", peer == null ? 1 : 0).put("srtp", true)
+                .put("localEndpoint", "192.0.2.10:31000").put("remoteEndpoint", peer)
+                .put("video", new JSONObject().put("inbound", 12345670).put("outbound", 1234).put("loss", .014))
+                .put("total", new JSONObject().put("inbound", 12345990).put("outbound", 2000).put("loss", .011));
+        return new RemoteNetworkStatistics.Snapshot(new RemoteNetworkStatistics.Report(report),
+                60, 1600, 1000, 32, 16, "Windows Video Encoder", "Android Hardware Decoder", "Windows", "DXGI");
+    }
+
     @Test public void portraitToolsUseOnlyLocalCallbacks() throws Exception {
         var runner = InstrumentationRegistry.getInstrumentation();
         var context = runner.getTargetContext();
@@ -722,8 +790,8 @@ public class WorkspaceRenderingTest {
                 panel.pictureBounds(viewport.baseTop(), viewport.fittedBottom(), true);
                 panel.statistics(new RemoteNetworkStatistics.Snapshot(null, 60, 1600, 1000, 0, 16, "", "", "", ""));
             });
-            capture("session");
             SessionControls panel = overlay[0];
+            capture("session", panel);
             var tools = (PortraitSessionPanel) field(panel, "portrait");
             if (panel.getHeight() <= panel.getWidth() ||
                     panel.getHeight() - panel.getWidth() * .625 < 4 * new MobileUi(context).dp(PortraitSessionPanel.HEADER_DP)) {
@@ -732,6 +800,101 @@ public class WorkspaceRenderingTest {
             }
             scene.onActivity(activity -> {
                 assertTrue(tools.isShown());
+                assertTrue(((View) field(tools, "info")).performClick());
+                assertTrue(panel.menuOpen());
+            });
+            capture("controls", panel);
+            int[] originalScroll = {0};
+            scene.onActivity(activity -> {
+                var menu = (View) field(panel, "menu");
+                assertEquals("竖屏菜单居中", (panel.getWidth() - menu.getWidth()) / 2f, menu.getX(), 1);
+                assertEquals("菜单旁不重复显示悬浮入口", View.INVISIBLE, ((View) field(panel, "orb")).getVisibility());
+                assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, tools.getImportantForAccessibility());
+                assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, tools.getDescendantFocusability());
+                // 模拟收到多个文件后的长菜单，检查切换设置和返回时能回到上一处操作。
+                var sample = new StringBuilder();
+                for (int i = 1; i <= 30; ++i) sample.append("Photo ").append(i).append(".jpg").append('\n');
+                panel.fileStatus(sample.toString(), true);
+            });
+            capture(null, panel);
+            scene.onActivity(activity -> {
+                var menu = (View) field(panel, "menu");
+                checkSessionLabels(menu);
+                var scroll = (android.widget.ScrollView) field(panel, "menuScroll");
+                scroll.scrollTo(0, Integer.MAX_VALUE / 2);
+                originalScroll[0] = scroll.getScrollY();
+                assertTrue("模拟数据需产生可滚动内容", originalScroll[0] > 0);
+                checkCompleteLabel(menu, L10n.tr("保存收到的文件"));
+                panel.refreshMicrophone();
+            });
+            capture("controls-received", panel);
+            scene.onActivity(activity -> {
+                var menu = (View) field(panel, "menu");
+                assertEquals("刷新控制栏时保持滚动位置", originalScroll[0], ((View) field(panel, "menuScroll")).getScrollY());
+                assertNotNull(find(menu, L10n.tr("●  已连接"), false));
+                click(menu, "画面设置");
+                assertEquals("video", field(panel, "menuPage"));
+            });
+            capture("controls-video", panel);
+            var direct = sampleNetwork("198.51.100.20:32000");
+            var switched = sampleNetwork("198.51.100.21:32000");
+            var relay = sampleNetwork(null);
+            scene.onActivity(activity -> {
+                checkSessionLabels((View) field(panel, "menu"));
+                click((View) field(panel, "menu"), "返回控制栏");
+                assertEquals("controls", field(panel, "menuPage"));
+            });
+            capture(null, panel);
+            scene.onActivity(activity -> {
+                assertEquals("从画面设置返回时保持滚动位置", originalScroll[0],
+                        ((View) field(panel, "menuScroll")).getScrollY());
+                click((View) field(panel, "menu"), "网络状态");
+                assertEquals("network", field(panel, "menuPage"));
+                panel.statistics(direct);
+            });
+            capture("controls-network", panel);
+            scene.onActivity(activity -> {
+                var menu = (View) field(panel, "menu");
+                checkSessionLabels(menu);
+                assertNotNull(find(menu, "12.3 Mbps", false));
+                assertNotNull(find(menu, "1.4%", false));
+                assertNull(find(menu, direct.report.remoteEndpoint, false));
+                var mode = (View) find(menu, L10n.tr("连接方式"), false).getParent();
+                assertTrue(mode.isClickable() && mode.performClick());
+                panel.statistics(direct);
+                assertNotNull(find(menu, direct.report.remoteEndpoint, false));
+                var scroll = (android.widget.ScrollView) field(panel, "menuScroll");
+                scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+            });
+            capture("controls-endpoints", panel);
+            scene.onActivity(activity -> {
+                var menu = (View) field(panel, "menu");
+                checkSessionLabels(menu);
+                panel.statistics(switched);
+                assertNull(find(menu, direct.report.remoteEndpoint, false));
+                assertNull(find(menu, switched.report.remoteEndpoint, false));
+                var mode = (View) find(menu, L10n.tr("连接方式"), false).getParent();
+                assertTrue(mode.performClick());
+                assertNotNull(find(menu, switched.report.remoteEndpoint, false));
+                panel.statistics(relay);
+                assertFalse(mode.isClickable());
+                assertNull(find(menu, switched.report.remoteEndpoint, false));
+                panel.dismissPanelOnBack();
+                assertEquals("从子页按系统返回键先回控制栏", "controls", field(panel, "menuPage"));
+            });
+            capture(null, panel);
+            scene.onActivity(activity -> {
+                assertEquals("从网络详情返回时保持滚动位置", originalScroll[0],
+                        ((View) field(panel, "menuScroll")).getScrollY());
+                click((View) field(panel, "menu"), "关闭控制栏");
+                assertFalse(panel.menuOpen());
+                assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, tools.getImportantForAccessibility());
+                panel.fileStatus("", false);
+                click(tools, "画质");
+                assertEquals("video", field(panel, "menuPage"));
+                panel.dismissPanelOnBack();
+                assertFalse("从快捷入口打开画质设置，返回时直接回到会话", panel.menuOpen());
+                assertEquals("菜单内的触控不能穿过本地浮层", 0, sent[0]);
                 var pad = (View) field(tools, "pad");
                 assertEquals((int) field(panel, "videoBottom"), pad.getTop());
                 var dock = (SessionToolDock) field(tools, "footer");
@@ -769,7 +932,7 @@ public class WorkspaceRenderingTest {
                 assertEquals(0, sent[0]);
                 assertTrue(find(tools, L10n.tr("撤销"), true).isEnabled());
             });
-            capture("ink");
+            capture("ink", panel);
             scene.onActivity(activity -> {
                 for (String label : new String[]{"撤销", "清除", "完成"})
                     checkCompleteLabel(tools, L10n.tr(label));
@@ -785,7 +948,7 @@ public class WorkspaceRenderingTest {
                 tools.mark(true);
                 assertFalse(tools.marking());
             });
-            capture("view-only");
+            capture("view-only", panel);
             scene.onActivity(activity -> {
                 var dock = (SessionToolDock) field(tools, "footer");
                 for (String label : new String[]{"键盘", "文件", "标注"})
