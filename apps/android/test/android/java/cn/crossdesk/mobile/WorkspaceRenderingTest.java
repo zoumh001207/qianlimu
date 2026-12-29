@@ -495,6 +495,22 @@ public class WorkspaceRenderingTest {
         }
     }
 
+    @Test public void deviceSearchCombinesFieldsAndKeepsGroupedDigitsTogether() throws Exception {
+        var device = new JSONObject().put("id", "123456789").put("alias", "我的工作站")
+                .put("name", "Studio-PC").put("platform", "windows")
+                .put("groups", new JSONArray().put("书房").put("Office"))
+                .put("hidden", "绝不参与搜索");
+        for (String query : new String[]{"　", "书房 wIn", "ＳｔｕＤｉｏ　ＰＣ 书房 123 456",
+                "123‑456—789", "１２３－４５６ Office 工作站", "123\u00a0456\u202f789"})
+            assertTrue(query, new DeviceSearch(query).matches(device));
+        for (String query : new String[]{"123 789", "win 123 - 789", "書房", "书房 linux", "站Studio",
+                "1234567890", "--", "绝不参与搜索"})
+            assertFalse(query, new DeviceSearch(query).matches(device));
+        assertTrue(new DeviceSearch("ｍａｃ  Büro").matchesLabel("BÜRO", "macos"));
+        assertFalse(new DeviceSearch("linux Büro").matchesLabel("Büro", "macos"));
+        assertEquals("123456789", device.getString("id"));
+    }
+
     @Test public void devicesSearchFilterAndNavigationStayLocal() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         SharedPreferences prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
@@ -611,7 +627,8 @@ public class WorkspaceRenderingTest {
                 assertNull(find(root(activity), names[0], false));
                 search.setText("３１８　４７２");
                 assertNotNull(find(root(activity), names[1], false));
-                for (String query : new String[]{"３１８-４７２-９０５", "ＳｔｕＤＩＯ pc", "摄影 小组", "家里"}) {
+                for (String query : new String[]{"３１８-４７２-９０５", "ＳｔｕＤＩＯ pc", "摄影 小组", "家里",
+                        "win 摄影 318 472", "家里 Ｓｔｕｄｉｏ ４７２－９０５"}) {
                     search.setText(query);
                     assertNotNull(query, find(root(activity), names[1], false));
                     assertNull(query, find(root(activity), names[2], false));

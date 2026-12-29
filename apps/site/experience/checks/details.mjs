@@ -43,6 +43,12 @@ try {
   check((await p.locator('.library-device').count()) === 1, 'PC 搜索可识别带空格的设备名')
   await search.fill('526-918-370')
   check((await p.locator('.library-device').count()) === 1, '设备码搜索支持连字符')
+  await search.fill('ｍａｃＯＳ 工作 ５２６　９１８')
+  check((await p.locator('.library-device').count()) === 1, '支持跨设备名、系统和设备码查找')
+  for (const text of ['526 370', 'Ｍａｃ　526 - 370', 'Mac Windows', '---']) {
+    await search.fill(text)
+    check((await p.locator('.library-device').count()) === 0, '搜索排除不相符的分组数字或系统 ' + text)
+  }
   await search.press('Escape')
   check((await search.inputValue()) === '', '退出搜索输入后恢复设备列表')
   await p.getByRole('button', { name: /^我的电脑/ }).click()
@@ -77,7 +83,7 @@ try {
   await click(p, '搜索设备')
   await search.fill('工作室的　ＭａＣ')
   check((await p.locator('.mobile-list .device-row').count()) === 1, '手机支持全角字母和空格搜索')
-  await search.fill('７０４－１８６－３２９')
+  await search.fill('旅行　Win ＷＩＮＤＯＷＳ ７０４－１８６‑３２９')
   await click(p, '收藏旅行笔记本')
   await click(p, '只看收藏')
   const rows = p.locator('.mobile-list .device-row')

@@ -4299,11 +4299,7 @@ void GuiApplication::PollAccount() {
   std::snprintf(remaining, sizeof(remaining), "%02d:%02d", state.remaining / 60, state.remaining % 60);
   main->set_account_remaining(state.confirming && state.remaining == 0 ? slint::SharedString{} : UiText(remaining));
   // 过滤只影响展示，始终用稳定的电脑编号发起动作，统计和本机标志不受筛选影响。
-  const auto fold = [](std::string value) {
-    for (auto& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-    return value;
-  };
-  const auto needle = fold(query);
+  const gallery::DeviceSearch search(query, ui_localization::SearchWords);
   std::vector<ui::ComputerRow> rows;
   bool local = false, publishing = false;
   for (const auto& pc : state.computers) {
@@ -4313,7 +4309,7 @@ void GuiApplication::PollAccount() {
     }
     // 本机刚暂停时，账号服务上一次的在线回执可能还没过期。筛选和标签统一使用本机状态。
     const std::string_view status = pc.self && code_paused ? std::string_view{"lan"} : pc.state;
-    if ((online_only && status != "online") || fold(pc.label).find(needle) == std::string::npos) continue;
+    if ((online_only && status != "online") || !search.MatchesComputer(pc.label, pc.platform)) continue;
     ui::ComputerRow row{};
     row.id = UiText(pc.id);
     row.label = UiText(pc.label);
@@ -5310,7 +5306,7 @@ void GuiApplication::SyncMainWindow() {
 
   std::vector<ui::RecentConnection> model;
   model.reserve(recent_connections_.size());
-  const gallery::DeviceSearch search(query);
+  const gallery::DeviceSearch search(query, ui_localization::SearchWords);
   int total = 0, online = 0, favorites = 0;
   for (const auto& [_, connection] : recent_connections_) {
     if (!matches_view(connection)) continue;

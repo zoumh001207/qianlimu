@@ -14,6 +14,7 @@
 
 #include "../../config_center/slint_backend_preference.h"
 #include "../../privacy/privacy_screen_mode.h"
+#include "../features/search_text.h"
 #include "crossdesk_ui.h"
 #include "localization.h"
 
@@ -41,35 +42,19 @@ void ApplyServerStrings(const Component& component, int language_index) {
   strings.set_cancel(Text(localization::cancel[language]));
 }
 
-// 输入法可能插入全角空格或不换行空格。统一分词后，只需对每一项做不区分大小写的包含判断。
+// Slint 提供 Unicode 大小写转换，设备和设置搜索共用相同的全角输入处理。
+inline std::string SearchWords(std::string_view value) {
+  return search::NormalizeWords(slint::SharedString(value).to_lowercase());
+}
+
 inline slint::SharedString NormalizeSettingsQuery(const slint::SharedString& query) {
-  const auto lower = query.to_lowercase();
-  std::string_view input(lower);
-  std::string result;
-  bool space = false;
-  while (!input.empty()) {
-    const auto skip = input.substr(0, 3) == "\xe3\x80\x80" ? 3u :
-        input.substr(0, 2) == "\xc2\xa0" ? 2u :
-        std::string_view(" \t\r\n\f\v").find(input.front()) != std::string_view::npos ? 1u : 0u;
-    if (skip) {
-      space = !result.empty();
-      input.remove_prefix(skip);
-    } else {
-      if (space) result.push_back(' ');
-      space = false;
-      result.push_back(input.front());
-      input.remove_prefix(1);
-    }
-  }
-  return Text(result);
+  return Text(SearchWords(query));
 }
 
 inline bool MatchesSettingsQuery(const slint::SharedString& normalized,
                                  const slint::SharedString& category, const slint::SharedString& text) {
-  const auto lower = text.to_lowercase();
-  const auto group = category.to_lowercase();
-  const std::string_view content(lower);
-  const std::string_view heading(group);
+  const auto content = SearchWords(text);
+  const auto heading = SearchWords(category);
   std::string_view words(normalized);
   // 完整分类名可以展开整组。部分命中分类名时，至少还要有一个词匹配具体选项。
   if (words.empty() || words == heading) return true;

@@ -40,7 +40,7 @@ import {
   TransferHub,
 } from './common'
 import { DeviceThumb, Mark, OSIcon } from './art'
-import { cleanID, formatID, homeID, offID, isWebsite, matchesDevice, type Device } from './data'
+import { cleanID, formatID, homeID, offID, isWebsite, deviceMatcher, type Device } from './data'
 import { useOrbit } from './state'
 import { Remote } from './remote'
 
@@ -366,7 +366,8 @@ export function DeviceLibrary() {
   const filter = filters.find((item) => item.key === route.deviceFilter) ?? filters[0]
   const [query, setQuery] = useState('')
   const [grid, setGrid] = useState(false)
-  const show = devices.filter((d) => filter.match(d) && matchesDevice(d, query))
+  const matches = deviceMatcher(query)
+  const show = devices.filter((d) => filter.match(d) && matches(d))
   const emptyFavorites = !query && filter.key === 'favorites'
   const afterSave = () => {
     setQuery('')

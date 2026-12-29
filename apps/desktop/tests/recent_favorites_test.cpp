@@ -30,9 +30,21 @@ static void VerifyRecentDeviceView() {
   const std::string name = "我的工作站";
   const std::string groups = "书房 · Office";
   for (const auto* query : {"", "工作", "sTuDio", "书房", "office", "１２３　４５６",
-                            "456-789", "123 456 789", " 123\n4 "})
+                            "456-789", "123 456 789", " 123\n4 ", "  　 ", "ＳｔＵＤＩＯ　ＰＣ", "书房 win",
+                            "Office 工作站 １２３－４５６", "１２３‑４５６—７８９", "123\u00a0456\u202f789",
+                            "ＳｔｕＤｉｏ－ＰＣ　１２３ ４５６ ７８９ 书房 Windows"})
     assert(DeviceSearch(query).Matches(device, name, groups));
   assert(!DeviceSearch("123 789").Matches(device, name, groups));
+  assert(!DeviceSearch("Windows 123 789").Matches(device, name, groups));
+  assert(!DeviceSearch("123 - 789 书房").Matches(device, name, groups));
+  assert(!DeviceSearch("书房 Linux").Matches(device, name, groups));
+  assert(!DeviceSearch("站Studio").Matches(device, name, groups));
+  assert(DeviceSearch("Ｍａｃ　工作室").MatchesComputer("我的工作室", "macos"));
+  assert(DeviceSearch("studio").MatchesComputer("Stu dio 主机", "windows"));
+  assert(!DeviceSearch("studio linux").MatchesComputer("Studio 主机", "windows"));
+  assert(!DeviceSearch("000123").MatchesComputer("Studio 主机", "windows"));
+  assert(!DeviceSearch("  -　").MatchesComputer("办公机", "windows"));
+  assert(crossdesk::search::NormalizeWords("　张 三  ＡＺ！ｑ５－～　") == "张 三 az!q5-~");
   assert(!DeviceSearch("1234567890").Matches(device, name, groups));
   assert(!DeviceSearch("--").Matches(device, name, groups));
   assert(device.remote_id == "123456789");
@@ -65,6 +77,8 @@ static void VerifyRecentDeviceView() {
   assert(!library.Includes(device, workspace, std::nullopt));
   assert(incoming.Includes(device, workspace, "其他分组"));
   assert(DeviceSearch("987 654").Matches(device, name, groups));
+  assert(DeviceSearch("987 654 Android").Matches(device, name, groups));
+  assert(!DeviceSearch("987 654 书房").Matches(device, name, groups));
   assert(!DeviceSearch("record-key").Matches(device, name, groups));
   assert(!DeviceSearch("书房").Matches(device, name, groups));
   device.incoming_lan = true;

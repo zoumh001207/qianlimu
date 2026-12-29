@@ -394,11 +394,13 @@ bool VerifySettingsSearch(const slint::ComponentHandle<crossdesk::ui::MainWindow
     main->window().dispatch_key_release_event(slint::platform::key_codes::Control);
     screen.Settle();
   };
+  if (!Check(crossdesk::ui_localization::SearchWords(" Ｈ．２６５  БЮРО　Écran ") == "h.265 бюро écran",
+             "输入法全角字符和不同语言的大小写不影响查找")) return false;
   const int original = main->get_settings_tab();
   const int toggle_x = width - (width > 900 ? 74 : 62);
   const int center = (width + (width > 900 ? 228 : 164)) / 2;
   screen.Click(width - 224, 42);
-  screen.Key("  sRtP　");
+  screen.Key("  ｓＲｔＰ　");
   if (!Check(search.get_active() && search.invoke_matches("", "SRTP") && !search.invoke_matches("", "HTTP") &&
              main->get_settings_tab() == original, "拖动区不遮挡搜索，忽略大小写和全角空格") ||
       !SaveWorkspace(screen, key + "-settings-query")) return false;

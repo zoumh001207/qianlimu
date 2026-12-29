@@ -165,10 +165,27 @@ export function cleanID(value: string) {
 export function deviceStatus(device: Device, allow: boolean) {
   return device.local && !allow ? '已关闭连接' : device.online ? '在线' : '离线'
 }
-export function matchesDevice(device: Device, query: string) {
-  const compact = (value: string) => cleanID(value.normalize('NFKC')).toLowerCase()
-  const key = compact(query)
-  return [device.name, device.model, device.os, device.id].some((field) => compact(field).includes(key))
+// 名称和系统可以组合查找。设备码的相邻数字段必须作为一个连续片段出现。
+export function deviceMatcher(query: string) {
+  const normalize = (value: string) =>
+    value
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[‐‑‒–—]/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim()
+  const words = normalize(query).match(/[0-9-]+(?: [0-9-]+)*(?= |$)|\S+/g) ?? []
+  const terms = words.map((word) => ({
+    text: word.replaceAll(' ', ''),
+    code: /^[0-9 -]+$/.test(word) ? cleanID(word) : '',
+  }))
+  return (device: Device) => {
+    if (!terms.length) return true
+    const fields = [device.name, device.model, device.os].map((field) => normalize(field).replaceAll(' ', ''))
+    return terms.every(
+      ({ text, code }) => (code && device.id.includes(code)) || fields.some((field) => field.includes(text)),
+    )
+  }
 }
 // 传输进度以起始时刻计算，多个标签页同时预览也不会叠加速度。
 export function transferTime(t: Transfer) {

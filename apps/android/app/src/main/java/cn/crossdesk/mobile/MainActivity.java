@@ -947,7 +947,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         List<JSONObject> visible = new ArrayList<>();
         boolean unknownStatus = false;
-        String query = RecentConnections.searchText(workspace.query);
+        DeviceSearch query = new DeviceSearch(workspace.query);
         for (int i = 0; i < records.length(); i++) {
             JSONObject record = records.optJSONObject(i);
             if (record == null) continue;
@@ -964,7 +964,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 if (recentFilter.isEmpty() ? !groups.isEmpty() : !groups.contains(recentFilter)) continue;
             }
             if (favoritesOnly && !record.optBoolean("favorite")) continue;
-            if (!RecentConnections.matchesSearch(record, query)) continue;
+            if (!query.matches(record)) continue;
             if (onlineOnly && !recentPresence.isOnline(id, now)) {
                 if (!recentPresence.hasFreshStatus(id, now)) unknownStatus = true;
                 continue;

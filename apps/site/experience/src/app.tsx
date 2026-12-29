@@ -31,7 +31,7 @@ import {
   Tool,
   TransferHub,
 } from './common'
-import { cleanID, clockText, deviceStatus, isWebsite, matchesDevice } from './data'
+import { cleanID, clockText, deviceMatcher, deviceStatus, isWebsite } from './data'
 import { useOrbit } from './state'
 import { Remote } from './remote'
 import { Overlays } from './overlays'
@@ -175,8 +175,9 @@ function DeviceHome() {
   const setOnlineOnly = searching ? setDirectoryOnline : setHomeOnline
   const starred = searching && favoritesOnly
   const noFavorites = starred && !devices.some((device) => device.favorite)
+  const matches = deviceMatcher(keyword)
   const visible = devices
-    .filter((d) => (searching ? matchesDevice(d, keyword) : d.id !== first?.id))
+    .filter((d) => (searching ? matches(d) : d.id !== first?.id))
     .filter((d) => !starred || d.favorite)
     .filter((d) => !onlineOnly || deviceStatus(d, state.prefs.allow) === '在线')
   function clearFilters() {

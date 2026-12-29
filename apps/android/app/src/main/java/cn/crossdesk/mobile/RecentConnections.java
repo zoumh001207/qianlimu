@@ -7,7 +7,6 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
@@ -99,29 +98,6 @@ final class RecentConnections {
     static String displayName(JSONObject item) {
         String alias = item.optString("alias");
         return alias.isEmpty() ? item.optString("name", item.optString("id")) : alias;
-    }
-    // 仅在本地搜索时忽略全半角、大小写和分隔空格，不改变连接或保存时的设备码校验。
-    static String searchText(String text) {
-        String value = Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
-        StringBuilder compact = new StringBuilder(value.length());
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (!Character.isWhitespace(c) && !Character.isSpaceChar(c)) compact.append(c);
-        }
-        return compact.toString();
-    }
-
-    static boolean matchesSearch(JSONObject item, String query) {
-        if (query.isEmpty()) return true;
-        // 搜索可以使用桌面端复制来的分隔格式。只含连字符时不能匹配所有设备。
-        String code = query.replace("-", "");
-        if (!code.isEmpty() && item.optString("id").contains(code)
-                || searchText(item.optString("alias")).contains(query)
-                || searchText(item.optString("name")).contains(query)) return true;
-        for (String group : groups(item)) {
-            if (searchText(group).contains(query)) return true;
-        }
-        return false;
     }
     static Set<String> groups(JSONObject item) {
         Set<String> names = new TreeSet<>();

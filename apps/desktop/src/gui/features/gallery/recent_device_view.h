@@ -1,10 +1,12 @@
 #pragma once
 
 #include <algorithm>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "../search_text.h"
 #include "gallery_workspace.h"
 
 namespace crossdesk::gallery {
@@ -52,38 +54,70 @@ struct RecentDeviceView {
 
 class DeviceSearch {
  public:
-  explicit DeviceSearch(const std::string& query) : text_(Fold(query)), code_(text_) {
-    // 仅搜索允许设备码带分隔符，不修改实际发起连接时使用的标识。
-    if (code_.find_first_not_of("0123456789-") == std::string::npos)
-      std::erase(code_, '-');
+  using Normalize = std::string (*)(std::string_view);
+
+  explicit DeviceSearch(std::string_view query, Normalize normalize = search::NormalizeWords)
+      : normalize_(normalize) {
+    const auto normalized = normalize_(query);
+    std::string_view pending = normalized;
+    bool in_code = false;
+    while (!pending.empty()) {
+      const auto space = pending.find(' ');
+      const auto word = pending.substr(0, space);
+      const bool number = word.find_first_not_of("0123456789-") == std::string_view::npos;
+      // 相邻的数字段属于同一个设备码，不能把 123 789 当成两个独立片段。
+      if (!number || !in_code) terms_.emplace_back();
+      auto& term = terms_.back();
+      term.text.append(word);
+      if (number) {
+        for (char c : word) if (c != '-') term.code.push_back(c);
+      }
+      in_code = number;
+      if (space == std::string_view::npos) break;
+      pending.remove_prefix(space + 1);
+    }
   }
 
   bool Matches(const Thumbnail::RecentConnection& device, const std::string& display_name,
                const std::string& groups) const {
-    if (text_.empty()) return true;
-    // 被控记录使用对方的设备码，不能用本地生成的记录键或主控设备分组匹配。
+    if (terms_.empty()) return true;
+    // 被控记录只允许用对方的设备码查找，不索引内部记录键、凭据或主控分组。
     const bool incoming = !device.controller_id.empty();
     const auto& id = incoming ? device.controller_id : device.remote_id;
-    return (!code_.empty() && Fold(id).find(code_) != std::string::npos) ||
-           Contains(display_name) ||
-           (device.remote_host_name != "unknown" && Contains(device.remote_host_name)) ||
-           (!incoming && Contains(groups));
+    const std::string_view host = device.remote_host_name;
+    return MatchesFields(id, {display_name, host == "unknown" ? "" : host,
+                              device.platform == HostPlatform::Unknown ? "" : HostPlatformName(device.platform),
+                              incoming ? std::string_view{} : std::string_view(groups)});
+  }
+
+  bool MatchesComputer(std::string_view label, std::string_view platform) const {
+    return MatchesFields({}, {label, platform});
   }
 
  private:
-  static std::string Fold(const std::string& value) {
-    auto folded = Workspace::NormalizeId(value);
-    for (auto& c : folded)
-      if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-    return folded;
+  struct Term {
+    std::string text;
+    std::string code;
+  };
+
+  bool MatchesFields(std::string_view id, std::initializer_list<std::string_view> fields) const {
+    if (terms_.empty()) return true;
+    // 一个关键词必须完整命中同一字段，不同词可以分布在名称、系统、分组和设备码中。
+    std::string text;
+    for (const auto field : fields) {
+      if (field.empty()) continue;
+      auto value = normalize_(field);
+      std::erase(value, ' ');
+      text.append(value).push_back('\n');
+    }
+    return std::all_of(terms_.begin(), terms_.end(), [&](const auto& term) {
+      return (!term.code.empty() && id.find(term.code) != std::string_view::npos) ||
+             text.find(term.text) != std::string::npos;
+    });
   }
 
-  bool Contains(const std::string& value) const {
-    return !value.empty() && Fold(value).find(text_) != std::string::npos;
-  }
-
-  std::string text_;
-  std::string code_;
+  Normalize normalize_;
+  std::vector<Term> terms_;
 };
 
 }
