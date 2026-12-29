@@ -62,6 +62,10 @@ final class LoginDevicesPage {
         });
     }
 
+    AccountDeviceFilter deviceFilter() {
+        return closed || loading || dialog != null ? null : filter;
+    }
+
     void refresh() { start(null); }
 
     private void start(LoginDevice target) {

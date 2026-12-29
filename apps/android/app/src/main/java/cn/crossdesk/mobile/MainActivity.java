@@ -2812,6 +2812,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return session != null && session.supportsTextInput() && controls != null && !controls.gameModeActive();
     }
 
+    private AccountDeviceFilter visibleAccountFilter() {
+        return "account".equals(page) && accountPage != null ? accountPage.activeDeviceFilter() : null;
+    }
+
     private boolean canSearchWorkspace() {
         return "home".equals(page) && (workspace.tab == WorkspaceViews.DEVICES || workspace.tab == WorkspaceViews.HISTORY);
     }
@@ -2830,6 +2834,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 }
                 return true;
             }
+            var filter = visibleAccountFilter();
+            if (filter != null && filter.selectQuery(event.getRepeatCount() != 0)) return true;
             if (activeSettingsSearch != null || "settings".equals(page) || "session-settings".equals(page)) {
                 if (event.getRepeatCount() == 0) {
                     if (activeSettingsSearch != null) activeSettingsSearch.selectQuery();
@@ -2849,6 +2855,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 if (event.getRepeatCount() == 0 && !activeSettingsSearch.clearQuery()) navigateBack();
                 return true;
             }
+            var filter = visibleAccountFilter();
+            if (filter != null && filter.clearFocusedQuery(event.getRepeatCount() != 0)) return true;
             if (canSearchWorkspace() && workspace.searching && workspace.search != null) {
                 if (event.getRepeatCount() == 0) {
                     if (workspace.search.length() == 0) navigateBack();

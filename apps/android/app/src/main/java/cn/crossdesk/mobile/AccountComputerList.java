@@ -46,6 +46,8 @@ final class AccountComputerList {
 
     long nextExpiry() { return nextExpiry; }
 
+    AccountDeviceFilter deviceFilter() { return filter; }
+
     void clear() {
         nextExpiry = Long.MAX_VALUE;
         cards.clear();

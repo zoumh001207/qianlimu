@@ -95,6 +95,25 @@ final class AccountDeviceFilter {
                 ? View.VISIBLE : View.GONE);
     }
 
+    boolean selectQuery(boolean repeat) {
+        if (!search.isShown()) return false;
+        if (!repeat) {
+            if (!search.requestFocus()) return false;
+            search.selectAll();
+            // 列表可能已被手动滚到底部。即使搜索栏还拥有焦点，也要让它重新可见。
+            search.requestRectangleOnScreen(new android.graphics.Rect(0, 0, search.getWidth(), search.getHeight()), true);
+        }
+        return true;
+    }
+
+    boolean clearFocusedQuery(boolean repeat) {
+        if (!search.isShown() || !search.hasFocus()) return false;
+        if (repeat) return true;
+        if (search.length() == 0) return false;
+        search.setText("");
+        return true;
+    }
+
     boolean onlyOnline() { return online != null && online.isChecked(); }
 
     boolean matches(String label, String platform) { return matcher.matchesLabel(label, platform); }

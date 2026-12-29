@@ -1201,6 +1201,12 @@ final class AccountPage {
         render();
     }
 
+    AccountDeviceFilter activeDeviceFilter() {
+        if (screen == null || !foreground || !hasProfile() || editor != null || exitDialog != null || busy) return null;
+        if (loginDevices != null) return loginDevices.deviceFilter();
+        return directory == null ? null : directory.deviceFilter();
+    }
+
     // 登录设备只在明确打开子页后查询，切换页面时取消旧列表和确认框的回写。
     private void showLoginDevices() {
         if (loginDevices != null || editor != null || screen == null || !foreground || expireIfNeeded()

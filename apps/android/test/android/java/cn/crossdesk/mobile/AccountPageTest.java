@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Base64;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -855,6 +856,21 @@ public class AccountPageTest {
         });
     }
 
+    private static boolean findDevices(MainActivity activity) {
+        return activity.dispatchKeyShortcutEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_F, 0, KeyEvent.META_CTRL_ON));
+    }
+
+    private static void checkSearchKeys(MainActivity activity, EditText search) {
+        assertTrue(findDevices(activity));
+        assertTrue(search.hasFocus());
+        assertEquals(0, search.getSelectionStart());
+        assertEquals(search.length(), search.getSelectionEnd());
+        assertTrue(activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+        assertEquals("", search.getText().toString());
+        assertSame(search, activity.getCurrentFocus());
+    }
+
     @Test public void sessionSearchPreservesCurrentDeviceAndInvalidatesHiddenConfirmation() throws Exception {
         var reads = new AtomicInteger();
         var writes = new AtomicInteger();
@@ -880,10 +896,13 @@ public class AccountPageTest {
                 search.setShowSoftInputOnFocus(false);
                 assertTrue(search.requestFocus());
                 search.setText("书房 WINDOWS");
+                checkSearchKeys(activity, search);
+                search.setText("书房 WINDOWS");
                 assertNull(find(root(activity), "Linux"));
                 assertTrue(action(root(activity), "退出登录").performClick());
                 var obsolete = deviceDialog(activity);
                 assertTrue(obsolete.isShowing());
+                assertNull(page(activity).activeDeviceFilter());
                 search.setText("书房 Ｌｉｎｕｘ");
                 assertFalse(obsolete.isShowing());
                 obsolete.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
@@ -1386,6 +1405,10 @@ public class AccountPageTest {
             });
             capture("computers");
             scenario.onActivity(activity -> {
+                checkSearchKeys(activity, input.get());
+                var directory = (AccountComputerList) field(page(activity), "directory");
+                assertTrue(directory.deviceFilter().onlyOnline());
+                assertNull(find(directory.view, "书房备用"));
                 input.get().setText("12345678-1234");
                 assertNull(find(root(activity), L10n.tr("连接")));
                 assertTrue(action(root(activity), "清除筛选").performClick());
