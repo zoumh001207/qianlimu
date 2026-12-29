@@ -52,6 +52,7 @@ export component WorkbenchTooltip inherits Rectangle {
 export component WorkbenchButton inherits FlatSurface {
     in property <string> text;
     in property <bool> align-start: false;
+    in property <bool> wrap-label: false;
     in property <length> label-padding: 10px;
     in property <length> vertical-hit-padding: 0px;
     out property <length> content-width: label.preferred-width + icon-width + icon-gap
@@ -87,7 +88,8 @@ export component WorkbenchButton inherits FlatSurface {
     private property <bool> keyboard-focus: false;
     private property <bool> show-focus: button-focus.has-focus && root.keyboard-focus;
     private property <string> hover-label: root.tooltip != "" ? root.tooltip
-        : label.preferred-width > label.width ? root.text : "";
+        : (root.wrap-label && label.preferred-height > label.height)
+            || (!root.wrap-label && label.preferred-width > label.width) ? root.text : "";
     private property <bool> tooltip-active: root.enabled && root.hover-label != ""
         && !root.tooltip-suppressed && !touch.pressed
         && (touch.has-hover || root.show-focus);
@@ -121,7 +123,7 @@ export component WorkbenchButton inherits FlatSurface {
     // Bound only the content. The tooltip can still extend beyond the button.
     Rectangle {
         x: root.align-start ? 0px : (parent.width - self.width) / 2;
-        width: min(parent.width, root.content-width); height: parent.height;
+        width: root.wrap-label ? parent.width : min(parent.width, root.content-width); height: parent.height;
         clip: true;
         glyph := Text {
             x: root.text == "" ? (parent.width - self.width) / 2 : root.label-padding;
@@ -143,7 +145,9 @@ export component WorkbenchButton inherits FlatSurface {
             width: max(0px, parent.width - self.x - root.label-padding); height: parent.height;
             text: root.text; font-size: root.text-size; font-weight: root.label-weight;
             color: root.text-color; overflow: elide;
-            horizontal-alignment: center; vertical-alignment: center;
+            wrap: root.wrap-label ? word-wrap : no-wrap;
+            horizontal-alignment: root.wrap-label && root.align-start ? left : center;
+            vertical-alignment: center;
             accessible-role: none;
         }
     }

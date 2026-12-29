@@ -10,24 +10,33 @@ export component SettingsQuality inherits Rectangle {
     height: 36px;
     background: #edf2fa;
     border-radius: 9px;
-    for label[index] in root.choices: WorkbenchButton {
-        x: 3px + index * (parent.width - 6px) / 4; y: 3px;
-        width: (parent.width - 6px) / 4; height: 30px;
-        border-radius: 7px; label-padding: 4px;
-        text: label; soft: true;
-        accessible-label: WorkspaceStrings.default-quality + " " + label;
-        accessible-checkable: true; accessible-checked: root.quality == index - 1;
-        normal-background: self.accessible-checked ? white : transparent;
-        text-color: self.accessible-checked ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
-        label-weight: self.accessible-checked ? 700 : 500;
-        changed has-focus => { if self.has-focus { SettingsViewport.reveal(self.absolute-position.y, self.height); } }
-        clicked => { root.quality = index - 1; }
+    // 长译文优先使用其他档位的剩余空间，短标签保持四等分。
+    HorizontalLayout {
+        padding: 3px;
+        for label[index] in root.choices: Rectangle {
+            min-width: metric.preferred-width + 12px;
+            horizontal-stretch: 1;
+            metric := Text { visible: false; text: label; font-size: 13px; font-weight: 700; }
+            WorkbenchButton {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                border-radius: 7px; label-padding: 4px;
+                text: label; soft: true;
+                accessible-label: WorkspaceStrings.default-quality + " " + label;
+                accessible-checkable: true; accessible-checked: root.quality == index - 1;
+                normal-background: self.accessible-checked ? white : transparent;
+                text-color: self.accessible-checked ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
+                label-weight: self.accessible-checked ? 700 : 500;
+                changed has-focus => { if self.has-focus { SettingsViewport.reveal(self.absolute-position.y, self.height); } }
+                clicked => { root.quality = index - 1; }
+            }
+        }
     }
 }
 
 // 账号和版本信息不参与设置保存，打开详情时保留右侧正在编辑的分类。
 export component SettingsShortcut inherits WorkbenchButton {
     in property <string> title;
+    in property <string> compact-title;
     in property <string> detail;
     in property <image> symbol;
     private property <bool> two-lines: root.height >= 46px && root.detail != "";
@@ -35,7 +44,7 @@ export component SettingsShortcut inherits WorkbenchButton {
     border-radius: 9px;
     accessible-label: root.title;
     accessible-description: root.detail;
-    tooltip: name.preferred-width > name.width || note.preferred-width > note.width
+    tooltip: full-name.preferred-width > name.width || note.preferred-width > note.width
         ? root.title + (root.detail == "" ? "" : " · " + root.detail) : "";
     tooltip-above: true;
     tooltip-align-left: true;
@@ -44,11 +53,15 @@ export component SettingsShortcut inherits WorkbenchButton {
         y: (parent.height - self.height) / 2; width: 18px; height: 18px;
         source: root.symbol; colorize: #42546e; accessible-role: none;
     }
+    full-name := Text {
+        visible: false; text: root.title; font-size: 14px; font-weight: 500;
+    }
     name := Text {
         x: glyph.x + glyph.width + (parent.width < 156px ? 8px : 12px);
         y: (parent.height - self.height) / 2 - (root.two-lines ? 9px : 0px);
         width: parent.width - self.x - 24px; height: 20px;
-        text: root.title; font-size: 14px; font-weight: 500; color: WorkbenchStyle.text;
+        text: root.compact-title != "" && full-name.preferred-width > self.width ? root.compact-title : root.title;
+        font-size: 14px; font-weight: 500; color: WorkbenchStyle.text;
         vertical-alignment: center; overflow: elide;
     }
     note := Text {

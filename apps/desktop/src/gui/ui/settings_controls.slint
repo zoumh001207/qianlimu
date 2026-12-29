@@ -184,8 +184,7 @@ export component SettingsGroup inherits Rectangle {
     }
 }
 
-// Demo-style row: plain label plus an always-visible one-line explanation,
-// so no setting needs a hover to be understood.
+// 标题和说明按当前列宽自然换行，长译文不与右侧控件重叠。
 export component SettingsRow inherits Rectangle {
     in property <string> label;
     in property <string> hint;
@@ -196,19 +195,22 @@ export component SettingsRow inherits Rectangle {
     in property <string> keywords;
     in property <bool> matches-search: SettingsSearch.matches(root.category, root.label + " " + root.hint + " " + root.keywords);
     visible: root.matches-search;
-    height: !root.matches-search ? 0px : root.hint == "" ? 48px : 72px;
-    Text {
-        x: 14px; y: root.hint == "" ? 0px : 10px;
-        width: parent.width - root.label-reserve;
-        height: root.hint == "" ? parent.height : 22px;
+    height: !root.matches-search ? 0px : root.hint == ""
+        ? max(48px, caption.preferred-height + 16px)
+        : max(72px, caption.height + explanation.preferred-height + 16px);
+    caption := Text {
+        x: 14px; y: root.hint == "" ? (parent.height - self.height) / 2 : 10px;
+        width: max(1px, parent.width - root.label-reserve);
+        height: max(22px, self.preferred-height);
         text: root.label; color: root.enabled ? WorkbenchStyle.text : #9ba5b3;
-        font-size: 15px; font-weight: 500; overflow: elide;
+        font-size: 15px; font-weight: 500; wrap: word-wrap;
         vertical-alignment: root.hint == "" ? center : top;
     }
-    if root.hint != "": Text {
-        x: 14px; y: 32px; width: parent.width - root.label-reserve; height: 38px;
+    explanation := Text {
+        visible: root.hint != ""; x: 14px; y: caption.y + caption.height;
+        width: caption.width; height: self.preferred-height;
         text: root.hint; color: WorkbenchStyle.muted;
-        font-size: 13px; wrap: word-wrap; vertical-alignment: top; overflow: elide;
+        font-size: 13px; wrap: word-wrap; vertical-alignment: top;
     }
     // 过滤后以可见行的上边界分隔，避免最后一个匹配项下方再画一条横线。
     if (SettingsSearch.active ? root.y > 6px : root.divider): SurfaceSeparator {

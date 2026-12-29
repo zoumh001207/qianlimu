@@ -316,6 +316,58 @@ bool VerifyComputerDirectory(const slint::ComponentHandle<crossdesk::ui::MainWin
   return true;
 }
 
+// 在最小桌面布局中验证长译文不会挤掉分类、画质档位或账号入口。
+bool VerifyLocalizedSettings(RenderTestPlatform& platform) {
+  for (const int locale : {6, 2}) {
+    auto main = CreateMainWindow();
+    auto& screen = *platform.adapter;
+    crossdesk::ui_localization::ApplyMainWindowStrings(main, locale);
+    main->set_language_index(locale);
+    main->set_workspace_chrome(true);
+    main->set_display_width(800);
+    main->set_display_height(600);
+    main->set_usable_width(800);
+    main->set_usable_height(552);
+    main->set_account_nickname("Alex Kim");
+    main->set_account_stage(3);
+    main->set_current_version("v1.7.16-20261229");
+    main->set_file_save_path("D:/Documents/Screenshots/Archive/Working files");
+    main->window().set_size(slint::LogicalSize({776, 600}));
+    main->show();
+    screen.Settle();
+    main->set_settings_open(true);
+    screen.Settle();
+    const std::string prefix = locale == 6 ? "settings-de" : "settings-ru";
+    if (!SaveWorkspace(screen, prefix + "-general")) return false;
+    screen.Click(82, 160);
+    if (!Check(main->get_settings_tab() == 1, "长标题仍可点击进入画面与声音") ||
+        !SaveWorkspace(screen, prefix + "-quality")) return false;
+    if (locale == 6) {
+      // 德语自动档名称比高清档长，分档宽度不再写死。
+      const int centers[] = {484, 567, 625, 693};
+      for (const int choice : {1, 2, 3, 0}) {
+        screen.Click(centers[choice], 128);
+        if (!Check(main->get_workspace_quality() == choice - 1, "按文案让宽后每个画质档位都能独立选择"))
+          return false;
+      }
+    }
+    screen.Click(82, 264);
+    if (!Check(main->get_settings_tab() == 3, "双行分类选择本机访问") ||
+        !SaveWorkspace(screen, prefix + "-access")) return false;
+    screen.Click(552, 32);
+    screen.Key("SRTP");
+    if (!Check(main->get_settings_search_query() == "SRTP", "双行标题不覆盖设置搜索框")) return false;
+    screen.Click(82, 316);
+    if (!Check(main->get_settings_tab() == 4 && main->get_settings_search_query().empty(),
+               "选择桌面墙后清除搜索") || !SaveWorkspace(screen, prefix + "-wall")) return false;
+    screen.Click(80, 512);
+    if (!Check(main->get_account_open() && main->get_settings_open(), "长译文下能打开个人中心并保留设置"))
+      return false;
+    main->hide();
+  }
+  return true;
+}
+
 bool VerifySettingsNavigation(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -1984,6 +2036,7 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifyLocalizedSettings(*backend)) return 12;
   if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;
   if (!VerifyLocalDevices(*backend)) return 10;

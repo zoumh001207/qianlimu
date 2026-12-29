@@ -169,10 +169,10 @@ export global UiStrings {
     in-out property <string> group-network: "Connection & network";
     in-out property <string> group-general: "General";
     in-out property <string> group-interface: "Interface";
-    in-out property <string> group-display-sound-desc: "How the remote picture and sound come through";
-    in-out property <string> group-access-desc: "Who can connect to this computer, and what they can do";
-    in-out property <string> group-network-desc: "How this computer connects and accepts connections";
-    in-out property <string> group-general-desc: "Language, start-up and everyday options";
+    in-out property <string> group-display-sound-desc: "Default quality, remote audio and video encoding";
+    in-out property <string> group-access-desc: "Clipboard, privacy and trusted devices";
+    in-out property <string> group-network-desc: "Device code, proxy and relay connections";
+    in-out property <string> group-general-desc: "Language, startup and where to save files";
     in-out property <string> remote-code-hint: "The code is on the blue card on their home screen";
     in-out property <string> remote-address-hint: "The address is on the blue card on their home screen";
     in-out property <string> hint-language: "Interface language.";
@@ -4365,7 +4365,13 @@ export component MainWindow inherits Window {
             + " UDP TCP");
         Rectangle { background: white; TouchArea { clicked => { focus-sink.focus(); } } }
         settings-nav := Rectangle {
-            x: 0px; y: 0px; width: clamp(parent.width * 0.205, 164px, 228px); height: parent.height;
+            // 长语言的标题保持一行，同时给右侧表单保留空间。
+            x: 0px; y: 0px; height: parent.height;
+            width: clamp(max(parent.width * 0.205, max(nav-heading.preferred-width + 78px,
+                profile-heading.preferred-width + 80px)), 164px, 228px);
+            profile-heading := Text {
+                visible: false; text: AccountStrings.profile; font-size: 14px; font-weight: 500;
+            }
             private property <bool> compact: self.height < 470px;
             private property <length> inset: self.width < 188px ? 9px : 14px;
             private property <length> row-step: self.compact ? clamp((self.height - 166px) / 5, 32px, 46px) : 52px;
@@ -4376,16 +4382,16 @@ export component MainWindow inherits Window {
                 x: parent.width < 188px ? 16px : 24px; y: 25px; width: 32px; height: 32px;
                 source: @image-url("../../../resources/brand/qianlimu.svg"); accessible-role: none;
             }
-            Text {
+            nav-heading := Text {
                 x: parent.width < 188px ? 58px : 68px; y: 16px; height: 50px; width: parent.width - self.x - 8px;
-                text: UiStrings.settings; font-size: parent.width < 188px ? 17px : 19px;
-                color: WorkbenchStyle.text; font-weight: 700; vertical-alignment: center; wrap: word-wrap; overflow: elide;
+                text: UiStrings.settings; font-size: settings-frame.width < 920px ? 17px : 19px;
+                color: WorkbenchStyle.text; font-weight: 700; vertical-alignment: center; overflow: elide;
             }
             for label[index] in settings-frame.titles: NavEntry {
                 x: settings-nav.inset; y: (settings-nav.compact ? 67px : 86px) + index * settings-nav.row-step;
                 width: parent.width - self.x * 2; height: min(45px, settings-nav.row-step - 2px);
-                label-padding: self.width < 156px ? 10px : 14px; icon-gap: self.width < 156px ? 8px : 12px;
-                text-size: self.width < 156px ? 14px : 15px; icon-size: 18px;
+                label-padding: self.width < 170px ? 10px : 14px; icon-gap: self.width < 170px ? 8px : 12px;
+                text-size: self.width < 170px ? 14px : 15px; icon-size: 18px; wrap-label: self.height >= 40px;
                 icon-image: index == 0 ? @image-url("icons/nav-settings.svg")
                     : index == 1 ? @image-url("icons/room-sound.svg")
                     : index == 2 ? @image-url("icons/home-network.svg")
@@ -4418,6 +4424,7 @@ export component MainWindow inherits Window {
                     x: 0px; y: profile-item.height; width: parent.width; height: settings-nav.shortcut-height;
                     symbol: @image-url("icons/nav-help.svg");
                     title: UiStrings.about + " " + UiStrings.brand-name;
+                    compact-title: UiStrings.about;
                     detail: root.current-version;
                     clicked => { root.about-open = true; }
                 }
@@ -4434,28 +4441,29 @@ export component MainWindow inherits Window {
             TouchArea { clicked => { focus-sink.focus(); } }
             settings-find := RoundedLineEdit {
                 x: parent.width - self.width - settings-dialog.content-inset - (root.integrated-title ? 116px : 0px);
-                y: 24px; width: clamp(parent.width * 0.34, 170px, 280px); height: 36px;
+                y: 15px; width: clamp(parent.width * 0.34, 178px, 280px); height: 36px;
                 search-icon: true; font-size: 14px; enabled: !root.settings-busy && !root.settings-child-open;
                 placeholder-text: SettingsSearch.placeholder; text <=> root.settings-search-query;
             }
-            Text {
-                x: settings-dialog.content-inset; y: 17px;
-                width: max(0px, settings-find.x - self.x - 12px); height: 34px;
+            // 搜索保持在固定位置，分类长标题自然换行。说明可使用下一整行。
+            settings-heading := Text {
+                x: settings-dialog.content-inset; y: 16px;
+                width: max(0px, settings-find.x - self.x - 12px); height: max(34px, self.preferred-height);
                 text: SettingsSearch.active ? SettingsSearch.results : settings-frame.titles[root.settings-tab]; font-size: 23px;
-                font-weight: 700; color: WorkbenchStyle.text; overflow: elide;
+                font-weight: 700; color: WorkbenchStyle.text; wrap: word-wrap;
             }
-            Text {
-                x: settings-dialog.content-inset; y: 52px;
-                width: max(0px, settings-find.x - self.x - 12px); height: 22px;
+            settings-detail := Text {
+                x: settings-dialog.content-inset; y: settings-heading.y + settings-heading.height + 2px;
+                width: max(0px, parent.width - 2 * self.x); height: max(22px, self.preferred-height);
                 text: SettingsSearch.active ? SettingsSearch.clear + " · Esc" : settings-frame.details[root.settings-tab];
-                font-size: 13px;
-                color: WorkbenchStyle.muted-text; overflow: elide;
+                font-size: 13px; wrap: word-wrap;
+                color: WorkbenchStyle.muted-text;
             }
             settings-scroll := ScrollView {
-                x: settings-dialog.content-inset; y: 86px;
+                x: settings-dialog.content-inset; y: settings-detail.y + settings-detail.height + 12px;
                 width: parent.width - 2 * settings-dialog.content-inset
                     + settings-dialog.scrollbar-gutter;
-                height: max(0px, parent.height - 152px - settings-dialog.error-space);
+                height: max(0px, parent.height - self.y - 66px - settings-dialog.error-space);
                 content-width: self.visible-width;
                 content-height: settings-content.preferred-height;
                 content-y <=> root.settings-scroll-y;
