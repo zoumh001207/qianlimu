@@ -465,8 +465,17 @@ public class WorkspaceRenderingTest {
     }
 
     private static void checkCompleteLabel(View page, String label) {
-        TextView text = (TextView) find(page, label, false);
-        assertNotNull(label, text);
+        // 工作台短标签沿用原读屏名称。复合按钮的同名外层不绘制文字，应继续查找内部标题。
+        View candidate = find(page, label, false);
+        if (candidate instanceof ViewGroup group) {
+            var matches = new java.util.ArrayList<View>();
+            group.findViewsWithText(matches, label, View.FIND_VIEWS_WITH_TEXT);
+            candidate = matches.stream().filter(view -> view instanceof TextView text
+                    && label.contentEquals(text.getText())).findFirst().orElse(null);
+        }
+        assertTrue(label, candidate instanceof TextView);
+        TextView text = (TextView) candidate;
+        assertTrue(label, text.length() > 0);
         var layout = text.getLayout();
         assertNotNull(label, layout);
         int last = layout.getLineCount() - 1;
@@ -725,7 +734,20 @@ public class WorkspaceRenderingTest {
                 assertTrue(tools.isShown());
                 var pad = (View) field(tools, "pad");
                 assertEquals((int) field(panel, "videoBottom"), pad.getTop());
-                assertEquals(panel.getHeight() - new MobileUi(activity).dp(78), pad.getBottom());
+                var dock = (SessionToolDock) field(tools, "footer");
+                var mobileUi = new MobileUi(activity);
+                assertEquals("工具栏不应侵入触控区域", dock.getTop(), pad.getBottom());
+                assertTrue("为手势保留触控区域", pad.getHeight() >= mobileUi.dp(118));
+                assertTrue(dock.getHeight() >= mobileUi.dp(77));
+                for (String label : new String[]{"键盘", "文件", "画质", "声音", "标注", "横屏"})
+                    checkCompleteLabel(dock, L10n.tr(label));
+                var end = find(tools, L10n.tr("断开"), true);
+                assertTrue(end.getHeight() >= mobileUi.dp(48) && end.getWidth() >= mobileUi.dp(48));
+                assertEquals(L10n.tr("断开"), end.getContentDescription());
+                if (((View) field(tools, "hangupLabel")).isShown()) checkCompleteLabel(end, L10n.tr("断开"));
+                var time = (TextView) field(tools, "elapsed");
+                assertTrue(time.isShown());
+                checkCompleteLabel(tools, time.getText().toString());
                 click(tools, "声音");
                 click(tools, "文件");
                 click(tools, "横屏");
@@ -749,10 +771,36 @@ public class WorkspaceRenderingTest {
             });
             capture("ink");
             scene.onActivity(activity -> {
+                for (String label : new String[]{"撤销", "清除", "完成"})
+                    checkCompleteLabel(tools, L10n.tr(label));
                 click(tools, "撤销");
                 assertFalse(find(tools, L10n.tr("撤销"), true).isEnabled());
                 click(tools, "完成");
                 assertTrue(panel.acceptsTouchpadScroll());
+                // 只构造本地会话状态，不启动信令、媒体或网络连接。
+                var viewing = new NativeSession(activity, "127.0.0.1", 1, "123456789", "", activity);
+                viewing.setViewOnly(true);
+                setField(panel, "gameSession", viewing);
+                tools.show((int) field(panel, "videoBottom"), true, true);
+                tools.mark(true);
+                assertFalse(tools.marking());
+            });
+            capture("view-only");
+            scene.onActivity(activity -> {
+                var dock = (SessionToolDock) field(tools, "footer");
+                for (String label : new String[]{"键盘", "文件", "标注"})
+                    assertFalse(find(dock, L10n.tr(label), true).isShown());
+                for (String label : new String[]{"画质", "声音", "横屏"})
+                    checkCompleteLabel(dock, L10n.tr(label));
+                var pad = (View) field(tools, "pad");
+                assertTrue(pad.getContentDescription().toString().contains(L10n.tr("仅观看")));
+                assertTrue(pad.getContentDescription().toString().contains(L10n.tr("双指缩放画面")));
+                checkCompleteLabel(pad, L10n.tr("双指缩放画面"));
+                assertEquals(dock.getTop(), pad.getBottom());
+                ((NativeSession) field(panel, "gameSession")).close();
+                setField(panel, "gameSession", null);
+                tools.show((int) field(panel, "videoBottom"), false, true);
+                assertTrue(find(dock, L10n.tr("键盘"), true).isShown());
                 panel.setPictureInPicture(true);
                 assertFalse(tools.isShown());
                 panel.setPictureInPicture(false);

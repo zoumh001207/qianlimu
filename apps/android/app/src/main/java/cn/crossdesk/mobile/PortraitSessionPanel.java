@@ -23,8 +23,10 @@ final class PortraitSessionPanel extends FrameLayout {
     private static final int NIGHT = 0xFF111826, BRIGHT = 0xFFF8FBFF, GREEN = 0xFF57E1B0;
     private final MobileUi ui;
     private final Consumer<String> command;
-    private final TextView name, latency, elapsed;
-    private final LinearLayout footer, drawingTools;
+    private final TextView name, latency, elapsed, hangupLabel;
+    private final LinearLayout info;
+    private final View signal, divider;
+    private final SessionToolDock footer, drawingTools;
     private final Ink ink;
     private final Pad pad;
     private final LinearLayout audio, keyboard, file, pen, rotate;
@@ -34,7 +36,9 @@ final class PortraitSessionPanel extends FrameLayout {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             long seconds = Math.max(0, (SystemClock.elapsedRealtime() - started) / 1000);
-            elapsed.setText(String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60));
+            elapsed.setText(seconds < 3600
+                    ? String.format(Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60)
+                    : String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60));
             postDelayed(this, 1000);
         }
     };
@@ -55,45 +59,50 @@ final class PortraitSessionPanel extends FrameLayout {
         this.command = command;
         LinearLayout header = ui.row();
         header.setBackgroundColor(NIGHT);
-        header.setPadding(dp(18), 0, dp(18), 0);
+        header.setPadding(dp(12), 0, dp(12), 0);
         header.setClickable(true);
-        LinearLayout info = ui.column();
+        info = ui.column();
         info.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout title = ui.row();
         View dot = new View(getContext());
         dot.setBackground(ui.background(0xFF13C392, 4));
         title.addView(dot, ui.size(7, 7));
         name = label("", 16, BRIGHT, true);
-        name.setPadding(dp(8), 0, dp(3), 0);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        name.setPaddingRelative(dp(6), 0, dp(3), 0);
         title.addView(name, new LinearLayout.LayoutParams(-2, -2, 1));
         title.addView(ui.icon("next", 0xFFABC1DF), ui.size(15, 15));
         info.addView(title, ui.size(-2, -2));
         ui.gap(info, 4);
         LinearLayout stats = ui.row();
-        stats.addView(ui.icon("signal", GREEN), ui.size(13, 13));
+        signal = ui.icon("signal", GREEN);
+        stats.addView(signal, ui.size(13, 13));
         latency = label("—", 12, GREEN, true);
-        latency.setPadding(dp(5), 0, dp(8), 0);
+        latency.setPaddingRelative(dp(4), 0, dp(6), 0);
         stats.addView(latency);
-        View line = new View(getContext());
-        line.setBackgroundColor(0xFF54627B);
-        stats.addView(line, ui.size(1, 11));
-        elapsed = label("00:00:00", 12, 0xFFB7C7DE, false);
-        elapsed.setPadding(dp(8), 0, 0, 0);
+        divider = new View(getContext());
+        divider.setBackgroundColor(0xFF54627B);
+        stats.addView(divider, ui.size(1, 11));
+        elapsed = label("00:00", 12, 0xFFB7C7DE, false);
+        elapsed.setPaddingRelative(dp(6), 0, 0, 0);
         stats.addView(elapsed);
         info.addView(stats);
         WorkspaceViews.command(info, L10n.tr("更多操作"), () -> command.accept("more"));
         header.addView(info, new LinearLayout.LayoutParams(0, -1, 1));
-        LinearLayout hangup = ui.row();
+        var hangup = ui.row();
         hangup.setGravity(Gravity.CENTER);
         hangup.setBackground(ui.background(0xFFCE364E, 11));
-        hangup.setPadding(dp(11), 0, dp(11), 0);
-        hangup.addView(ui.icon("hangup", Color.WHITE), ui.size(17, 17));
-        TextView hangupLabel = label(L10n.tr("断开"), 13, Color.WHITE, true);
-        hangupLabel.setPadding(dp(5), 0, 0, 0);
-        hangupLabel.setMaxWidth(dp(88));
+        hangup.setPadding(dp(9), 0, dp(9), 0);
+        hangup.setMinimumWidth(dp(48));
+        hangup.addView(ui.icon("hangup", Color.WHITE), ui.size(18, 18));
+        hangupLabel = label(L10n.tr("断开"), 13, Color.WHITE, true);
+        hangupLabel.setPaddingRelative(dp(5), 0, 0, 0);
+        hangup.setTooltipText(hangupLabel.getText());
         hangup.addView(hangupLabel);
         WorkspaceViews.command(hangup, L10n.tr("断开"), () -> command.accept("disconnect"));
-        header.addView(hangup, ui.size(-2, 40));
+        var end = ui.size(-2, 48);
+        end.setMarginStart(dp(6));
+        header.addView(hangup, end);
         addView(header, new LayoutParams(-1, dp(HEADER_DP), Gravity.TOP));
 
         pad = new Pad();
@@ -117,16 +126,15 @@ final class PortraitSessionPanel extends FrameLayout {
         setVisibility(GONE);
     }
 
-    private LinearLayout dock() {
-        LinearLayout row = ui.row();
-        row.setPadding(dp(9), dp(5), dp(9), dp(10));
+    private SessionToolDock dock() {
+        var row = new SessionToolDock(ui);
         row.setBackgroundColor(NIGHT);
         row.setClickable(true);
         addView(row, new LayoutParams(-1, dp(78), Gravity.BOTTOM));
         return row;
     }
 
-    private LinearLayout tool(LinearLayout row, String icon, String label, Runnable action) {
+    private LinearLayout tool(SessionToolDock row, String icon, String label, Runnable action) {
         LinearLayout tile = ui.column();
         tile.setGravity(Gravity.CENTER);
         tile.setBackground(new android.graphics.drawable.RippleDrawable(
@@ -134,7 +142,7 @@ final class PortraitSessionPanel extends FrameLayout {
         WorkspaceViews.command(tile, label, action);
         tile.setTooltipText(label);
         renderTool(tile, icon, label);
-        row.addView(tile, new LinearLayout.LayoutParams(0, -1, 1));
+        row.addTool(tile);
         return tile;
     }
 
@@ -146,11 +154,15 @@ final class PortraitSessionPanel extends FrameLayout {
         ui.gap(tile, 5);
         TextView caption = label(title, 11, BRIGHT, true);
         caption.setGravity(Gravity.CENTER);
+        caption.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         tile.addView(caption, ui.size(-1, -2));
+        SessionToolDock.measureCaption(tile, caption, ui);
     }
 
     void identify(String title, long since) {
         name.setText(title);
+        info.setTooltipText(title);
+        info.setContentDescription(title + " · " + L10n.tr("更多操作"));
         if (since > 0) started = since;
     }
 
@@ -170,20 +182,44 @@ final class PortraitSessionPanel extends FrameLayout {
     void show(int videoBottom, boolean only, boolean canRotate) {
         if (readOnly != only) {
             readOnly = only;
-            available(pen, !only);
-            available(file, !only);
-            available(keyboard, !only);
-            pad.invalidate();
+            for (var tool : new View[]{pen, file, keyboard}) {
+                tool.setEnabled(!only);
+                tool.setVisibility(only ? GONE : VISIBLE);
+            }
+            pad.refresh();
         }
         available(rotate, canRotate);
         LayoutParams params = (LayoutParams) pad.getLayoutParams();
-        int height = Math.max(0, getParent() instanceof View view ? view.getHeight() - videoBottom - dp(78) : 0);
-        if (params.topMargin != videoBottom || params.height != height) {
+        if (params.topMargin != videoBottom) {
             params.topMargin = videoBottom;
-            params.height = height;
             pad.setLayoutParams(params);
         }
         setVisibility(VISIBLE);
+    }
+
+    private int textWidth(TextView text) {
+        return (int) Math.ceil(android.text.Layout.getDesiredWidth(text.getText(), text.getPaint()))
+                + text.getPaddingLeft() + text.getPaddingRight();
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int width = MeasureSpec.getSize(widthSpec);
+        // 不挤压远程画面。长译名或大字号下，先收起装饰图标，再使用有完整读屏标签的挂断图标。
+        int remaining = width - dp(30);
+        int statsWidth = textWidth(latency) + dp(1) + textWidth(elapsed);
+        int hangupWidth = Math.max(dp(48), textWidth(hangupLabel) + dp(36));
+        // 延迟数字会不断变化，断开按钮不能在手指按下时跟着伸缩。
+        boolean compact = hangupWidth + dp(136) > remaining;
+        hangupLabel.setVisibility(compact ? GONE : VISIBLE);
+        int forStats = remaining - (compact ? dp(48) : hangupWidth);
+        signal.setVisibility(statsWidth + dp(13) <= forStats ? VISIBLE : GONE);
+        divider.setVisibility(statsWidth <= forStats ? VISIBLE : GONE);
+        elapsed.setVisibility(divider.getVisibility());
+        var params = (LayoutParams) pad.getLayoutParams();
+        int room = MeasureSpec.getSize(heightSpec) - params.topMargin;
+        int dockHeight = (marking() ? drawingTools : footer).arrange(width, room);
+        params.height = Math.max(0, room - dockHeight);
+        super.onMeasure(widthSpec, heightSpec);
     }
 
     boolean marking() { return ink.getVisibility() == VISIBLE; }
@@ -195,7 +231,7 @@ final class PortraitSessionPanel extends FrameLayout {
         footer.setVisibility(active ? GONE : VISIBLE);
         drawingTools.setVisibility(active ? VISIBLE : GONE);
         refreshInk();
-        pad.invalidate();
+        pad.refresh();
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
@@ -220,23 +256,64 @@ final class PortraitSessionPanel extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
-    private final class Pad extends View {
+    // 背景只绘制点阵，文字交给系统排版，支持放大和从右到左阅读。
+    private final class Pad extends FrameLayout {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF area = new android.graphics.RectF();
         private float[] points = new float[0];
+        private final TextView title, gesture, guide;
+        private final MobileUi.Icon symbol;
 
         Pad() {
             super(PortraitSessionPanel.this.getContext());
             setBackgroundColor(NIGHT);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setWillNotDraw(false);
+            title = label("", 13, BRIGHT, true);
+            gesture = label(L10n.tr("轻点单击，滑动移动"), 11, 0xFFC3D3ED, false);
+            var line = ui.row();
+            line.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            line.setPaddingRelative(dp(18), 0, dp(18), 0);
+            line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            line.addView(gesture, ui.size(-2, -2));
+            addView(line, new LayoutParams(-1, dp(45), Gravity.TOP));
+
+            var center = ui.column();
+            center.setGravity(Gravity.CENTER);
+            center.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            symbol = ui.icon("touchpad", 0xFFB6C8E1);
+            center.addView(symbol, ui.size(30, 30));
+            guide = ui.text("", 12, false);
+            guide.setGravity(Gravity.CENTER);
+            guide.setTextColor(0xFFD1DFF4);
+            guide.setPadding(0, dp(5), 0, dp(5));
+            center.addView(guide, ui.size(-1, -2));
+            var bounds = new LayoutParams(-1, -1);
+            bounds.setMargins(dp(26), dp(45), dp(26), dp(6));
+            addView(center, bounds);
+            mode(false);
         }
 
-        private void write(Canvas canvas, String text, float x, float y, int size, int color, Paint.Align align, float limit) {
-            paint.setTextSize(dp(size));
-            paint.setColor(color);
-            paint.setTextAlign(align);
-            if (paint.measureText(text) > limit) return;
-            canvas.drawText(text, x, y, paint);
+        void refresh() { mode(marking()); }
+
+        private void mode(boolean drawing) {
+            title.setText(L10n.tr(drawing ? "标注" : readOnly ? "仅观看" : "触控板"));
+            symbol.setName(drawing ? "pen" : readOnly ? "eye" : "touchpad");
+            guide.setText(L10n.tr(drawing ? "仅在本机显示标注" : readOnly ? "双指缩放画面" : "双指滚动，捏合缩放"));
+            String action = drawing || readOnly ? "" : gesture.getText() + " · ";
+            setContentDescription(title.getText() + " · " + action + guide.getText());
+            requestLayout();
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getSize(widthSpec);
+            int room = MeasureSpec.getSize(heightSpec) - dp(51);
+            boolean showHint = !readOnly && !marking() && textWidth(title) + textWidth(gesture) + dp(48) <= width;
+            gesture.setVisibility(showHint ? VISIBLE : GONE);
+            // 文本换行时优先隐藏装饰图标，避免遮挡底部操作区或裁掉说明。
+            guide.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(52)), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            symbol.setVisibility(guide.getMeasuredHeight() + dp(34) <= room ? VISIBLE : GONE);
+            super.onMeasure(widthSpec, heightSpec);
         }
 
         @Override protected void onSizeChanged(int w, int h, int lastWidth, int lastHeight) {
@@ -263,22 +340,6 @@ final class PortraitSessionPanel extends FrameLayout {
             paint.setColor(0xFF354456);
             paint.setStyle(Paint.Style.STROKE);
             c.drawRoundRect(area, dp(17), dp(17), paint);
-            paint.setStyle(Paint.Style.FILL);
-            String title = L10n.tr(marking() ? "标注" : readOnly ? "仅观看" : "触控板");
-            write(c, title, area.left, dp(28), 13, BRIGHT, Paint.Align.LEFT, area.width());
-            if (!marking() && !readOnly) {
-                write(c, L10n.tr("轻点单击，滑动移动"), area.right, dp(28), 11, 0xFFC3D3ED, Paint.Align.RIGHT, area.width() * .62f);
-            }
-            float x = area.centerX(), y = area.centerY();
-            paint.setStrokeWidth(dp(1.5f));
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(0xFFA9BDD7);
-            c.drawRoundRect(x - dp(12), y - dp(21), x + dp(12), y - dp(2), dp(2.5f), dp(2.5f), paint);
-            c.drawLine(x - dp(12), y - dp(9), x + dp(12), y - dp(9), paint);
-            c.drawLine(x, y - dp(9), x, y - dp(2), paint);
-            paint.setStyle(Paint.Style.FILL);
-            write(c, L10n.tr(marking() ? "仅在本机显示标注" : readOnly ? "仅观看" : "双指滚动，捏合缩放"),
-                  x, y + dp(24), 12, 0xFFC3D3ED, Paint.Align.CENTER, area.width() - dp(8));
         }
     }
 

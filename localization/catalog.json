@@ -22875,6 +22875,20 @@
       "pt-BR": "Online primeiro",
       "tr": "Önce çevrimiçi olanlar",
       "he": "מכשירים מקוונים תחילה"
+    },
+    "双指缩放画面": {
+      "zh-Hans": "双指缩放画面",
+      "en": "Pinch to zoom",
+      "ru": "Сведите или разведите пальцы для изменения масштаба",
+      "zh-Hant": "雙指縮放畫面",
+      "ja": "ピンチで拡大・縮小",
+      "ko": "두 손가락으로 확대/축소",
+      "de": "Mit zwei Fingern zoomen",
+      "fr": "Pincez pour zoomer",
+      "es": "Pellizca para ampliar",
+      "pt-BR": "Use dois dedos para ampliar",
+      "tr": "İki parmakla yakınlaştırın",
+      "he": "צביטה לשינוי גודל התצוגה"
     }
   },
   "desktop": {
@@ -25456,7 +25470,8 @@
       "没有匹配的文件",
       "筛选与排序",
       "排序",
-      "在线优先"
+      "在线优先",
+      "双指缩放画面"
     ],
     "ios": [
       "全部",

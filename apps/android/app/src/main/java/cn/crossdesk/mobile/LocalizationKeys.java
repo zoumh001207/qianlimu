@@ -755,6 +755,7 @@ final class LocalizationKeys {
         IDS.put("筛选与排序", R.string.text_96a5252eb6800731);
         IDS.put("排序", R.string.text_a96c9a854190874d);
         IDS.put("在线优先", R.string.text_010d05dc276826dd);
+        IDS.put("双指缩放画面", R.string.text_b411b38a6cd188cf);
     }
     private LocalizationKeys() {}
 }
