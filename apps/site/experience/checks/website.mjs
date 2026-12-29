@@ -206,6 +206,30 @@ try {
   await p.waitForURL(url + 'guide/#remote')
   assert.equal(await p.locator('.contents-toggle').getAttribute('aria-expanded'), 'false')
   assert.ok(await p.locator('#remote').evaluate((node) => node.getBoundingClientRect().top >= 0))
+  // 目录在手机上会收起，焦点必须交给正文，避免再次按 Tab 跳回页头。
+  await p.setViewportSize({ width: 320, height: 660 })
+  await p.locator('.contents-toggle').click()
+  await p.locator('.contents a[href="#transfer"]').press('Enter')
+  await p.waitForURL(url + 'guide/#transfer')
+  await p.locator('#transfer:focus').waitFor({ state: 'attached' })
+  assert.ok(await p.locator('#transfer').evaluate((node) =>
+    node.getBoundingClientRect().top >= document.querySelector('header').getBoundingClientRect().bottom))
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  // 低高度窗口滚动正文后，只让左侧目录露出当前章节，正文保持原来的阅读位置。
+  await p.setViewportSize({ width: 1050, height: 335 })
+  await p.locator('#faq').evaluate((node) => node.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  await p.waitForFunction(() => {
+    const current = document.querySelector('.contents a[aria-current][href="#faq"]')
+    if (!current) return false
+    const box = current.parentElement.getBoundingClientRect()
+    const item = current.getBoundingClientRect()
+    return item.top >= box.top - 1 && item.bottom <= box.bottom + 1
+  })
+  assert.ok(await p.locator('#faq').evaluate((node) => node.getBoundingClientRect().top >= 0 &&
+    node.getBoundingClientRect().bottom <= innerHeight))
+  await p.locator('.contents a[href="#settings"]').click()
+  await p.waitForURL(url + 'guide/#settings')
+  assert.ok(await p.locator('#settings').evaluate((node) => node.getBoundingClientRect().top >= 0))
   await p.setViewportSize({ width: 1440, height: 900 })
   await p.locator('.guide-tour summary').click()
   // 指示框应覆盖新版客户端的实际控件，桌面和手机教程共用同一张原图。

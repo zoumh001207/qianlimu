@@ -182,6 +182,8 @@ def article(page, body):
     sections = re.findall(r'<h2 id="([a-z0-9-]+)">([^<]+)</h2>', body)
     if not sections or len(sections) != body.count("<h2"):
         raise ValueError(page + " 的章节缺少可链接标题")
+    # 手机目录收起后让焦点停在目标标题，正常按 Tab 导航时不增加停靠点。
+    body = body.replace('<h2 id="', '<h2 tabindex="-1" id="')
     toc = "".join(f'<a href="#{key}">{label}</a>' for key, label in sections)
     label = PAGES[page][1]
     return f"""<div class="page-head"><div class="wrap"><h1>{label}</h1>
@@ -231,8 +233,8 @@ def render():
     # 复用项目内已授权的 Lucide 图标，保留原始的作者和许可说明。
     license_info = re.search(r"<metadata>.*?</metadata>", portal, re.S)[0]
     symbols = dict(re.findall(r'<symbol id="i-([a-z-]+)"(.*?)</symbol>', portal, re.S))
-    names = ("user", "mail", "right", "device", "devices", "phone", "key", "help",
-             "check", "download", "secure", "clock", "info", "window", "activity")
+    names = ("user", "mail", "right", "device", "devices", "phone", "key",
+             "check", "download", "info", "window")
     svg = "".join(f'<symbol id="i-{name}"{symbols[name]}</symbol>' for name in names)
     svg += (SITE / "symbols.svg").read_text("utf-8")
     parts = {

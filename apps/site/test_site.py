@@ -80,7 +80,13 @@ class SiteChecks(unittest.TestCase):
     def test_device_code_instructions_match_clients(self):
         # 官网、下载页和教程使用相同入口，同时兼容收藏过的旧教程链接。
         guide = self.files["guide/index.html"].decode()
-        self.assertTrue({"lan", "connect", "remote", "account"} <= set(self.pages["guide/index.html"].ids))
+        self.assertTrue({"lan", "connect", "remote", "account", "transfer", "settings"} <=
+                        set(self.pages["guide/index.html"].ids))
+        for key in ("transfer", "settings"):
+            self.assertIn(f'<a href="#{key}">', guide)
+            self.assertIn(f'<h2 tabindex="-1" id="{key}">', guide)
+        self.assertIn("保存收到的文件", guide)
+        self.assertIn("本机访问", guide)
         self.assertIn(("a", "/guide/#connect"), self.pages["download/index.html"].refs)
         self.assertIn("启用设备码", guide)
         self.assertIn("手机连接电脑", guide)

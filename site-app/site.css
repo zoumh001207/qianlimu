@@ -248,6 +248,8 @@ figcaption { text-align: center; font-size: .87rem; color: var(--muted); margin-
 .contents a:focus-visible { outline-offset: -3px; }
 article { max-width: 798px; color: var(--text); font-size: 1.02rem; line-height: 1.94; }
 article h2 { font-size: 1.53rem; letter-spacing: .012em; }
+article h2[tabindex="-1"] { width: fit-content; max-width: 100%; }
+article h2[tabindex="-1"]:focus-visible { outline-width: 2px; }
 article section + section, article :not(section) + section { border-top: 1px solid var(--line); margin-top: 34px; padding-top: 32px; }
 article .lead { font-size: 1.12rem; color: #2d4768; }
 article p, article ol, article ul, article .actions, article .draft, article dl, article .next, article figure, article .contact { margin-top: 16px; }

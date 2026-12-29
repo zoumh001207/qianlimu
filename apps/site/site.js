@@ -187,11 +187,12 @@
   let titles = [];
   let active = -1;
   let queued = false;
+  let alignContents = false;
   function refreshContents() {
     links = [...document.querySelectorAll('.contents a')];
     titles = links.map(link => document.getElementById(link.hash.slice(1)));
     active = links.findIndex(link => link.hasAttribute('aria-current'));
-    queueMark();
+    realignContents();
   }
   function markSection() {
     queued = false;
@@ -200,12 +201,27 @@
     titles.forEach((title, i) => {
       if (title.getBoundingClientRect().top <= 128) index = i;
     });
-    if (document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= 2)
-      index = titles.length - 1;
-    if (index === active) return;
-    if (active >= 0) links[active].removeAttribute('aria-current');
-    links[index].setAttribute('aria-current', 'location');
-    active = index;
+    const scrollRange = document.documentElement.scrollHeight - window.innerHeight;
+    if (scrollRange > 2 && scrollRange - window.scrollY <= 2) index = titles.length - 1;
+    if (index === active && !alignContents) return;
+    alignContents = false;
+    if (index !== active) {
+      if (active >= 0) links[active].removeAttribute('aria-current');
+      links[index].setAttribute('aria-current', 'location');
+      active = index;
+    }
+    // 只滚动低高度桌面的目录。用户在用键盘选择章节时，保留其当前位置。
+    const item = links[index];
+    const menu = item.parentElement;
+    if (compact.matches || !menu || menu.scrollHeight <= menu.clientHeight || menu.contains(document.activeElement)) return;
+    const bounds = menu.getBoundingClientRect();
+    const section = item.getBoundingClientRect();
+    if (section.top < bounds.top) menu.scrollTop -= Math.ceil(bounds.top - section.top);
+    else if (section.bottom > bounds.bottom) menu.scrollTop += Math.ceil(section.bottom - bounds.bottom);
+  }
+  function realignContents() {
+    alignContents = true;
+    queueMark();
   }
   function queueMark() {
     if (!links.length || queued) return;
@@ -213,8 +229,8 @@
     window.requestAnimationFrame(markSection);
   }
   window.addEventListener('scroll', queueMark, {passive: true});
-  window.addEventListener('resize', queueMark);
-  window.addEventListener('pageshow', queueMark);
+  window.addEventListener('resize', realignContents);
+  window.addEventListener('pageshow', realignContents);
   document.addEventListener('toggle', queueMark, true);
   activate(document);
   refreshContents();
@@ -283,7 +299,8 @@
     event.preventDefault();
     show(page);
     const target = link.hash && document.getElementById(link.hash.slice(1));
-    page.main.focus({preventScroll: true});
+    const focus = target && target.matches?.('h2[tabindex="-1"]') ? target : page.main;
+    focus.focus({preventScroll: true});
     if (target) target.scrollIntoView({behavior: 'instant', block: 'start'});
     else window.scrollTo({top: 0, left: 0, behavior: 'instant'});
     queueMark();
