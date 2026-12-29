@@ -195,6 +195,9 @@ inline int ApplyMainWindowStrings(
   workspace.set_require_full_srtp_hint(Text(localization::Literal(
       "对方不支持全加密时拒绝 ID 连接；仅可信设备模式下始终要求全加密。", language)));
   workspace.set_assist(Text(localization::Literal("远程控制", language)));
+  workspace.set_short_control(Text(localization::Literal("控制", language)));
+  workspace.set_short_view(Text(localization::Literal("只看", language)));
+  workspace.set_short_files(Text(localization::Literal("文件", language)));
   workspace.set_my_pcs(Text(localization::Literal("我的设备", language)));
   workspace.set_recent(Text(localization::Literal("连接记录", language)));
   workspace.set_local(Text(localization::Literal("本机信息", language)));

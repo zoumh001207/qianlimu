@@ -19,6 +19,7 @@
 #include <string_view>
 #include <vector>
 
+#include "device_code.h"
 #include "gallery_storage.h"
 #include "gallery_stream_settings.h"
 #include "network/lan/lan_identity.h"
@@ -44,25 +45,7 @@ struct Workspace {
   std::map<std::string, std::string> lan_endpoints;
 
   static std::string NormalizeId(const std::string &input) {
-    std::string result;
-    for (size_t i = 0; i < input.size();) {
-      const auto ch = static_cast<unsigned char>(input[i]);
-      if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') {
-        ++i;
-        continue;
-      }
-      if (i + 2 < input.size() && ch == 0xEF &&
-          static_cast<unsigned char>(input[i + 1]) == 0xBC &&
-          static_cast<unsigned char>(input[i + 2]) >= 0x90 &&
-          static_cast<unsigned char>(input[i + 2]) <= 0x99) {
-        result += char('0' + static_cast<unsigned char>(input[i + 2]) - 0x90);
-        i += 3;
-      } else if (input.compare(i, 3, "\xe3\x80\x80") == 0)
-        i += 3;
-      else
-        result += input[i++];
-    }
-    return result;
+    return NormalizeDeviceCode(input);
   }
   static bool ValidId(const std::string &id) {
     return id.size() == 9 &&

@@ -1,6 +1,7 @@
 #include "crossdesk_ui.h"
 #include "application/window_geometry.h"
 #include "assets/fonts/fa_solid_900.h"
+#include "features/gallery/device_code.h"
 #include "slint_render_test_platform.h"
 #include "ui/model_update.h"
 #include "ui/session_ink.h"
@@ -1535,6 +1536,100 @@ bool VerifyLocalDevices(RenderTestPlatform& platform) {
   return true;
 }
 
+bool VerifyDeviceCodeEditing(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  namespace keys = slint::platform::key_codes;
+  main->set_workspace_chrome(true);
+  main->set_display_width(800);
+  main->set_display_height(600);
+  main->set_usable_width(800);
+  main->set_usable_height(552);
+  main->window().set_size(slint::LogicalSize({776, 600}));
+  int requests = 0;
+  main->on_connect_requested([&](slint::SharedString) { ++requests; });
+  main->on_format_remote_id([](slint::SharedString id) {
+    return slint::SharedString(crossdesk::gallery::FormatDeviceCodeInput(std::string_view(id)).c_str());
+  });
+  main->show();
+  screen.Settle();
+  const auto value = [&] { return std::string(main->get_remote_id_input()); };
+  const auto digits = [&] { return crossdesk::gallery::NormalizeDeviceCode(value()); };
+  const auto replace = [&](const slint::SharedString& text) {
+    main->window().dispatch_key_press_event(keys::Control);
+    screen.Key("a");
+    main->window().dispatch_key_release_event(keys::Control);
+    screen.Key(text);
+  };
+  screen.Click(490, 156);
+  screen.Key("123");
+  screen.Key("4");
+  if (!Check(value() == "123 4", "末尾输入第 4 位应自动分组")) return false;
+  screen.Key("56789");
+  if (!Check(value() == "123 456 789", "设备码应每三位分组")) return false;
+
+  // 从中间删除再补回，以及连续退格越过分隔符，都不能把后续输入挪去末尾。
+  screen.Key(keys::Home);
+  screen.Key(keys::RightArrow);
+  screen.Key(keys::RightArrow);
+  screen.Key(keys::Delete);
+  screen.Key("0");
+  if (!Check(digits() == "120456789", "设备码中间修改时光标应停在原位")) return false;
+  screen.Key(keys::RightArrow);
+  screen.Key(keys::Backspace);
+  screen.Key(keys::Backspace);
+  screen.Key("8");
+  if (!Check(digits() == "128456789", "连续退格应跨过分隔符编辑前一位数字")) return false;
+  screen.Click(590, 219);
+  if (!Check(main->get_connect_view_only() && value() == "128 456 789" && requests == 0,
+             "切换仅观看模式应整理设备码并保留内容")) return false;
+  screen.Click(520, 155);
+  replace("１１１");
+  screen.Key(keys::Home);
+  screen.Key(keys::RightArrow);
+  screen.Key("1");
+  screen.Key("8");
+  if (!Check(digits() == "11811", "相同数字中插入内容时不能误判成末尾追加")) return false;
+  replace("１２３　４５６　７８９");
+  if (!Check(value() == "123 456 789", "粘贴全角设备码后应正确分组")) return false;
+  replace("1234567890");
+  if (!Check(value() == "1234567890", "不能截断超过九位的设备码")) return false;
+  replace("very-long-computer-name.example:123456789");
+  if (!Check(value() == "very-long-computer-name.example:123456789", "地址内容不能被格式化成设备码") ||
+      !SaveWorkspace(screen, "device-code-scroll")) return false;
+  screen.Click(719, 155);
+  if (!Check(value().empty() && requests == 0, "长输入不得覆盖清除按钮或发起连接")) return false;
+
+  // 窄窗口中切换到短标签也必须保持连接模式与文件传输的边界。
+  for (const int locale : {1, 2, 6, 7}) {
+    crossdesk::ui_localization::ApplyMainWindowStrings(main, locale);
+    main->set_language_index(locale);
+    main->set_work_page(0);
+    main->set_remote_id_input("123 456 789");
+    screen.Settle();
+    screen.Click(485, 220);
+    main->window().dispatch_pointer_move_event(slint::LogicalPosition({735, 100}));
+    screen.Settle();
+    if (!Check(!main->get_connect_view_only(), "远程控制模式应可独立点击") ||
+        !SaveWorkspace(screen, "device-code-mode-" + std::to_string(locale))) return false;
+    if (locale == 7) {
+      const auto hint = screen.Region(464, 179, 72, 14);
+      const auto connect = screen.Region(452, 250, 274, 40);
+      main->window().dispatch_pointer_move_event(slint::LogicalPosition({485, 220}));
+      screen.Settle(36);
+      if (!Check(screen.Region(464, 179, 72, 14) != hint && screen.Region(452, 250, 274, 40) == connect,
+                 "短名称应向上显示完整提示，连接按钮不能遮住提示内容") ||
+          !SaveWorkspace(screen, "device-code-mode-tip")) return false;
+    }
+    screen.Click(590, 220);
+    screen.Click(685, 220);
+    if (!Check(main->get_connect_view_only() && main->get_work_page() == 3
+               && requests == 0 && value() == "123 456 789",
+               "窄窗口切换文件传输应保留设备码、模式且不连接")) return false;
+  }
+  return true;
+}
+
 bool VerifyHomeInputFocus(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -2076,6 +2171,7 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifyDeviceCodeEditing(*backend)) return 14;
   if (!VerifyLocalizedSettings(*backend)) return 12;
   if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;

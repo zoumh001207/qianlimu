@@ -1,7 +1,7 @@
 import { LoginDeviceRow, LoginDevices, AccountStrings, AccountAvatar, AccountLabel, AccountInput, AccountSecret, AccountLink, ProfileRow, ProfileEditor, RecoveryEditor, PasswordEditor } from "account_panel.slint";
 import { DeviceLibrary, RecentConnection, FavoriteButton, DevicePicker, FilterLink, LibraryPreview } from "device_library.slint";
 import { SettingsQuality, SettingsShortcut } from "workspace_settings.slint";
-import { ConnectionChoice, BlueCardButton, TransferPeer, TransferRecord, TransferDirectory } from "connection_controls.slint";
+import { ConnectionAction, ConnectionChoice, BlueCardButton, TransferPeer, TransferRecord, TransferDirectory } from "connection_controls.slint";
 import { LinuxTitlebar, LinuxTitlebarStyle } from "linux_titlebar.slint";
 import { NavEntry, DevicePresence, ComputerDirectory, ComputerRow, EmailFields, WorkspaceEmpty, WorkspaceStrings } from "computer_directory.slint";
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
@@ -173,7 +173,7 @@ export global UiStrings {
     in-out property <string> group-access-desc: "Clipboard, privacy and trusted devices";
     in-out property <string> group-network-desc: "Device code, proxy and relay connections";
     in-out property <string> group-general-desc: "Language, startup and where to save files";
-    in-out property <string> remote-code-hint: "The code is on the blue card on their home screen";
+    in-out property <string> remote-code-hint: "Code on the other device’s blue card";
     in-out property <string> remote-address-hint: "The address is on the blue card on their home screen";
     in-out property <string> hint-language: "Interface language.";
     in-out property <string> hint-codec: "Balance of picture quality and smoothness for new connections.";
@@ -1851,11 +1851,13 @@ export component MainWindow inherits Window {
                 color: WorkbenchStyle.text; font-size: root.full-workspace ? 20px : root.spacious-workspace ? 18px : 16px;
                 font-weight: 700; vertical-alignment: center; overflow: elide;
             }
+            // 标题与搜索框共用右边界，给被控状态和窗口按钮留出空间。
+            private property <length> content-edge: (root.integrated-title
+                ? (controlled-button.visible ? controlled-button.x : window-tools.x) : open-gallery-button.x) - 14px;
             page-title := Text {
                 x: root.rail-width + root.gutter; y: root.full-workspace ? 11px : root.spacious-workspace ? 4px : 0px;
                 height: parent.height;
-                width: min(history-search.visible ? max(0px, history-search.x - self.x - 14px)
-                    : root.spacious-workspace ? 280px : 155px, self.preferred-width);
+                width: max(0px, (history-search.visible ? history-search.x - 14px : home-header.content-edge) - self.x);
                 text: root.work-page == 1 ? WorkspaceStrings.my-pcs : root.work-page == 2 ? WorkspaceStrings.recent
                     : root.work-page == 3 ? WorkspaceStrings.files : WorkspaceStrings.assist;
                 color: WorkbenchStyle.text; font-size: root.full-workspace ? 25px : root.spacious-workspace ? 21px : 18px; letter-spacing: -0.75px;
@@ -1887,10 +1889,8 @@ export component MainWindow inherits Window {
         history-search := DeviceSearchEdit {
             visible: !root.gallery-mode && root.work-page == 2;
             find-request: root.workspace-search-target == 3 ? root.workspace-find-request : 0;
-            private property <length> right-edge: (root.integrated-title
-                ? (controlled-button.visible ? controlled-button.x : window-tools.x) : open-gallery-button.x) - 14px;
-            width: clamp((self.right-edge - root.rail-width - root.gutter) * 0.55, 0px, 248px);
-            x: self.right-edge - self.width; y: page-title.y + (home-header.height - self.height) / 2;
+            width: clamp((home-header.content-edge - root.rail-width - root.gutter) * 0.55, 0px, 248px);
+            x: home-header.content-edge - self.width; y: page-title.y + (home-header.height - self.height) / 2;
             z: 8; height: root.sized ? 36px : 32px;
             text <=> root.history-query; placeholder-text: WorkspaceStrings.search-code;
         }
@@ -2322,6 +2322,8 @@ export component MainWindow inherits Window {
                     color: WorkbenchStyle.text; vertical-alignment: center; overflow: elide;
                 }
                 choices := Rectangle {
+                    // 短标签提示应覆盖提示行，不能被输入框或下方的主按钮裁掉。
+                    z: 2;
                     x: root.card-inset; width: parent.width - 2 * self.x;
                     y: (root.full-workspace ? 140px + root.actions-extra * 0.63 : parent.height * 0.51) + 6px;
                     height: root.full-workspace ? 34px : 30px;
@@ -2333,23 +2335,30 @@ export component MainWindow inherits Window {
                     }
                     control-option := ConnectionChoice {
                         x: 2px; y: 2px; width: parent.option-width; height: parent.height - 4px;
-                        caption: WorkspaceStrings.assist; selected: !root.connect-view-only;
+                        caption: WorkspaceStrings.assist; compact-caption: WorkspaceStrings.short-control;
+                        tooltip-align-left: true;
+                        caption-space: self.width - 2 * self.label-padding;
+                        selected: !root.connect-view-only;
                         label-size: root.spacious-workspace ? 13px : 12px;
                         enabled: choices.ready;
                         clicked => { root.connect-view-only = false; }
                     }
                     view-option := ConnectionChoice {
                         x: control-option.x + control-option.width; y: 2px; width: parent.option-width; height: parent.height - 4px;
-                        caption: UiStrings.view-only; selected: root.connect-view-only;
+                        caption: UiStrings.view-only; compact-caption: WorkspaceStrings.short-view;
+                        caption-space: self.width - 2 * self.label-padding;
+                        selected: root.connect-view-only;
                         label-size: control-option.label-size;
                         enabled: choices.ready;
                         clicked => { root.connect-view-only = true; }
                     }
                     // 文件传输进入独立目录，不改变远控模式，也不会发送连接请求。
-                    WorkbenchButton {
+                    ConnectionAction {
                         width: parent.width * 0.32; height: parent.height;
                         x: parent.width - self.width; y: 0px;
-                        quiet: true; text: WorkspaceStrings.files; text-size: control-option.label-size;
+                        quiet: true; caption: WorkspaceStrings.files; compact-caption: WorkspaceStrings.short-files;
+                        text-size: control-option.label-size;
+                        caption-space: self.width - 2 * self.label-padding - self.icon-size - self.icon-gap;
                         icon-image: @image-url("icons/nav-transfer.svg");
                         icon-color: WorkbenchStyle.accent; text-color: WorkbenchStyle.accent-deep;
                         label-padding: 2px; icon-gap: 4px; icon-size: 15px;
@@ -2371,24 +2380,62 @@ export component MainWindow inherits Window {
                         text: WorkspaceStrings.enter-code;
                         font-size: root.full-workspace ? 14px : 13px; color: #566985; vertical-alignment: center; overflow: elide;
                     }
-                    remote-id-editor := TextInput {
+                    // 粘贴长文本时只滚动输入区，清除按钮始终可见且可点。
+                    remote-viewport := Rectangle {
                         x: 14px; width: parent.width - 56px; height: parent.height;
-                        text <=> root.remote-id-input;
-                        font-size: root.spacious-workspace ? 23px : 20px; font-weight: 600; letter-spacing: 1px;
-                        input-type: InputType.text; color: WorkbenchStyle.text;
-                        accessible-label: WorkspaceStrings.enter-code;
-                        enabled: !root.connection-pending;
-                        vertical-alignment: center;
-                        selection-foreground-color: white; selection-background-color: WorkbenchStyle.accent;
-                        edited => {
-                            root.connection-input-error = "";
-                            let formatted = root.format-remote-id(self.text);
-                            if formatted != self.text {
-                                self.text = formatted;
-                                self.set-selection-offsets(formatted.character-count, formatted.character-count);
-                            }
+                        clip: true;
+                        remote-value-size := Text {
+                            visible: false; accessible-role: none;
+                            text: root.remote-id-input;
+                            font-size: remote-id-editor.font-size; font-weight: remote-id-editor.font-weight;
+                            letter-spacing: remote-id-editor.letter-spacing;
                         }
-                        accepted => { root.submit-connection(); }
+                        remote-id-editor := TextInput {
+                            private property <length> caret: 0px;
+                            private property <length> scroll: 0px;
+                            x: self.has-focus ? max(parent.width - self.width, min(0px, self.scroll)) : 0px;
+                            width: max(parent.width, remote-value-size.preferred-width + 3px);
+                            height: parent.height; single-line: true;
+                            text <=> root.remote-id-input;
+                            font-size: root.spacious-workspace ? 23px : 20px; font-weight: 600; letter-spacing: 1px;
+                            input-type: InputType.text; color: WorkbenchStyle.text;
+                            accessible-label: WorkspaceStrings.enter-code;
+                            enabled: !root.connection-pending;
+                            vertical-alignment: center;
+                            selection-foreground-color: white; selection-background-color: WorkbenchStyle.accent;
+                            cursor-position-changed(pos) => {
+                                self.caret = pos.x;
+                                if pos.x + self.x < 0px {
+                                    self.scroll = -pos.x;
+                                } else if pos.x + self.x > remote-viewport.width - 3px {
+                                    self.scroll = remote-viewport.width - pos.x - 3px;
+                                }
+                            }
+                            function group-code() {
+                                let formatted = root.format-remote-id(self.text);
+                                if formatted != self.text {
+                                    self.text = formatted;
+                                    // 只有规范化为 ASCII 数字和空格时才改变文本，偏移量与字符数相同。
+                                    if self.has-focus {
+                                        self.set-selection-offsets(formatted.character-count, formatted.character-count);
+                                    }
+                                }
+                            }
+                            edited => {
+                                root.connection-input-error = "";
+                                // 只有末尾追加或整段粘贴才立即分组。中间修改保留原生光标，失焦时再整理。
+                                if !self.has-selection && self.caret >= remote-value-size.preferred-width - 2px {
+                                    self.group-code();
+                                }
+                            }
+                            changed has-focus => {
+                                if !self.has-focus {
+                                    self.scroll = 0px;
+                                    if self.text != "" { self.group-code(); }
+                                }
+                            }
+                            accepted => { root.submit-connection(); }
+                        }
                     }
                     DevicePicker {
                         visible: root.remote-id-input == "";
@@ -2433,7 +2480,9 @@ export component MainWindow inherits Window {
                     icon-image: @image-url("icons/arrow-right-white.svg");
                     text-size: root.full-workspace ? 15px : 14px;
                     text: root.connection-pending ? GalleryStrings.texts[56]
-                        : root.connect-view-only ? WorkspaceStrings.start-link + " · " + UiStrings.view-only : WorkspaceStrings.start-link;
+                        : root.connect-view-only ? WorkspaceStrings.start-link + " · " + view-option.text : WorkspaceStrings.start-link;
+                    accessible-label: root.connect-view-only && !root.connection-pending
+                        ? WorkspaceStrings.start-link + " · " + UiStrings.view-only : self.text;
                     enabled: !root.connection-pending;
                     clicked => { root.submit-connection(); }
                 }

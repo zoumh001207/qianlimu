@@ -55,6 +55,7 @@
 #include "features/file_transfer/transfer_notification_state.h"
 #include "features/file_transfer/transfer_progress.h"
 #include "features/file_transfer/file_browser_window.h"
+#include "features/gallery/device_code.h"
 #include "features/gallery/gallery_fullscreen_transition.h"
 #include "features/gallery/gallery_window_state.h"
 #include "features/gallery/gallery_workspace.h"
@@ -541,20 +542,6 @@ std::string FormatPeerId(const char* id) {
   compact.insert(3, " ");
   compact.insert(7, " ");
   return compact;
-}
-
-std::string FormatRemotePeerIdInput(std::string_view input) {
-  // 格式化只处理分组。含点号、域名或多余数字的文本保留原样，不能截成另一台电脑的设备码。
-  std::string digits = gallery::Workspace::NormalizeId(std::string(input));
-  if (digits.size() > 9 || digits.find_first_not_of("0123456789") != std::string::npos)
-    return std::string(input);
-  if (digits.size() > 3) {
-    digits.insert(3, " ");
-  }
-  if (digits.size() > 7) {
-    digits.insert(7, " ");
-  }
-  return digits;
 }
 
 std::string CompactPeerId(std::string id) {
@@ -2911,7 +2898,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   };
   main->on_connect_requested(connect);
   main->on_format_remote_id([](slint::SharedString value) {
-    return UiText(FormatRemotePeerIdInput(std::string_view(value)));
+    return UiText(gallery::FormatDeviceCodeInput(std::string_view(value)));
   });
   main->on_recent_connect([this, main](slint::SharedString id) {
     // 首页的模式选择只属于该页。从设备页明确选“仅观看”仍走独立的回调。

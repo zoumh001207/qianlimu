@@ -3,14 +3,32 @@ import { ScrollView } from "std-widgets.slint";
 import { WorkbenchButton, WorkbenchStyle, WorkbenchCard, WorkbenchTooltip } from "workbench_controls.slint";
 import { WorkspaceStrings, WorkspaceEmpty } from "computer_directory.slint";
 
-export component ConnectionChoice inherits WorkbenchButton {
+// 先按选中时的字重测量，避免切换模式时标签来回变化。读屏与悬停保留完整名称。
+export component ConnectionAction inherits WorkbenchButton {
     in property <string> caption;
+    in property <string> compact-caption: root.caption;
+    // 按文字自动定宽的历史筛选不限制宽度，避免反向依赖按钮内容。
+    in property <length> caption-space: 0px;
+    full-caption := Text {
+        visible: false;
+        text: root.caption;
+        font-size: root.text-size;
+        font-weight: 650;
+        accessible-role: none;
+    }
+    text: root.caption-space > 0px && full-caption.preferred-width + 1px > root.caption-space
+        ? root.compact-caption : root.caption;
+    tooltip: root.text != root.caption ? root.caption : "";
+    tooltip-above: root.text != root.caption;
+    accessible-label: root.caption;
+}
+
+export component ConnectionChoice inherits ConnectionAction {
     in property <bool> selected;
     in property <length> label-size: 13px;
     soft: true;
     height: 32px;
     border-radius: 7px;
-    text: root.caption;
     text-size: root.label-size;
     text-color: root.selected ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
     label-weight: root.selected ? 650 : 500;
@@ -20,7 +38,6 @@ export component ConnectionChoice inherits WorkbenchButton {
     pressed-background: #d3e2ff;
     accessible-role: radio-button;
     accessible-checked: root.selected;
-    accessible-label: root.caption;
 }
 
 export component BlueCardButton inherits WorkbenchButton {
