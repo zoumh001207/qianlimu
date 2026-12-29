@@ -645,13 +645,22 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         actions.setPaddingRelative(0, dp(4), 0, 0);
         refreshAccountEntry();
         lead.addView(actions, ui.size(-1, -2));
+        trackDeviceCode(editor, formatted -> {
+            if (editor != remote) return;
+            workspace.draft = formatted;
+            clear.setVisibility(formatted.isEmpty() ? View.GONE : View.VISIBLE);
+        });
+    }
+
+    // 首页和弹层共用同一套分组规则。弹层中的修改仅在明确提交时写回首页。
+    private static void trackDeviceCode(EditText editor, java.util.function.Consumer<String> draft) {
         editor.addTextChangedListener(new TextWatcher() {
             private boolean editing;
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             public void onTextChanged(CharSequence s, int start, int before, int count) {}
             public void afterTextChanged(Editable value) {
-                if (editing || editor != remote) return;
-                String formatted = formatId(value.toString());
+                if (editing) return;
+                String formatted = DeviceCode.format(value.toString());
                 if (!formatted.equals(value.toString())) {
                     editing = true;
                     int cursor = Math.max(0, editor.getSelectionStart());
@@ -660,8 +669,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     editor.setSelection(Math.min(formatted.length(), digits + Math.max(0, digits - 1) / 3));
                     editing = false;
                 }
-                workspace.draft = formatted;
-                clear.setVisibility(formatted.isEmpty() ? View.GONE : View.VISIBLE);
+                if (draft != null) draft.accept(formatted);
             }
         });
     }
@@ -683,9 +691,30 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         EditText value = deviceCodeInput();
         if (!add) value.setText(remote.getText().toString());
         ui.accountInput(value);
-        panel.addView(value, ui.size(-1, 52));
-        RadioGroup modes = new RadioGroup(this);
-        modes.setOrientation(LinearLayout.HORIZONTAL);
+        value.setMinHeight(dp(52));
+        panel.addView(value, ui.size(-1, -2));
+        ui.compactHint(value, L10n.tr("输入 9 位设备码"), L10n.tr("设备码"));
+        trackDeviceCode(value, null);
+        RadioGroup modes = new RadioGroup(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int largest = 0;
+                for (int i = 0; i < getChildCount(); i++) {
+                    RadioButton option = (RadioButton) getChildAt(i);
+                    int textWidth = (int) Math.ceil(Layout.getDesiredWidth(option.getText(), option.getPaint()));
+                    largest = Math.max(largest, textWidth + option.getCompoundPaddingLeft()
+                            + option.getCompoundPaddingRight() + dp(6));
+                }
+                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
+                        && largest * getChildCount() > MeasureSpec.getSize(widthSpec);
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                for (int i = 0; i < getChildCount(); i++) {
+                    var size = (RadioGroup.LayoutParams) getChildAt(i).getLayoutParams();
+                    size.width = stack ? -1 : 0;
+                    size.weight = stack ? 0 : 1;
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         String[] labels = {L10n.tr("远程控制"), L10n.tr("仅观看")};
         for (int i = 0; i < 2; i++) {
             RadioButton button = new RadioButton(this);
@@ -693,8 +722,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             button.setText(labels[i]);
             button.setTextSize(14);
             button.setTextColor(INK);
-            button.setButtonTintList(ColorStateList.valueOf(BLUE));
-            modes.addView(button, new RadioGroup.LayoutParams(0, dp(58), 1));
+            button.setButtonTintList(ColorStateList.valueOf(accent()));
+            button.setSingleLine(false);
+            button.setMinHeight(dp(52));
+            button.setPaddingRelative(dp(6), dp(6), dp(6), dp(6));
+            modes.addView(button, new RadioGroup.LayoutParams(0, -2, 1));
         }
         modes.check(modes.getChildAt(connectViewOnly ? 1 : 0).getId());
         panel.addView(modes);
@@ -716,7 +748,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             submit.run();
             return true;
         });
-        panel.addView(ui.primary(L10n.tr("发起连接"), submit), ui.size(-1, 48));
+        var start = ui.primary(L10n.tr("发起连接"), submit);
+        start.setPadding(dp(12), dp(8), dp(12), dp(8));
+        panel.addView(start, ui.size(-1, -2));
         if (add) {
             panel.addView(ui.action(L10n.tr("我的电脑"), accent(), () -> {
                 // 通过账号选电脑时也沿用当前选择，尤其不能丢掉用户刚勾选的“仅观看”。

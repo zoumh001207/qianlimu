@@ -436,6 +436,33 @@ public class WorkspaceRenderingTest {
         assertTrue(command, button.performClick());
     }
 
+    private static EditText findCodeEditor(View view) {
+        if (view instanceof EditText field) return field;
+        if (view instanceof ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                EditText found = findCodeEditor(parent.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void verifyCodeEdits(EditText editor) {
+        assertNotNull(editor);
+        editor.setText("１２３　４５６　７８９");
+        assertEquals("123 456 789", editor.getText().toString());
+        editor.setSelection(2);
+        editor.getText().delete(2, 3);
+        assertEquals(2, editor.getSelectionStart());
+        editor.getText().insert(editor.getSelectionStart(), "0");
+        assertEquals("120 456 789", editor.getText().toString());
+        assertEquals(3, editor.getSelectionStart());
+        editor.setText("office.example:123456789");
+        assertEquals("office.example:123456789", editor.getText().toString());
+        editor.setText("1234567890");
+        assertEquals("1234567890", editor.getText().toString());
+    }
+
     private static void checkCompleteLabel(View page, String label) {
         TextView text = (TextView) find(page, label, false);
         assertNotNull(label, text);
@@ -740,6 +767,21 @@ public class WorkspaceRenderingTest {
             scene.onActivity(activity -> {
                 checkHomeSize(activity);
                 checkNavigation(activity, WorkspaceViews.DEVICES);
+                View home = root(activity);
+                for (String label : new String[]{L10n.tr("远程控制"), L10n.tr("仅观看")}) {
+                    checkCompleteLabel(home, label);
+                    View option = find(home, label, true);
+                    assertEquals(label, option.getContentDescription());
+                    assertTrue(option.getHeight() >= new MobileUi(activity).dp(48));
+                }
+                click(home, "仅观看");
+                assertTrue((Boolean) field(activity, "connectViewOnly"));
+                assertNull(field(activity, "session"));
+                click(home, "远程控制");
+                assertFalse((Boolean) field(activity, "connectViewOnly"));
+                var editor = (EditText) field(activity, "remote");
+                verifyCodeEdits(editor);
+                editor.setText("");
                 checkCompleteLabel(root(activity), L10n.tr("等待隐私授权"));
                 checkPreviewStatus(activity);
                 var page = (ViewGroup) root(activity);
@@ -996,12 +1038,20 @@ public class WorkspaceRenderingTest {
                 View sheet = dialog.getWindow().getDecorView();
                 var viewOnly = (android.widget.RadioButton) find(sheet, L10n.tr("仅观看"), true);
                 assertNotNull(viewOnly);
+                checkCompleteLabel(sheet, L10n.tr("远程控制"));
+                checkCompleteLabel(sheet, L10n.tr("仅观看"));
+                checkCompleteLabel(sheet, L10n.tr("发起连接"));
+                verifyCodeEdits(findCodeEditor(sheet));
+                String draft = ((EditText) field(activity, "remote")).getText().toString();
+                assertNotEquals("1234567890", draft);
                 // 单选按钮自身会切换状态，返回值只表示有无额外的点击监听。
                 viewOnly.performClick();
                 assertTrue(viewOnly.isChecked());
                 assertFalse(((android.widget.RadioButton) find(sheet, L10n.tr("远程控制"), true)).isChecked());
                 click(sheet, "取消");
                 assertNull(field(activity, "session"));
+                assertEquals(draft, ((EditText) field(activity, "remote")).getText().toString());
+                assertFalse((Boolean) field(activity, "connectViewOnly"));
                 RecentConnections history = (RecentConnections) field(activity, "history");
                 var profile = history.deviceProfile(HOST + ":9099", numbers[0]);
                 try {

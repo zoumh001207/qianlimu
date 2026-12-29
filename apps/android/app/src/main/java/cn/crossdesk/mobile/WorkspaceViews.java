@@ -175,6 +175,8 @@ final class WorkspaceViews {
         // 权限是互斥选项。共享一个浅色底轨，蓝色主按钮留给连接操作。
         modes.setBackground(ui.background(SOFT_BLUE, 11));
         TextView[] options = new TextView[2];
+        String[] labels = {L10n.tr("远程控制"), L10n.tr("仅观看")};
+        String[] compact = {L10n.tr("控制"), L10n.tr("只看")};
         java.util.function.Consumer<Boolean> select = value -> {
             for (int index = 0; index < options.length; index++) {
                 boolean chosen = value == (index == 1);
@@ -189,15 +191,15 @@ final class WorkspaceViews {
         };
         for (int i = 0; i < options.length; i++) {
             boolean viewOnly = i == 1;
-            String text = L10n.tr(viewOnly ? "仅观看" : "远程控制");
+            String text = labels[i];
             TextView item = ui.action(text, Color.WHITE, () -> {
                 select.accept(viewOnly);
                 change.accept(viewOnly);
             });
             item.setTextSize(13);
             item.setSingleLine(false);
-            item.setMaxLines(2);
-            item.setPadding(dp(4), dp(3), dp(4), dp(3));
+            item.setEllipsize(null);
+            item.setPadding(dp(6), dp(4), dp(6), dp(4));
             item.setMinHeight(dp(48));
             item.setContentDescription(text);
             item.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -213,12 +215,29 @@ final class WorkspaceViews {
             modes.addView(item, params);
         }
         select.accept(watch);
+        // 用最宽字重测量两种状态，切换权限时按钮不跳位。读屏始终使用完整权限名称。
+        Paint bold = new Paint(options[0].getPaint());
+        bold.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        java.util.function.ToIntFunction<String[]> pairWidth = pair -> 2 * Math.max(dp(48),
+                dp(16) + (int) Math.ceil(Math.max(bold.measureText(pair[0]), bold.measureText(pair[1]))));
+        int fullWidth = pairWidth.applyAsInt(labels);
+        int compactWidth = pairWidth.applyAsInt(compact);
         // 按当前译文和实际可用宽度排版。分屏时保留设备码、焦点和权限选中状态。
         LinearLayout heading = new LinearLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = MeasureSpec.getSize(widthSpec);
                 int nameWidth = dp(16) + textWidth(caption);
-                int modesWidth = 2 * Math.max(dp(48), dp(16) + Math.max(textWidth(options[0]), textWidth(options[1])));
+                boolean shorten = fullWidth > available && compactWidth <= available;
+                int modesWidth = shorten ? compactWidth : fullWidth;
+                boolean vertical = modesWidth > available;
+                modes.setOrientation(vertical ? VERTICAL : HORIZONTAL);
+                for (int i = 0; i < options.length; i++) {
+                    String label = shorten ? compact[i] : labels[i];
+                    if (!label.contentEquals(options[i].getText())) options[i].setText(label);
+                    var size = (LayoutParams) options[i].getLayoutParams();
+                    size.width = vertical ? -1 : 0;
+                    size.weight = vertical ? 0 : 1;
+                }
                 boolean stack = nameWidth + dp(8) + modesWidth > available;
                 setOrientation(stack ? VERTICAL : HORIZONTAL);
                 int targetWidth = Math.max(modesWidth, Math.round(available * .62f));
