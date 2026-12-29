@@ -1347,8 +1347,19 @@ public class WorkspaceRenderingTest {
         }
     }
 
+    private static void selectHistoryFields(View page) {
+        // 原生复选框和单选框没有额外点击监听时也会改变状态，核对勾选结果。
+        for (String label : new String[]{L10n.tr("只看收藏"), "摄影小组"}) {
+            var choice = (android.widget.CompoundButton) find(page, label, true);
+            assertNotNull(label, choice);
+            choice.performClick();
+            assertTrue(label, choice.isChecked());
+        }
+    }
+
     @Test public void devicesSearchFilterAndNavigationStayLocal() throws Exception {
-        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var runner = InstrumentationRegistry.getInstrumentation();
+        Context context = runner.getTargetContext();
         SharedPreferences prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
         Map<String, ?> original = prefs.getAll();
         String[] names = {"工作室的 Mac", "家里的电脑", "旅行笔记本", "我的办公本"};
@@ -1663,6 +1674,62 @@ public class WorkspaceRenderingTest {
                 assertNotNull(find(root(activity), L10n.tr("清空记录"), true));
             });
             capture("history");
+            var beforeFilter = prefs.getString(KEY, "");
+            scene.onActivity(activity -> {
+                click(root(activity), "筛选记录");
+                var dialog = (Dialog) field(activity, "quickSheet");
+                var page = dialog.getWindow().getDecorView();
+                assertNull(find(page, L10n.tr("排序"), false));
+                assertNull(find(page, L10n.tr("删除分组"), false));
+                selectHistoryFields(page);
+                click(page, "取消");
+            });
+            runner.waitForIdleSync();
+            scene.onActivity(activity -> {
+                assertNotNull("取消不应用选择", find(root(activity), names[0], false));
+                assertNotNull(find(root(activity), L10n.tr("清空记录"), true));
+                click(root(activity), "筛选记录");
+                var dialog = (Dialog) field(activity, "quickSheet");
+                var page = dialog.getWindow().getDecorView();
+                var favorites = (android.widget.CheckBox) find(page, L10n.tr("只看收藏"), true);
+                assertFalse(favorites.isChecked());
+                selectHistoryFields(page);
+            });
+            capture("history-filters");
+            scene.onActivity(activity -> {
+                var dialog = (Dialog) field(activity, "quickSheet");
+                var page = dialog.getWindow().getDecorView();
+                checkCompleteLabel(page, L10n.tr("筛选记录"));
+                checkCompleteLabel(page, L10n.tr("只看收藏"));
+                checkCompleteLabel(page, L10n.tr("完成"));
+                assertTrue(find(page, L10n.tr("只看收藏"), true).createAccessibilityNodeInfo().isChecked());
+                click(page, "完成");
+                assertNotNull(find(root(activity), names[1], false));
+                assertNull(find(root(activity), names[0], false));
+                assertNull(find(root(activity), names[2], false));
+                assertNull(find(root(activity), L10n.tr("清空记录"), true));
+                assertNotNull(find(root(activity), L10n.tr("清除筛选"), true));
+            });
+            capture("history-filtered");
+            scene.onActivity(activity -> {
+                checkCompleteLabel(root(activity), L10n.tr("清除筛选"));
+                click(root(activity), "搜索设备");
+                var source = (EditText) field(field(activity, "workspace"), "search");
+                source.setText("家里 318");
+                assertNotNull(find(root(activity), names[1], false));
+                click(root(activity), "手机端");
+                assertNull(find(root(activity), names[1], false));
+                assertNull(find(root(activity), L10n.tr("清空记录"), true));
+                click(root(activity), "清除筛选");
+                assertEquals("", source.getText().toString());
+                assertNotNull(find(root(activity), names[0], false));
+                assertNotNull(find(root(activity), names[2], false));
+                assertNull(find(root(activity), L10n.tr("清空记录"), true));
+                click(root(activity), "取消");
+                assertNotNull(find(root(activity), L10n.tr("清空记录"), true));
+                assertEquals("筛选不改收藏或连接历史", beforeFilter, prefs.getString(KEY, ""));
+            });
+            runner.waitForIdleSync();
             scene.onActivity(activity -> {
                 checkCompleteLabel(root(activity), names[0]);
                 checkCompleteLabel(root(activity), "00:29:43");

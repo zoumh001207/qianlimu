@@ -747,6 +747,7 @@
     <string name="text_2bf6df5c99341c88" formatted="false">"Nom de fichier, appareil ou ID"</string>
     <string name="text_9c8bd1565def7849" formatted="false">"Rechercher des fichiers"</string>
     <string name="text_90df9f728c26432e" formatted="false">"Aucun fichier correspondant"</string>
+    <string name="text_a024d90a92b8ca4a" formatted="false">"Filtrer l’historique"</string>
     <string name="text_96a5252eb6800731" formatted="false">"Filtrer et trier"</string>
     <string name="text_a96c9a854190874d" formatted="false">"Trier par"</string>
     <string name="text_010d05dc276826dd" formatted="false">"En ligne en premier"</string>

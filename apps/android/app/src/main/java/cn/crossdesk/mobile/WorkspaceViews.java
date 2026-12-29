@@ -153,12 +153,13 @@ final class WorkspaceViews {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         row.setMinimumHeight(dp(48));
-        row.setPadding(dp(7), 0, 0, 0);
+        row.setPaddingRelative(dp(7), 0, 0, 0);
         row.setBackground(ripple(Color.TRANSPARENT, 10));
-        // 长分组名只在视觉上截断，给平台筛选保留空间，读屏仍使用下方的完整名称。
+        // 先按完整标题参与宽度测量，窄屏由所在操作行决定是否换行。
         TextView caption = label(text, 12, SECONDARY, false);
-        caption.setMaxWidth(dp(116));
-        row.addView(caption);
+        caption.setSingleLine(false);
+        caption.setMaxLines(3);
+        row.addView(caption, new LinearLayout.LayoutParams(-2, -2, 1));
         row.addView(ui.icon("next", SECONDARY), ui.size(14, 14));
         command(row, text, action);
         return row;
@@ -891,18 +892,25 @@ final class WorkspaceViews {
     }
 
     View clearButton(Runnable clear) {
-        String text = L10n.tr("清空记录");
+        return historyAction("wastebasket", L10n.tr("清空记录"), SECONDARY, clear);
+    }
+
+    View resetFilters(Runnable reset) {
+        return historyAction("undo", L10n.tr("清除筛选"), accent(), reset);
+    }
+
+    private View historyAction(String icon, String text, int color, Runnable action) {
         LinearLayout link = ui.row();
         link.setBackground(ripple(Color.TRANSPARENT, 10));
         link.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        link.addView(ui.icon("wastebasket", SECONDARY), ui.size(16, 16));
-        TextView caption = label(text, 13, SECONDARY, true);
+        link.addView(ui.icon(icon, color), ui.size(16, 16));
+        TextView caption = label(text, 13, color, true);
         caption.setSingleLine(false);
-        caption.setMaxLines(2);
+        caption.setMaxLines(3);
         caption.setPaddingRelative(dp(5), 0, 0, 0);
-        link.addView(caption);
+        link.addView(caption, new LinearLayout.LayoutParams(-2, -2, 1));
         link.setMinimumHeight(dp(48));
-        command(link, text, clear);
+        command(link, text, action);
         return link;
     }
 

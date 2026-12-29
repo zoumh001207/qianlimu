@@ -752,6 +752,7 @@ final class LocalizationKeys {
         IDS.put("搜索文件名、设备或设备码", R.string.text_2bf6df5c99341c88);
         IDS.put("搜索文件", R.string.text_9c8bd1565def7849);
         IDS.put("没有匹配的文件", R.string.text_90df9f728c26432e);
+        IDS.put("筛选记录", R.string.text_a024d90a92b8ca4a);
         IDS.put("筛选与排序", R.string.text_96a5252eb6800731);
         IDS.put("排序", R.string.text_a96c9a854190874d);
         IDS.put("在线优先", R.string.text_010d05dc276826dd);

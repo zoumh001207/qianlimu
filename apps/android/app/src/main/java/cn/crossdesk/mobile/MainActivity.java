@@ -387,7 +387,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         int transferTab, historyTab;
         DeviceDirectoryOptions.Order deviceOrder = DeviceDirectoryOptions.Order.ONLINE;
         TransferHistory files = new TransferHistory();
-        boolean searching, homeOnlineOnly, onlineOnly, favoritesOnly;
+        boolean searching, homeOnlineOnly, onlineOnly, favoritesOnly, historyFavorites;
         String query = "", server = "", draft, deviceGroup, historyGroup;
         EditText search;
         TextView accountEntry, profileName, profileDetail, passwordEntry;
@@ -446,6 +446,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             workspace.homeOnlineOnly = workspace.onlineOnly = workspace.favoritesOnly = false;
             workspace.draft = null;
             workspace.deviceGroup = workspace.historyGroup = null;
+            workspace.historyFavorites = false;
         }
         if (!searching || workspace.tab != tab) {
             workspace.query = "";
@@ -473,7 +474,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 bar.addView(views.tool("search", L10n.tr("搜索设备"), INK, 22,
                         () -> showWorkspace(tab, true)), ui.size(48, 48));
                 if (historyPage) {
-                    bar.addView(views.tool("help", L10n.tr("使用帮助"), INK, 22, this::workspaceHistoryHelp), ui.size(48, 48));
+                    var filter = views.tool("sliders", L10n.tr("筛选记录"), INK, 22, this::showRecentFilter);
+                    filter.setTooltipText(L10n.tr("筛选记录"));
+                    bar.addView(filter, ui.size(48, 48));
                 } else {
                     bar.addView(views.tool("plus", L10n.tr("添加设备"), INK, 24,
                             () -> connectionOptions(true)), ui.size(48, 48));
@@ -510,20 +513,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 .setPositiveButton(L10n.tr("确定"), null).show();
     }
 
-    private void workspaceHistoryHelp() {
-        new AlertDialog.Builder(this).setTitle(L10n.tr("连接记录"))
-                .setMessage(L10n.tr("成功连接后，这里会显示最近的远程设备。"))
-                .setNeutralButton(L10n.tr("分组"), (dialog, which) -> showRecentFilter())
-                .setPositiveButton(L10n.tr("确定"), null).show();
-    }
-
     private void confirmClearHistory() {
         String server = serverKey();
         new AlertDialog.Builder(this).setTitle(L10n.tr("清空记录"))
                 .setMessage(L10n.tr("清空此服务器的连接记录？设备、分组和已保存的设置会保留。"))
                 .setNegativeButton(L10n.tr("取消"), null)
                 .setPositiveButton(L10n.tr("清空记录"), (dialog, which) -> {
-                    if (!server.equals(serverKey())) return;
+                    if (!server.equals(serverKey()) || workspace.tab != WorkspaceViews.HISTORY
+                            || workspace.searching || workspace.historyGroup != null
+                            || workspace.historyFavorites || workspace.historyTab != 0) return;
                     if (!history.clearHistory(server)) {
                         toast(L10n.tr("保存失败，请重试"));
                         return;
@@ -589,7 +587,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         box.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1));
         box.addView(clear, ui.size(48, 48));
         if (!transfers) {
-            String label = L10n.tr(workspace.tab == WorkspaceViews.HISTORY ? "分组" : "筛选与排序");
+            String label = L10n.tr(workspace.tab == WorkspaceViews.HISTORY ? "筛选记录" : "筛选与排序");
             box.addView(workspace.views.tool("sliders", label, SECONDARY, 20,
                     this::showRecentFilter), ui.size(48, 48));
         }
@@ -965,9 +963,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean historyPage = workspace.tab == WorkspaceViews.HISTORY;
         boolean browsing = workspace.searching || historyPage;
         boolean directory = workspace.searching && !historyPage;
-        boolean favoritesOnly = directory && workspace.favoritesOnly;
         boolean onlineOnly = !historyPage && (directory ? workspace.onlineOnly : workspace.homeOnlineOnly);
         JSONArray historyRows = RecentConnections.historyRows(all);
+        if (historyPage && historyRows.length() == 0) workspace.historyFavorites = false;
+        boolean favoritesOnly = historyPage ? workspace.historyFavorites : directory && workspace.favoritesOnly;
         String recentFilter = browsing ? workspace.group() : null;
         if (recentFilter != null && (historyPage && historyRows.length() == 0 || !recentFilter.isEmpty()
                 && !RecentConnections.availableGroups(historyPage ? historyRows : all).contains(recentFilter))) {
@@ -1032,15 +1031,20 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         renderRecentConnections();
                     }
                 });
-                if (recentFilter != null) {
-                    bar.addView(views.moreLink(recentGroupLabel(recentFilter), this::showRecentFilter));
-                } else if (workspace.historyTab != 0 || !query.isEmpty()) {
-                    // 结果只显示一部分时，不把清空整个服务器历史的入口放在筛选结果旁。
-                    bar.addView(views.moreLink(L10n.tr("清除筛选"), this::clearRecentFilters));
-                } else if (!workspace.searching && historyRows.length() > 0) {
-                    bar.addView(views.clearButton(this::confirmClearHistory));
+                // 有筛选条件时只允许清除筛选，避免用户把清空整份记录理解成清除当前结果。
+                if (recentFilter != null || favoritesOnly) {
+                    String selected = favoritesOnly ? L10n.tr("只看收藏") : "";
+                    if (recentFilter != null) selected += (favoritesOnly ? " · " : "") + recentGroupLabel(recentFilter);
+                    var summary = views.section(recentGrid, selected + "  " + visible.size());
+                    summary.addView(views.resetFilters(this::clearRecentFilters));
+                } else {
+                    if (workspace.historyTab != 0 || !query.isEmpty()) {
+                        bar.addView(views.resetFilters(this::clearRecentFilters));
+                    } else if (!workspace.searching && historyRows.length() > 0) {
+                        bar.addView(views.clearButton(this::confirmClearHistory));
+                    }
+                    ui.gap(recentGrid, 12);
                 }
-                ui.gap(recentGrid, 12);
             } else {
                 String section = favoritesOnly && recentFilter == null ? L10n.tr("收藏")
                         : featured == null ? recentGroupLabel(recentFilter) : L10n.tr("其他设备");
@@ -1064,7 +1068,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     boolean byName = workspace.searching && !query.isEmpty();
                     boolean filtered = byName || recentFilter != null || favoritesOnly || onlineOnly
                             || (historyPage && workspace.historyTab != 0);
-                    boolean noFavorites = favoritesOnly && !byName && recentFilter == null && !onlineOnly;
+                    // 收藏的设备可能已经删除了连接记录，不能据此判断设备库没有收藏。
+                    boolean noFavorites = !historyPage && favoritesOnly && !byName && recentFilter == null && !onlineOnly;
                     String hint = unknownStatus ? L10n.tr("在线状态待核验")
                             : noFavorites ? L10n.tr("还没有收藏")
                             : byName || (historyPage && workspace.historyTab != 0) || favoritesOnly ? L10n.tr("没有匹配的设备")
@@ -1084,7 +1089,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         help.setGravity(Gravity.CENTER);
                         panel.addView(help, ui.size(-1, -2));
                     }
-                    if (filtered && (!historyPage || recentFilter != null)) {
+                    if (filtered && !historyPage) {
                         panel.addView(ui.action(L10n.tr("清除筛选"), accent(), this::clearRecentFilters), ui.size(-2, 48));
                     }
                     recentGrid.addView(panel, ui.size(-1, -2));
@@ -1103,8 +1108,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     private void clearRecentFilters() {
         workspace.setGroup(null);
-        if (workspace.tab == WorkspaceViews.HISTORY) workspace.historyTab = 0;
-        else if (workspace.searching) workspace.favoritesOnly = workspace.onlineOnly = false;
+        if (workspace.tab == WorkspaceViews.HISTORY) {
+            workspace.historyTab = 0;
+            workspace.historyFavorites = false;
+        } else if (workspace.searching) workspace.favoritesOnly = workspace.onlineOnly = false;
         else workspace.homeOnlineOnly = false;
         workspace.query = "";
         if (workspace.search != null && workspace.search.length() > 0) workspace.search.setText("");
@@ -1128,15 +1135,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         String[] labels = new String[filters.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = recentGroupLabel(filters.get(i));
         if (historyPage) {
-            // 历史页保留原有时间顺序和单选交互，不在这里改动设备库。
-            new AlertDialog.Builder(this).setTitle(L10n.tr("分组"))
-                .setSingleChoiceItems(labels, filters.indexOf(workspace.historyGroup), (dialog, index) -> {
-                    if (!server.equals(serverKey()) || workspace.tab != WorkspaceViews.HISTORY) return;
-                    workspace.historyGroup = filters.get(index);
-                    dialog.dismiss();
-                    renderRecentConnections();
-                })
-                .setNegativeButton(L10n.tr("取消"), null).show();
+            if (quickSheet != null || recentGrid == null) return;
+            var source = recentGrid;
+            var sheet = createWorkspaceSheet();
+            var options = DeviceDirectoryOptions.history(ui, workspace.views, workspace.historyFavorites, labels,
+                    filters.indexOf(workspace.historyGroup), sheet::dismiss, selection -> {
+                        if (!sheet.isShowing() || workspace.tab != WorkspaceViews.HISTORY || source != recentGrid
+                                || !server.equals(serverKey())) return;
+                        workspace.historyGroup = filters.get(selection.group());
+                        workspace.historyFavorites = selection.favoritesOnly();
+                        sheet.dismiss();
+                        renderRecentConnections();
+                    });
+            showWorkspaceSheet(sheet, options.panel);
             return;
         }
         if (quickSheet != null || workspace.tab != WorkspaceViews.DEVICES || workspace.search == null) return;

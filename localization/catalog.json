@@ -22848,6 +22848,20 @@
       "tr": "Eşleşen dosya yok",
       "he": "לא נמצאו קבצים תואמים"
     },
+    "筛选记录": {
+      "zh-Hans": "筛选记录",
+      "en": "Filter history",
+      "ru": "Фильтр истории",
+      "zh-Hant": "篩選記錄",
+      "ja": "履歴を絞り込む",
+      "ko": "기록 필터",
+      "de": "Verlauf filtern",
+      "fr": "Filtrer l’historique",
+      "es": "Filtrar historial",
+      "pt-BR": "Filtrar histórico",
+      "tr": "Geçmişi filtrele",
+      "he": "סינון היסטוריה"
+    },
     "筛选与排序": {
       "zh-Hans": "筛选与排序",
       "en": "Filter and sort",
@@ -25483,6 +25497,7 @@
       "搜索文件名、设备或设备码",
       "搜索文件",
       "没有匹配的文件",
+      "筛选记录",
       "筛选与排序",
       "排序",
       "在线优先",
