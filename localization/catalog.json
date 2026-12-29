@@ -22791,6 +22791,48 @@
       "pt-BR": "Descartar alterações",
       "tr": "Değişiklikleri sil",
       "he": "ביטול שינויים"
+    },
+    "搜索文件名、设备或设备码": {
+      "zh-Hans": "搜索文件名、设备或设备码",
+      "en": "Search by file name, device or ID",
+      "ru": "Имя файла, устройство или ID",
+      "zh-Hant": "搜尋檔名、裝置或裝置碼",
+      "ja": "ファイル名、デバイス、ID で検索",
+      "ko": "파일 이름, 기기 또는 ID로 검색",
+      "de": "Dateiname, Gerät oder ID suchen",
+      "fr": "Nom de fichier, appareil ou ID",
+      "es": "Nombre de archivo, dispositivo o ID",
+      "pt-BR": "Nome do arquivo, dispositivo ou ID",
+      "tr": "Dosya adı, cihaz veya kimlik ara",
+      "he": "חיפוש לפי שם קובץ, מכשיר או מזהה"
+    },
+    "搜索文件": {
+      "zh-Hans": "搜索文件",
+      "en": "Search files",
+      "ru": "Поиск файлов",
+      "zh-Hant": "搜尋檔案",
+      "ja": "ファイルを検索",
+      "ko": "파일 검색",
+      "de": "Dateien suchen",
+      "fr": "Rechercher des fichiers",
+      "es": "Buscar archivos",
+      "pt-BR": "Buscar arquivos",
+      "tr": "Dosya ara",
+      "he": "חיפוש קבצים"
+    },
+    "没有匹配的文件": {
+      "zh-Hans": "没有匹配的文件",
+      "en": "No matching files",
+      "ru": "Нет подходящих файлов",
+      "zh-Hant": "找不到符合的檔案",
+      "ja": "該当するファイルはありません",
+      "ko": "일치하는 파일이 없습니다",
+      "de": "Keine passenden Dateien",
+      "fr": "Aucun fichier correspondant",
+      "es": "No hay archivos que coincidan",
+      "pt-BR": "Nenhum arquivo correspondente",
+      "tr": "Eşleşen dosya yok",
+      "he": "לא נמצאו קבצים תואמים"
     }
   },
   "desktop": {
@@ -25361,7 +25403,10 @@
       "只看",
       "搜索设置",
       "没有匹配的设置",
-      "清空搜索"
+      "清空搜索",
+      "搜索文件名、设备或设备码",
+      "搜索文件",
+      "没有匹配的文件"
     ],
     "ios": [
       "全部",

@@ -744,4 +744,7 @@
     <string name="text_2874151bd36be9a3" formatted="false">"搜尋設定"</string>
     <string name="text_9cb6c68c5f930610" formatted="false">"找不到相符的設定"</string>
     <string name="text_b6f00afa6537489b" formatted="false">"清除搜尋"</string>
+    <string name="text_2bf6df5c99341c88" formatted="false">"搜尋檔名、裝置或裝置碼"</string>
+    <string name="text_9c8bd1565def7849" formatted="false">"搜尋檔案"</string>
+    <string name="text_90df9f728c26432e" formatted="false">"找不到符合的檔案"</string>
 </resources>

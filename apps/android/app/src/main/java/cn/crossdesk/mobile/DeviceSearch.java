@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import org.json.JSONObject;
 
-/** 本地搜索共用的分词规则。只读取界面上的设备信息，不参与连接目标解析或凭据匹配。 */
+/** 本地搜索共用的分词规则。只读取界面展示的名称、设备码和分组等信息，不参与连接目标解析或凭据匹配。 */
 final class DeviceSearch {
     private static final Pattern SPACE = Pattern.compile("[\\s\\p{Z}]+");
     private static final Pattern DASH = Pattern.compile("[\u2010-\u2014]");
@@ -44,6 +44,10 @@ final class DeviceSearch {
         String platform = item.optString("platform");
         return matches(item.optString("id"), RecentConnections.groups(item),
                 item.optString("alias"), item.optString("name"), "unknown".equals(platform) ? "" : platform);
+    }
+
+    boolean matchesTransfer(String file, String displayName, String code) {
+        return matches(code, Collections.emptyList(), file, displayName);
     }
 
     boolean matchesLabel(String label, String platform) {

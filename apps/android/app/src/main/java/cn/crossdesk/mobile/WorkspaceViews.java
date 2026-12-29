@@ -85,7 +85,7 @@ final class WorkspaceViews {
         return bar;
     }
 
-    View navigation(LinearLayout root, int selected, IntConsumer navigate) {
+    View navigation(LinearLayout root, int selected, boolean searching, IntConsumer navigate) {
         View badge = new View(context);
         badge.setVisibility(View.GONE);
         badge.setBackground(ui.background(0xFFDF3857, 5));
@@ -93,7 +93,7 @@ final class WorkspaceViews {
         String[] labels = {L10n.tr("设备页签"), L10n.tr("传输"), L10n.tr("记录"), L10n.tr("个人页签")};
         String[] compact = {L10n.tr("首页"), L10n.tr("文件"), L10n.tr("历史简称"), L10n.tr("我")};
         String[] icons = {"display", "transfer", "history", "user"};
-        ui.divider(root);
+        var divider = ui.divider(root);
         var bar = new WorkspaceTabStrip(context);
         bar.setBackgroundColor(SURFACE);
         bar.setPadding(dp(7), 0, dp(7), 0);
@@ -122,6 +122,16 @@ final class WorkspaceViews {
             bar.addNavigation(button, caption, compact[i]);
         }
         root.addView(bar, ui.size(-1, -2));
+        if (searching) {
+            // 用扣除系统栏和键盘后的高度判断。空间紧张时保留返回键和筛选，优先显示搜索结果。
+            root.addOnLayoutChangeListener((host, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                int visibility = b - t < dp(380) ? View.GONE : View.VISIBLE;
+                if (bar.getVisibility() != visibility) {
+                    divider.setVisibility(visibility);
+                    bar.setVisibility(visibility);
+                }
+            });
+        }
         return badge;
     }
 
@@ -748,7 +758,7 @@ final class WorkspaceViews {
         return button;
     }
 
-    void transferEmpty(LinearLayout parent, int tab, Runnable choose, Runnable resetFilter) {
+    void transferEmpty(LinearLayout parent, int tab, boolean searching, Runnable choose, Runnable resetFilter) {
         LinearLayout box = whitePanel();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(14), dp(24), dp(14), dp(26));
@@ -757,7 +767,8 @@ final class WorkspaceViews {
         folder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         box.addView(folder, ui.size(84, 84));
         ui.gap(box, 12);
-        String heading = tab == 1 ? L10n.tr("目前没有传输任务") :
+        String heading = searching ? L10n.tr("没有匹配的文件") :
+                tab == 1 ? L10n.tr("目前没有传输任务") :
                 tab == 2 ? L10n.tr("还没有已完成的文件") : L10n.tr("还没有传输记录");
         TextView title = ui.text(heading, 17, true);
         title.setGravity(Gravity.CENTER);
@@ -777,7 +788,7 @@ final class WorkspaceViews {
         parent.addView(box, ui.size(-1, -2));
     }
 
-    void transferRow(LinearLayout list, TransferHistory.Entry entry, String displayName) {
+    View transferRow(TransferHistory.Entry entry, String displayName) {
         LinearLayout row = ui.row();
         row.setPadding(dp(15), dp(14), dp(15), dp(14));
         // 图标只表达收发方向，结果由下方的独立状态文字说明。
@@ -860,7 +871,7 @@ final class WorkspaceViews {
             }
         });
         touchFeedback(row);
-        list.addView(row, ui.size(-1, -2));
+        return row;
     }
 
     View clearButton(Runnable clear) {

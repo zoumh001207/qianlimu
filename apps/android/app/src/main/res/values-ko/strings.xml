@@ -744,4 +744,7 @@
     <string name="text_2874151bd36be9a3" formatted="false">"설정 검색"</string>
     <string name="text_9cb6c68c5f930610" formatted="false">"일치하는 설정이 없습니다"</string>
     <string name="text_b6f00afa6537489b" formatted="false">"검색 지우기"</string>
+    <string name="text_2bf6df5c99341c88" formatted="false">"파일 이름, 기기 또는 ID로 검색"</string>
+    <string name="text_9c8bd1565def7849" formatted="false">"파일 검색"</string>
+    <string name="text_90df9f728c26432e" formatted="false">"일치하는 파일이 없습니다"</string>
 </resources>

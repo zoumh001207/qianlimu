@@ -749,6 +749,9 @@ final class LocalizationKeys {
         IDS.put("搜索设置", R.string.text_2874151bd36be9a3);
         IDS.put("没有匹配的设置", R.string.text_9cb6c68c5f930610);
         IDS.put("清空搜索", R.string.text_b6f00afa6537489b);
+        IDS.put("搜索文件名、设备或设备码", R.string.text_2bf6df5c99341c88);
+        IDS.put("搜索文件", R.string.text_9c8bd1565def7849);
+        IDS.put("没有匹配的文件", R.string.text_90df9f728c26432e);
     }
     private LocalizationKeys() {}
 }

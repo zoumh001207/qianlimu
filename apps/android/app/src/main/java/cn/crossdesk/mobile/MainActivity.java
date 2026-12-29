@@ -217,6 +217,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(root!=null)hideKeyboard();page=nextPage;
         navigationTitle = null;
         activeSettingsSearch = null;
+        if (!"home".equals(nextPage)) {
+            workspace.search = null;
+            workspace.query = "";
+        }
         syncKeyboardCapture();
         // Remote controls own the IME inset. Android 11–14 otherwise also resize
         // the content, unlike Android 15's enforced edge-to-edge layout.
@@ -239,10 +243,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         safeArea.setOnApplyWindowInsetsListener((view,insets)->{
             if(dark&&(pictureInPictureUi||isInPictureInPictureMode())){view.setPadding(0,0,0,0);return insets;}
             if ("home".equals(nextPage) && android.os.Build.VERSION.SDK_INT >= 30) {
-                // 搜索页刚退出时系统可能还在收起键盘。其他页签只保留系统栏的安全边距。
+                // 各页签只在输入框获得焦点期间避让键盘，切页收起键盘时不留下大块空白。
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 int bottom = bars.bottom;
-                if (workspace.tab == WorkspaceViews.DEVICES && view.findFocus() instanceof EditText) {
+                if (view.findFocus() instanceof EditText) {
                     bottom = Math.max(bottom, insets.getInsets(WindowInsets.Type.ime()).bottom);
                 }
                 view.setPadding(bars.left, bars.top, bars.right, bottom);
@@ -460,7 +464,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (tab != WorkspaceViews.DEVICES || searching) remote = null;
         if (tab == WorkspaceViews.DEVICES || tab == WorkspaceViews.HISTORY) {
             if (searching) {
-                searchBar();
+                searchBar(this::renderRecentConnections);
             } else {
                 boolean historyPage = tab == WorkspaceViews.HISTORY;
                 LinearLayout bar = views.toolbar(root, historyPage ? L10n.tr("连接记录") : L10n.tr("我的设备"));
@@ -481,17 +485,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             recentPresence.watch(history.list(serverKey()), android.os.SystemClock.elapsedRealtime());
             renderRecentConnections();
         } else {
-            LinearLayout bar = views.toolbar(root,
-                    tab == WorkspaceViews.TRANSFERS ? L10n.tr("文件传输") : L10n.tr("个人页签"));
-            if (tab == WorkspaceViews.TRANSFERS)
-                bar.addView(views.tool("help", L10n.tr("使用帮助"), INK, 22, this::workspaceHelp), ui.size(48, 48));
             LinearLayout stack = column();
             content.addView(stack, ui.size(-1, -2));
             if (tab == WorkspaceViews.TRANSFERS) transferPage(stack);
-            else profilePage(stack);
+            else {
+                views.toolbar(root, L10n.tr("个人页签"));
+                profilePage(stack);
+            }
         }
         root.addView(layout, new LinearLayout.LayoutParams(-1, 0, 1));
-        workspaceBadge = views.navigation(root, tab, next -> {
+        workspaceBadge = views.navigation(root, tab, searching, next -> {
             if (next != workspace.tab || workspace.searching) showWorkspace(next, false);
             else layout.smoothScrollTo(0, 0);
         });
@@ -538,7 +541,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
     }
 
-    private void searchBar() {
+    private void searchBar(Runnable updateResults) {
+        boolean transfers = workspace.tab == WorkspaceViews.TRANSFERS;
         LinearLayout bar = row();
         bar.setPaddingRelative(dp(4), dp(7), dp(16), dp(7));
         // 与清空输入分开。返回按钮固定在起始侧，长译文不挤占搜索区域。
@@ -549,7 +553,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout box = row();
         box.setPaddingRelative(0, 0, dp(4), 0);
         box.setBackground(ui.background(SURFACE, 14));
-        EditText search = field(L10n.tr("搜索名称、设备码或分组"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        String hint = L10n.tr(transfers ? "搜索文件名、设备或设备码" : "搜索名称、设备码或分组");
+        EditText search = field(hint, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setSaveEnabled(false);
         workspace.search = search;
         search.setBackground(null);
         search.setPaddingRelative(dp(14), 0, dp(2), 0);
@@ -561,7 +567,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             return true;
         });
         search.setTextSize(15);
-        ui.compactHint(search, L10n.tr("搜索设备"), L10n.tr("搜索"));
+        ui.compactHint(search, L10n.tr(transfers ? "搜索文件" : "搜索设备"), L10n.tr("搜索"));
         search.setText(workspace.query);
         View clear = workspace.views.tool("close", L10n.tr("清空输入"), SECONDARY, 17, () -> {
             search.setText("");
@@ -574,13 +580,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 if (workspace.search != search) return;
                 workspace.query = s.toString();
                 clear.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
-                renderRecentConnections();
+                updateResults.run();
             }
             public void afterTextChanged(Editable text) {}
         });
         box.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1));
         box.addView(clear, ui.size(48, 48));
-        box.addView(workspace.views.tool("sliders", L10n.tr("分组"), SECONDARY, 20, this::showRecentFilter), ui.size(48, 48));
+        if (!transfers) box.addView(workspace.views.tool("sliders", L10n.tr("分组"), SECONDARY, 20,
+                this::showRecentFilter), ui.size(48, 48));
         bar.addView(box, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(bar, ui.size(-1, -2));
     }
@@ -803,48 +810,32 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     void clearAccountTransfers() {
         workspace.files.clear();
+        workspace.transferTab = 0;
         if ("home".equals(page) && workspace.tab == WorkspaceViews.TRANSFERS)
             showWorkspace(WorkspaceViews.TRANSFERS, false);
     }
 
     private void transferPage(LinearLayout stack) {
-        WorkspaceViews views = workspace.views;
-        int selected = workspace.transferTab;
         Runnable start = () -> {
             showWorkspace(WorkspaceViews.DEVICES, false);
             connectionOptions(false);
         };
-        java.util.function.IntConsumer filter = tab -> {
-            if (workspace.transferTab == tab) return;
-            workspace.transferTab = tab;
-            stack.removeAllViews();
-            transferPage(stack);
-        };
-        LinearLayout bar = views.filterBar(stack, new String[]{
-                L10n.tr("全部"), L10n.tr("传输中"), L10n.tr("已完成")
-        }, selected, filter);
-        // 没有任何记录时只在空状态中显示主操作。筛选无结果时仍可一键查看全部记录。
-        boolean hasRecords = !workspace.files.rows.isEmpty();
-        if (hasRecords) bar.addView(views.transferButton(true, start), ui.size(-2, -2));
-        ui.gap(stack, 12);
-        LinearLayout files = views.whitePanel();
-        // 只读取当前服务器的本机列表一次，不把别名、凭据或预览复制进传输历史。
+        var transfers = new TransferPage(ui, workspace.views, stack, workspace.files, this::transferDeviceNames,
+                start, tab -> workspace.transferTab = tab);
+        if (workspace.searching) searchBar(transfers::renderResults);
+        else transfers.toolbar(root, () -> showWorkspace(WorkspaceViews.TRANSFERS, true), this::workspaceHelp);
+        transfers.show(workspace.transferTab, workspace.search);
+    }
+
+    private java.util.Map<String, String> transferDeviceNames() {
+        // 只取当前服务器的显示名，不把别名、凭据或预览复制进传输历史。
         var labels = new java.util.HashMap<String, String>();
-        if (hasRecords) {
-            JSONArray devices = history.list(serverKey());
-            for (int index = 0; index < devices.length(); index++) {
-                JSONObject device = devices.optJSONObject(index);
-                if (device != null) labels.put(device.optString("id"), RecentConnections.displayName(device));
-            }
+        JSONArray devices = history.list(serverKey());
+        for (int index = 0; index < devices.length(); index++) {
+            JSONObject device = devices.optJSONObject(index);
+            if (device != null) labels.put(device.optString("id"), RecentConnections.displayName(device));
         }
-        for (TransferHistory.Entry row : workspace.files.rows) {
-            if (!row.matches(selected)) continue;
-            if (files.getChildCount() > 0) views.divider(files);
-            views.transferRow(files, row, labels.getOrDefault(row.peer, ""));
-        }
-        if (files.getChildCount() == 0)
-            views.transferEmpty(stack, selected, start, hasRecords ? () -> filter.accept(0) : null);
-        else stack.addView(files, ui.size(-1, -2));
+        return labels;
     }
 
     private TextView statusControl() {
@@ -2827,7 +2818,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private boolean canSearchWorkspace() {
-        return "home".equals(page) && (workspace.tab == WorkspaceViews.DEVICES || workspace.tab == WorkspaceViews.HISTORY);
+        return "home".equals(page) && (workspace.tab == WorkspaceViews.DEVICES
+                || workspace.tab == WorkspaceViews.HISTORY
+                || workspace.tab == WorkspaceViews.TRANSFERS && !workspace.files.rows.isEmpty());
     }
 
     @Override public boolean onKeyShortcut(int keyCode, KeyEvent event) {

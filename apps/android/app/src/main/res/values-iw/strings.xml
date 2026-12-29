@@ -744,4 +744,7 @@
     <string name="text_2874151bd36be9a3" formatted="false">"חיפוש בהגדרות"</string>
     <string name="text_9cb6c68c5f930610" formatted="false">"לא נמצאו הגדרות תואמות"</string>
     <string name="text_b6f00afa6537489b" formatted="false">"ניקוי החיפוש"</string>
+    <string name="text_2bf6df5c99341c88" formatted="false">"חיפוש לפי שם קובץ, מכשיר או מזהה"</string>
+    <string name="text_9c8bd1565def7849" formatted="false">"חיפוש קבצים"</string>
+    <string name="text_90df9f728c26432e" formatted="false">"לא נמצאו קבצים תואמים"</string>
 </resources>

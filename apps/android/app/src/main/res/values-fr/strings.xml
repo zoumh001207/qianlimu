@@ -744,4 +744,7 @@
     <string name="text_2874151bd36be9a3" formatted="false">"Rechercher un réglage"</string>
     <string name="text_9cb6c68c5f930610" formatted="false">"Aucun réglage correspondant"</string>
     <string name="text_b6f00afa6537489b" formatted="false">"Effacer la recherche"</string>
+    <string name="text_2bf6df5c99341c88" formatted="false">"Nom de fichier, appareil ou ID"</string>
+    <string name="text_9c8bd1565def7849" formatted="false">"Rechercher des fichiers"</string>
+    <string name="text_90df9f728c26432e" formatted="false">"Aucun fichier correspondant"</string>
 </resources>

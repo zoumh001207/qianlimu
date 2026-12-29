@@ -744,4 +744,7 @@
     <string name="text_2874151bd36be9a3" formatted="false">"Einstellungen suchen"</string>
     <string name="text_9cb6c68c5f930610" formatted="false">"Keine passenden Einstellungen"</string>
     <string name="text_b6f00afa6537489b" formatted="false">"Suche löschen"</string>
+    <string name="text_2bf6df5c99341c88" formatted="false">"Dateiname, Gerät oder ID suchen"</string>
+    <string name="text_9c8bd1565def7849" formatted="false">"Dateien suchen"</string>
+    <string name="text_90df9f728c26432e" formatted="false">"Keine passenden Dateien"</string>
 </resources>

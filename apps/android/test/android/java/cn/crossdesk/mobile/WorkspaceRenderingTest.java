@@ -783,12 +783,35 @@ public class WorkspaceRenderingTest {
             assertFalse(query, new DeviceSearch(query).matches(device));
         assertTrue(new DeviceSearch("ｍａｃ  Büro").matchesLabel("BÜRO", "macos"));
         assertFalse(new DeviceSearch("linux Büro").matchesLabel("Büro", "macos"));
+        assertTrue(new DeviceSearch("ＭＡＣ １２３—４５６ .pdf").matchesTransfer("项目文件.PDF", "我的 Mac", "123456789"));
+        assertFalse(new DeviceSearch("123 789").matchesTransfer("项目文件.PDF", "我的 Mac", "123456789"));
+        assertFalse(new DeviceSearch("PDF我的").matchesTransfer("项目文件.PDF", "我的 Mac", "123456789"));
         assertEquals("123456789", device.getString("id"));
     }
 
     private static boolean workspaceFind(MainActivity activity) {
         return activity.dispatchKeyShortcutEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN,
                 KeyEvent.KEYCODE_F, 0, KeyEvent.META_CTRL_ON));
+    }
+
+    @Test public void searchGivesSpaceToResultsAndRestoresNavigationWhenHeightReturns() {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        runner.runOnMainSync(() -> {
+            var ui = new MobileUi(runner.getTargetContext());
+            var views = new WorkspaceViews(ui);
+            for (boolean searching : new boolean[]{true, false}) {
+                var root = ui.column();
+                views.navigation(root, WorkspaceViews.TRANSFERS, searching, ignored -> {});
+                for (int height : new int[]{620, 318, 620}) {
+                    root.measure(View.MeasureSpec.makeMeasureSpec(ui.dp(320), View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(ui.dp(height), View.MeasureSpec.EXACTLY));
+                    root.layout(0, 0, root.getMeasuredWidth(), root.getMeasuredHeight());
+                    int expected = searching && height == 318 ? View.GONE : View.VISIBLE;
+                    assertEquals(expected, root.getChildAt(0).getVisibility());
+                    assertEquals(expected, root.getChildAt(1).getVisibility());
+                }
+            }
+        });
     }
 
     @Test public void workspaceShortcutsRespectPageDraftFiltersAndKeyRepeats() {
@@ -1005,6 +1028,7 @@ public class WorkspaceRenderingTest {
                 assertNotNull(find(root(activity), L10n.tr("文件传输"), false));
                 assertNotNull(find(root(activity), L10n.tr("选择设备传文件"), true));
                 assertNull("空状态只有一个传输入口", find(root(activity), L10n.tr("新建传输"), true));
+                assertEquals(View.GONE, find(root(activity), L10n.tr("搜索文件"), true).getVisibility());
                 click(root(activity), "传输中");
                 assertNotNull(find(root(activity), L10n.tr("目前没有传输任务"), false));
                 click(root(activity), "已完成");
@@ -1040,6 +1064,7 @@ public class WorkspaceRenderingTest {
             });
             capture("transfer-results");
             scene.onActivity(activity -> {
+                assertEquals(View.VISIBLE, find(root(activity), L10n.tr("搜索文件"), true).getVisibility());
                 assertNotNull(find(root(activity), names[1], false));
                 assertNull(find(root(activity), "Studio PC", false));
                 checkCompleteLabel(root(activity), "615 204 907");
@@ -1072,8 +1097,60 @@ public class WorkspaceRenderingTest {
                 checkTabs(activity, 2, "全部", "传输中", "已完成");
                 checkCompleteLabel(root(activity), "526 918 370");
                 checkCompleteLabel(root(activity), L10n.tr("发送 ").trim());
+                assertTrue(workspaceFind(activity));
+                var state = field(activity, "workspace");
+                var search = (EditText) field(state, "search");
+                assertFalse(search.isSaveEnabled());
+                assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO, search.getImportantForAutofill());
+                assertNull(find(root(activity), L10n.tr("分组"), true));
+                assertNull(find(root(activity), L10n.tr("新建传输"), true));
+                assertEquals(2, field(state, "transferTab"));
+                search.setText("会议 ＭＡＣ 526 918");
+                View row = TestViews.clickableRow(find(root(activity), "会议纪要.pdf", false));
+                assertTrue(row.performClick());
+                assertTrue(row.isActivated());
+                search.setText("行程");
+                assertNotNull(find(root(activity), L10n.tr("没有匹配的文件"), false));
+                assertNull(find(root(activity), L10n.tr("还没有传输记录"), false));
                 click(root(activity), "全部");
+                assertEquals("行程", search.getText().toString());
+                assertNotNull(find(root(activity), "行程表.xlsx", false));
+                assertNull(find(root(activity), "会议纪要.pdf", false));
+                search.setText("pdf");
+                assertSame(row, TestViews.clickableRow(find(root(activity), "会议纪要.pdf", false)));
+                assertTrue(row.isActivated());
+                assertTrue(row.performClick());
+                assertFalse(row.isActivated());
+                assertNull(find(root(activity), "报告.zip", false));
+            });
+            capture("transfer-search");
+            scene.onActivity(activity -> {
+                var state = field(activity, "workspace");
+                var search = (EditText) field(state, "search");
+                checkInputHint(search, "搜索文件名、设备或设备码", "搜索文件", "搜索");
+                // 真实文件路径和设备被别名隐藏的原名都不能参与匹配。
+                for (String query : new String[]{"第二个临时文件", "mock/", "Studio PC"}) {
+                    search.setText(query);
+                    assertNotNull(query, find(root(activity), L10n.tr("没有匹配的文件"), false));
+                }
+                click(root(activity), "传输中");
+                click(root(activity), "清除筛选");
+                assertEquals(0, field(state, "transferTab"));
+                assertEquals("", search.getText().toString());
+                assertNotNull(find(root(activity), "报告.zip", false));
+                search.setText("行程");
+                assertTrue(activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+                assertEquals("", search.getText().toString());
+                assertTrue(activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+                assertNull(field(state, "search"));
+                click(root(activity), "搜索文件");
+                ((EditText) field(state, "search")).setText("会议");
+                assertNull(field(activity, "session"));
                 activity.clearAccountTransfers();
+                assertNull(field(state, "search"));
+                assertEquals("", field(state, "query"));
+                assertFalse(workspaceFind(activity));
+                assertEquals(View.GONE, find(root(activity), L10n.tr("搜索文件"), true).getVisibility());
                 assertNull(find(root(activity), "会议纪要.pdf", false));
                 assertNotNull(find(root(activity), L10n.tr("还没有传输记录"), false));
             });
