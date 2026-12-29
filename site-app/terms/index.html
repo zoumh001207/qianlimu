@@ -244,7 +244,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 </nav>
 <section>
   <h2 tabindex="-1" id="install">准备客户端</h2>
-  <p>在被控电脑和发起连接的设备上分别<a href="/download/">下载千里目</a>。两台设备都需要联网，使用设备码连接无需注册。请选择对应系统查看安装说明。</p>
+  <p>两端都要联网并<a href="/download/">下载千里目</a>。用设备码连接无需注册。</p>
   <details class="setup">
     <summary id="install-windows"><svg class="ico " aria-hidden="true"><use href="#i-window"/></svg> Windows 电脑</summary>
     <p>安装版请按向导操作，便携版请完整解压到一个新的可写文件夹，再启动 <code>QianLiMu.exe</code>。每台电脑独立解压。不要覆盖旧目录，也不要把运行过的文件夹发给别人，里面可能留有设备身份和设置。当前安装包未做代码签名。</p>
@@ -264,7 +264,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 </section>
 <section id="lan">
   <h2 tabindex="-1" id="connect">用设备码连接电脑</h2>
-  <p>两台设备可以使用不同的网络。使用默认连接服务即可，无需手动填写服务器地址。首次开启前，请先了解<a href="/privacy/#providers">连接服务和数据处理方式</a>。</p>
+  <p>两端可用不同网络。默认无需填写服务器地址。首次开启前请了解<a href="/privacy/#providers">连接服务和数据处理方式</a>。</p>
   <ol>
     <li><strong>在被控电脑上</strong>打开千里目，在「远程控制」的蓝色卡片中点击「启用设备码」。等到状态显示「允许连接」，查看 9 位本机设备码和访问密码。</li>
     <li><strong>在另一台电脑上</strong>启用设备码，在「连接远程设备」中输入对方的 9 位设备码。用手机协助时，请看<a href="#remote">手机快速连接</a>。</li>
@@ -273,7 +273,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   </ol>
   <p>连接后可<a href="#transfer">收发文件</a>或<a href="#settings">调整设置</a>。</p>
   <h3 id="recent" tabindex="-1">下次怎样快速找到这台电脑？</h3>
-  <p>电脑端会自动保存连接成功的设备。也可以打开「我的设备」，选择「添加设备」，输入 9 位设备码和可选的名称。手动添加的设备只保存在本机，首次连接时仍需验证，成功后才会显示在「连接记录」中。</p>
+  <p>电脑自动保存连接过的设备。也可在「我的设备 → 添加设备」输入 9 位设备码和可选名称。手动添加只存本机，首次连接需验证，成功后才有连接记录。</p>
   <details class="guide-tour"><summary id="walkthrough"><svg class="ico " aria-hidden="true"><use href="#i-play"/></svg> 图解连接步骤</summary>
     <div data-tour>
       <ol class="steps">
@@ -292,36 +292,39 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 </section>
 <section>
   <h2 tabindex="-1" id="remote">用手机连接电脑</h2>
-  <p>Android 手机和平板可以控制电脑。手机可使用移动数据或 Wi-Fi，电脑需要保持开机、联网，并允许连接。</p>
+  <p>Android 手机和平板可用移动数据或 Wi-Fi。电脑需开机、联网并允许连接。</p>
   <ol>
-    <li>在电脑的「远程控制」页启用设备码，确认蓝色卡片上显示「允许连接」。</li>
-    <li>打开手机端的「设备」页，在「快速连接」输入电脑的 9 位设备码。首次使用时按提示确认联网。</li>
-    <li>选择「远程控制」或「仅观看」，发起连接并核对目标。按提示输入电脑的访问密码，或等待对方确认。</li>
-    <li>连接过的电脑会出现在「最近连接」中。升级前使用地址连接的记录不会出现在新版列表里，第一次请重新输入设备码。</li>
+    <li>电脑「远程控制」页启用设备码，确认显示「允许连接」。</li>
+    <li>在手机「设备 → 快速连接」输入对方的 9 位设备码。</li>
+    <li>选择「远程控制」或「仅观看」，点「连接」。核对设备后，按提示验证访问密码或由对方确认。</li>
+    <li>连接成功后可从「最近连接」再次进入。旧版地址记录不会迁移，升级后请重新输入设备码。</li>
   </ol>
-  <p><strong>手机提示连接超时时</strong>，检查两端联网状态和被控端是否暂停了新连接。使用自建服务时，请确认两端选的是同一服务。恢复网络后再重试。</p>
+  <p><strong>连接超时</strong>时检查网络和被控端是否暂停新连接。自建服务需两端一致。</p>
   <p class="callout"><svg class="ico " aria-hidden="true"><use href="#i-info"/></svg><span>只向信任的人提供访问密码。连接会自动选择点对点或中继，使用默认服务不需要配置路由器。</span></p>
+  <h3 id="mobile-consent" tabindex="-1">暂不同意后怎样联网</h3>
+  <p>Android 可离线阅读政策。点首页「启用设备码」或「我的 → 设置 → 隐私与授权 → 阅读并授权」，阅读、勾选后点「同意并继续」。</p>
   <h3 id="keyboard" tabindex="-1">在手机上用电脑键盘</h3>
   <p>在 Android 远控会话中打开键盘，点「电脑键盘」使用方向键和功能键。用系统输入法输入中文时，请先选词，再切换键盘。</p>
   <p>点「更多快捷键 → 管理与自定义」，按名称或按键查找，例如 <code>Ctrl+S</code>。新建时选好远端系统，核对组合后点「保存」。从常用栏移除会保留自定义组合，编辑时可单独删除。</p>
 </section>
 <section>
   <h2 tabindex="-1" id="account">用同一邮箱连接自己的电脑</h2>
-  <p>用设备码连接无需登录。要从列表选择自己的电脑，两端需要登录同一账号。</p>
+  <p>用设备码连接无需登录。要从列表选择自己的电脑，请在两端登录同一账号。</p>
+  <p>账号服务负责登录、资料和设备同步。客户端已内置地址，无需填写。</p>
   <ol>
-    <li>在目标电脑点「登录账号」，填写完整邮箱地址或 QQ 号，再输入账号密码。首次请选择「验证码登录」，输入 6 位邮箱验证码，阅读并同意<a href="/terms/">用户协议</a>和<a href="/privacy/">隐私政策</a>。验证成功后自动注册。</li>
+    <li>在电脑点「登录账号」，输入完整邮箱地址或 QQ 号，再输入账号密码。首次选「验证码登录」，输入 6 位邮箱验证码，阅读并同意<a href="/terms/">用户协议</a>和<a href="/privacy/">隐私政策</a>后完成注册。</li>
     <li>选「加入我的电脑」，核对名称并确认。只用来协助别人的电脑选「仅作控制端」。</li>
-    <li>在另一端登录后，打开 Windows「我的设备 → 我的电脑」或 Android「我的 → 我的电脑」，选择在线电脑。登录账号后仍需完成远控验证。从网页可以管理电脑，发起远控请用客户端。</li>
-    <li>电脑离线时，检查两端联网和设备码连接。电脑已退出账号时，重新登录并选「恢复同步」，再刷新列表。</li>
+    <li>在 Windows「我的设备 → 我的电脑」或 Android「我的 → 我的电脑」选在线电脑，完成远控验证。网页只能管理电脑。</li>
+    <li>离线时检查网络和设备码连接。退出账号后请重新登录并「恢复同步」。</li>
   </ol>
   <h3 id="profile" tabindex="-1">管理个人资料与登录</h3>
-  <p>点 Windows 左下角头像或 Android「我的」顶部账号栏，可改昵称、头像、本机名称和密码。改密保留本机登录。打开「登录设备」可查看最近活动，让其他设备退出。退出保留设备登记。</p>
+  <p>点 Windows 左下角头像或 Android「我的」顶部账号栏，修改昵称、头像、本机名称和密码。改密保留本机登录。在「登录设备」查看最近活动，退出登录会保留登记。</p>
   <p>点「忘记密码？」用绑定邮箱收取专用验证码，5 分钟内重置密码。所有客户端和网页都要重新登录。</p>
   <p>更换邮箱请用原账号登录<a href="/account/#security">账号安全</a>，依次验证原邮箱和新邮箱。用未绑定的新邮箱登录会注册独立账号。需要导出个人资料时，也可在「账号安全」中下载。</p>
   <div class="account-codes">
     <h3 id="codes" tabindex="-1">分清三种号码</h3>
     <dl>
-      <div><dt>6 位邮箱验证码</dt><dd>用来验证邮箱地址。仅在本人发起验证的客户端或网页填写，不提供给客服。</dd></div>
+      <div><dt>6 位邮箱验证码</dt><dd>只在本人发起验证的客户端或网页填写，不提供给客服。</dd></div>
       <div><dt>8 位设备登录码</dt><dd>在客户端选择「设备码登录」，到网页核对设备名称和平台后确认。只授权本人的请求。</dd></div>
       <div><dt>9 位设备码</dt><dd>用于找到要连接的电脑。连接时仍要按对方设置完成验证。</dd></div>
     </dl>
@@ -330,7 +333,9 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
       <a class="next" href="/account/#activate"><svg class="ico " aria-hidden="true"><use href="#i-devices"/></svg> 登录并确认设备 <svg class="ico " aria-hidden="true"><use href="#i-right"/></svg></a>
     </div>
   </div>
-  <p>网页<a href="/account/#computers">我的电脑</a>可按名称和系统搜索并修改备注。移除后，客户端列表不再显示这台电脑。移除<a href="/account/#devices">登录设备</a>还会撤销该设备的登录，清理关联电脑记录。</p>
+  <h3 id="find-sessions" tabindex="-1">查找电脑、登录设备与登录会话</h3>
+  <p>网页<a href="/account/#computers">我的电脑</a>可按名称和系统搜索、改名或移除电脑。移除<a href="/account/#devices">登录设备</a>会退出该设备并清理关联电脑记录。</p>
+  <p>列表支持搜索时，可按 <code>Ctrl+K</code>（Mac 用 <code>⌘ K</code>）查找，按 <code>Esc</code> 清除筛选。在「账号安全」退出登录会话前，请核对设备和时间。</p>
   <p>Windows「连接记录」的收藏只存本机。Android「删除记录」保留设备和密码，如需一并清除，在「设备」中选择「移除设备」。</p>
 </section>
 <section>
@@ -340,10 +345,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <dt>Windows</dt><dd>在「文件传输」核对设备，点「打开文件管理器」。选好目录和文件，等状态变为「已完成」再断开。接收位置在「设置 → 通用」。</dd>
     <dt>Android</dt><dd>在会话工具栏点「保存收到的文件」，选择文件和保存位置。取消后可重试。确认显示「文件已保存」再断开，未另存的文件会随会话结束而清除。</dd>
   </dl>
+  <h3 id="transfer-review" tabindex="-1">哪些传输「需关注」</h3>
+  <p>按文件名和设备码查找失败或已取消的任务。同名时核对设备码再停止发送。Android 还会列出待保存或中断的文件。断开前请先另存，结果未确认时检查保存位置。</p>
 </section>
 <section>
   <h2 tabindex="-1" id="settings">常用与高级设置</h2>
-  <p>在 Windows 左下角打开「设置」，按 <code>Ctrl+F</code> 跨分类查找，例如「代理」或「画质」。切换分类会保留修改。点「查看修改」或按 <code>Ctrl+Shift+M</code> 核对改过的项目，最后点「保存」或按 <code>Ctrl+S</code>。</p>
+  <p>Windows 左下角打开「设置」。按 <code>Ctrl+F</code> 跨分类查找代理、画质等，切换分类保留修改。用「查看修改」或 <code>Ctrl+Shift+M</code> 核对，点「保存」或按 <code>Ctrl+S</code>。</p>
   <dl class="glossary">
     <dt>通用</dt><dd>语言、开机自启、预览和文件接收位置。</dd>
     <dt>画面与声音</dt><dd>默认画质、视频编码和远程声音。</dd>
