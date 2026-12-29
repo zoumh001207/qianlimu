@@ -296,29 +296,38 @@ final class WorkspaceViews {
         return header;
     }
 
-    LinearLayout profileShortcuts(TextView edit, TextView password) {
-        var divider = new View(context);
-        divider.setBackgroundColor(LINE);
-        // 两个按钮都能单行显示时才平分一行。密码状态变化后也要重新测量。
+    LinearLayout profileShortcuts(TextView... buttons) {
+        // 单行时平分宽度。大字号、长译文和账号状态变化后重新测量，避免把按钮挤成省略号。
         LinearLayout bar = new LinearLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                int available = MeasureSpec.getSize(widthSpec) - getPaddingStart() - getPaddingEnd() - dp(1);
-                int needed = Math.max(textWidth(edit), textWidth(password)) + dp(12);
-                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && needed * 2 > available;
+                int available = MeasureSpec.getSize(widthSpec) - getPaddingStart() - getPaddingEnd();
+                int widest = 0;
+                for (var button : buttons) widest = Math.max(widest, textWidth(button)
+                        + button.getPaddingStart() + button.getPaddingEnd());
+                int needed = widest * buttons.length + dp(1) * (buttons.length - 1);
+                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && needed > available;
                 setOrientation(stack ? VERTICAL : HORIZONTAL);
-                var line = divider.getLayoutParams();
-                line.width = stack ? LayoutParams.MATCH_PARENT : dp(1);
-                line.height = stack ? dp(0.5f) : dp(16);
-                var left = (LayoutParams) edit.getLayoutParams();
-                var right = (LayoutParams) password.getLayoutParams();
-                left.width = right.width = stack ? LayoutParams.MATCH_PARENT : 0;
-                left.weight = right.weight = stack ? 0 : 1;
+                for (int i = 0; i < getChildCount(); i++) {
+                    var params = (LayoutParams) getChildAt(i).getLayoutParams();
+                    if (getChildAt(i) instanceof TextView) {
+                        params.width = stack ? LayoutParams.MATCH_PARENT : 0;
+                        params.weight = stack ? 0 : 1;
+                    } else {
+                        params.width = stack ? LayoutParams.MATCH_PARENT : dp(1);
+                        params.height = stack ? dp(0.5f) : dp(16);
+                    }
+                }
                 super.onMeasure(widthSpec, heightSpec);
             }
         };
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPaddingRelative(dp(8), dp(2), dp(8), dp(2));
-        for (var button : new TextView[]{edit, password}) {
+        for (var button : buttons) {
+            if (bar.getChildCount() > 0) {
+                var divider = new View(context);
+                divider.setBackgroundColor(LINE);
+                bar.addView(divider, ui.size(1, 16));
+            }
             touchFeedback(button);
             button.setTextSize(14);
             button.setSingleLine(false);
@@ -326,10 +335,8 @@ final class WorkspaceViews {
             button.setPaddingRelative(dp(6), dp(6), dp(6), dp(6));
             MobileUi.wrapLabel(button);
             MobileUi.remeasureOnChange(button);
+            bar.addView(button, ui.size(-1, -2));
         }
-        bar.addView(edit, ui.size(-1, -2));
-        bar.addView(divider, ui.size(1, 16));
-        bar.addView(password, ui.size(-1, -2));
         return bar;
     }
 

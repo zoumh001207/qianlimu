@@ -20,14 +20,20 @@ final class AccountComputerList {
     private final AccountDeviceFilter filter;
     private final LinearLayout rows;
     private final TextView refresh;
+    private final TextView totals;
     private final ArrayList<Card> cards = new ArrayList<>();
     private long nextExpiry = Long.MAX_VALUE;
 
-    AccountComputerList(MobileUi ui, Runnable reload, Consumer<Computer> connect) {
+    AccountComputerList(MobileUi ui, boolean standalone, Runnable reload, Consumer<Computer> connect) {
         this.ui = ui;
         this.connect = connect;
         view = ui.column();
-        var title = ui.text(L10n.tr("我的电脑"), 18, true);
+        var title = ui.text(standalone ? "" : L10n.tr("我的电脑"), standalone ? 15 : 18, true);
+        totals = standalone ? title : null;
+        if (standalone) {
+            title.setTextColor(MobileUi.SECONDARY);
+            MobileUi.remeasureOnChange(title);
+        }
         if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         refresh = ui.action(L10n.tr("刷新"), MobileUi.accent(), reload);
         refresh.setTextSize(14);
@@ -68,6 +74,7 @@ final class AccountComputerList {
         nextExpiry = Long.MAX_VALUE;
         if (list == null || list.isEmpty()) {
             cards.clear();
+            showTotals(list == null ? "—" : "0 / 0");
             filter.showFor(0);
             rows.removeAllViews();
             String note = list == null ? (failed ? "暂时无法查看电脑，请刷新重试。" : "正在同步电脑…")
@@ -78,16 +85,27 @@ final class AccountComputerList {
         var previous = new java.util.HashMap<String, Card>();
         for (var card : cards) previous.put(card.computer.id(), card);
         cards.clear();
+        int available = 0;
         for (var computer : list) {
             boolean online = fresh(computer, readAt, now);
-            if (online) nextExpiry = Math.min(nextExpiry, readAt + computer.validForMs());
+            if (online) {
+                available++;
+                nextExpiry = Math.min(nextExpiry, readAt + computer.validForMs());
+            }
             Card card = previous.get(computer.id());
             if (card == null || !card.sameIdentityAndState(computer, online)) card = new Card(computer, online);
             else card.update(computer);
             cards.add(card);
         }
+        showTotals(available + " / " + list.size());
         filter.showFor(list.size());
         applyFilter();
+    }
+
+    private void showTotals(String count) {
+        if (totals == null) return;
+        String label = L10n.tr("在线") + "  " + count;
+        if (!label.contentEquals(totals.getText())) totals.setText(label);
     }
 
     static boolean fresh(Computer computer, long readAt, long now) {

@@ -420,7 +420,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private void openWorkspaceAccount() {
-        accountPage.showFromHome(() -> showWorkspace(WorkspaceViews.DEVICES, false));
+        accountPage.openComputersFromHome(() -> showWorkspace(WorkspaceViews.DEVICES, false));
     }
 
     private void home(String message) {
@@ -881,10 +881,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             panel.addView(brand, ui.size(-1, -2));
             workspace.profileActions = column();
             views.divider(workspace.profileActions);
+            var computers = ui.action(L10n.tr("我的电脑"), accent(), () -> accountPage.openComputersFromHome(back));
             var edit = ui.action(L10n.tr("编辑资料"), accent(), () -> accountPage.openEditorFromHome(back, false));
             workspace.passwordEntry = ui.action(accountPage.passwordTitle(), accent(),
                     () -> accountPage.openEditorFromHome(back, true));
-            workspace.profileActions.addView(views.profileShortcuts(edit, workspace.passwordEntry));
+            workspace.profileActions.addView(views.profileShortcuts(computers, edit, workspace.passwordEntry));
             panel.addView(workspace.profileActions);
             stack.addView(panel, ui.size(-1, -2));
         } else stack.addView(brand, ui.size(-1, -2));

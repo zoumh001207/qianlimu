@@ -646,6 +646,20 @@ public class WorkspaceRenderingTest {
             password.setText("密码");
             actions.measure(tight, free);
             assertEquals(horizontal, actions.getOrientation());
+            actions.removeAllViews();
+            var computers = ui.action("电脑", MobileUi.accent(), () -> {});
+            var all = views.profileShortcuts(computers, edit, password);
+            all.measure(wide, free);
+            assertEquals(horizontal, all.getOrientation());
+            assertTrue(Math.abs(computers.getMeasuredWidth() - password.getMeasuredWidth()) <= 1);
+            computers.setText("Les ordinateurs de mon compte");
+            all.measure(tight, free);
+            assertEquals(vertical, all.getOrientation());
+            assertTrue(computers.getMeasuredHeight() >= ui.dp(48));
+            all.layout(0, 0, all.getMeasuredWidth(), all.getMeasuredHeight());
+            checkCompleteLabel(all, computers.getText().toString());
+            assertTrue(edit.getTop() >= computers.getBottom());
+            assertTrue(password.getTop() >= edit.getBottom());
         });
     }
 

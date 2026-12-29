@@ -87,6 +87,7 @@ final class AccountPage {
     private long resendAfter, codeUntil, directoryAt, directoryReadAt;
     private List<MobileAccountClient.Computer> computers;
     private AccountComputerList directory;
+    private boolean computersOnly;
     private boolean directoryRequest, emailRequest, resolving;
     private MobileAccountClient.Computer pendingComputer;
     private final Runnable sendTimer = this::updateSendButton;
@@ -126,8 +127,13 @@ final class AccountPage {
 
     void show() { showFromHome(back); }
 
-    void showFromHome(Runnable returnTo) {
+    void showFromHome(Runnable returnTo) { showFromHome(returnTo, false); }
+
+    void openComputersFromHome(Runnable returnTo) { showFromHome(returnTo, hasProfile()); }
+
+    private void showFromHome(Runnable returnTo, boolean showComputersOnly) {
         pageBack = returnTo;
+        computersOnly = showComputersOnly;
         screen = host.formPage("account", L10n.tr("账号中心"), this::leave);
         directoryAt = 0;
         clearDirectory();
@@ -145,8 +151,15 @@ final class AccountPage {
         loginModes = null;
         sendCode = loginAction = mailFeedback = forgot = register = null;
         agreed = null;
-        host.setFormTitle(L10n.tr(profile != null ? "个人中心" : "账号中心"));
         screen.removeAllViews();
+        // 快捷入口和个人中心共用列表、过期检查及连接流程，返回键仍回到原来的页签。
+        if (computersOnly && profile != null) {
+            host.setFormTitle(L10n.tr("我的电脑"));
+            renderNotice();
+            renderComputers();
+            return;
+        }
+        host.setFormTitle(L10n.tr(profile != null ? "个人中心" : "账号中心"));
         LinearLayout header = ui.column();
         screen.addView(header, ui.size(-1, -2));
         boolean compact = profile == null && token == null && challenge == null;
@@ -290,6 +303,10 @@ final class AccountPage {
         } else {
             renderMailForm();
         }
+        renderNotice();
+    }
+
+    private void renderNotice() {
         if (!note.isEmpty()) {
             ui.gap(screen, 12);
             TextView alert = ui.text(note, 14, false);
@@ -1675,7 +1692,7 @@ final class AccountPage {
     }
 
     private void renderComputers() {
-        if (directory == null) directory = new AccountComputerList(ui, this::refreshComputers, this::resolve);
+        if (directory == null) directory = new AccountComputerList(ui, computersOnly, this::refreshComputers, this::resolve);
         directory.update(computers, directoryReadAt, !note.isEmpty());
         screen.addView(directory.view, ui.size(-1, -2));
     }
@@ -1978,6 +1995,7 @@ final class AccountPage {
         token = null;
         if (profile != null) host.clearAccountTransfers();
         profile = null;
+        computersOnly = false;
         host.refreshAccountEntry();
         computers = null;
         clearDirectory();
@@ -2062,6 +2080,7 @@ final class AccountPage {
         resolving = false;
         pendingComputer = null;
         screen = null;
+        computersOnly = false;
         clearMail();
         // 转场动画还会短暂保留旧页面。离开时清除可见的密码和验证码。
         if (verificationCode != null) verificationCode.setText("");

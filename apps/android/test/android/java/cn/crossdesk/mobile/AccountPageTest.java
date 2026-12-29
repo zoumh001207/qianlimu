@@ -661,6 +661,20 @@ public class AccountPageTest {
         }
     }
 
+    private static org.json.JSONObject sampleDirectory(int count) throws org.json.JSONException {
+        String[] labels = {"书房主机", "书房备用", "工作室", "客厅小主机"};
+        String[] systems = {"windows", "windows", "macos", "linux"};
+        String[] states = {"online", "unverified", "online", "paused"};
+        long now = System.currentTimeMillis();
+        var data = new org.json.JSONArray();
+        for (int i = 0; i < count; ++i) {
+            data.put(new org.json.JSONObject().put("id", "12345678-1234-1234-1234-123456789ab" + i)
+                    .put("platform", systems[i]).put("label", labels[i]).put("state", states[i])
+                    .put("self", false).put("reportedAt", now - 1000L).put("validUntil", now + 60000L));
+        }
+        return new org.json.JSONObject().put("serverTime", now).put("computers", data);
+    }
+
     @Test public void passwordAndProfileFormsSubmitOnlyExplicitChanges() throws Exception {
         var changes = new AtomicInteger();
         var profile = new AtomicReference<>(testProfile().put("passwordSet", false)
@@ -699,8 +713,7 @@ public class AccountPageTest {
                     }
                     assertEquals(ISSUED, token);
                     if (url.endsWith("/me")) return profile.get();
-                    if (url.endsWith("/computers")) return new org.json.JSONObject()
-                            .put("serverTime", 10000L).put("computers", new org.json.JSONArray());
+                    if (url.endsWith("/computers")) return sampleDirectory(4);
                     if (url.endsWith("/profile")) {
                         assertEquals("一川", body.getString("expectedNickname"));
                         assertEquals("随身平板", body.getString("expectedDeviceLabel"));
@@ -738,6 +751,22 @@ public class AccountPageTest {
             });
             capture("profile-signed");
             scenario.onActivity(activity -> {
+                assertTrue(action(root(activity), "我的电脑").performClick());
+                assertEquals("account", field(activity, "page"));
+                assertNull(find(root(activity), L10n.tr("编辑资料")));
+                assertNull(find(root(activity), L10n.tr("退出登录")));
+            });
+            await(scenario, "快捷入口没有展示电脑", p -> field(p, "computers") != null && !(boolean) field(p, "busy"));
+            capture("profile-computers");
+            scenario.onActivity(activity -> {
+                assertNotNull(find(root(activity), L10n.tr("我的电脑")));
+                assertNotNull(find(root(activity), L10n.tr("在线") + "  2 / 4"));
+                assertNotNull(find(root(activity), "书房主机"));
+                assertNull(field(activity, "session"));
+                assertNull(field(page(activity), "editor"));
+                invoke(activity, "navigateBack");
+                assertNull(field(page(activity), "directory"));
+                assertTrue(command(root(activity), "个人页签").isSelected());
                 action(root(activity), "编辑资料").performClick();
                 assertNotNull(field(page(activity), "editor"));
                 invoke(activity, "navigateBack");
@@ -1352,17 +1381,7 @@ public class AccountPageTest {
                     assertTrue(url.endsWith("/computers"));
                     assertEquals(ISSUED, token);
                     int count = reads.incrementAndGet() == 1 ? 4 : 2;
-                    String[] labels = {"书房主机", "书房备用", "工作室", "客厅小主机"};
-                    String[] systems = {"windows", "windows", "macos", "linux"};
-                    String[] states = {"online", "unverified", "online", "paused"};
-                    long now = System.currentTimeMillis();
-                    var data = new org.json.JSONArray();
-                    for (int i = 0; i < count; ++i) {
-                        data.put(new org.json.JSONObject().put("id", "12345678-1234-1234-1234-123456789ab" + i)
-                                .put("platform", systems[i]).put("label", labels[i]).put("state", states[i])
-                                .put("self", false).put("reportedAt", now - 1000L).put("validUntil", now + 60000L));
-                    }
-                    return new org.json.JSONObject().put("serverTime", now).put("computers", data);
+                    return sampleDirectory(count);
                 }));
                 invoke(page, "refreshComputers");
             });
