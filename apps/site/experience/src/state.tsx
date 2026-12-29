@@ -9,6 +9,7 @@ import {
   type Store,
   type Preferences,
   type RemoteFile,
+  type SessionEvent,
   type Transfer,
   cleanID,
   formatID,
@@ -113,7 +114,7 @@ function useOrbitState() {
   const [expanded, setExpanded] = useState(false)
   const [returnPath, setReturnPath] = useState('')
   const [drafts, setDrafts] = useState(emptyDrafts)
-  const [active, setActive] = useState<{ host: string; mode: Mode; start: number; from: Client } | null>(null)
+  const [active, setActive] = useState<Omit<SessionEvent, 'seconds'> | null>(null)
   const toastRef = useRef<number>(0)
   const routeNotice = useRef<{ hash: string; text: string } | null>(null)
   // 浏览器本地只共享演示数据，路由、弹窗与光标留在各自窗口。
@@ -141,6 +142,9 @@ function useOrbitState() {
   const setPrefs = (values: Partial<Preferences>) => patch((s) => ({ ...s, prefs: { ...s.prefs, ...values } }))
   const setDevice = (id: string, values: Partial<Device>) =>
     patch((s) => ({ ...s, devices: s.devices.map((d) => (d.id === id ? { ...d, ...values } : d)) }))
+  function transferSession(host: string) {
+    return remote && current?.id === host && active?.host === host ? active.id : undefined
+  }
   function updateTransfer(id: string, action: 'pause' | 'resume' | 'cancel' | 'retry') {
     let notice = '任务状态已更新，请查看传输列表'
     patch((s) => {
@@ -162,6 +166,8 @@ function useOrbitState() {
       }
       if (t.state === 'done') notice = '文件已传输完成'
       if (next) {
+        // 从其他窗口或独立队列继续时，以最后一次启动的位置为准。
+        next.session = next.state === 'running' ? transferSession(t.host) : undefined
         if (action === 'retry') {
           transfers.splice(index, 1)
           transfers.unshift(next)
@@ -275,12 +281,18 @@ function useOrbitState() {
       active &&
       (!remote || current?.id !== active.host || route.platform !== active.from || route.mode !== active.mode)
     ) {
-      const event = {
-        ...active,
-        seconds: Math.max(1, Math.round((Date.now() - active.start) / 1000)),
-        id: makeId(),
-      }
-      patch((s) => ({ ...s, events: [event, ...s.events].slice(0, 50) }))
+      const now = Date.now()
+      const event = { ...active, seconds: Math.max(1, Math.round((now - active.start) / 1000)) }
+      patch((s) => ({
+        ...s,
+        events: [event, ...s.events].slice(0, 50),
+        // 离开前重新计算进度，已完成、其他设备和其他窗口独立启动的任务保持原状。
+        transfers: s.transfers.map((t): Transfer => {
+          if (t.host !== active.host || t.session !== active.id) return t
+          const task = advanceTransfer(t, now)
+          return { ...task, session: undefined, state: task.state === 'running' ? 'paused' : task.state }
+        }),
+      }))
       setActive(null)
     }
     if (
@@ -288,7 +300,13 @@ function useOrbitState() {
       current &&
       (!active || active.host !== current.id || active.from !== client || route.mode !== active.mode)
     ) {
-      setActive({ host: current.id, from: client, start: Date.now(), mode: route.mode || 'control' })
+      setActive({
+        id: makeId(),
+        host: current.id,
+        from: client,
+        start: Date.now(),
+        mode: route.mode || 'control',
+      })
     }
     if (!remote) setWide(false)
   }, [route, remote])
@@ -400,6 +418,7 @@ function useOrbitState() {
           host,
           direction,
           file,
+          session: transferSession(host),
           added: now,
           progress: 0,
           state: 'running',

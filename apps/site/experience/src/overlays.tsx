@@ -711,6 +711,7 @@ function ModalContent({ m }: { m: DialogState }) {
     toast,
     close,
     disconnect,
+    active,
   } = useOrbit()
   const mode = ('mode' in m && m.mode) || 'control'
   const from = ('from' in m && m.from) || client
@@ -765,15 +766,36 @@ function ModalContent({ m }: { m: DialogState }) {
       )
     case 'link':
       return <LinkInProgress device={m.device} mode={mode} from={from} />
-    case 'end':
+    case 'end': {
+      const pending = active
+        ? state.transfers.filter(
+            (t) => t.host === m.device.id && t.session === active.id && t.state === 'running',
+          )
+        : []
       return (
-        <Confirm
-          text={'将结束与“' + m.device.name + '”的会话。便签和模拟传输记录会保留。'}
-          no="继续使用"
-          yes="断开连接"
-          onYes={() => disconnect(m.select)}
-        />
+        <>
+          {pending.length > 0 && (
+            <div className="session-files-warning">
+              <span role="status">
+                本次会话还有 {pending.length} 个文件正在传输。断开后，演示任务会暂停，可在文件传输页继续。
+              </span>
+              <button
+                className="link"
+                onClick={() => setModal({ type: 'transfer', device: m.device, select: 'queue' })}
+              >
+                查看传输队列
+              </button>
+            </div>
+          )}
+          <Confirm
+            text={'将结束与“' + m.device.name + '”的会话。便签和模拟传输记录会保留。'}
+            no="继续使用"
+            yes="断开连接"
+            onYes={() => disconnect(m.select)}
+          />
+        </>
       )
+    }
     case 'chooseTransfer':
       return (
         <>

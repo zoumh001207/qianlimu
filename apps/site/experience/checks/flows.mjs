@@ -156,6 +156,9 @@ const suites = {
     await wait(400)
     test(perc === (await p.locator('[role=progressbar]').getAttribute('aria-valuenow')), '传输可暂停')
     await click('继续传输')
+    // 这里验证完成后再离开，未完成时断开与跨窗口继续由 transfers.mjs 单独控制时钟验证。
+    await p.locator('.queue-list .transfer-item.done').waitFor({ timeout: 9000 })
+    test(true, '会话队列可恢复已暂停的任务并传输至完成')
     await click('关闭对话框')
     await click('返回项目资料')
     await click('出发清单.txt')

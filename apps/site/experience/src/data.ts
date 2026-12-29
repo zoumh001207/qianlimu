@@ -32,6 +32,8 @@ export type Transfer = {
   file: RemoteFile
   added: number
   since?: number
+  // 仅标记本次演示中启动任务的会话，独立文件传输页创建的任务不受断开影响。
+  session?: string
   progress: number
   state: 'running' | 'paused' | 'done' | 'canceled'
 }
