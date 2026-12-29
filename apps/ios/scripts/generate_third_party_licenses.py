@@ -127,7 +127,7 @@ def generate(lock, cache):
             mini = next(c for c in lock["components"] if c["id"] == "minirtc")
             entry["buildSourceURL"] = (mini["source"]["url"] + "/tree/" +
                 mini["source"]["revision"] + "/" +
-                str(Path(recipe).relative_to("deps/submodules/minirtc").parent))
+                Path(recipe).relative_to("deps/submodules/minirtc").parent.as_posix())
         components.append(entry)
         print(f"Collected {component['name']} {component['version']}")
     return json_bytes({"schemaVersion": 1, "components": components})

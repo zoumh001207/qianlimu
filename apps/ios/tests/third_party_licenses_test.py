@@ -54,12 +54,12 @@ class NativeValidationTest(unittest.TestCase):
                     "id": "minirtc", "version": self.reviewed_revision,
                     "source": {"kind": "repository", "url": metadata.MINIRTC_URL,
                                "revision": self.reviewed_revision},
-                    "documents": [{"path": str(self.notice.relative_to(self.root))}],
+                    "documents": [{"path": self.notice.relative_to(self.root).as_posix()}],
                 },
                 {
                     "id": "opus", "package": "opus", "version": "1.0",
                     "source": {"kind": "archive", "url": "https://example.com/opus.tar.gz"},
-                    "recipe_path": str(self.recipe.relative_to(self.root)),
+                    "recipe_path": self.recipe.relative_to(self.root).as_posix(),
                 },
                 {"id": "asio", "package": "asio", "version": "1.0",
                  "source": {"kind": "archive", "url": "https://example.com/asio.tar.gz"}},
@@ -92,10 +92,28 @@ class NativeValidationTest(unittest.TestCase):
         self.assertEqual(self.lock, original_lock)
         self.assertEqual(self.bundle.read_bytes(), original_bundle)
 
+    def test_generated_recipe_links_use_url_separators(self):
+        # 用本地样本构造资源，确保生成的链接与运行时元数据在不同系统上一致。
+        generator = load_script("generate_third_party_licenses")
+        generator.REPO = self.root
+        mini, opus = copy.deepcopy(self.lock["components"][:2])
+        opus["source"] = {"kind": "repository", "url": "https://example.com/opus"}
+        opus["documents"] = mini["documents"]
+        for item in (mini, opus):
+            item["name"] = item["id"]
+            item["license"] = "MIT"
+        lock = {"components": [mini, opus]}
+        data = json.loads(generator.generate(lock, self.root / "cache"))
+        source = metadata.component_sources(lock, self.reviewed_revision)["opus"]
+        self.assertEqual(data["components"][1]["buildSourceURL"], source["buildSourceURL"])
+        self.assertTrue(source["buildSourceURL"].endswith("/thirdparty/opus"))
+
     def test_simulator_cache_keeps_archive_validation(self):
-        (self.root / "packages").rename(self.root / "packages-simulator")
-        self.archive = Path(str(self.archive).replace("/packages/", "/packages-simulator/"))
-        self.inputs.write_text(self.inputs.read_text().replace("/packages/", "/packages-simulator/"))
+        packages = self.root / "packages"
+        simulator = packages.rename(self.root / "packages-simulator")
+        original = self.archive
+        self.archive = simulator / original.relative_to(packages)
+        self.inputs.write_text(self.inputs.read_text().replace(str(original), str(self.archive)))
         self.verify()
         self.archive.write_bytes(b"changed simulator archive")
         with self.assertRaisesRegex(ValueError, "Native input checksum mismatch: .*libopus.a"):
