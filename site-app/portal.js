@@ -832,6 +832,7 @@ function showLogin() {
   $('quota-info').textContent = '';
   $('quota-meter').value = 0;
   $('sessions').replaceChildren();
+  resetSessionFilter(true);
   clearEvents();
   $('identities').replaceChildren();
   $('credential-settings').replaceChildren();
@@ -1560,13 +1561,15 @@ function renderSecurity(me) {
   }
   $('verification-status').hidden = !me.canVerifyEmail && !me.canVerifyWechat;
   $('sessions').replaceChildren();
-  $('revoke-others').hidden = me.sessions.length <= 1 && !me.approvals.length;
   const sorted = [...me.sessions].sort((a,b) => Number(b.current)-Number(a.current));
   for (const s of sorted) {
     const device = me.devices.find(d => d.id === s.deviceId);
     const title = device ? devices[device.platform] + ' · ' + device.label :
       '浏览器 · ' + (s.method === 'wechat' ? '微信登录' : s.method === 'password' ? '密码登录' : '邮箱登录');
     const row = record(device ? deviceGlyph(device.platform) : 'window',title);
+    row.dataset.kind = device ? 'client' : 'browser';
+    if (s.current) row.dataset.current = 'true';
+    if (s.pendingReceipt) row.dataset.pending = 'true';
     if (s.pendingReceipt) row.querySelector('.record-title').append(tag('span','待客户端确认','session-state waiting'));
     const times = tag('p',undefined,'session-times');
     const stamps = s.pendingReceipt ? [['领取时间',s.startedAt,'started'],['确认期限',s.expiresAt,'until']] :
@@ -1581,12 +1584,49 @@ function renderSecurity(me) {
     row.querySelector('.record-main>div').append(times);
     if (s.current) row.append(tag('span','当前会话','tag'));
     else {
-      const exit = button('退出','link',() => revoke(s.id,title,s.startedAt,device?.id));
+      const exit = button('退出','link',() => {
+        if (row.isConnected && !row.hidden) revoke(s.id,title,s.startedAt,device?.id);
+      });
       exit.setAttribute('aria-label','退出 ' + title + ' 的会话');
       row.append(exit);
     }
     $('sessions').append(row);
   }
+  filterSessions();
+}
+function filterSessions() {
+  // 只搜索界面中可读的标题。不持久化关键词，也不把会话编号放入 DOM。
+  const list = $('sessions');
+  const words = deviceWords($('session-search').value);
+  const kind = $('session-type').value;
+  const active = words.length > 0 || kind !== 'all';
+  const total = list.childElementCount;
+  let count = 0;
+  for (const row of list.children) {
+    const title = row.querySelector('.record-title').textContent.normalize('NFKC').toLowerCase();
+    const sameKind = kind === 'all' || kind === row.dataset.kind ||
+      (kind === 'other' && !row.dataset.current) || (kind === 'pending' && !!row.dataset.pending);
+    row.hidden = !sameKind || !words.every(word => title.includes(word));
+    if (!row.hidden) ++count;
+  }
+  list.hidden = !count;
+  $('session-toggle').hidden = total < 3 && $('session-tools').hidden;
+  $('clear-sessions').hidden = !active;
+  $('session-matches').textContent = !active ? '' : count ?
+    '显示 ' + count + ' / ' + total + ' 个会话' : '没有匹配的会话';
+  // 全部退出还包括不可见的会话和待领取授权，筛选期间只提供单条退出。
+  $('revoke-others').hidden = active || (total <= 1 && !state.me?.approvals.length);
+}
+function resetSessionFilter(collapse) {
+  $('session-search').value = '';
+  $('session-type').value = 'all';
+  $('session-tools').hidden = collapse;
+  $('session-toggle').setAttribute('aria-expanded', String(!collapse));
+  $('session-toggle').querySelector('span').textContent = collapse ? '查找' : '收起';
+  filterSessions();
+}
+function focusSessionToggle() {
+  ($('session-toggle').hidden ? $('session-title') : $('session-toggle')).focus();
 }
 function revokeSession(id,deviceId) {
   // 始终只提交用户确认过的会话编号，设备重新登录后不撤销新会话。
@@ -2577,9 +2617,35 @@ window.addEventListener('offline',() => {
 window.addEventListener('online',() => {
   if (!$('profile-warning').hidden) checkProfile();
 });
-$('revoke-others').onclick = () => revoke('others');
+$('session-toggle').onclick = () => {
+  const opening = $('session-tools').hidden;
+  resetSessionFilter(!opening);
+  if (opening) {
+    $('session-search').focus({preventScroll:true});
+    // 从窄屏下半部展开时，把搜索框和首条结果一起移到固定导航栏上方。
+    const panel = $('session-tools').getBoundingClientRect();
+    if (panel.top < 0 || panel.bottom + 200 > (window.visualViewport?.height || window.innerHeight))
+      $('session-title').scrollIntoView({block:'start'});
+  } else focusSessionToggle();
+};
+$('session-search').oninput = $('session-type').onchange = filterSessions;
+$('clear-sessions').onclick = () => {
+  resetSessionFilter(false);
+  $('session-search').focus();
+};
+$('session-search').onkeydown = event => {
+  if (event.key !== 'Escape' || event.isComposing) return;
+  event.preventDefault();
+  const collapse = !event.target.value && $('session-type').value === 'all';
+  resetSessionFilter(collapse);
+  if (collapse) focusSessionToggle();
+};
+$('revoke-others').onclick = () => {
+  if (!$('revoke-others').hidden) revoke('others');
+};
 $('manage-sessions').onclick = () => {
   if (!state.me || hideExpiredSession()) return;
+  resetSessionFilter(true);
   showSection('security');
   const title = $('session-title');
   title.focus({preventScroll:true});

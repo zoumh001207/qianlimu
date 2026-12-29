@@ -321,7 +321,35 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
           <p id="verify-window" role="status"></p>
           <button class="secondary small" id="verify-session" aria-describedby="verify-window">重新验证</button>
         </div>
-        <div class="heading subheading"><h2 id="session-title" tabindex="-1">登录会话</h2><button class="link" id="revoke-others">退出其他会话</button></div>
+        <div class="heading subheading session-heading">
+          <h2 id="session-title" tabindex="-1">登录会话</h2>
+          <div class="row">
+            <button type="button" class="link" id="session-toggle" aria-controls="session-tools" aria-expanded="false" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>查找</span>
+            </button>
+            <button class="link" id="revoke-others">退出其他会话</button>
+          </div>
+        </div>
+        <div id="session-tools" role="search" aria-label="筛选登录会话" hidden>
+          <div class="device-query">
+            <div class="field">
+              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="search" id="session-search" maxlength="80" autocomplete="off" spellcheck="false"
+                aria-label="搜索设备名、系统或登录方式" aria-controls="sessions" placeholder="搜索设备名、系统或登录方式">
+            </div>
+            <select id="session-type" aria-label="按会话类型筛选" aria-controls="sessions">
+              <option value="all">全部会话</option>
+              <option value="other">其他会话</option>
+              <option value="client">客户端</option>
+              <option value="browser">浏览器</option>
+              <option value="pending">待客户端确认</option>
+            </select>
+          </div>
+          <div class="query-result">
+            <span id="session-matches" role="status"></span>
+            <button type="button" class="link" id="clear-sessions" hidden>清除筛选</button>
+          </div>
+        </div>
         <div id="sessions" class="panel stack"></div>
         <div class="account-actions">
           <button class="link" id="account-export"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>下载账号资料</button>

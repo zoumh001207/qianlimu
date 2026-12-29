@@ -273,6 +273,15 @@ nav button[aria-current="page"] { background:#eaf2ff;color:var(--blue);font-weig
 #device-quota.full-slots #quota-meter::-moz-meter-bar { background:#cb742e; }
 #pending:not([hidden])+#device-tools,#pending:not([hidden])+#device-tools[hidden]+.device-grid { margin-top:16px; }
 #device-tools { margin-bottom:16px; }
+.session-heading { flex-wrap:wrap; }
+#session-title { scroll-margin-top:22px; }
+.session-heading .row { flex-wrap:wrap;gap:0 16px; }
+.session-heading button { min-height:44px; }
+#session-toggle { display:inline-flex;align-items:center;gap:5px; }
+#session-toggle .icon { width:16px;height:16px; }
+#session-tools { margin:10px 0 14px; }
+#session-matches:not(:empty) { padding:10px 0 4px; }
+#clear-sessions { min-height:44px;flex-shrink:0; }
 .device-query { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px; }
 .device-query .field { margin:0;background:white;min-width:0; }
 .device-query select { min-height:44px;min-width:0;max-width:100%;background:white;border:1px solid var(--line);border-radius:11px;padding:0 12px;color:var(--ink);font:inherit;cursor:pointer; }
