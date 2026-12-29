@@ -282,6 +282,34 @@ public class RtcProfileTest {
         return (ViewGroup) find(root, "UDP / TCP").getParent();
     }
 
+    private static int verifySettingChoices(View view, int minimum) {
+        if (!view.isShown()) return 0;
+        if (view instanceof SegmentedControl picker) {
+            int selected = 0;
+            for (int i = 0; i < picker.getChildCount(); ++i) {
+                TextView option = (TextView) picker.getChildAt(i);
+                String name = option.getText().toString();
+                assertTrue("选项超出容器 " + name, option.getLeft() >= 0 && option.getRight() <= picker.getWidth());
+                assertTrue("选项点击范围不足 " + name, option.getHeight() >= minimum && option.getWidth() >= minimum);
+                android.text.Layout layout = option.getLayout();
+                assertNotNull(name, layout);
+                assertTrue(name, layout.getHeight() <= option.getHeight());
+                for (int line = 0; line < layout.getLineCount(); line++) {
+                    assertEquals("文字被省略 " + name, 0, layout.getEllipsisCount(line));
+                    assertTrue("文字超出宽度 " + name, layout.getLineWidth(line) <= layout.getWidth() + 1);
+                }
+                if (option.isSelected()) selected++;
+            }
+            assertEquals("每个选择控件都应保留唯一选中项", 1, selected);
+            return 1;
+        }
+        int count = 0;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) count += verifySettingChoices(group.getChildAt(i), minimum);
+        }
+        return count;
+    }
+
     private static void verifyRelayLayout(MainActivity activity) {
         ViewGroup picker = relaySelector((View) field(activity, "root"));
         assertTrue(picker.isShown());
@@ -291,14 +319,38 @@ public class RtcProfileTest {
             assertNotNull(choice.getContentDescription());
             assertTrue(choice.getPaint().measureText(choice.getText().toString()) <= choice.getWidth());
         }
+        assertEquals(1, verifySettingChoices(picker, new MobileUi(activity).dp(48)));
+        saveChoiceCard(activity, (View) picker.getParent().getParent().getParent(), "relay");
+    }
+
+    @Test public void sessionOptionsFitAndRetainTheSelection() {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                click(TestViews.clickableRow(find(root, L10n.tr("会话设置"))));
+                assertEquals("session-settings", field(activity, "page"));
+                offline(activity);
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scenario.onActivity(activity -> {
+                View root = (View) field(activity, "root");
+                assertEquals("会话设置中应检查鼠标和画面的六组选项", 6,
+                        verifySettingChoices(root, new MobileUi(activity).dp(48)));
+                View rates = (View) find(root, "144 fps").getParent();
+                saveChoiceCard(activity, (View) rates.getParent(), "preferences");
+                offline(activity);
+            });
+        }
+    }
+
+    private static void saveChoiceCard(MainActivity activity, View card, String name) {
         if (!enabled("qlmRelayProof")) return;
-        // 只在独立模拟器上输出正在测试的中继卡片，不读取窗口、屏幕或其他设置。
+        // 只在独立模拟器上输出正在测试的卡片，不读取窗口、屏幕或其他设置。
         assertTrue(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"));
-        View card = (View) picker.getParent().getParent().getParent();
         assertTrue(card.getWidth() > 0 && card.getHeight() > 0);
         android.graphics.Bitmap image = android.graphics.Bitmap.createBitmap(
                 card.getWidth(), card.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
-        try (var output = activity.openFileOutput("qa-relay.png", Context.MODE_PRIVATE)) {
+        try (var output = activity.openFileOutput("qa-" + name + ".png", Context.MODE_PRIVATE)) {
             card.draw(new android.graphics.Canvas(image));
             assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output));
         } catch (java.io.IOException e) { throw new AssertionError(e); }

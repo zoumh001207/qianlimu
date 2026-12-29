@@ -1733,7 +1733,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         toggle.setText(label);
         toggle.setChecked(defaults.getBoolean(key, defaultValue));
         toggle.setOnCheckedChangeListener((button, checked) -> defaults.edit().putBoolean(key, checked).apply());
-        section.addView(toggle, ui.size(-1, 48));
+        toggle.setMinHeight(dp(48));
+        toggle.setSwitchPadding(dp(12));
+        section.addView(toggle, ui.size(-1, -2));
     }
 
     private void sessionSettings(LinearLayout content, SharedPreferences defaults) {
@@ -1770,9 +1772,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         qualities[recommended] = L10n.format("{0}（推荐）", qualities[recommended]);
         SegmentedControl qualityPicker = segments(qualities, videoDefaults.selection.quality, true,
                 index -> defaults.edit().putInt(RemoteVideoSettings.DEFAULT_QUALITY, index).apply());
-        TextView recommendedChoice = (TextView) qualityPicker.getChildAt(recommended);
-        recommendedChoice.setSingleLine(false);
-        recommendedChoice.setMaxLines(2);
         picture.addView(qualityPicker);
         ui.gap(picture, 12);
         picture.addView(text(L10n.tr("画面采集帧率"), 14, false));
@@ -1789,7 +1788,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         autoRotate.setChecked(RemoteOrientation.enabled(defaults, preferences));
         autoRotate.setOnCheckedChangeListener((button, checked) ->
                 defaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, checked).apply());
-        direction.addView(autoRotate, ui.size(-1, 48));
+        autoRotate.setMinHeight(dp(48));
+        autoRotate.setSwitchPadding(dp(12));
+        direction.addView(autoRotate, ui.size(-1, -2));
         ui.gap(content, 28);
     }
 
@@ -2109,7 +2110,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
     }
     private SegmentedControl segments(String[] titles,int selected,boolean enabled,java.util.function.IntConsumer changed){
-        return new SegmentedControl(ui,titles,selected,enabled,changed);
+        return SegmentedControl.settings(ui, titles, selected, enabled, changed);
     }
     private String serviceLabel() {
         if (host.isEmpty()) return L10n.tr("未启用设备码");

@@ -28,6 +28,8 @@ final class SegmentedControl extends LinearLayout {
     private int slideThreshold, selectionBeforeSlide;
     private float downX, downY;
     private boolean sliding;
+    private boolean adaptive;
+    private int[] labelWidths;
 
     SegmentedControl(MobileUi ui,String[] titles,int selection,boolean enabled,IntConsumer changed){
         super(ui.context);this.changed=changed;selected=Math.max(-1,Math.min(titles.length-1,selection));
@@ -41,13 +43,61 @@ final class SegmentedControl extends LinearLayout {
         }
     }
 
+    // 设置页和账号表单可纵向滚动。会话工具栏的高度固定，仍使用原有紧凑模式。
+    static SegmentedControl settings(MobileUi ui, String[] titles, int selection, boolean enabled,
+                                     IntConsumer changed) {
+        var control = new SegmentedControl(ui, titles, selection, enabled, changed);
+        control.adaptive = true;
+        control.labelWidths = new int[titles.length];
+        for (int i = 0; i < titles.length; i++) {
+            TextView choice = (TextView) control.getChildAt(i);
+            choice.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+            choice.setTextSize(13);
+            choice.setSingleLine(false);
+            choice.setEllipsize(null);
+            choice.setMinHeight(ui.dp(48));
+            choice.setMinWidth(ui.dp(48));
+            choice.setPadding(ui.dp(6), ui.dp(5), ui.dp(6), ui.dp(5));
+        }
+        return control;
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (adaptive) {
+            int available = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            int total = 0, largest = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                TextView choice = (TextView) getChildAt(i);
+                int label = (int) Math.ceil(android.text.Layout.getDesiredWidth(choice.getText(), choice.getPaint()));
+                int width = Math.max(choice.getMinWidth(),
+                        label + choice.getCompoundPaddingLeft() + choice.getCompoundPaddingRight() + 1);
+                labelWidths[i] = width;
+                total += width;
+                largest = Math.max(largest, width);
+            }
+            // 等分能放下时保持对齐，长短悬殊时先满足每项的最小宽度，再均分余量。
+            boolean bounded = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED;
+            boolean stack = bounded && total > available;
+            boolean equal = bounded && largest * getChildCount() <= available;
+            setOrientation(stack ? VERTICAL : HORIZONTAL);
+            for (int i = 0; i < getChildCount(); i++) {
+                LayoutParams item = (LayoutParams) getChildAt(i).getLayoutParams();
+                item.height = LayoutParams.WRAP_CONTENT;
+                item.width = stack ? LayoutParams.MATCH_PARENT : equal ? 0 : labelWidths[i];
+                item.weight = stack ? 0 : 1;
+            }
+        }
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
     private RectF selectedBounds(){if(selected<0)return new RectF();View choice=getChildAt(selected);return new RectF(choice.getLeft(),choice.getTop(),choice.getRight(),choice.getBottom());}
     void enableSliding() {
         slideThreshold = ViewConfiguration.get(getContext()).getScaledTouchSlop();
     }
 
     @Override public boolean onInterceptTouchEvent(MotionEvent event) {
-        if (slideThreshold > 0) {
+        // 纵排时将拖动留给外层滚动容器，以免误切到另一项。
+        if (slideThreshold > 0 && getOrientation() == HORIZONTAL) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     downX = event.getX();

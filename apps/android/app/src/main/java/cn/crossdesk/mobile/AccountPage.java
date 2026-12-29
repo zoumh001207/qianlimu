@@ -1468,7 +1468,7 @@ final class AccountPage {
             screen.addView(cooldown, ui.size(-1, -2));
             if (current != null) {
                 var currentBox = (View) current.getParent();
-                method = new SegmentedControl(ui, new String[]{L10n.tr("当前密码"), L10n.tr("验证码验证")},
+                method = SegmentedControl.settings(ui, new String[]{L10n.tr("当前密码"), L10n.tr("验证码验证")},
                         0, true, choice -> {
                             if (submitting) return;
                             host.hideKeyboard();
