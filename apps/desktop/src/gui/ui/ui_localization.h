@@ -429,10 +429,10 @@ inline int ApplyMainWindowStrings(
   strings.set_group_network(Text(localization::Literal("连接与网络", language)));
   strings.set_group_general(Text(localization::Literal("通用", language)));
   strings.set_group_interface(Text(localization::Literal("界面", language)));
-  strings.set_group_display_sound_desc(Text(localization::Literal("远程画面和声音怎么传过来", language)));
-  strings.set_group_access_desc(Text(localization::Literal("谁能连这台电脑、连上后能做什么", language)));
-  strings.set_group_network_desc(Text(localization::Literal("这台电脑怎么连出去、怎么接受连接", language)));
-  strings.set_group_general_desc(Text(localization::Literal("语言、开机启动等日常选项", language)));
+  strings.set_group_display_sound_desc(Text(localization::Literal("默认画质、远程声音和视频编码", language)));
+  strings.set_group_access_desc(Text(localization::Literal("剪贴板、隐私保护和可信设备", language)));
+  strings.set_group_network_desc(Text(localization::Literal("设备码、网络代理和中继连接", language)));
+  strings.set_group_general_desc(Text(localization::Literal("语言、启动方式和文件保存位置", language)));
   strings.set_remote_code_hint(Text(localization::Literal("设备码在对方千里目首页的蓝色卡片上", language)));
   strings.set_remote_address_hint(Text(localization::Literal("地址在对方千里目首页的蓝色卡片上", language)));
   strings.set_hint_language(Text(localization::Literal("界面显示的语言。", language)));
