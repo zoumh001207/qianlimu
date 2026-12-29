@@ -3,6 +3,7 @@
 #endif
 #include <cassert>
 
+#include "gui/features/file_transfer/transfer_activity.h"
 #include "gui/features/file_transfer/transfer_notification_state.h"
 #include "gui/features/file_transfer/transfer_progress.h"
 
@@ -11,6 +12,29 @@ using crossdesk::file_transfer::DisplayProgress;
 using crossdesk::file_transfer::DisplayProgressPercent;
 
 int main() {
+  using crossdesk::file_transfer::PendingTransfers;
+  using crossdesk::file_transfer::TransferStatus;
+  // 只有仍在收发、排队或等待取消的任务，才影响这一条会话。
+  for (auto status : {TransferStatus::Queued, TransferStatus::Sending, TransferStatus::Receiving,
+                      TransferStatus::Cancelling}) {
+    PendingTransfers pending;
+    pending.Observe("office", status);
+    pending.Observe("office", status);
+    assert(pending.Affects("office", "device-a"));
+    assert(!pending.Affects("home", "device-a"));
+    assert(!pending.Affects("home", "office"));
+  }
+  PendingTransfers pending;
+  for (auto status : {TransferStatus::Completed, TransferStatus::Failed, TransferStatus::Cancelled})
+    pending.Observe("office", status);
+  pending.Observe("", TransferStatus::Sending);
+  pending.QueueBatch("");
+  assert(!pending.Affects("office", "device-a") && !pending.Affects("", ""));
+  // 批量发送有时先取得设备记录，后建立实际会话。
+  pending.QueueBatch("device-a");
+  assert(pending.Affects("office", "device-a") && pending.Affects("device-a", "other"));
+  assert(!pending.Affects("home", "device-b"));
+
   // 打开通知时，多个同设备任务可直达目录，多个设备只能打开总览。
   crossdesk::transfer_notification::Destinations targets;
   assert(targets.SinglePeer().empty() && !targets.Multiple());

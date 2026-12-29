@@ -736,6 +736,7 @@ inline int ApplyStreamWindowStrings(
   strings.set_lock_unconfirmed(Text(localization::stream_lock_unconfirmed[language]));
   strings.set_disconnect_description(
       Text(localization::stream_disconnect_description[language]));
+  strings.set_transfer_warning(Text(localization::Literal("断开将中止正在传输的文件。", language)));
   strings.set_cancel(Text(localization::cancel[language]));
   strings.set_file_transfer(
       Text(localization::file_transfer_progress[language]));

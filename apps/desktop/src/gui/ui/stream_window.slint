@@ -85,6 +85,7 @@ export global StreamStrings {
     in-out property <string> lock-unconfirmed: "Screen lock unconfirmed. You are still connected.";
     in-out property <string> confirm-disconnect: "Disconnect this session?";
     in-out property <string> disconnect-description: "The current remote session will end.";
+    in-out property <string> transfer-warning: "Disconnecting will stop active file transfers.";
     in-out property <string> cancel: "Cancel";
     in-out property <string> file-transfer: "File Transfer Progress";
     in-out property <string> expand-control: "Expand Control Bar";
@@ -1190,6 +1191,7 @@ export component StreamWindow inherits Window {
     in property <bool> manual-disconnect-lock;
     in property <bool> other-controllers-connected;
     in property <bool> disconnect-lock-pending;
+    in property <bool> transfer-in-progress;
     in-out property <bool> disconnect-lock-failed;
     public function open-disconnect-menu() {
         root.close-control-menus();
@@ -2615,9 +2617,18 @@ export component StreamWindow inherits Window {
                         color: root.disconnect-lock-failed ? #b42318 : #667085;
                         font-size: 13px; wrap: word-wrap;
                     }
+                    // 锁屏策略和传输提示同时保留，任务结束时自动收起提示。
+                    transfer-warning := Text {
+                        x: disconnect-title.x; y: disconnect-message.y + disconnect-message.height;
+                        width: disconnect-title.width;
+                        height: root.transfer-in-progress ? self.preferred-height + 8px : 0px;
+                        visible: root.transfer-in-progress;
+                        text: StreamStrings.transfer-warning; color: #9a5b00;
+                        font-size: 13px; font-weight: 600; wrap: word-wrap; vertical-alignment: bottom;
+                    }
                     disconnect-actions := HorizontalLayout {
                         x: disconnect-title.x; width: disconnect-title.width;
-                        y: disconnect-message.y + disconnect-message.height + 12px;
+                        y: transfer-warning.y + transfer-warning.height + 12px;
                         height: 32px; spacing: 8px;
                         cancel-disconnect := WorkbenchButton {
                             width: max(root.manual-disconnect-lock ? 64px : 130px, self.content-width);

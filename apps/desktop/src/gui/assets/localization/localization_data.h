@@ -1097,6 +1097,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"搜索结果", {"搜索结果", "Search results", "Результаты поиска", "搜尋結果", "検索結果", "검색 결과", "Suchergebnisse", "Résultats", "Resultados", "Resultados", "Arama sonuçları", "תוצאות חיפוש"}},
   {"没有匹配的设置", {"没有匹配的设置", "No matching settings", "Настройки не найдены", "找不到相符的設定", "一致する設定はありません", "일치하는 설정이 없습니다", "Keine passenden Einstellungen", "Aucun réglage correspondant", "No hay ajustes coincidentes", "Nenhuma configuração encontrada", "Eşleşen bir ayar yok", "לא נמצאו הגדרות תואמות"}},
   {"清空搜索", {"清空搜索", "Clear search", "Очистить поиск", "清除搜尋", "検索をクリア", "검색 지우기", "Suche löschen", "Effacer la recherche", "Borrar búsqueda", "Limpar busca", "Aramayı temizle", "ניקוי החיפוש"}},
+  {"断开将中止正在传输的文件。", {"断开将中止正在传输的文件。", "Disconnecting will stop active file transfers.", "При отключении текущие передачи файлов прервутся.", "中斷連線將停止進行中的檔案傳輸。", "切断すると、転送中のファイルは中断されます。", "연결을 끊으면 진행 중인 파일 전송이 중단됩니다.", "Beim Trennen werden laufende Dateiübertragungen abgebrochen.", "La déconnexion interrompra les transferts en cours.", "Al desconectar se interrumpirán las transferencias en curso.", "As transferências em andamento serão interrompidas ao desconectar.", "Bağlantı kesildiğinde devam eden dosya aktarımları durur.", "הניתוק יפסיק העברות קבצים פעילות."}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };

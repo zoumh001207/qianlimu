@@ -27,6 +27,7 @@
 #include <stream_names.h>
 #include "display_info.h"
 #include "keyboard_layout_mode.h"
+#include "features/file_transfer/transfer_activity.h"
 #include "features/gallery/preview_resolution.h"
 #include "features/input/macos_modifier_swap.h"
 #include "features/input/scroll_accumulator.h"
@@ -77,7 +78,7 @@ struct FileTransferState {
   std::queue<QueuedFile> file_send_queue_;
   std::mutex file_queue_mutex_;
 
-  enum class FileTransferStatus { Queued, Sending, Completed, Failed, Receiving, Cancelling, Cancelled };
+  using FileTransferStatus = file_transfer::TransferStatus;
 
   struct BatchProgress {
     size_t files = 0, completed = 0, failed = 0, cancelled = 0;

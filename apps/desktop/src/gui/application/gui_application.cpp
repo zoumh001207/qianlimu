@@ -50,6 +50,7 @@
 #include "noto_sc_regular.h"
 #include "features/about/about_catalog.h"
 #include "features/feedback/diagnostic_export.h"
+#include "features/file_transfer/transfer_activity.h"
 #include "features/file_transfer/transfer_notification_layout.h"
 #include "features/file_transfer/transfer_notification_state.h"
 #include "features/file_transfer/transfer_progress.h"
@@ -1613,6 +1614,17 @@ struct GuiApplication::SlintUi {
   };
   // Transient concurrency control only; completed operations are discarded.
   std::vector<BatchOperation> batch_operations;
+
+  // 与断开会话时取消批量操作的条件保持一致。隐藏传输通知不影响风险提示。
+  file_transfer::PendingTransfers PendingFileTransfers(
+      const std::vector<RemoteSession::FileTransferInfo>& tasks) const {
+    file_transfer::PendingTransfers pending;
+    for (const auto& task : tasks) pending.Observe(task.remote_id, task.status);
+    for (const auto& batch : batch_operations)
+      if (batch.file_id && batch.state != BatchOperation::State::Finished) pending.QueueBatch(batch.id);
+    return pending;
+  }
+
   std::string saved_window_signature;
   std::chrono::steady_clock::time_point window_saved{};
   std::shared_ptr<slint::VectorModel<ui::GalleryTile>> gallery_model =
@@ -3495,7 +3507,11 @@ void GuiApplication::BindStreamCallbacks(StreamView& view) {
       if (microphone_target_ == props) StopMicrophone();
       props->stream_window_open_ = false;
     } else if (FindRemoteSession(props->remote_id_) == props) {
-      if (view.window->get_manual_disconnect_lock() || view.window->get_automatic_disconnect_lock()) {
+      // 关闭窗口可能比下一次通知刷新更早，按本次真实会话重查一次。
+      const auto pending = ui_->PendingFileTransfers(transfers_.TransferTasks(props->remote_id_));
+      const bool busy = pending.Affects(props->remote_id_, props->DeviceRecordId());
+      view.window->set_transfer_in_progress(busy);
+      if (busy || view.window->get_manual_disconnect_lock() || view.window->get_automatic_disconnect_lock()) {
         view.window->invoke_open_disconnect_menu();
         return;
       }
@@ -7326,6 +7342,12 @@ void GuiApplication::SyncFileTransferNotifications() {
   ui_->next_transfer_sync = now + std::chrono::milliseconds(150);
   // 任务列表与通知共用一次快照，只显示属于本机的顶级任务，不保存额外的文件路径。
   auto tasks = transfers_.TransferTasks();
+  const auto pending = ui_->PendingFileTransfers(tasks);
+  for (auto& [_, view] : ui_->streams) {
+    const auto& session = view.session;
+    if (session)
+      view.window->set_transfer_in_progress(pending.Affects(session->remote_id_, session->DeviceRecordId()));
+  }
   std::set<uint32_t> live;
   for (auto& info : tasks) {
     if (info.parent_id || !info.notify_locally) continue;

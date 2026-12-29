@@ -147,6 +147,46 @@ bool SaveWorkspace(const RenderTestWindow& screen, const std::string& name) {
   return Check(out.good(), "无法保存工作台截图");
 }
 
+// 用空白远端帧检查风险提示的出现和消失，不需要连接真实电脑。
+bool VerifyTransferConfirmation(RenderTestPlatform& platform) {
+  auto stream = crossdesk::ui::StreamWindow::create();
+  crossdesk::ui_localization::ApplyStreamWindowStrings(stream, 0);
+  auto& screen = *platform.adapter;
+  stream->window().set_size(slint::LogicalSize({864, 544}));
+  stream->set_session_connected(true);
+  stream->set_has_frame(true);
+  stream->set_manual_disconnect_lock(true);
+  stream->set_other_controllers_connected(true);
+  int disconnected = 0;
+  stream->on_disconnect([&] { ++disconnected; });
+  stream->on_lock_and_disconnect([&] { ++disconnected; });
+  stream->show();
+  screen.Settle();
+  stream->invoke_open_disconnect_menu();
+  screen.Settle();
+  const auto warning_pixels = [&] {
+    return std::count_if(screen.pixels.begin(), screen.pixels.end(), [](slint::Rgb8Pixel pixel) {
+      return pixel.r == 0x9a && pixel.g == 0x5b && pixel.b == 0;
+    });
+  };
+  const auto idle = warning_pixels();
+  stream->set_transfer_in_progress(true);
+  screen.Settle();
+  if (!SaveWorkspace(screen, "session-disconnect-transfer") ||
+      !Check(stream->get_local_input_active() && warning_pixels() > idle,
+             "传输警告与其他控制端提示必须同时可见")) return false;
+  stream->set_transfer_in_progress(false);
+  screen.Settle();
+  if (!SaveWorkspace(screen, "session-disconnect-ready") ||
+      !Check(stream->get_local_input_active() && warning_pixels() == idle,
+             "传输结束只清除风险提示，不替用户断开连接")) return false;
+  screen.Key(slint::platform::key_codes::Escape);
+  if (!Check(!stream->get_local_input_active() && disconnected == 0, "取消断开后会话仍保持连接"))
+    return false;
+  stream->hide();
+  return true;
+}
+
 bool VerifySessionTools(RenderTestPlatform& platform) {
   auto stream = crossdesk::ui::StreamWindow::create();
   crossdesk::ui_localization::ApplyStreamWindowStrings(stream, 0);
@@ -2040,6 +2080,7 @@ int main() {
   if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;
   if (!VerifyLocalDevices(*backend)) return 10;
+  if (!VerifyTransferConfirmation(*backend)) return 13;
   if (!VerifySessionTools(*backend)) return 9;
   if (!VerifyWorkspace(*backend)) return 8;
   if (!VerifyHomeInputFocus(*backend)) return 7;
