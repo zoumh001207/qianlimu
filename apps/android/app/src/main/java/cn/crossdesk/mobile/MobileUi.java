@@ -198,10 +198,21 @@ final class MobileUi {
         detail.setGravity(Gravity.START);
         LinearLayout labels = actionRow(title, detail, () -> title.getPaddingStart() + title.getPaddingEnd()
                 + (int) Math.ceil(android.text.Layout.getDesiredWidth(title.getText(), title.getPaint())), true);
+        remeasureOnChange(title);
+        remeasureOnChange(detail);
         labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         line.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         line.addView(arrow, size(arrowSize, arrowSize));
         return new ValueRow(line, detail, arrow);
+    }
+
+    // 标题与值换行后都占满整行。若行高不变，TextView 会跳过重新测量，缩短文字也无法恢复并排。
+    static void remeasureOnChange(TextView text) {
+        text.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            public void afterTextChanged(android.text.Editable value) { text.requestLayout(); }
+        });
     }
 
     void compactHint(EditText editor, String shortHint) {

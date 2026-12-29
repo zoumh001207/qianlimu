@@ -94,7 +94,7 @@ final class WorkspaceViews {
         String[] compact = {L10n.tr("首页"), L10n.tr("文件"), L10n.tr("历史简称"), L10n.tr("我")};
         String[] icons = {"display", "transfer", "history", "user"};
         ui.divider(root);
-        var bar = new WorkspaceTabStrip(ui, labels, compact, true);
+        var bar = new WorkspaceTabStrip(context);
         bar.setBackgroundColor(SURFACE);
         bar.setPadding(dp(7), 0, dp(7), 0);
         for (int i = 0; i < labels.length; i++) {
@@ -119,7 +119,7 @@ final class WorkspaceViews {
             button.addView(caption, ui.size(-1, -2));
             button.setSelected(i == selected);
             command(button, labels[i], () -> navigate.accept(index));
-            bar.addTab(button, caption);
+            bar.addNavigation(button, caption, compact[i]);
         }
         root.addView(bar, ui.size(-1, -2));
         return badge;
@@ -323,7 +323,8 @@ final class WorkspaceViews {
         detail.setGravity(Gravity.CENTER);
         detail.setLineSpacing(dp(4), 1);
         detail.setTextColor(SECONDARY);
-        detail.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
+        if (android.os.Build.VERSION.SDK_INT >= 29)
+            detail.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
         detail.setMaxWidth(dp(320));
         panel.addView(detail, ui.size(-2, -2));
         parent.addView(panel, ui.size(-1, -2));
@@ -346,7 +347,9 @@ final class WorkspaceViews {
         LinearLayout.LayoutParams size = ui.size(6, 6);
         size.setMarginEnd(dp(6));
         row.addView(dot, size);
-        row.addView(label(status, 12, color, true));
+        TextView state = ui.text(status, 12, true);
+        state.setTextColor(color);
+        row.addView(state);
         return row;
     }
 
@@ -386,14 +389,19 @@ final class WorkspaceViews {
         return text;
     }
 
-    // 根据文字实测宽度放置状态与设备信息，大字体时换行，设备码始终按原顺序展示。
-    private LinearLayout deviceDetails(String status, boolean online, String value, boolean identity) {
-        LinearLayout badge = presence(status, online, false);
-        if (value.isEmpty()) return badge;
-        TextView detail = twoLineLabel(value, 12, SECONDARY, false);
-        if (identity) {
-            detail.setMaxLines(Integer.MAX_VALUE);
-            detail.setTextDirection(View.TEXT_DIRECTION_LTR);
+    private TextView deviceCode(String code) {
+        TextView detail = ui.text(code, 12, false);
+        detail.setTextColor(SECONDARY);
+        detail.setTextDirection(View.TEXT_DIRECTION_LTR);
+        return detail;
+    }
+
+    // 设备状态、收发方向和设备码采用同一布局。空间不够时整段移到下一行。
+    private LinearLayout pairedDetails(View badge, TextView detail) {
+        if (detail.getText().length() == 0) {
+            LinearLayout row = ui.row();
+            row.addView(badge);
+            return row;
         }
         View separator = new View(context);
         separator.setBackgroundColor(LINE);
@@ -418,6 +426,28 @@ final class WorkspaceViews {
         return line;
     }
 
+    // 横排按钮可能将九位设备码挤成两行。优先利用信息行本身的高度，两个操作都保留 48dp 热区。
+    private LinearLayout directoryCaption(TextView code, LinearLayout buttons) {
+        return new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int required = getPaddingStart() + getPaddingEnd() + textWidth(code);
+                for (int i = 0; i < getChildCount(); i++) {
+                    View child = getChildAt(i);
+                    if (child == buttons) {
+                        for (int n = 0; n < buttons.getChildCount(); n++)
+                            required += buttons.getChildAt(n).getLayoutParams().width;
+                    } else {
+                        int fixed = child.getLayoutParams().width;
+                        required += fixed > 0 ? fixed : child.getPaddingStart() + child.getPaddingEnd();
+                    }
+                }
+                buttons.setOrientation(MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
+                        && required > MeasureSpec.getSize(widthSpec) ? VERTICAL : HORIZONTAL);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+    }
+
     enum DeviceLayout { ROW, RECENT, COVER }
 
     // 目录行可直接收藏，首页仅标出已收藏设备，避免为每行再占一列按钮。
@@ -437,7 +467,10 @@ final class WorkspaceViews {
             cover.addView(presence(status, online, true), chip);
             item.addView(cover, ui.size(-1, 126));
         }
-        LinearLayout caption = ui.row();
+        TextView code = star == null ? null : deviceCode(subtitle);
+        LinearLayout actions = star == null ? null : ui.row();
+        LinearLayout caption = star == null ? ui.row() : directoryCaption(code, actions);
+        caption.setGravity(Gravity.CENTER_VERTICAL);
         caption.setMinimumHeight(dp(showCover ? 59 : featured ? 84 : 70));
         caption.setPaddingRelative(dp(featured ? 17 : 15), dp(4), dp(9), dp(4));
         if (showCover) {
@@ -458,7 +491,7 @@ final class WorkspaceViews {
         // 首张设备只补充系统和分组，避免把连接地址作为第二行展示。
         if (star != null) {
             ui.gap(text, 4);
-            text.addView(deviceDetails(status, online, subtitle, true), ui.size(-1, -2));
+            text.addView(pairedDetails(presence(status, online, false), code), ui.size(-1, -2));
             if (!groups.isEmpty()) {
                 ui.gap(text, 3);
                 text.addView(twoLineLabel(groups, 12, SECONDARY, false), ui.size(-1, -2));
@@ -467,7 +500,8 @@ final class WorkspaceViews {
             text.addView(twoLineLabel(subtitle, 12, SECONDARY, false), ui.size(-1, -2));
         } else if (!showCover) {
             ui.gap(text, featured ? 6 : 4);
-            text.addView(deviceDetails(status, online, subtitle.equals(title) ? "" : subtitle, false), ui.size(-1, -2));
+            TextView system = twoLineLabel(subtitle.equals(title) ? "" : subtitle, 12, SECONDARY, false);
+            text.addView(pairedDetails(presence(status, online, false), system), ui.size(-1, -2));
         }
         caption.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         if (star == null && favorite) {
@@ -488,9 +522,11 @@ final class WorkspaceViews {
                     favorite ? AMBER : SECONDARY, 20, star);
             button.setTooltipText(action);
             button.setSelected(favorite);
-            caption.addView(button, ui.size(48, 48));
+            actions.addView(button, ui.size(48, 48));
+            caption.addView(actions, ui.size(-2, -2));
         }
-        caption.addView(tool("more", L10n.tr("更多操作"), SECONDARY, 20, menu), ui.size(48, 48));
+        LinearLayout tools = actions == null ? caption : actions;
+        tools.addView(tool("more", L10n.tr("更多操作"), SECONDARY, 20, menu), ui.size(48, 48));
         item.addView(caption, ui.size(-1, -2));
         item.setForeground(ripple(Color.TRANSPARENT, featured ? 18 : 0));
         command(item, description, open);
@@ -548,10 +584,7 @@ final class WorkspaceViews {
 
     /** 筛选项始终可见。右侧操作较长时单独换行，避免重建列表后把选中项挤到屏幕外。 */
     LinearLayout filterBar(LinearLayout parent, String[] labels, int selected, IntConsumer choose) {
-        String[] compact = labels.clone();
-        for (int i = 0; i < labels.length; i++)
-            if (labels[i].equals(L10n.tr("已完成"))) compact[i] = L10n.tr("完成");
-        var tabs = new WorkspaceTabStrip(ui, labels, compact, false);
+        var tabs = new WorkspaceTabStrip(context);
         ui.card(tabs, 12);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
         for (int i = 0; i < labels.length; i++) {
@@ -567,7 +600,7 @@ final class WorkspaceViews {
             tab.setBackground(new android.graphics.drawable.InsetDrawable(
                     ripple(active ? SOFT_BLUE : Color.TRANSPARENT, 9), dp(3)));
             command(tab, labels[i], () -> choose.accept(index));
-            tabs.addTab(tab, tab);
+            tabs.addFilter(tab, labels[i].equals(L10n.tr("已完成")) ? L10n.tr("完成") : labels[i]);
         }
         LinearLayout bar = new LinearLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -665,7 +698,9 @@ final class WorkspaceViews {
         title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         copy.addView(title);
         ui.gap(copy, 3);
-        copy.addView(label(entry.direction() + " · " + DeviceCode.format(entry.peer), 12, SECONDARY, false));
+        TextView action = ui.text(entry.direction(), 12, false);
+        action.setTextColor(SECONDARY);
+        copy.addView(pairedDetails(action, deviceCode(DeviceCode.format(entry.peer))), ui.size(-1, -2));
         ui.gap(copy, 5);
         TextView state = ui.text(entry.status(), 12, false);
         state.setTextColor(switch (entry.state) {
@@ -791,6 +826,7 @@ final class WorkspaceViews {
         picker.setMinimumWidth(dp(64));
         TextView current = label(choices[selected], 13, accent(), true);
         current.setSingleLine(false);
+        MobileUi.remeasureOnChange(current);
         current.setGravity(Gravity.CENTER);
         picker.addView(current, new LinearLayout.LayoutParams(0, -2, 1));
         picker.addView(ui.icon("qualityMenu", accent()), ui.size(17, 17));

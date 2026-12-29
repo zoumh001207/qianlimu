@@ -615,6 +615,8 @@ public class WorkspaceRenderingTest {
                 int target = new MobileUi(activity).dp(48);
                 assertTrue("收藏按钮的触控区域不能小于 48dp", star.getWidth() >= target && star.getHeight() >= target);
                 checkCompleteLabel(root(activity), "318 472 905");
+                checkCompleteLabel(root(activity), "704 186 329");
+                checkCompleteLabel(root(activity), L10n.tr("离线"));
                 checkCompleteLabel(root(activity), "摄影小组");
                 View cancel = find(root(activity), L10n.tr("取消"), true);
                 assertNotNull(cancel);
@@ -713,6 +715,8 @@ public class WorkspaceRenderingTest {
             capture("transfer-completed");
             scene.onActivity(activity -> {
                 checkTabs(activity, 2, "全部", "传输中", "已完成");
+                checkCompleteLabel(root(activity), "526 918 370");
+                checkCompleteLabel(root(activity), L10n.tr("发送 ").trim());
                 click(root(activity), "全部");
                 activity.clearAccountTransfers();
                 assertNull(find(root(activity), "会议纪要.pdf", false));
@@ -789,6 +793,7 @@ public class WorkspaceRenderingTest {
             scene.onActivity(activity -> {
                 View profile = root(activity);
                 checkNavigation(activity, WorkspaceViews.PROFILE);
+                checkCompleteLabel(profile, L10n.tr("登录后查看我的电脑"));
                 var quality = find(profile, L10n.tr("默认画质"), true);
                 int chosen = prefs.getInt(RemoteVideoSettings.DEFAULT_QUALITY, -1);
                 String[] qualities = {"流畅", "高清", "超清"};

@@ -2237,7 +2237,9 @@ public class AccountPageTest {
                     holder.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
                     holder.layout(0, 0, width, holder.getMeasuredHeight());
-                    assertEquals(LinearLayout.HORIZONTAL, labels.getOrientation());
+                    assertEquals("标签变短应恢复并排，方向 " + direction + "，可用宽 " + labels.getWidth()
+                            + "，标题宽 " + label.getWidth() + "，摘要宽 " + summary.getWidth(),
+                            LinearLayout.HORIZONTAL, labels.getOrientation());
                     assertTrue(label.getRight() <= summary.getLeft() || summary.getRight() <= label.getLeft());
                 }
             });

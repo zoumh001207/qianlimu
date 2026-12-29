@@ -808,15 +808,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         workspace.profileAvatar = AccountAvatar.view(ui, accountPage.profileAvatar());
         brand.addView(workspace.profileAvatar, ui.size(56, 56));
         LinearLayout names = column();
-        names.setPadding(dp(14), 0, dp(6), 0);
+        names.setPaddingRelative(dp(14), 0, dp(6), 0);
         workspace.profileName = views.label(accountPage.profileTitle(), 19, INK, true);
         workspace.profileName.setSingleLine(false);
         workspace.profileName.setMaxLines(2);
         names.addView(workspace.profileName);
         ui.gap(names, 4);
-        workspace.profileDetail = views.label("", 13, SECONDARY, false);
-        workspace.profileDetail.setSingleLine(false);
-        workspace.profileDetail.setMaxLines(2);
+        workspace.profileDetail = ui.text("", 13, false);
+        workspace.profileDetail.setTextColor(SECONDARY);
         names.addView(workspace.profileDetail);
         refreshAccountEntry();
         brand.addView(names, new LinearLayout.LayoutParams(0, -2, 1));

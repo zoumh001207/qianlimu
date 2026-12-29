@@ -72,7 +72,7 @@ final class GamePadView extends FrameLayout {
         profiles.setMaxWidth(dp(150));
         add = tool("+", () -> keyDialog("add", 0).show());
         add.setContentDescription(L10n.tr("添加按键"));
-        LayoutParams pos = new LayoutParams(-2, dp(44), Gravity.TOP | Gravity.LEFT);
+        LayoutParams pos = new LayoutParams(-2, dp(44), Gravity.TOP | Gravity.START);
         pos.setMargins(dp(12), dp(12), 0, 0);
         addView(tools, pos);
         updateTools();
