@@ -22987,6 +22987,34 @@
       "pt-BR": "Mover para baixo",
       "tr": "Aşağı taşı",
       "he": "הזזה למטה"
+    },
+    "需关注": {
+      "zh-Hans": "需关注",
+      "en": "Review",
+      "ru": "Проверить",
+      "zh-Hant": "需留意",
+      "ja": "要確認",
+      "ko": "확인 필요",
+      "de": "Prüfen",
+      "fr": "À vérifier",
+      "es": "Revisar",
+      "pt-BR": "Revisar",
+      "tr": "Kontrol",
+      "he": "לבדיקה"
+    },
+    "没有需要关注的传输": {
+      "zh-Hans": "没有需要关注的传输",
+      "en": "No transfers need review",
+      "ru": "Нет передач для проверки",
+      "zh-Hant": "沒有需要留意的傳輸",
+      "ja": "確認が必要な転送はありません",
+      "ko": "확인이 필요한 전송 없음",
+      "de": "Keine Übertragungen zu prüfen",
+      "fr": "Aucun transfert à vérifier",
+      "es": "No hay transferencias que revisar",
+      "pt-BR": "Nenhuma transferência para revisar",
+      "tr": "Kontrol edilecek aktarım yok",
+      "he": "אין העברות לבדיקה"
     }
   },
   "desktop": {
@@ -24819,7 +24847,9 @@
       "搜索文件",
       "没有匹配的文件",
       "排序",
-      "在线优先"
+      "在线优先",
+      "需关注",
+      "没有需要关注的传输"
     ],
     "android": [
       "全部",
@@ -25579,7 +25609,9 @@
       "没有匹配的快捷键",
       "删除快捷键？",
       "从常用栏移除",
-      "向下移动"
+      "向下移动",
+      "需关注",
+      "没有需要关注的传输"
     ],
     "ios": [
       "全部",

@@ -1117,6 +1117,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"没有匹配的文件", {"没有匹配的文件", "No matching files", "Нет подходящих файлов", "找不到符合的檔案", "該当するファイルはありません", "일치하는 파일이 없습니다", "Keine passenden Dateien", "Aucun fichier correspondant", "No hay archivos que coincidan", "Nenhum arquivo correspondente", "Eşleşen dosya yok", "לא נמצאו קבצים תואמים"}},
   {"排序", {"排序", "Sort by", "Сортировка", "排序", "並べ替え", "정렬 기준", "Sortieren nach", "Trier par", "Ordenar por", "Ordenar por", "Sıralama", "מיון לפי"}},
   {"在线优先", {"在线优先", "Online first", "Сначала в сети", "線上優先", "オンラインを優先", "온라인 기기 우선", "Online-Geräte zuerst", "En ligne en premier", "En línea primero", "Online primeiro", "Önce çevrimiçi olanlar", "מכשירים מקוונים תחילה"}},
+  {"需关注", {"需关注", "Review", "Проверить", "需留意", "要確認", "확인 필요", "Prüfen", "À vérifier", "Revisar", "Revisar", "Kontrol", "לבדיקה"}},
+  {"没有需要关注的传输", {"没有需要关注的传输", "No transfers need review", "Нет передач для проверки", "沒有需要留意的傳輸", "確認が必要な転送はありません", "확인이 필요한 전송 없음", "Keine Übertragungen zu prüfen", "Aucun transfert à vérifier", "No hay transferencias que revisar", "Nenhuma transferência para revisar", "Kontrol edilecek aktarım yok", "אין העברות לבדיקה"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };

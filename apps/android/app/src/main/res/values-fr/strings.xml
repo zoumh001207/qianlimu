@@ -760,4 +760,6 @@
     <string name="text_ec1f29d49ac8498e" formatted="false">"Supprimer ce raccourci ?"</string>
     <string name="text_35c9f501de062221" formatted="false">"Retirer de la barre des favoris"</string>
     <string name="text_3fb8206e76ee4075" formatted="false">"Descendre"</string>
+    <string name="text_7c78ae6e517f6bde" formatted="false">"À vérifier"</string>
+    <string name="text_e5967f0302d20d08" formatted="false">"Aucun transfert à vérifier"</string>
 </resources>

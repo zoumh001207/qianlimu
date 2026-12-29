@@ -760,4 +760,6 @@
     <string name="text_ec1f29d49ac8498e" formatted="false">"단축키를 삭제할까요?"</string>
     <string name="text_35c9f501de062221" formatted="false">"즐겨찾기 모음에서 제거"</string>
     <string name="text_3fb8206e76ee4075" formatted="false">"아래로 이동"</string>
+    <string name="text_7c78ae6e517f6bde" formatted="false">"확인 필요"</string>
+    <string name="text_e5967f0302d20d08" formatted="false">"확인이 필요한 전송 없음"</string>
 </resources>

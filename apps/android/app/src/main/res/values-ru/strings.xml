@@ -760,4 +760,6 @@
     <string name="text_ec1f29d49ac8498e" formatted="false">"Удалить сочетание клавиш?"</string>
     <string name="text_35c9f501de062221" formatted="false">"Убрать с панели избранного"</string>
     <string name="text_3fb8206e76ee4075" formatted="false">"Переместить вниз"</string>
+    <string name="text_7c78ae6e517f6bde" formatted="false">"Проверить"</string>
+    <string name="text_e5967f0302d20d08" formatted="false">"Нет передач для проверки"</string>
 </resources>

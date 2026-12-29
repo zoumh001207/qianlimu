@@ -765,6 +765,8 @@ final class LocalizationKeys {
         IDS.put("删除快捷键？", R.string.text_ec1f29d49ac8498e);
         IDS.put("从常用栏移除", R.string.text_35c9f501de062221);
         IDS.put("向下移动", R.string.text_3fb8206e76ee4075);
+        IDS.put("需关注", R.string.text_7c78ae6e517f6bde);
+        IDS.put("没有需要关注的传输", R.string.text_e5967f0302d20d08);
     }
     private LocalizationKeys() {}
 }
