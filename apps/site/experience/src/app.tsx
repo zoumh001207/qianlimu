@@ -15,6 +15,7 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
+  Star,
   UserRound,
   Wifi,
   X,
@@ -22,7 +23,6 @@ import {
 import { Avatar, Battery, Scenery, SignalBars } from './art'
 import {
   AccountEntry,
-  DeviceCard,
   DeviceRow,
   ModeSelect,
   HistoryPanel,
@@ -31,7 +31,7 @@ import {
   Tool,
   TransferHub,
 } from './common'
-import { cleanID, clockText, isWebsite, matchesDevice } from './data'
+import { cleanID, clockText, deviceStatus, isWebsite, matchesDevice } from './data'
 import { useOrbit } from './state'
 import { Remote } from './remote'
 import { Overlays } from './overlays'
@@ -162,30 +162,39 @@ function AppQuick() {
   )
 }
 function DeviceHome() {
-  const { devices, state, setModal, draft, close, toast } = useOrbit()
+  const { devices, recentDevices, state, setModal, draft, close, toast } = useOrbit()
   const [searching, setSearching] = useState(false)
-  const [filter, setFilter] = useState(false)
+  const [homeOnline, setHomeOnline] = useState(false)
+  const [directoryOnline, setDirectoryOnline] = useState(false)
+  const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [keyword, setKeyword] = useState('')
   const searchButton = useRef<HTMLButtonElement>(null)
-  const first =
-    devices.find((d) => d.id === state.events[0]?.host && d.online) ||
-    devices.find((d) => !d.savedOnly && d.favorite && d.online) ||
-    devices[0]
+  const starFilter = useRef<HTMLButtonElement>(null)
+  const first = recentDevices[0]
+  const onlineOnly = searching ? directoryOnline : homeOnline
+  const setOnlineOnly = searching ? setDirectoryOnline : setHomeOnline
+  const starred = searching && favoritesOnly
+  const noFavorites = starred && !devices.some((device) => device.favorite)
   const visible = devices
-    .filter((d) => (searching ? matchesDevice(d, keyword) : d.id !== first.id))
-    .filter((d) => !filter || d.online)
+    .filter((d) => (searching ? matchesDevice(d, keyword) : d.id !== first?.id))
+    .filter((d) => !starred || d.favorite)
+    .filter((d) => !onlineOnly || deviceStatus(d, state.prefs.allow) === '在线')
+  function clearFilters() {
+    setKeyword('')
+    setFavoritesOnly(false)
+    setOnlineOnly(false)
+  }
   function openSearch() {
     setSearching(true)
   }
   function afterSave() {
-    setKeyword('')
-    setFilter(false)
+    clearFilters()
     close()
     toast('已保存设备，首次连接时需要验证')
   }
   function closeSearch() {
     setSearching(false)
-    setKeyword('')
+    clearFilters()
     requestAnimationFrame(() => searchButton.current?.focus())
   }
   return (
@@ -231,9 +240,9 @@ function DeviceHome() {
           </Tool>
         </div>
       )}
-      {!searching && (
+      {!searching && <AppQuick />}
+      {!searching && first && (
         <>
-          <AppQuick />
           <div className="app-section">
             <h2>最近连接</h2>
             {draft.mode === 'view' && <span className="view-indicator">仅观看</span>}
@@ -242,38 +251,64 @@ function DeviceHome() {
               <ChevronRight size={14} />
             </button>
           </div>
-          <DeviceCard device={first} large />
+          <div className="mobile-recent">
+            <DeviceRow device={first} />
+          </div>
         </>
       )}
       <div className="app-section minor">
-        <h2>
-          {searching ? '全部设备' : '其他设备'}
+        <h2 aria-live="polite" aria-atomic="true">
+          {starred ? '收藏' : searching || !first ? '全部设备' : '其他设备'}
           <span>{visible.length}</span>
         </h2>
-        <button className="filter-online" aria-pressed={filter} onClick={() => setFilter(!filter)}>
-          <i>{filter ? <Check size={11} /> : null}</i>只看在线
+        {searching && (
+          <button
+            ref={starFilter}
+            className="icon-btn filter-star"
+            aria-label="只看收藏"
+            title="只看收藏"
+            aria-pressed={favoritesOnly}
+            onClick={() => setFavoritesOnly(!favoritesOnly)}
+          >
+            <Star size={19} fill={favoritesOnly ? 'currentColor' : 'none'} />
+          </button>
+        )}
+        <button className="filter-online" aria-pressed={onlineOnly} onClick={() => setOnlineOnly(!onlineOnly)}>
+          <i>{onlineOnly ? <Check size={11} /> : null}</i>只看在线
         </button>
       </div>
       {visible.length ? (
         <div className="mobile-list">
           {visible.map((d) => (
-            <DeviceRow device={d} key={d.id} />
+            <DeviceRow
+              device={d}
+              key={d.id}
+              directory={searching}
+              onUnfavorite={starred ? () => starFilter.current?.focus({ preventScroll: true }) : undefined}
+            />
           ))}
         </div>
       ) : (
         <NoResults
-          title={keyword ? '没有匹配的设备' : filter ? '暂无其他在线设备' : '暂无其他设备'}
-          desc={
-            keyword
-              ? '检查设备名或设备码，或者重置筛选。'
-              : filter
-                ? '关闭“只看在线”即可查看离线设备。'
-                : '点击右上角的加号添加设备。'
+          title={
+            noFavorites
+              ? '还没有收藏'
+              : keyword
+                ? '没有匹配的设备'
+                : onlineOnly
+                  ? '暂无在线设备'
+                  : '暂无其他设备'
           }
-          onClear={() => {
-            setKeyword('')
-            setFilter(false)
-          }}
+          desc={
+            noFavorites
+              ? '重置筛选后，点击设备旁的星标即可收藏。'
+              : keyword
+                ? '检查设备名或设备码，或者重置筛选。'
+                : onlineOnly
+                  ? '关闭“只看在线”即可查看其他设备。'
+                  : '点击右上角的加号添加设备。'
+          }
+          onClear={keyword || onlineOnly || starred ? clearFilters : undefined}
         />
       )}
     </>

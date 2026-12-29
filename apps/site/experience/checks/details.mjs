@@ -73,11 +73,46 @@ try {
   check(!(await p.getByLabel('添加设备码').count()), '唯一可添加的演示设备已存在时直接显示详情入口')
   await p.keyboard.press('Escape')
   await click(p, '手机 App')
+  await click(p, '只看在线')
   await click(p, '搜索设备')
-  await search.fill('工作室的 Mac')
-  check((await p.locator('.mobile-list .device-row').count()) === 1, '手机支持完整设备名搜索')
+  await search.fill('工作室的　ＭａＣ')
+  check((await p.locator('.mobile-list .device-row').count()) === 1, '手机支持全角字母和空格搜索')
+  await search.fill('７０４－１８６－３２９')
+  await click(p, '收藏旅行笔记本')
+  await click(p, '只看收藏')
+  const rows = p.locator('.mobile-list .device-row')
+  check(
+    (await rows.count()) === 1 && (await rows.first().innerText()).includes('704 186 329'),
+    '手机可按设备码查找离线设备并收藏，未发起连接',
+  )
+  await click(p, '只看在线')
+  await p.getByText('没有匹配的设备', { exact: true }).waitFor()
+  await search.fill('')
+  check(
+    (await rows.count()) === 1 && (await rows.first().innerText()).includes('工作室的 Mac'),
+    '只看在线、收藏和搜索可同时生效',
+  )
+  await click(p, '只看在线')
+  await click(p, '取消收藏工作室的 Mac')
+  check(
+    (await rows.count()) === 1 && (await button(p, '只看收藏').evaluate((el) => el === document.activeElement)),
+    '取消收藏后列表立即更新，焦点回到收藏筛选',
+  )
   await click(p, '取消')
+  check(
+    (await button(p, '只看在线').getAttribute('aria-pressed')) === 'true' &&
+      (await p.locator('.mobile-recent').innerText()).includes('工作室的 Mac'),
+    '首页保留原来的在线筛选，最近连接顺序不受收藏影响',
+  )
   await click(p, 'PC 客户端')
+  await click(p, '我的设备')
+  await p.getByRole('button', { name: /^收藏/ }).first().click()
+  await p.waitForURL(/#pc\/devices\/favorites$/)
+  const starred = p.locator('.library-device')
+  check(
+    (await starred.count()) === 1 && (await starred.first().innerText()).includes('旅行笔记本'),
+    '同一体验内 PC 设备目录同步手机收藏',
+  )
   await click(p, '设置')
   await p.getByRole('switch', { name: '每次连接需要我确认' }).click()
   const app = await ctx.newPage()

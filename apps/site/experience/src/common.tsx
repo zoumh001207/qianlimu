@@ -34,6 +34,8 @@ import {
   type Transfer,
   type Platform,
   duration,
+  deviceStatus,
+  formatID,
   homeID,
   mainID,
   modeLabels,
@@ -156,7 +158,7 @@ export function Toggle({
 }
 export function Online({ device: d }: { device: Device }) {
   const { state } = useOrbit()
-  const name = d.local && !state.prefs.allow ? '已关闭连接' : d.online ? '在线' : '离线'
+  const name = deviceStatus(d, state.prefs.allow)
   return (
     <span className={'status-tag ' + (name === '在线' ? '' : 'off')}>
       <i className={'dot ' + (name === '在线' ? '' : 'off')} />
@@ -164,7 +166,7 @@ export function Online({ device: d }: { device: Device }) {
     </span>
   )
 }
-export function Favorite({ device: d }: { device: Device }) {
+export function Favorite({ device: d, onUnfavorite }: { device: Device; onUnfavorite?: () => void }) {
   const { setDevice, toast } = useOrbit()
   return (
     <Tool
@@ -173,6 +175,7 @@ export function Favorite({ device: d }: { device: Device }) {
       css={'favorite ' + (d.favorite ? 'favorited' : '')}
       onClick={() => {
         setDevice(d.id, { favorite: !d.favorite })
+        if (d.favorite) onUnfavorite?.()
         toast(d.favorite ? '已取消收藏' : '已收藏 ' + d.name)
       }}
     >
@@ -188,12 +191,12 @@ export function More({ device: d }: { device: Device }) {
     </Tool>
   )
 }
-export function DeviceCard({ device: d, large = false }: { device: Device; large?: boolean }) {
+export function DeviceCard({ device: d }: { device: Device }) {
   const { request, state, draft } = useOrbit()
   const connectLabel = draft.mode === 'view' ? '仅观看' : '立即连接'
-  const status = d.local && !state.prefs.allow ? '已关闭连接' : d.online ? '在线' : '离线'
+  const status = deviceStatus(d, state.prefs.allow)
   return (
-    <article className={'device-card ' + (large ? 'large-device' : '') + (d.online ? '' : ' offline')}>
+    <article className={'device-card' + (d.online ? '' : ' offline')}>
       <button
         className="card-image"
         onClick={() => request(d)}
@@ -224,26 +227,42 @@ export function DeviceCard({ device: d, large = false }: { device: Device; large
     </article>
   )
 }
-export function DeviceRow({ device: d, onPick }: { device: Device; onPick?: (d: Device) => void }) {
+export function DeviceRow({
+  device: d,
+  onPick,
+  directory = false,
+  onUnfavorite,
+}: {
+  device: Device
+  onPick?: (d: Device) => void
+  directory?: boolean
+  onUnfavorite?: () => void
+}) {
   const { request, state } = useOrbit()
-  const status = d.local && !state.prefs.allow ? '已关闭连接' : d.online ? '在线' : '离线'
+  const status = deviceStatus(d, state.prefs.allow)
+  const action = onPick ? '选择' : status === '已关闭连接' ? '查看' : d.online ? '连接' : '唤醒'
+  const detail = directory ? formatID(d.id) : d.model
   return (
-    <div className="device-row">
+    <div className={'device-row' + (directory ? ' directory-row' : '')}>
       <button
         className="device-pick"
         onClick={() => (onPick ? onPick(d) : request(d))}
-        aria-label={(onPick ? '选择' : d.online ? '连接' : '唤醒') + d.name + ' ' + status + ' ' + d.model}
+        aria-label={action + d.name + ' ' + status + ' ' + detail + (d.favorite && !onPick ? ' 已收藏' : '')}
       >
         <DeviceThumb d={d} />
         <span>
           <b className="ellipsis">{d.name}</b>
           <small>
             <Online device={d} />
-            <span>{d.model}</span>
+            <span>{detail}</span>
           </small>
         </span>
         {onPick && <ChevronRight size={17} />}
       </button>
+      {directory && <Favorite device={d} onUnfavorite={onUnfavorite} />}
+      {!directory && !onPick && d.favorite && (
+        <Star className="pinned-mark" size={16} fill="currentColor" aria-hidden="true" />
+      )}
       {!onPick && <More device={d} />}
     </div>
   )

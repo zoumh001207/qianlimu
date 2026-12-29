@@ -349,11 +349,18 @@ const suites = {
     await p.getByRole('dialog').getByRole('button', { name: '清空记录' }).click()
     await expectText('暂无连接记录')
     await click('设备')
+    test(
+      (await p.locator('.mobile-recent').count()) === 0 &&
+        (await p.locator('.mobile-list .device-row').count()) === 4,
+      '清空连接记录后不再显示最近设备，保留设备和收藏',
+    )
+    test((await p.locator('.mobile-list .pinned-mark').count()) === 1, '清空记录未移除收藏标记')
     await click('唤醒旅行笔记本')
     await click('模拟唤醒')
     await p.waitForSelector('.handheld')
     await end()
     test(await btn('连接旅行笔记本').isVisible(), '模拟唤醒离线设备并连接')
+    test((await p.locator('.mobile-recent').innerText()).includes('旅行笔记本'), '新会话结束后恢复最近连接')
     await click('添加设备')
     await p.locator('.helper-box.clickable').click()
     await fill('备注名（选填）', '会议室电脑')
@@ -378,6 +385,14 @@ const suites = {
     await click('设置')
     await p.getByRole('switch', { name: '允许连接本机' }).click()
     await click('手机 App')
+    await click('搜索设备')
+    await expectText('已关闭连接')
+    await click('只看在线')
+    test(
+      (await p.getByText('我的办公本', { exact: true }).count()) === 0,
+      '关闭本机连接时不计入手机可连接的在线设备',
+    )
+    await click('取消')
     await fill('输入设备码', '862459731')
     await click('发起连接')
     await expectText('已关闭')

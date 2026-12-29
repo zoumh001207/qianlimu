@@ -162,8 +162,11 @@ export function formatID(id: string) {
 export function cleanID(value: string) {
   return value.replace(/[０-９]/g, (v) => String.fromCharCode(v.charCodeAt(0) - 0xfee0)).replace(/[\s-]/g, '')
 }
+export function deviceStatus(device: Device, allow: boolean) {
+  return device.local && !allow ? '已关闭连接' : device.online ? '在线' : '离线'
+}
 export function matchesDevice(device: Device, query: string) {
-  const compact = (value: string) => cleanID(value).toLowerCase()
+  const compact = (value: string) => cleanID(value.normalize('NFKC')).toLowerCase()
   const key = compact(query)
   return [device.name, device.model, device.os, device.id].some((field) => compact(field).includes(key))
 }

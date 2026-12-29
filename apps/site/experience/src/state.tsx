@@ -16,6 +16,7 @@ import {
   mainID,
   selfID,
   guestDevice,
+  deviceList,
   initialStore,
   makeId,
   transferTime,
@@ -252,6 +253,14 @@ function useOrbitState() {
   const self = state.devices.find((d) => d.id === selfID)!
   const primary = state.devices.find((d) => d.id === mainID)!
   const devices = state.devices.filter((d) => client === 'app' || !d.local)
+  // 同一台演示设备只保留最近的一次连接。清空记录后不再用初始示例填充，也不把收藏当成连接。
+  const visited = new Set(state.events.map((event) => event.host))
+  if (!state.historyCleared) {
+    for (const device of deviceList) if (!device.local) visited.add(device.id)
+  }
+  const recentDevices = Array.from(visited)
+    .map((id) => devices.find((device) => device.id === id))
+    .filter((device): device is Device => !!device && !device.savedOnly)
   const current = state.devices.find((d) => d.id === route.host && !d.savedOnly)
   const remote = route.tab === 'remote' && !!current
   useEffect(() => {
@@ -464,6 +473,7 @@ function useOrbitState() {
     message,
     toast,
     devices,
+    recentDevices,
     self,
     primary,
     current,

@@ -316,9 +316,7 @@ export function ConnectForm({ phone = false }: { phone?: boolean }) {
   )
 }
 function ControlPanel() {
-  const { go, state, devices, pairFromMobile, draft } = useOrbit()
-  const recent = (d: Device) => state.events.find((e) => e.host === d.id)?.start ?? 0
-  const sorted = devices.filter((d) => !d.savedOnly).sort((a, b) => recent(b) - recent(a))
+  const { go, recentDevices, pairFromMobile, draft } = useOrbit()
   return (
     <div className="pc-home">
       <div className="pair-grid">
@@ -337,11 +335,15 @@ function ControlPanel() {
           <ChevronRight size={16} />
         </button>
       </div>
-      <div className="device-cards">
-        {sorted.slice(0, 3).map((d) => (
-          <DeviceCard device={d} key={d.id} />
-        ))}
-      </div>
+      {recentDevices.length ? (
+        <div className="device-cards">
+          {recentDevices.slice(0, 3).map((d) => (
+            <DeviceCard device={d} key={d.id} />
+          ))}
+        </div>
+      ) : (
+        <NoResults title="还没有连接记录" desc="成功连接后，这里会显示最近的远程设备。" />
+      )}
       <div className="pc-footnote">
         <DemoHint />
         <button onClick={pairFromMobile}>
