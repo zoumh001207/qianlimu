@@ -53,6 +53,8 @@ try {
   check((await search.inputValue()) === '', '退出搜索输入后恢复设备列表')
   await p.getByRole('button', { name: /^我的电脑/ }).click()
   await p.waitForURL(/#pc\/devices\/account$/)
+  const order = p.getByRole('combobox', { name: '设备排序' })
+  check(!(await order.count()), '本地设备的排序不会出现在账号目录')
   await p.getByRole('button', { name: /^我的电脑/, pressed: true }).waitFor()
   check((await p.locator('.library-device').count()) === 2, '账号电脑和本机保存的设备分开显示')
   await search.fill('无匹配结果')
@@ -64,6 +66,18 @@ try {
   await click(p, '保存设备')
   await p.waitForURL(/#pc\/devices$/)
   await p.locator('.library-device').filter({ hasText: '小林的电脑' }).waitFor()
+  const lastDevice = p.locator('.library-device').last()
+  check((await lastDevice.innerText()).includes('旅行笔记本'), '设备默认在线优先')
+  await order.selectOption('最近连接')
+  check((await lastDevice.innerText()).includes('小林的电脑'), '仅添加过的设备排在最近连接之后')
+  await order.selectOption('设备名称')
+  await search.fill('电脑')
+  check(
+    (await lastDevice.innerText()).includes('小林的电脑') && (await p.locator('.library-device').count()) === 2,
+    '按名称排列可与搜索条件组合',
+  )
+  await click(p, '清空搜索')
+  check(await search.evaluate((input) => document.activeElement === input), '清除搜索后可以继续键入设备名')
   check(
     (await search.inputValue()) === '' && (await p.getByRole('dialog').count()) === 0,
     '保存后退出搜索与筛选，不发起连接',
@@ -81,6 +95,16 @@ try {
   await click(p, '手机 App')
   await click(p, '只看在线')
   await click(p, '搜索设备')
+  await order.selectOption('最近连接')
+  check(
+    (await p.locator('.mobile-list .device-row').first().innerText()).includes('526 918 370'),
+    '手机设备目录使用最近连接顺序',
+  )
+  await order.selectOption('设备名称')
+  check(
+    (await p.locator('.mobile-list .device-row').last().innerText()).includes('小林的电脑'),
+    '手机设备名称按中文排列',
+  )
   await search.fill('工作室的　ＭａＣ')
   check((await p.locator('.mobile-list .device-row').count()) === 1, '手机支持全角字母和空格搜索')
   await search.fill('旅行　Win ＷＩＮＤＯＷＳ ７０４－１８６‑３２９')

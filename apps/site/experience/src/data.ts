@@ -167,8 +167,24 @@ export function cleanID(value: string) {
 export function deviceStatus(device: Device, allow: boolean) {
   return device.local && !allow ? '已关闭连接' : device.online ? '在线' : '离线'
 }
-// 名称和系统可以组合查找。设备码的相邻数字段必须作为一个连续片段出现。
-export function deviceMatcher(query: string) {
+export const deviceOrders = ['在线优先', '最近连接', '设备名称'] as const
+export type DeviceOrder = (typeof deviceOrders)[number]
+const nameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'accent' })
+
+// 只重排当前列表的副本。未连接过的手动添加设备留在最近连接末尾。
+export function orderDevices(list: Device[], order: DeviceOrder, recent: Device[], allow: boolean) {
+  const sorted = [...list]
+  if (order === '设备名称') return sorted.sort((a, b) => nameOrder.compare(a.name, b.name))
+  if (order === '最近连接') {
+    const rank = new Map(recent.map((device, index) => [device.id, index]))
+    return sorted.sort((a, b) => (rank.get(a.id) ?? recent.length) - (rank.get(b.id) ?? recent.length))
+  }
+  const online = (device: Device) => Number(deviceStatus(device, allow) === '在线')
+  return sorted.sort((a, b) => online(b) - online(a))
+}
+
+// 名称和其他展示字段可以组合查找。设备码的相邻数字段必须作为一个连续片段出现。
+function fieldMatcher(query: string) {
   const normalize = (value: string) =>
     value
       .normalize('NFKC')
@@ -181,13 +197,23 @@ export function deviceMatcher(query: string) {
     text: word.replaceAll(' ', ''),
     code: /^[0-9 -]+$/.test(word) ? cleanID(word) : '',
   }))
-  return (device: Device) => {
+  return (id: string, fields: string[]) => {
     if (!terms.length) return true
-    const fields = [device.name, device.model, device.os].map((field) => normalize(field).replaceAll(' ', ''))
+    const compact = fields.map((field) => normalize(field).replaceAll(' ', ''))
     return terms.every(
-      ({ text, code }) => (code && device.id.includes(code)) || fields.some((field) => field.includes(text)),
+      ({ text, code }) => (code && id.includes(code)) || compact.some((field) => field.includes(text)),
     )
   }
+}
+export function deviceMatcher(query: string) {
+  const matches = fieldMatcher(query)
+  return (device: Device) => matches(device.id, [device.name, device.model, device.os])
+}
+export function transferMatcher(query: string) {
+  const matches = fieldMatcher(query)
+  // 不检索任务标识、内部文件键或会话标识。
+  return (transfer: Transfer, peer?: Device) =>
+    matches(/^\d{9}$/.test(transfer.host) ? transfer.host : '', [transfer.file.name, peer?.name ?? ''])
 }
 // 传输进度以起始时刻计算，多个标签页同时预览也不会叠加速度。
 export function transferTime(t: Transfer) {

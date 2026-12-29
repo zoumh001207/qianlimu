@@ -875,6 +875,49 @@
 }
 .device-filter-actions {
   gap: 8px;
+  max-width: 100%;
+}
+.device-order {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  border-radius: 9px;
+  background: white;
+  color: var(--ink);
+  border: 1px solid #d9e1ef;
+}
+.device-order select {
+  width: 100%;
+  height: 34px;
+  padding-inline: 9px 4px;
+  border: 0;
+  border-radius: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.device-order[data-active='true'] {
+  color: #164fc8;
+  border-color: #b8cdfa;
+  background: #edf4ff;
+}
+.device-order:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.transfer-tools {
+  flex-wrap: wrap;
+}
+.transfer-tools .btn {
+  order: 1;
+}
+.transfer-tools .search.small {
+  margin-left: auto;
+  width: 220px;
 }
 .search {
   height: 40px;
@@ -943,6 +986,10 @@
 }
 .library-device .status-tag {
   min-width: 9%;
+}
+.library-pick .library-code,
+.library-pick .status-tag {
+  display: none;
 }
 .favorite.favorited {
   color: #ec9f15;
@@ -1300,8 +1347,14 @@
     flex-wrap: wrap;
     gap: 17px;
   }
-  .library-device .list-id {
+  .library-device .list-id,
+  .library-pick .library-model {
     display: none;
+  }
+  .library-pick .library-code {
+    display: block;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .device-caption > svg {
     display: none;
@@ -1544,6 +1597,13 @@
     flex: 1;
     min-width: 0;
   }
+  .transfer-tools .btn {
+    order: 0;
+  }
+  .transfer-tools .search.small {
+    width: 100%;
+    height: 44px;
+  }
   .list-panel {
     padding: 0 11px;
   }
@@ -1605,6 +1665,39 @@
   .setting-row select {
     padding: 8px 6px;
     font-size: 13px;
+  }
+}
+@media (max-width: 495px) {
+  .library-device > .status-tag {
+    display: none;
+  }
+  .library-pick .status-tag {
+    display: inline-flex;
+  }
+  .library-pick .event-name {
+    gap: 3px;
+  }
+  .library-pick .event-name b {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .device-filter-actions {
+    flex-wrap: wrap;
+  }
+  .device-filter-actions .search {
+    flex-basis: 100%;
+    min-height: 44px;
+  }
+  .device-filter-actions > .btn {
+    margin-left: auto;
+  }
+  .device-filter-actions > .icon-btn,
+  .device-filter-actions > .btn,
+  .device-filter-actions > .device-order select {
+    min-height: 44px;
+  }
+  .device-filter-actions > .icon-btn {
+    width: 44px;
   }
 }
 @media (max-width: 350px) {

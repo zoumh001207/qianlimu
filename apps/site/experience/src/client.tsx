@@ -18,7 +18,6 @@ import {
   PanelLeft,
   Plus,
   RefreshCw,
-  Search,
   Settings,
   Square,
   Star,
@@ -27,6 +26,8 @@ import {
 import {
   AccountEntry,
   DeviceCard,
+  DeviceOrderSelect,
+  ListSearch,
   DemoHint,
   Favorite,
   HistoryPanel,
@@ -40,7 +41,17 @@ import {
   TransferHub,
 } from './common'
 import { DeviceThumb, Mark, OSIcon } from './art'
-import { cleanID, formatID, homeID, offID, isWebsite, deviceMatcher, type Device } from './data'
+import {
+  cleanID,
+  formatID,
+  homeID,
+  offID,
+  isWebsite,
+  deviceMatcher,
+  orderDevices,
+  type DeviceOrder,
+  type Device,
+} from './data'
 import { useOrbit } from './state'
 import { Remote } from './remote'
 
@@ -362,12 +373,15 @@ const filters = [
   { label: '我的电脑', key: 'account', match: (d: Device) => d.id === homeID || d.id === offID },
 ]
 export function DeviceLibrary() {
-  const { devices, request, setModal, route, go } = useOrbit()
+  const { devices, state, recentDevices, request, setModal, route, go } = useOrbit()
+  const [order, setOrder] = useState<DeviceOrder>('在线优先')
   const filter = filters.find((item) => item.key === route.deviceFilter) ?? filters[0]
   const [query, setQuery] = useState('')
   const [grid, setGrid] = useState(false)
   const matches = deviceMatcher(query)
-  const show = devices.filter((d) => filter.match(d) && matches(d))
+  const visible = devices.filter((d) => filter.match(d) && matches(d))
+  const show =
+    filter.key === 'account' ? visible : orderDevices(visible, order, recentDevices, state.prefs.allow)
   const emptyFavorites = !query && filter.key === 'favorites'
   const afterSave = () => {
     setQuery('')
@@ -391,23 +405,8 @@ export function DeviceLibrary() {
           })}
         </div>
         <div className="device-filter-actions">
-          <div className="search small">
-            <Search size={16} />
-            <input
-              aria-label="搜索设备"
-              value={query}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && !e.nativeEvent.isComposing) setQuery('')
-              }}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="设备名或设备码"
-            />
-            {query && (
-              <Tool label="清空搜索" onClick={() => setQuery('')}>
-                <X size={15} />
-              </Tool>
-            )}
-          </div>
+          <ListSearch label="搜索设备" hint="设备名或设备码" value={query} onChange={setQuery} />
+          {filter.key !== 'account' && <DeviceOrderSelect order={order} onChange={setOrder} />}
           <Tool label={grid ? '切换列表视图' : '切换网格视图'} pressed={grid} onClick={() => setGrid(!grid)}>
             {grid ? <PanelLeft size={18} /> : <LayoutGrid size={18} />}
           </Tool>
@@ -428,11 +427,17 @@ export function DeviceLibrary() {
           <div className="list-panel">
             {show.map((d) => (
               <div className="library-device" key={d.id}>
-                <button className="library-pick" onClick={() => request(d)}>
+                <button
+                  className="library-pick"
+                  title={d.name + ' · ' + formatID(d.id)}
+                  onClick={() => request(d)}
+                >
                   <DeviceThumb d={d} />
                   <span className="event-name">
                     <b className="ellipsis">{d.name}</b>
-                    <small>{d.model}</small>
+                    <small className="library-model">{d.model}</small>
+                    <small className="library-code">{formatID(d.id)}</small>
+                    <Online device={d} />
                   </span>
                 </button>
                 <span className="list-id">{formatID(d.id)}</span>

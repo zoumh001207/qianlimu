@@ -226,7 +226,7 @@
   color: var(--blue);
 }
 .search-top {
-  gap: 12px;
+  gap: 6px;
   margin-right: 0;
 }
 .search-top .search {
@@ -237,6 +237,21 @@
 }
 .search-top .search input {
   font-size: 16px;
+}
+.search-top .device-order {
+  color: #43597b;
+  width: 44px;
+  height: 44px;
+}
+.search-top .device-order select {
+  cursor: pointer;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+.search-top .device-order[data-active='true'] {
+  color: #164fc8;
 }
 .search-top .link {
   min-width: 44px;
@@ -639,6 +654,21 @@
 }
 .mobile-app .hub-tabs {
   gap: 16px;
+}
+.mobile-app .transfer-tools .btn {
+  order: 0;
+}
+.mobile-app .transfer-tools .search.small {
+  width: 100%;
+  background: white;
+  height: 44px;
+}
+.mobile-app .transfer-tools .search input {
+  font-size: 16px;
+}
+.mobile-app .transfer-tools .search .icon-btn {
+  min-width: 40px;
+  height: 40px;
 }
 .mobile-app .hub-tabs button,
 .mobile-app .hub-tools .plain-action {

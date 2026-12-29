@@ -24,6 +24,7 @@ import { Avatar, Battery, Scenery, SignalBars } from './art'
 import {
   AccountEntry,
   DeviceRow,
+  DeviceOrderSelect,
   ModeSelect,
   HistoryPanel,
   NoResults,
@@ -31,7 +32,15 @@ import {
   Tool,
   TransferHub,
 } from './common'
-import { cleanID, clockText, deviceMatcher, deviceStatus, isWebsite } from './data'
+import {
+  cleanID,
+  clockText,
+  deviceMatcher,
+  deviceStatus,
+  orderDevices,
+  type DeviceOrder,
+  isWebsite,
+} from './data'
 import { useOrbit } from './state'
 import { Remote } from './remote'
 import { Overlays } from './overlays'
@@ -164,6 +173,7 @@ function AppQuick() {
 function DeviceHome() {
   const { devices, recentDevices, state, setModal, draft, close, toast } = useOrbit()
   const [searching, setSearching] = useState(false)
+  const [order, setOrder] = useState<DeviceOrder>('在线优先')
   const [homeOnline, setHomeOnline] = useState(false)
   const [directoryOnline, setDirectoryOnline] = useState(false)
   const [favoritesOnly, setFavoritesOnly] = useState(false)
@@ -176,10 +186,11 @@ function DeviceHome() {
   const starred = searching && favoritesOnly
   const noFavorites = starred && !devices.some((device) => device.favorite)
   const matches = deviceMatcher(keyword)
-  const visible = devices
+  const filtered = devices
     .filter((d) => (searching ? matches(d) : d.id !== first?.id))
     .filter((d) => !starred || d.favorite)
     .filter((d) => !onlineOnly || deviceStatus(d, state.prefs.allow) === '在线')
+  const visible = searching ? orderDevices(filtered, order, recentDevices, state.prefs.allow) : filtered
   function clearFilters() {
     setKeyword('')
     setFavoritesOnly(false)
@@ -208,7 +219,7 @@ function DeviceHome() {
               autoFocus
               type="search"
               value={keyword}
-              placeholder="搜索设备名或设备码"
+              placeholder="名称或设备码"
               aria-label="搜索设备"
               onChange={(e) => setKeyword(e.target.value)}
               onKeyDown={(e) => {
@@ -219,6 +230,7 @@ function DeviceHome() {
               }}
             />
           </div>
+          <DeviceOrderSelect compact order={order} onChange={setOrder} />
           <button className="link" onClick={closeSearch}>
             取消
           </button>

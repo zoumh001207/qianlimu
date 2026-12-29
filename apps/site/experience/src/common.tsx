@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   ChevronRight,
+  SlidersHorizontal,
   UserRound,
   CircleHelp,
   Clock3,
@@ -28,6 +29,9 @@ import {
 import { Avatar, Brand, DeviceThumb, FileGlyph, FolderArt, OSIcon } from './art'
 import {
   type Device,
+  type DeviceOrder,
+  deviceOrders,
+  transferMatcher,
   isWebsite,
   type Quality,
   type SessionEvent,
@@ -314,6 +318,70 @@ export function AccountEntry({ compact = false }: { compact?: boolean }) {
     </a>
   )
 }
+export function DeviceOrderSelect({
+  order,
+  onChange,
+  compact = false,
+}: {
+  order: DeviceOrder
+  onChange: (order: DeviceOrder) => void
+  compact?: boolean
+}) {
+  return (
+    <label
+      className={'device-order' + (compact ? ' compact' : '')}
+      data-active={order !== deviceOrders[0]}
+      title={'设备排序 · ' + order}
+    >
+      {compact && <SlidersHorizontal size={19} aria-hidden />}
+      <select aria-label="设备排序" value={order} onChange={(e) => onChange(e.target.value as DeviceOrder)}>
+        {deviceOrders.map((name) => (
+          <option key={name}>{name}</option>
+        ))}
+      </select>
+    </label>
+  )
+}
+export function ListSearch({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string
+  hint: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const field = React.useRef<HTMLInputElement>(null)
+  function reset() {
+    onChange('')
+    field.current?.focus()
+  }
+  return (
+    <div className="search small">
+      <Search size={16} aria-hidden />
+      <input
+        ref={field}
+        aria-label={label}
+        value={value}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing && value) {
+            e.preventDefault()
+            reset()
+          }
+        }}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={hint}
+      />
+      {value && (
+        <Tool label="清空搜索" onClick={reset}>
+          <X size={15} />
+        </Tool>
+      )}
+    </div>
+  )
+}
 export function NoResults({ title, desc, onClear }: { title: string; desc: string; onClear?: () => void }) {
   return (
     <div className="empty-block">
@@ -498,17 +566,25 @@ export function TransferItem({ t, mini = false }: { t: Transfer; mini?: boolean 
   )
 }
 export function TransferHub() {
-  const { state, setModal } = useOrbit()
+  const { state, setModal, byID } = useOrbit()
   const [filter, set] = useState(0)
+  const [query, setQuery] = useState('')
+  const matches = transferMatcher(query)
+  function reset() {
+    set(0)
+    setQuery('')
+  }
   useEffect(() => {
-    if (state.transfers[0]?.state === 'running') set(0)
+    if (state.transfers[0]?.state === 'running') reset()
   }, [state.transfers[0]?.id])
   const list = state.transfers.filter(
-    (t) => filter === 0 || (filter === 1 ? ['running', 'paused'].includes(t.state) : t.state === 'done'),
+    (t) =>
+      (filter === 0 || (filter === 1 ? ['running', 'paused'].includes(t.state) : t.state === 'done')) &&
+      matches(t, byID(t.host)),
   )
   return (
     <section className="hub">
-      <div className="hub-tools">
+      <div className="hub-tools transfer-tools">
         <div className="hub-tabs" aria-label="传输列表" role="group">
           {['全部', '传输中', '已完成'].map((t, i) => (
             <button key={t} aria-pressed={filter === i} onClick={() => set(i)}>
@@ -520,6 +596,9 @@ export function TransferHub() {
           <Plus size={17} />
           新建传输
         </button>
+        {state.transfers.length > 0 && (
+          <ListSearch label="搜索传输" hint="文件名、设备或设备码" value={query} onChange={setQuery} />
+        )}
       </div>
       {list.length ? (
         <div className="list-panel">
@@ -527,6 +606,8 @@ export function TransferHub() {
             <TransferItem key={t.id} t={t} />
           ))}
         </div>
+      ) : query.trim() && state.transfers.length > 0 ? (
+        <NoResults title="没有匹配的文件" desc="换个文件名、设备名或设备码再试。" onClear={reset} />
       ) : (
         <div className="empty-block">
           <span className="big-folder">
