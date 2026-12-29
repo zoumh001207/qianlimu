@@ -709,4 +709,12 @@
     <string name="text_869f5bad7e0e2dee" formatted="false">"Senha redefinida. Entre com a nova senha."</string>
     <string name="text_7216297f8cf6042a" formatted="false">"Redefinição não confirmada. Tente entrar com a nova senha primeiro."</string>
     <string name="text_28ee6af30ee45cf2" formatted="false">"Se o e-mail estiver vinculado a uma conta, digite o código em até 5 minutos."</string>
+    <string name="text_e961c3f3e8751109" formatted="false">"Remover dispositivo"</string>
+    <string name="text_6d3eb6d6a8d6700b" formatted="false">"Apenas esta entrada do histórico de conexões será excluída. O dispositivo, seus grupos, a prévia, a senha salva e as configurações serão mantidos."</string>
+    <string name="text_e6fffb294a231bd4" formatted="false">"Este dispositivo será removido da lista local. O histórico de conexões, os vínculos com grupos, a prévia, a senha salva e as configurações dele também serão excluídos."</string>
+    <string name="text_6e99e8c1514c8319" formatted="false">"Buscar por nome, ID do dispositivo ou grupo"</string>
+    <string name="text_b37640d930565122" formatted="false">"Recebido. Salve antes de desconectar."</string>
+    <string name="text_091cf6c81d6a43d4" formatted="false">"Não salvo neste dispositivo"</string>
+    <string name="text_e8e78c9ef448d21e" formatted="false">"Transferência interrompida"</string>
+    <string name="text_2ee5c35b08420783" formatted="false">"Salvamento não confirmado"</string>
 </resources>

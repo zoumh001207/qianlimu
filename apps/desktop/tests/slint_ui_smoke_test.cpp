@@ -990,7 +990,9 @@ bool VerifyWorkbenchActions() {
   window->set_connection_pending(false);
   click(width - 38, 26);
   click(width - 78, 64);
-  if (!window->get_settings_open()) return failed("设置入口");
+  SettleInputEvents();
+  if (!window->get_settings_open() || window->get_settings_tab() != 0 || window->get_work_page() != 0)
+    return failed("设置入口应直达通用并保留远程控制页");
   // 报错时左侧分类的位置和其他页面草稿均保持不变。
   click(82, 316);
   if (window->get_settings_tab() != 4) return failed("设置分页");

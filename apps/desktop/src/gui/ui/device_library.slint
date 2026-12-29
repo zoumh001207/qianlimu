@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { FlatSurface, SurfaceSeparator, UiSurface } from "ui_surface.slint";
 import { WorkbenchButton, WorkbenchStyle, WorkbenchTooltip } from "workbench_controls.slint";
-import { WorkspaceStrings, WorkspaceEmpty } from "computer_directory.slint";
+import { WorkspaceStrings, WorkspaceEmpty, DevicePresence } from "computer_directory.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { GalleryStrings } from "device_strings.slint";
 import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
@@ -122,6 +122,10 @@ export component DeviceLibrary inherits Rectangle {
     in-out property <string> query;
     in-out property <bool> synced;
     in-out property <bool> tile;
+    private property <length> shelf-offset;
+    changed query => { root.shelf-offset = 0px; }
+    changed filter => { root.shelf-offset = 0px; }
+    changed tile => { root.shelf-offset = 0px; }
     callback add;
     callback connect(RecentConnection);
     callback favorite(string, bool);
@@ -165,7 +169,10 @@ export component DeviceLibrary inherits Rectangle {
     }
     layout-button := WorkbenchButton {
         visible: root.tools; x: add-button.x - self.width - 8px; y: add-button.y;
-        width: 36px; height: 36px; quiet: true;
+        width: 36px; height: 36px; border-radius: 9px;
+        soft: root.tile; normal-background: root.tile ? WorkbenchStyle.tint : white;
+        icon-color: root.tile ? WorkbenchStyle.accent : WorkbenchStyle.muted-text;
+        accessible-checkable: true; accessible-checked: root.tile;
         icon-image: root.tile ? @image-url("icons/desk-list.svg") : @image-url("icons/home-grid.svg");
         icon-size: 18px; tooltip: WorkspaceStrings.layout; clicked => { root.tile = !root.tile; }
     }
@@ -196,25 +203,38 @@ export component DeviceLibrary inherits Rectangle {
     }
     if !root.synced && root.devices.length > 0: FlatSurface {
         x: 0px; y: root.body-y; width: parent.width;
-        height: min(parent.height - self.y, self.rows * self.step + 2px);
-        border-radius: 16px; outline-enabled: !root.tile; clip: true;
-        private property <int> columns: !root.tile ? 1 : root.small ? 2 : 3;
+        height: min(parent.height - self.y, self.shelf-height + 2px);
+        private property <length> shelf-height: self.rows * self.step - (root.tile ? root.gap : 0px);
+        border-radius: 13px; outline-enabled: !root.tile; clip: true;
+        // 按实际内容宽度排布，给每张卡的设备名、设备码与操作区留足空间。
+        private property <int> columns: !root.tile ? 1 : max(1, min(5, floor((self.width - 12px + root.gap) / (216px + root.gap))));
         private property <int> rows: ceil(root.devices.length / self.columns);
-        private property <length> step: root.tile ? 208px : root.small ? 68px : 85px;
+        private property <length> step: root.tile ? min(148px, max(112px, self.width / self.columns * 0.44)) + 70px + root.gap
+            : root.small ? 70px : 78px;
         shelf := ScrollView {
             x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
-            content-width: self.visible-width; content-height: parent.rows * parent.step;
+            content-y <=> root.shelf-offset;
+            content-width: self.visible-width; content-height: parent.shelf-height;
+            // 滚动条覆盖在内容上，仅在需要纵向滚动时为它留出独立空间。
+            private property <length> scrollbar-gap: root.tile && self.content-height > self.height ? 12px : 0px;
             private property <int> cols: parent.columns;
             private property <length> step: parent.step;
             for pc[i] in root.devices: device-card := FlatSurface {
                 x: mod(i, shelf.cols) * (self.width + root.gap);
                 y: floor(i / shelf.cols) * shelf.step;
-                width: (shelf.visible-width - (shelf.cols - 1) * root.gap) / shelf.cols;
+                width: (shelf.visible-width - shelf.scrollbar-gap - (shelf.cols - 1) * root.gap) / shelf.cols;
                 height: shelf.step - (root.tile ? root.gap : 0px);
-                private property <length> margin: root.small ? 10px : 22px;
+                private property <length> margin: root.small ? 12px : 18px;
+                private property <string> system: pc.saved-only ? WorkspaceStrings.saved-device : pc.platform == "macos" ? "macOS" :
+                    pc.platform == "windows" ? "Windows" : pc.platform == "linux" ? "Linux" :
+                    pc.platform == "android" ? "Android" : pc.platform == "ios" ? "iOS" :
+                    pc.platform == "harmonyos" ? "HarmonyOS" : pc.group-names;
                 private property <bool> ready: pc.online || pc.connected;
                 private property <string> address: pc.formatted-id == "" ? pc.remote-id : pc.formatted-id;
+                private property <string> detail: (root.tile || root.small) && pc.display-name != pc.remote-id && pc.display-name != self.address
+                    ? self.address : self.system;
                 outline-enabled: root.tile; border-radius: root.tile ? 13px : 0px;
+                outline-color: connect-area.has-focus ? UiSurface.focus : connect-area.hovered ? UiSurface.hover : UiSurface.edge;
                 background: white;
                 connect-area := WorkbenchButton {
                     x: 1px; y: 1px; width: parent.width - 2px; height: parent.height - 2px;
@@ -224,10 +244,12 @@ export component DeviceLibrary inherits Rectangle {
                     clicked => { root.connect(pc); }
                 }
                 preview := LibraryPreview {
-                    x: root.tile ? 1px : device-card.margin;
-                    y: root.tile ? 1px : (parent.height - self.height) / 2 - 3px;
-                    width: root.tile ? parent.width - 2px : root.small ? 41px : 56px;
-                    height: root.tile ? 112px : root.small ? 26px : 35px;
+                    x: root.tile ? 1px : device-card.margin + (pc.has-thumbnail ? 0px : root.small ? 5px : 6px);
+                    y: root.tile ? 1px : (parent.height - self.height) / 2 - (pc.has-thumbnail ? 2px : 0px);
+                    width: root.tile ? parent.width - 2px : pc.has-thumbnail ? (root.small ? 48px : 56px) : root.small ? 38px : 44px;
+                    height: root.tile ? parent.height - 70px : pc.has-thumbnail ? self.width * 0.625 : self.width;
+                    background: pc.has-thumbnail ? white : device-card.ready ? WorkbenchStyle.tint : #f1f4f8;
+                    border-radius: root.tile ? 12px : pc.has-thumbnail ? 4px : 10px;
                     device: pc; tile: root.tile; accessible-role: none;
                 }
                 if !root.tile && pc.has-thumbnail: Rectangle {
@@ -235,60 +257,54 @@ export component DeviceLibrary inherits Rectangle {
                     width: 16px; height: 2px; border-radius: 1px; background: #c9d2e0;
                 }
                 device-name := Text {
-                    x: root.tile ? 14px : preview.x + preview.width + (root.small ? 9px : 18px);
-                    y: root.tile ? 123px : parent.height / 2 - 22px;
-                    width: (root.tile ? favorite.x : root.small ? presence.x : address.x) - self.x - 5px;
-                    height: 22px; text: pc.display-name; vertical-alignment: center; overflow: elide;
-                    font-size: 14px; font-weight: 600; color: WorkbenchStyle.text;
+                    x: root.tile ? 14px : device-card.margin + (root.small ? 58px : 72px);
+                    y: (root.tile ? preview.y + preview.height + 10px : parent.height / 2 - 23px)
+                        + (device-card.detail == "" ? 11px : 0px);
+                    width: (root.tile ? menu.x : root.small ? presence.x : address.x) - self.x - 8px;
+                    height: 23px; text: pc.display-name; vertical-alignment: center; overflow: elide;
+                    font-size: root.small ? 14px : 15px; font-weight: 600; color: WorkbenchStyle.text;
                 }
                 subtitle := Text {
                     x: device-name.x; y: device-name.y + 24px; width: device-name.width; height: 21px;
-                    text: root.tile || root.small ? device-card.address : pc.saved-only ? WorkspaceStrings.saved-device : pc.platform == "macos" ? "macOS" :
-                        pc.platform == "windows" ? "Windows" : pc.platform == "linux" ? "Linux" :
-                        pc.platform == "android" ? "Android" : pc.platform == "ios" ? "iOS" : pc.group-names;
-                    font-size: 14px; color: WorkbenchStyle.muted-text; vertical-alignment: center; overflow: elide;
+                    text: device-card.detail;
+                    font-size: 13px; color: WorkbenchStyle.muted-text; vertical-alignment: center; overflow: elide;
                 }
                 address := Text {
                     visible: !root.tile && !root.small;
                     // 保留分组显示的九位设备码所需宽度，窄窗口下只收缩左侧名称列。
-                    x: min(parent.width * 0.465, presence.x - 106px);
+                    x: min(parent.width * 0.43, presence.x - 112px);
                     width: presence.x - self.x - 10px; height: parent.height;
-                    text: device-card.address; color: #415a80; font-size: 13px;
+                    text: device-card.address; color: #365074; font-size: 14px;
                     vertical-alignment: center; overflow: elide;
                 }
-                presence := Rectangle {
-                    x: root.tile ? 12px : favorite.x - self.width - (root.small ? 12px : 15px);
-                    y: root.tile ? 11px : (parent.height - self.height) / 2;
-                    width: root.small ? 62px : 78px; height: 25px;
-                    background: root.tile ? #10284cad : transparent; border-radius: 12px;
-                    Rectangle {
-                        x: root.tile ? 9px : 0px; y: (parent.height - self.height) / 2;
-                        width: 6px; height: 6px; border-radius: 3px;
-                        background: device-card.ready ? (root.tile ? #54ffcf : #16c78f) : #b2c3d8;
-                    }
-                    Text {
-                        x: root.tile ? 21px : 13px; width: parent.width - self.x - 2px; height: parent.height;
-                        text: device-card.ready ? WorkspaceStrings.online : WorkspaceStrings.offline;
-                        font-size: 14px; font-weight: 500;
-                        color: root.tile ? white : device-card.ready ? #008463 : #657994;
-                        vertical-alignment: center; overflow: elide;
-                    }
+                presence := DevicePresence {
+                    x: root.tile ? 10px : favorite.x - self.width - (root.small ? 8px : 14px);
+                    y: root.tile ? 10px : (parent.height - self.height) / 2;
+                    width: root.tile ? min(parent.width - 64px, self.label-width) : root.small ? 68px : 86px;
+                    overlay: root.tile; online: device-card.ready;
+                    label: device-card.ready ? WorkspaceStrings.online : WorkspaceStrings.offline;
                 }
                 favorite := FavoriteButton {
-                    x: action.x - self.width - (root.small || root.tile ? 12px : 22px); y: menu.y; device: pc.display-name; marked: pc.favorite;
-                    quiet: true; clicked => { root.favorite(pc.remote-id, !pc.favorite); }
+                    x: root.tile ? parent.width - self.width - 10px : action.x - self.width - (root.small ? 8px : 14px);
+                    y: root.tile ? 8px : (parent.height - self.height) / 2;
+                    width: 32px; height: 32px; border-radius: root.tile ? 16px : 8px;
+                    device: pc.display-name; marked: pc.favorite;
+                    quiet: !root.tile; soft: root.tile; normal-background: white;
+                    clicked => { root.favorite(pc.remote-id, !pc.favorite); }
                 }
                 action := WorkbenchButton {
                     visible: !root.tile;
-                    x: menu.x - self.width - (root.tile ? 0px : root.small ? 10px : 21px); y: (parent.height - self.height) / 2;
-                    width: root.tile ? 0px : root.small ? 76px : 83px; height: 36px;
-                    border-radius: 9px; soft: true; normal-background: #ecf3ff; text-color: WorkbenchStyle.accent;
-                    text: WorkspaceStrings.assist; clicked => { root.connect(pc); }
+                    x: menu.x - self.width - (root.small ? 6px : 12px); y: (parent.height - self.height) / 2;
+                    width: root.small ? 76px : 88px; height: 36px;
+                    border-radius: 9px; soft: true; normal-background: WorkbenchStyle.tint; text-color: WorkbenchStyle.accent-deep;
+                    label-weight: 600; text: WorkspaceStrings.assist;
+                    accessible-label: self.text + " " + pc.display-name;
+                    clicked => { root.connect(pc); }
                 }
                 menu := GalleryMenuButton {
-                    x: parent.width - self.width - (root.tile ? 7px : root.small ? device-card.margin : 26px);
-                    y: root.tile ? 130px : (parent.height - self.height) / 2;
-                    width: 28px; height: 28px;
+                    x: parent.width - self.width - (root.tile ? 9px : device-card.margin);
+                    y: root.tile ? parent.height - 51px : (parent.height - self.height) / 2;
+                    width: 32px; height: 32px;
                     compact-trigger: true; plain-trigger: true; compact-menu: true;
                     text: GalleryStrings.texts[94]; menu-width: 190px;
                     items: [{label: WorkspaceStrings.only-view, enabled: true}, {label: GalleryStrings.texts[35], enabled: true},
@@ -301,10 +317,10 @@ export component DeviceLibrary inherits Rectangle {
                     outline-color: #e6edfb;
                 }
                 // 长名称或地址在行内展开，首尾行也不会被滚动容器裁掉。
-                if connect-area.hovered && (device-name.preferred-width > device-name.width
+                if (connect-area.hovered || connect-area.has-focus) && (device-name.preferred-width > device-name.width
                     || (address.visible ? address.preferred-width > address.width : subtitle.preferred-width > subtitle.width)): WorkbenchTooltip {
                     x: root.tile ? 8px : device-name.x;
-                    y: root.tile ? max(4px, 108px - self.height) : max(0px, (parent.height - self.height) / 2);
+                    y: root.tile ? max(4px, preview.height - self.height) : max(0px, (parent.height - self.height) / 2);
                     width-limit: root.tile ? parent.width - 16px : presence.x - self.x - 8px;
                     text: pc.display-name == pc.remote-id || pc.display-name == device-card.address
                         ? device-card.address : pc.display-name + "\n" + device-card.address;

@@ -398,7 +398,7 @@ export function Preferences({ phone = false }: { phone?: boolean }) {
   )
 }
 export function TransferItem({ t, mini = false }: { t: Transfer; mini?: boolean }) {
-  const { byID, setTransfer, setModal } = useOrbit()
+  const { byID, updateTransfer, setModal } = useOrbit()
   const d = byID(t.host)
   const receiving = t.direction === 'get'
   const running = t.state === 'running'
@@ -429,7 +429,7 @@ export function TransferItem({ t, mini = false }: { t: Transfer; mini?: boolean 
         )}
         <small>
           <Icon size={13} />
-          <span className="ellipsis">{direction + d?.name}</span>
+          <span className="ellipsis">{direction + (d?.name || t.host)}</span>
           <span className="file-length">{t.file.size}</span>
         </small>
         {(paused || running) && (
@@ -452,11 +452,16 @@ export function TransferItem({ t, mini = false }: { t: Transfer; mini?: boolean 
           <>
             <Tool
               label={paused ? '继续传输' : '暂停传输'}
-              onClick={() => setTransfer(t.id, { state: paused ? 'running' : 'paused' })}
+              onClick={() => updateTransfer(t.id, paused ? 'resume' : 'pause')}
             >
               {paused ? <Play size={16} /> : <Pause size={16} />}
             </Tool>
-            <Tool label="取消传输" onClick={() => setModal({ type: 'removeTransfer', id: t.id })}>
+            <Tool
+              label="取消传输"
+              onClick={() =>
+                setModal({ type: 'removeTransfer', id: t.id, queueHost: mini ? t.host : undefined })
+              }
+            >
               <X size={16} />
             </Tool>
           </>
@@ -465,7 +470,7 @@ export function TransferItem({ t, mini = false }: { t: Transfer; mini?: boolean 
             <FolderOpen size={18} />
           </Tool>
         ) : (
-          <Tool label="重新传输" onClick={() => setTransfer(t.id, { state: 'running', progress: 0 })}>
+          <Tool label="重新传输" onClick={() => updateTransfer(t.id, 'retry')}>
             <RotateCcw size={16} />
           </Tool>
         )}

@@ -59,7 +59,6 @@ export global AccountStrings {
     in-out property <string> recovery-sent: "如果邮箱已绑定账号，请在 5 分钟内输入重置验证码。";
     in-out property <string> device-hint: "在网页账号中心确认本次登录。";
     in-out property <string> password-error: "当前密码不正确。";
-    in-out property <string> account-settings: "账号与应用";
     in-out property <string> confirm-logout: "确认退出登录？";
     in-out property <string> password-wait: "请等倒计时结束后获取新验证码，登录验证码不能用于改密。";
 }
@@ -100,6 +99,38 @@ export component AccountLabel inherits Text {
     x: 0px; height: 21px;
     font-size: 14px; font-weight: 600;
     color: WorkbenchStyle.text; vertical-alignment: center; overflow: elide;
+}
+
+// 个人中心每行只有一个入口。鼠标、键盘与辅助功能均触发相同操作。
+export component ProfileRow inherits WorkbenchButton {
+    in property <string> heading;
+    in property <string> detail;
+    in property <bool> action;
+    in property <string> symbol;
+    quiet: true; height: 46px; border-radius: 9px;
+    accessible-label: root.heading + (root.detail != "" ? "  " + root.detail : "");
+    tooltip: value.preferred-width > value.width || title.preferred-width > title.width ? self.accessible-label : "";
+    tooltip-above: true;
+    Text {
+        x: 6px; width: 22px; height: parent.height; text: root.symbol;
+        font-family: "Font Awesome 6 Free"; font-weight: 900; font-size: 15px;
+        color: WorkbenchStyle.muted-text; horizontal-alignment: center; vertical-alignment: center;
+        accessible-role: none;
+    }
+    title := AccountLabel {
+        x: 38px; height: parent.height; text: root.heading; accessible-role: none;
+        width: min(self.preferred-width, (root.width - 79px) * (root.detail == "" ? 1 : 0.5));
+    }
+    value := Text {
+        x: title.x + title.width + 12px; width: max(0px, parent.width - self.x - 29px);
+        height: parent.height; text: root.detail; font-size: 14px;
+        color: root.action ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
+        horizontal-alignment: right; vertical-alignment: center; overflow: elide; accessible-role: none;
+    }
+    if root.enabled: Image {
+        x: parent.width - 21px; y: (parent.height - self.height) / 2; width: 15px; height: self.width;
+        source: @image-url("icons/nav-chevron.svg"); colorize: WorkbenchStyle.muted-text; accessible-role: none;
+    }
 }
 
 export component AccountInput inherits RoundedLineEdit {

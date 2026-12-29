@@ -709,4 +709,12 @@
     <string name="text_869f5bad7e0e2dee" formatted="false">"Password reset. Sign in with your new password."</string>
     <string name="text_7216297f8cf6042a" formatted="false">"Reset couldn’t be confirmed. Try signing in with the new password first."</string>
     <string name="text_28ee6af30ee45cf2" formatted="false">"If this email is linked to an account, enter the reset code within 5 minutes."</string>
+    <string name="text_e961c3f3e8751109" formatted="false">"Remove device"</string>
+    <string name="text_6d3eb6d6a8d6700b" formatted="false">"Only this connection history entry will be deleted. The device, groups, preview, saved password and device settings will be kept."</string>
+    <string name="text_e6fffb294a231bd4" formatted="false">"This device will be removed from the local list. Its connection history, group assignments, preview, saved password and device settings will also be deleted."</string>
+    <string name="text_6e99e8c1514c8319" formatted="false">"Search by name, device ID or group"</string>
+    <string name="text_b37640d930565122" formatted="false">"Received. Save before disconnecting."</string>
+    <string name="text_091cf6c81d6a43d4" formatted="false">"Not saved on this device"</string>
+    <string name="text_e8e78c9ef448d21e" formatted="false">"Transfer interrupted"</string>
+    <string name="text_2ee5c35b08420783" formatted="false">"Save not confirmed"</string>
 </resources>

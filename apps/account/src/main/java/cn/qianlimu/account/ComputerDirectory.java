@@ -220,7 +220,9 @@ class ComputerDirectory {
         accounts.confirm(s, false);
         var selected = get(s, id);
         if (!selected.label().equals(expected)) throw Problem.profileChanged();
-        db.update("UPDATE qlm_computer SET label=? WHERE id=?", Accounts.name(label), selected.id());
+        String next = Accounts.name(label);
+        if (next.equals(selected.label())) return;
+        db.update("UPDATE qlm_computer SET label=? WHERE id=?", next, selected.id());
         accounts.event(s.user(), "rename_computer");
     }
 

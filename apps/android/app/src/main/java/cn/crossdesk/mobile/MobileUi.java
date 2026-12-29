@@ -255,6 +255,13 @@ final class MobileUi {
                 case "transfer":
                     path(c,21,7,3,7);path(c,7,3,3,7,7,11);
                     path(c,3,17,21,17);path(c,17,13,21,17,17,21);break;
+                case "upload":
+                case "download":
+                    path(c,3,15,3,20,21,20,21,15);
+                    path(c,12,3,12,15);
+                    if (name.equals("upload")) path(c,7,8,12,3,17,8);
+                    else path(c,7,10,12,15,17,10);
+                    break;
                 case "user":
                     c.drawCircle(12,7,4.5f,paint);c.drawArc(4,13,20,30,180,180,false,paint);break;
                 case "help":

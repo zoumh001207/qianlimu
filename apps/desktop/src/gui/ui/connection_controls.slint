@@ -1,6 +1,6 @@
 import { FilterLink } from "device_library.slint";
 import { ScrollView } from "std-widgets.slint";
-import { WorkbenchButton, WorkbenchStyle, WorkbenchCard } from "workbench_controls.slint";
+import { WorkbenchButton, WorkbenchStyle, WorkbenchCard, WorkbenchTooltip } from "workbench_controls.slint";
 import { WorkspaceStrings, WorkspaceEmpty } from "computer_directory.slint";
 
 export component ConnectionChoice inherits WorkbenchButton {
@@ -45,6 +45,12 @@ export struct TransferRecord {
     progress: int,
     complete: bool,
     active: bool,
+    running: bool,
+    failed: bool,
+    receiving: bool,
+    direction: string,
+    size-text: string,
+    rate-text: string,
 }
 
 export component TransferDirectory inherits Rectangle {
@@ -54,7 +60,7 @@ export component TransferDirectory inherits Rectangle {
     in property <bool> spacious;
     callback start-transfer;
     callback open(string);
-    private property <length> top: 63px;
+    private property <length> top: root.spacious ? 63px : 52px;
     private property <int> peer-count: root.filter == 0 ? root.peers.length : 0;
 
     HorizontalLayout {
@@ -90,50 +96,92 @@ export component TransferDirectory inherits Rectangle {
     }
     if root.peer-count + root.records.length > 0: ScrollView {
         x: 0px; y: root.top; width: parent.width; height: parent.height - self.y;
+        content-width: self.visible-width;
         content-height: (root.records.length + root.peer-count) * 84px;
         horizontal-scrollbar-policy: always-off;
-        for item[index] in root.records: WorkbenchCard {
-            x: 0px; y: index * 84px; width: root.width - 18px; height: 76px; border-radius: 14px;
-            Image {
-                x: 16px; y: 17px; width: 44px; height: 44px;
-                source: @image-url("../../../resources/brand/transfer-folder.png"); accessible-role: none;
+        for item[index] in root.records: task := WorkbenchCard {
+            x: 0px; y: index * 84px; width: parent.width; height: 76px; border-radius: 12px;
+            private property <color> accent: item.receiving ? WorkbenchStyle.success : WorkbenchStyle.accent;
+            private property <length> task-padding: root.spacious ? 18px : 14px;
+            private property <length> inset: self.task-padding + 52px;
+            Rectangle {
+                x: task.task-padding; y: 18px; width: 40px; height: 40px; border-radius: 11px;
+                background: item.receiving ? #e3f7ef : WorkbenchStyle.tint;
+                Path {
+                    x: 10px; y: 10px; width: 20px; height: 20px;
+                    viewbox-width: 24; viewbox-height: 24;
+                    commands: item.receiving ? "M12 3V15 M7 10L12 15L17 10 M3 16V19Q3 21 5 21H19Q21 21 21 19V16"
+                        : "M12 15V3 M7 8L12 3L17 8 M3 16V19Q3 21 5 21H19Q21 21 21 19V16";
+                    stroke: task.accent; stroke-width: 1.8px; stroke-line-join: round; stroke-line-cap: round;
+                }
             }
-            Text {
-                x: 72px; y: 12px; width: state.x - self.x - 12px; height: 23px;
-                text: item.name; font-size: 14px; font-weight: 600; color: WorkbenchStyle.text; overflow: elide;
+            filename := Text {
+                x: task.inset; y: item.running ? 9px : 13px;
+                width: state.x - self.x - 10px; height: 23px;
+                text: item.name; font-size: 14px; font-weight: 600; color: WorkbenchStyle.text;
+                overflow: elide; vertical-alignment: center;
             }
-            Text {
-                x: 72px; y: 38px; height: 21px; width: state.x - self.x - 12px;
-                text: item.peer; color: #65748c; font-size: 14px; overflow: elide;
+            state := Rectangle {
+                x: parent.width - self.width - task.task-padding; y: filename.y;
+                width: min(parent.width * 0.40, max(52px, status-label.preferred-width + 20px)); height: 23px;
+                border-radius: 7px;
+                background: item.failed ? #ffefec : item.complete ? #e3f7ef
+                    : item.running ? WorkbenchStyle.tint : item.active ? #fff5df : #f1f4f8;
+                status-label := Text {
+                    x: 6px; width: parent.width - 12px; height: parent.height;
+                    text: item.state; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                    color: item.failed ? #b3261e : item.complete ? WorkbenchStyle.success
+                        : item.running ? WorkbenchStyle.accent-deep : item.active ? #88510a : WorkbenchStyle.muted-text;
+                    font-size: 13px; font-weight: 600;
+                }
             }
-            state := Text {
-                x: parent.width - self.width - 20px; width: min(parent.width * 0.4, max(96px, self.preferred-width)); height: parent.height;
-                text: item.state; horizontal-alignment: right; vertical-alignment: center; overflow: elide;
-                color: item.complete ? WorkbenchStyle.success : item.active ? WorkbenchStyle.accent : #65748c; font-size: 13px;
+            // 任务名称和进度各占一行，先留出大小和速率的空间，再截断过长的设备名。
+            details := Text {
+                x: task.inset; y: filename.y + 25px; height: 21px; width: metrics.x - self.x - 12px;
+                text: item.peer == "" ? item.direction : item.direction + "  ·  " + item.peer;
+                color: WorkbenchStyle.muted-text; font-size: 13px; vertical-alignment: center; overflow: elide;
             }
-            if item.active: Rectangle {
-                x: 72px; y: 62px; width: parent.width - 94px; height: 3px;
-                background: #eaf1ff; border-radius: 2px;
-                Rectangle { width: parent.width * item.progress / 100; height: parent.height; background: WorkbenchStyle.accent; border-radius: 2px; }
+            metrics := Text {
+                x: task.width - task.task-padding - self.width; y: details.y; height: details.height;
+                width: min(task.width * 0.58, self.preferred-width);
+                text: item.rate-text == "" ? item.size-text : item.rate-text + "   ·   " + item.size-text;
+                horizontal-alignment: right; vertical-alignment: center; overflow: elide;
+                color: WorkbenchStyle.muted-text; font-size: 13px;
+            }
+            if item.running: Rectangle {
+                x: task.inset; y: 61px; width: task.width - self.x - task.task-padding; height: 4px;
+                background: #e9eff6; border-radius: 2px;
+                if item.progress > 0: Rectangle {
+                    width: parent.width * item.progress / 100; height: parent.height;
+                    background: task.accent; border-radius: 2px;
+                }
+            }
+            if filename.preferred-width > filename.width || details.preferred-width > details.width: TouchArea {
+                x: task.inset; width: filename.width; height: task.height;
+                if self.has-hover: WorkbenchTooltip {
+                    x: 0px; y: max(0px, (task.height - self.height) / 2); width-limit: parent.width;
+                    text: item.name + "\n" + details.text;
+                }
             }
         }
         if root.filter == 0: Rectangle {
             y: root.records.length * 84px; width: parent.width; height: root.peer-count * 84px;
             for peer[index] in root.peers: WorkbenchCard {
-                x: 0px; y: index * 84px; width: root.width - 18px; height: 72px; border-radius: 14px;
+                x: 0px; y: index * 84px; width: parent.width; height: 72px; border-radius: 12px;
                 Image {
-                    x: 20px; y: 24px; width: 24px; height: 24px;
+                    x: root.spacious ? 26px : 22px; y: 24px; width: 24px; height: 24px;
                     source: @image-url("icons/nav-devices.svg"); colorize: WorkbenchStyle.accent; accessible-role: none;
                 }
                 Text {
-                    x: 60px; width: browse.x - self.x - 12px; height: parent.height;
+                    x: root.spacious ? 70px : 66px; width: browse.x - self.x - 12px; height: parent.height;
                     text: peer.name == "" ? peer.id : peer.name; font-size: 15px;
                     color: WorkbenchStyle.text; font-weight: 600; vertical-alignment: center; overflow: elide;
                 }
                 browse := WorkbenchButton {
                     x: parent.width - self.width - 16px; y: 17px;
                     width: min(parent.width * 0.5, max(142px, self.content-width + 8px)); height: 38px;
-                    primary: true; border-radius: 10px; text: WorkspaceStrings.file-manager;
+                    soft: true; text-color: WorkbenchStyle.accent-deep; label-weight: 600;
+                    normal-background: WorkbenchStyle.tint; border-radius: 9px; text: WorkspaceStrings.file-manager;
                     clicked => { root.open(peer.id); }
                 }
             }

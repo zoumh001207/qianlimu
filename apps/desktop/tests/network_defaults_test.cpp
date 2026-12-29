@@ -132,6 +132,25 @@ bool Run(const std::filesystem::path& directory) {
   ok &= Check(config.SetDefaultVideoQuality(-1) == 0 && config.SetPlayRemoteAudio(true) == 0 &&
               ConfigCenter(path).DefaultVideoQuality() == -1 && ConfigCenter(path).PlayRemoteAudio(),
               "可以恢复应用默认值");
+  // 全局开关关闭后再打开，不能恢复用户已单独关闭剪贴板同步的设备。
+  const std::string office = "office", home = "home";
+  ok &= Check(config.SetDeviceClipboardSyncEnabled(office, false) == 0 &&
+              config.SetClipboardSyncEnabled(false) == 0 && config.SetClipboardSyncEnabled(true) == 0 &&
+              !ConfigCenter(path).IsDeviceClipboardSyncEnabled(office) &&
+              ConfigCenter(path).IsDeviceClipboardSyncEnabled(home), "全局开关不能覆盖单台设备的剪贴板选择");
+  ok &= Check(config.SetInputSensitivity(office, 110, 120) == 0 &&
+              config.SetInputSensitivity(home, 130, 140) == 0 && ConfigCenter(path).GetMouseSensitivityPercent() == 130 &&
+              ConfigCenter(path).GetWheelSensitivityPercent(office) == 120 &&
+              ConfigCenter(path).GetWheelSensitivityPercent(home) == 140, "鼠标速度全局通用，滚轮速度按设备独立保存");
+  ConfigCenter host(directory / "access-host.ini");
+  for (const bool lock : {true, false}) {
+    ok &= Check(config.SetLockOnDisconnect(lock) == 0 &&
+                host.ApplySharedHostConfig(config.ExportSharedHostConfig()) == 0 &&
+                ConfigCenter(directory / "access-host.ini").IsLockOnDisconnect() == lock &&
+                !ConfigCenter(path).IsDeviceClipboardSyncEnabled(office) &&
+                ConfigCenter(path).GetWheelSensitivityPercent(home) == 140,
+                "同步断开后锁屏到托管主机时，保留本地设备专属设置");
+  }
   ok &= Check(config.SetNetworkAccess(true, false) != 0 && config.SetNetworkAccess(false, false) != 0 &&
               config.SetConnectionMode(Mode::DEVICE_ID) != 0,
               "没有启用自建地址时不得使用 ID");

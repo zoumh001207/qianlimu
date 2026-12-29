@@ -7,6 +7,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.text.Normalizer;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
@@ -42,6 +43,16 @@ final class RecentConnections {
             if (item != null && DeviceCode.valid(item.optString("id"))) devices.put(item);
         }
         return devices;
+    }
+
+    // 旧版记录没有连接时间，仍按原顺序展示。只有明确删除过的记录才从历史和首页推荐中隐去。
+    static JSONArray historyRows(JSONArray devices) {
+        JSONArray rows = new JSONArray();
+        for (int i = 0; i < devices.length(); i++) {
+            JSONObject device = devices.optJSONObject(i);
+            if (device != null && !device.optBoolean("historyCleared")) rows.put(device);
+        }
+        return rows;
     }
 
     private String persisted(String server, JSONArray devices) {
@@ -87,6 +98,29 @@ final class RecentConnections {
     static String displayName(JSONObject item) {
         String alias = item.optString("alias");
         return alias.isEmpty() ? item.optString("name", item.optString("id")) : alias;
+    }
+    // 仅在本地搜索时忽略全半角、大小写和分隔空格，不改变连接或保存时的设备码校验。
+    static String searchText(String text) {
+        String value = Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        StringBuilder compact = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (!Character.isWhitespace(c) && !Character.isSpaceChar(c)) compact.append(c);
+        }
+        return compact.toString();
+    }
+
+    static boolean matchesSearch(JSONObject item, String query) {
+        if (query.isEmpty()) return true;
+        // 搜索可以使用桌面端复制来的分隔格式。只含连字符时不能匹配所有设备。
+        String code = query.replace("-", "");
+        if (!code.isEmpty() && item.optString("id").contains(code)
+                || searchText(item.optString("alias")).contains(query)
+                || searchText(item.optString("name")).contains(query)) return true;
+        for (String group : groups(item)) {
+            if (searchText(group).contains(query)) return true;
+        }
+        return false;
     }
     static Set<String> groups(JSONObject item) {
         Set<String> names = new TreeSet<>();
@@ -172,10 +206,18 @@ final class RecentConnections {
     }
 
     boolean clearHistory(String server) {
+        return clearHistory(server, null);
+    }
+
+    boolean deleteHistoryEntry(String server, String id) {
+        return DeviceCode.valid(id) && clearHistory(server, id);
+    }
+
+    private boolean clearHistory(String server, String id) {
         JSONArray records = list(server);
         for (int i = 0; i < records.length(); i++) {
             JSONObject row = records.optJSONObject(i);
-            if (row == null) continue;
+            if (row == null || (id != null && !id.equals(row.optString("id")))) continue;
             row.remove("connectedAt");
             row.remove("connectedSeconds");
             try {
@@ -229,12 +271,20 @@ final class RecentConnections {
         } catch (JSONException ignored) { return; }
         preferences.edit().putString(key(server),persisted(server, all)).apply();
     }
-    void delete(String server,String id){
-        JSONArray result=new JSONArray(),old=list(server);for(int i=0;i<old.length();i++){JSONObject entry=old.optJSONObject(i);if(entry!=null&&!id.equals(entry.optString("id")))result.put(entry);}
-        if(!preferences.edit().putString(key(server),persisted(server, result)).commit())return;
-        JSONObject removed=find(old,id);if(removed!=null)removeBound(server,removed);
-        secrets.remove(credential(server,id));
+    boolean removeDevice(String server, String id) {
+        JSONArray old = list(server);
+        JSONObject removed = find(old, id);
+        if (removed == null) return true;
+        JSONArray result = new JSONArray();
+        for (int i = 0; i < old.length(); i++) {
+            JSONObject entry = old.optJSONObject(i);
+            if (entry != null && !id.equals(entry.optString("id"))) result.put(entry);
+        }
+        if (!preferences.edit().putString(key(server), persisted(server, result)).commit()) return false;
+        removeBound(server, removed);
+        secrets.remove(credential(server, id));
         deviceProfile(server, id).edit().clear().apply();
-        RemotePreviewStore.get(context).remove(server,id);
+        RemotePreviewStore.get(context).remove(server, id);
+        return true;
     }
 }

@@ -176,6 +176,14 @@ function dialogNote(text, success=false) {
   $('dialog-note').textContent = text;
 }
 function openModal(title) {
+  maskPasswords();
+  // 保存后资料会先刷新，浏览器原本要还原焦点的按钮可能已经被替换。
+  const origin = document.activeElement?.dataset.pcAction;
+  if (origin) dialog.addEventListener('close',() => {
+    if (!dialog.open && state.route === 'computers' && state.me && document.activeElement === document.body) {
+      focusComputerAction(origin);
+    }
+  },{once:true});
   clearTimeout(reviewTimer);
   clearTimeout(computerTimer);
   modalNumber++;
@@ -188,8 +196,39 @@ function openModal(title) {
   dialog.scrollTop = 0;
 }
 const loginFields = ['email','code','login-password','agreed'];
+function setPasswordVisibility(toggle,visible) {
+  const input = $(toggle.getAttribute('aria-controls'));
+  input.type = visible ? 'text' : 'password';
+  toggle.toggleAttribute('data-visible',visible);
+  toggle.textContent = visible ? '隐藏' : '显示';
+  toggle.setAttribute('aria-label',toggle.textContent + input.labels[0].textContent);
+}
+function maskPasswords() {
+  for (const toggle of document.querySelectorAll('.password-toggle[data-visible]')) {
+    setPasswordVisibility(toggle,false);
+  }
+}
+function wirePasswordVisibility(input) {
+  // 同一时刻只展示一个密码。切换时沿用原输入框，避免把密码复制到其他节点。
+  input.autocapitalize = 'none';
+  input.spellcheck = false;
+  input.setAttribute('autocorrect','off');
+  const toggle = button('', 'inline password-toggle', () => {
+    if (input.disabled || input.readOnly || input.form.querySelector('[type=submit][aria-busy]')) return;
+    const reveal = input.type === 'password';
+    maskPasswords();
+    if (reveal) setPasswordVisibility(toggle,true);
+  });
+  toggle.setAttribute('aria-controls',input.id);
+  toggle.onmousedown = event => {
+    if (document.activeElement === input) event.preventDefault();
+  };
+  setPasswordVisibility(toggle,false);
+  input.after(toggle);
+}
 function loginMode(password, reset = false) {
   if (!reset && (signingIn || $('send-code').hasAttribute('aria-busy'))) return;
+  maskPasswords();
   $('mode-password').setAttribute('aria-pressed', String(password));
   $('mode-code').setAttribute('aria-pressed', String(!password));
   $('verification-fields').hidden = password;
@@ -239,6 +278,7 @@ function continueToAdmin() {
 }
 function wireLoginForm() {
   const form = $('login-form');
+  wirePasswordVisibility($('login-password'));
   let focusScheduled = false;
   // 同步展示各字段的问题，键盘焦点只移动到第一个错误，避免浏览器逐条弹出气泡。
   form.addEventListener('invalid', event => {
@@ -263,6 +303,7 @@ function wireLoginForm() {
     $(id).addEventListener('input',() => {
       fieldFeedback($(id));
       if (id === 'email') {
+        maskPasswords();
         fieldFeedback($('code'));
         fieldFeedback($('login-password'));
         $('login-password').value = '';
@@ -270,6 +311,7 @@ function wireLoginForm() {
     });
   }
   form.addEventListener('reset',() => {
+    maskPasswords();
     for (const id of loginFields) {
       fieldFeedback($(id));
       $(id).setCustomValidity('');
@@ -774,6 +816,7 @@ function showLogin() {
   $('pending-copy').textContent = '';
   clearTimeout(computerTimer);
   clearComputerSearch();
+  $('computer-order').value = 'online';
   for (const id of ['overview-events','overview-computers','computer-list','summary-online',
                     'summary-computers','summary-devices','computer-matches','computer-count']) $(id).replaceChildren();
   $('login').hidden = false;
@@ -1028,6 +1071,7 @@ function editAvatar() {
 
 function rename(device,computer = false) {
   openModal(computer ? '修改电脑名称' : device ? '修改设备名称' : '修改昵称');
+  if (computer) root.append(tag('p',computerDetails(device),'dialog-tip'));
   const before = device ? device.label : state.me.nickname;
   const {form,actions} = actionForm('保存',() => computer
     ? saveComputerName(device,input.value.trim()) : saveName(device,input.value.trim(),before));
@@ -1057,24 +1101,45 @@ function rename(device,computer = false) {
 const computerStates = {online:'在线',lan:'仅局域网',connecting:'正在连接',paused:'已暂停协助',unverified:'待核验',offline:'离线'};
 const computerHints = {
   online:'在千里目客户端选择这台电脑即可发起连接。',
-  lan:'这台电脑正在使用旧版连接方式，请在电脑上启用设备码连接。',
-  connecting:'电脑正在连接信令服务。',
-  paused:'电脑已暂停 ID 协助。',
+  lan:'这台电脑当前仅支持局域网连接。跨网络使用时，请在这台电脑上启用设备码连接。',
+  connecting:'这台电脑正在连接服务。请稍后刷新，若一直没有上线，请检查这台电脑的网络。',
+  paused:'设备码连接已暂停，请在这台电脑上恢复后再试。',
   unverified:'暂时无法核对在线状态，请稍后刷新。',
   offline:'请确认目标电脑已打开千里目并开启同步。'
 };
 let computerTimer;
-function computerState(pc) {
-  if (pc.validUntil <= state.me.serverTime + state.profileAge()) return 'offline';
-  if (!$('profile-warning').hidden && pc.state === 'online') return 'unverified';
-  return pc.state;
+const computerNames = new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'});
+// 名称相同的电脑按系统和固定标识排序，不能因为后台心跳更新而互换位置。
+const nameFirst = (a,b) => computerNames.compare(a.label,b.label) ||
+  a.platform.localeCompare(b.platform) || a.id.localeCompare(b.id);
+const recentFirst = (a,b) => b.reportedAt - a.reportedAt || nameFirst(a,b);
+const computerOrders = {
+  online: (a,b) => Number(b.state === 'online') - Number(a.state === 'online') || recentFirst(a,b),
+  recent: recentFirst,
+  name: nameFirst
+};
+function computerRows(me) {
+  // 同次渲染共用一个时刻，避免在租约到期的瞬间，首页计数、筛选和状态各不相同。
+  const now = me.serverTime + state.profileAge();
+  const stale = !$('profile-warning').hidden;
+  return (me.computers || []).map(pc => {
+    if (pc.validUntil <= now) return {...pc,state:'offline'};
+    if (stale && pc.state === 'online') return {...pc,state:'unverified'};
+    return pc;
+  });
 }
 function statusBadge(pc) {
-  const value = computerState(pc);
+  const value = pc.state;
   const badge = tag('span',computerStates[value],'computer-status ' + value);
   badge.prepend(tag('i',undefined,'status-dot ' + value));
-  badge.title = computerHints[value];
   return badge;
+}
+function deviceWords(query) {
+  return query.normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean);
+}
+function matchesDevice(device,words) {
+  const text = (device.label + ' ' + devices[device.platform]).normalize('NFKC').toLowerCase();
+  return words.every(word => text.includes(word));
 }
 function clearComputerSearch(filter = 'all') {
   $('computer-search').value = '';
@@ -1112,8 +1177,11 @@ function saveComputerName(pc,name) {
     return outcome === 'ok' ? '电脑名称已更新' : '已核对，当前电脑名与提交内容一致';
   });
 }
+function computerDetails(pc) {
+  return devices[pc.platform] + ' · ' + (pc.reportedAt ? '上次更新 ' + format.format(pc.reportedAt) : '暂无更新记录');
+}
 function removeComputer(pc) {
-  confirmAction('从我的电脑移除？','移除「' + pc.label + '」后，这台电脑将停止同步。账号仍保持登录，已有远控会话不受影响。',
+  confirmAction('从我的电脑移除？','移除「' + pc.label + '」（' + computerDetails(pc) + '）后，这台电脑将停止同步。账号仍保持登录，已有远控会话不受影响。',
     '确认移除',() => updateProfile('computers/remove',{id:pc.id,expectedLabel:pc.label},(me,outcome) => {
       if (me.computers?.some(item => item.id === pc.id)) return '原电脑仍在列表中，请核对后再试';
       if (me.computers?.some(item => item.label === pc.label)) return '另有同名电脑，请核对当前列表';
@@ -1133,14 +1201,47 @@ function computerName(pc) {
   el.append(icon('device'),name);
   return el;
 }
+function toggleComputerHint(toggle,pc) {
+  const previous = $('computer-list').querySelector('[aria-expanded="true"]');
+  if (previous) {
+    previous.setAttribute('aria-expanded','false');
+    previous.removeAttribute('aria-controls');
+    previous.removeAttribute('aria-describedby');
+    $('computer-hint').remove();
+  }
+  if (previous === toggle) return;
+  showComputerHint(toggle,pc);
+  // 仅在用户展开时避开手机底部导航，轮询重绘不能改变阅读位置。
+  $('computer-hint').scrollIntoView({block:'nearest'});
+}
+function showComputerHint(toggle,pc) {
+  const row = tag('tr');
+  row.id = 'computer-hint';
+  const cell = tag('td',computerHints[pc.state]);
+  cell.colSpan = 5;
+  row.append(cell);
+  toggle.closest('tr').after(row);
+  toggle.setAttribute('aria-expanded','true');
+  toggle.setAttribute('aria-controls',row.id);
+  toggle.setAttribute('aria-describedby',row.id);
+}
 function filterComputers() {
-  if (!state.me) return;
-  const query = $('computer-search').value.trim().toLowerCase();
+  if (state.me) showComputers(computerRows(state.me));
+}
+function focusComputerAction(key,preventScroll = false) {
+  const target = Array.from($('computer-list').querySelectorAll('[data-pc-action]'))
+    .find(el => el.dataset.pcAction === key);
+  (target || $('computer-search')).focus({preventScroll});
+}
+function showComputers(rows) {
+  const words = deviceWords($('computer-search').value);
   const filter = $('computer-state').value;
-  const rows = state.me.computers || [];
-  const matches = rows.filter(pc => (filter === 'all' || filter === computerState(pc)) &&
-    (!query || pc.label.toLowerCase().includes(query) || devices[pc.platform].toLowerCase().includes(query)));
-  const filtering = !!query || filter !== 'all';
+  const matches = rows.filter(pc => (filter === 'all' || filter === pc.state) && matchesDevice(pc,words))
+    .sort(computerOrders[$('computer-order').value]);
+  const filtering = !!words.length || filter !== 'all';
+  const body = $('computer-list');
+  const focus = body.contains(document.activeElement) ? document.activeElement.dataset.pcAction : null;
+  const expanded = body.querySelector('[aria-expanded="true"]')?.dataset.pcAction;
   $('computer-result').hidden = !filtering;
   $('computer-matches').textContent = '找到 ' + matches.length + ' 台电脑';
   $('computer-table').hidden = !matches.length;
@@ -1148,10 +1249,7 @@ function filterComputers() {
   $('computer-empty-title').textContent = filtering ? '没有匹配的电脑' : '还没有添加电脑';
   $('computer-empty-note').textContent = filtering ? '试试其他关键词或状态。' : '在电脑端登录同一账号，选择「加入我的电脑」。';
   $('empty-enroll').hidden = filtering;
-  const body = $('computer-list');
-  const focus = body.contains(document.activeElement) ? document.activeElement.dataset.pcAction : null;
   const fragment = document.createDocumentFragment();
-  let restore;
   for (const pc of matches) {
     const row = tag('tr');
     const name = tag('th');
@@ -1159,36 +1257,43 @@ function filterComputers() {
     name.append(computerName(pc));
     const platform = tag('td',devices[pc.platform],'pc-platform');
     const status = tag('td',undefined,'pc-state');
-    status.append(statusBadge(pc));
+    const toggle = button('','pc-toggle',() => toggleComputerHint(toggle,pc));
+    toggle.dataset.pcAction = 'status-' + pc.id;
+    toggle.setAttribute('aria-label',computerStates[pc.state] + '，' + devices[pc.platform] + ' 电脑「' + pc.label + '」的状态说明');
+    toggle.setAttribute('aria-expanded','false');
+    toggle.onkeydown = event => {
+      if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') toggleComputerHint(toggle,pc);
+    };
+    toggle.append(statusBadge(pc),icon('right'));
+    status.append(toggle);
     const seen = tag('td',undefined,'pc-seen');
     seen.append(displayClock(pc.reportedAt));
     const actions = tag('td',undefined,'pc-actions');
     for (const [kind,label,fn] of [['rename','改名',() => rename(pc,true)],['remove','移除',() => removeComputer(pc)]]) {
       const action = button(label,kind === 'rename' ? 'link' : 'link danger',fn);
       action.dataset.pcAction = kind + '-' + pc.id;
-      action.setAttribute('aria-label',label + '电脑「' + pc.label + '」');
-      if (focus === action.dataset.pcAction) restore = action;
+      action.setAttribute('aria-label',label + '电脑「' + pc.label + '」，' + devices[pc.platform]);
       actions.append(action);
     }
     row.append(name,platform,status,seen,actions);
     fragment.append(row);
+    if (expanded === toggle.dataset.pcAction) showComputerHint(toggle,pc);
   }
   body.replaceChildren(fragment);
-  if (focus && !dialog.open) (restore || $('computer-search')).focus({preventScroll:true});
+  if (focus && !dialog.open) focusComputerAction(focus,true);
 }
 function renderComputers(me) {
-  const rows = me.computers || [];
+  const rows = computerRows(me);
   $('computer-count').textContent = rows.length;
   $('summary-computers').textContent = rows.length;
-  $('summary-online').textContent = rows.filter(pc => computerState(pc) === 'online').length;
+  $('summary-online').textContent = rows.filter(pc => pc.state === 'online').length;
   $('summary-devices').textContent = me.devices.length;
   $('first-computer').hidden = !!rows.length;
   const summary = $('overview-computers');
   const focused = summary.contains(document.activeElement) ? document.activeElement.dataset.pc : null;
   let returnFocus;
   summary.replaceChildren();
-  for (const pc of rows.slice().sort((a,b) => Number(computerState(b)==='online') -
-      Number(computerState(a)==='online') || b.reportedAt-a.reportedAt).slice(0,4)) {
+  for (const pc of rows.sort(computerOrders.online).slice(0,4)) {
     const item = button('', 'pc-preview', () => {
       // 使用名字筛选并展示所有同名电脑，进入列表后由用户核对平台和状态。
       clearComputerSearch();
@@ -1197,12 +1302,13 @@ function renderComputers(me) {
       navigate('computers');
     });
     item.append(computerName(pc),statusBadge(pc),icon('right'));
+    item.title = computerHints[pc.state];
     item.dataset.pc = pc.id;
     if (focused && focused === String(pc.id)) returnFocus = item;
     summary.append(item);
   }
   if (focused && !dialog.open) (returnFocus || $('overview').querySelector('[data-go="computers"]')).focus({preventScroll:true});
-  filterComputers();
+  showComputers(rows);
 }
 function renderRecentEvents(me) {
   const list = $('overview-events');
@@ -1312,8 +1418,7 @@ const deviceStates = {confirming:'待客户端确认',active:'已登录',unknown
 function filterDevices() {
   // 仅筛选已经读到的登记设备。待领取授权始终可见，不把搜索内容写入地址栏或持久存储。
   const rows = $('device-list').children;
-  const normalize = value => value.normalize('NFKC').toLowerCase();
-  const words = normalize($('device-search').value).trim().split(/\s+/).filter(Boolean);
+  const words = deviceWords($('device-search').value);
   const filter = $('device-state').value;
   const filtering = !!words.length || filter !== 'all';
   const devicesNow = state.me?.devices || [];
@@ -1322,9 +1427,7 @@ function filterDevices() {
   $('clear-devices').hidden = !filtering;
   let matches = 0;
   for (let i = 0; i < rows.length; i++) {
-    const d = devicesNow[i];
-    const text = normalize(d.label + ' ' + devices[d.platform]);
-    const match = (filter === 'all' || rows[i].dataset.state === filter) && words.every(word => text.includes(word));
+    const match = (filter === 'all' || rows[i].dataset.state === filter) && matchesDevice(devicesNow[i],words);
     rows[i].hidden = !match;
     if (match) matches++;
   }
@@ -1794,6 +1897,7 @@ function passwordField(form,title,id,hint,type='new-password') {
   // 服务端按 Unicode 码点计数，浏览器不能按 UTF-16 长度截断用户输入。
   input.removeAttribute('maxlength');
   input.autocomplete = type;
+  wirePasswordVisibility(input);
   return input;
 }
 function validNewPassword(next,confirm) {
@@ -1917,6 +2021,7 @@ function recoverPassword() {
   form.append(actions);
   syncReset();
   email.addEventListener('input',() => {
+    maskPasswords();
     next.value = confirm.value = '';
     dialogNote('');
   });
@@ -2368,6 +2473,9 @@ function documentPage(key) {
   root.append(actions);
 }
 
+// 浏览器原生校验失败会拦截提交，此时也应收起已显示的密码。
+document.addEventListener('invalid',maskPasswords,true);
+document.addEventListener('submit',maskPasswords,true);
 $('login-form').addEventListener('submit',event => {
   event.preventDefault();
   if (!state.config?.email) return;
@@ -2435,7 +2543,7 @@ for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => {
   if (el.dataset.go === 'devices') clearDeviceFilter();
   navigate(el.dataset.go);
 };
-$('computer-state').onchange = $('computer-search').oninput = filterComputers;
+$('computer-order').onchange = $('computer-state').onchange = $('computer-search').oninput = filterComputers;
 $('clear-computers').onclick = () => {
   clearComputerSearch();
   filterComputers();
@@ -2546,10 +2654,12 @@ window.addEventListener('hashchange',() => {
     navigate(location.hash.slice(1));
   }
 });
+window.addEventListener('pagehide',maskPasswords);
 window.addEventListener('pageshow',e => { if (e.persisted) location.reload(); });
 document.addEventListener('visibilitychange',() => {
   if (!document.hidden) syncMailButtons();
   if (document.hidden) {
+    maskPasswords();
     clearTimeout(approvalTimer);
     clearTimeout(computerTimer);
   }

@@ -10,13 +10,77 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
+#include "gui/features/gallery/recent_device_view.h"
 #include "thumbnail.h"
 
 namespace fs = std::filesystem;
 using crossdesk::Thumbnail;
 using json = nlohmann::json;
 
+static void VerifyRecentDeviceView() {
+  using crossdesk::HostPlatform;
+  using crossdesk::gallery::DeviceSearch;
+  using crossdesk::gallery::RecentDeviceView;
+  crossdesk::gallery::Workspace workspace;
+  Thumbnail::RecentConnection device;
+  device.remote_id = "123456789";
+  device.remote_host_name = "Studio-PC";
+  device.platform = HostPlatform::Windows;
+  workspace.members.push_back({device.remote_id, "书房"});
+  const std::string name = "我的工作站";
+  const std::string groups = "书房 · Office";
+  for (const auto* query : {"", "工作", "sTuDio", "书房", "office", "１２３　４５６",
+                            "456-789", "123 456 789", " 123\n4 "})
+    assert(DeviceSearch(query).Matches(device, name, groups));
+  assert(!DeviceSearch("123 789").Matches(device, name, groups));
+  assert(!DeviceSearch("1234567890").Matches(device, name, groups));
+  assert(!DeviceSearch("--").Matches(device, name, groups));
+  assert(device.remote_id == "123456789");
+
+  // 从手机端、被控、收藏和分组切回首页时，不能把原先的主控设备隐藏。
+  const RecentDeviceView home(0, true, 2, true), library(1, true, 2, true);
+  const RecentDeviceView outgoing(2, false, 1, true), incoming(2, true, 2, true);
+  assert(home.Includes(device, workspace, "其他分组"));
+  assert(library.Includes(device, workspace, "其他分组"));
+  assert(!outgoing.Includes(device, workspace, "书房"));
+  device.favorite = true;
+  assert(outgoing.Includes(device, workspace, "书房"));
+  assert(!outgoing.Includes(device, workspace, "其他分组"));
+  assert(!outgoing.Includes(device, workspace, ""));
+  assert(!incoming.Includes(device, workspace, std::nullopt));
+  device.saved_only = true;
+  assert(!home.Includes(device, workspace, std::nullopt));
+  assert(!outgoing.Includes(device, workspace, std::nullopt));
+  assert(library.Includes(device, workspace, std::nullopt));
+  device.saved_only = false;
+  device.lan.address = "192.168.1.10";
+  assert(!library.Includes(device, workspace, std::nullopt));
+  device.lan.address.clear();
+  device.platform = HostPlatform::Android;
+  assert(!outgoing.Includes(device, workspace, "书房"));
+  device.controller_id = "987654321";
+  device.favorite = false;
+  device.remote_id = "local-record-key";
+  assert(!home.Includes(device, workspace, std::nullopt));
+  assert(!library.Includes(device, workspace, std::nullopt));
+  assert(incoming.Includes(device, workspace, "其他分组"));
+  assert(DeviceSearch("987 654").Matches(device, name, groups));
+  assert(!DeviceSearch("record-key").Matches(device, name, groups));
+  assert(!DeviceSearch("书房").Matches(device, name, groups));
+  device.incoming_lan = true;
+  assert(!incoming.Includes(device, workspace, std::nullopt));
+
+  // 历史保持最新在前。设备列表里在线和正在连接的设备在前，各组内部不乱序。
+  struct Row { int id; bool online; bool connected; };
+  std::vector<Row> rows{{1, false, false}, {2, false, true}, {3, true, false}, {4, false, false}};
+  outgoing.Order(rows);
+  assert(rows[0].id == 1 && rows[1].id == 2 && rows[2].id == 3 && rows[3].id == 4);
+  library.Order(rows);
+  assert(rows[0].id == 2 && rows[1].id == 3 && rows[2].id == 1 && rows[3].id == 4);
+}
+
 int main() {
+  VerifyRecentDeviceView();
   const auto root = fs::current_path() / ("qlm-recent-" +
       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   if (!fs::create_directory(root)) return 1;

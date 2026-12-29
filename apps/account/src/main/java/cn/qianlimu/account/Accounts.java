@@ -41,7 +41,11 @@ class Accounts {
     private long now() { return clock.millis(); }
 
     void event(String user, String type) {
-        db.update("INSERT INTO qlm_event(id,user_id,event_type,happened_at) VALUES (?,?,?,?)", id(), user, type, now());
+        eventAt(user, type, now());
+    }
+
+    private void eventAt(String user, String type, long happenedAt) {
+        db.update("INSERT INTO qlm_event(id,user_id,event_type,happened_at) VALUES (?,?,?,?)", id(), user, type, happenedAt);
     }
 
     private String newUser() {
@@ -150,12 +154,20 @@ class Accounts {
         if (rows.isEmpty()) throw Problem.unauthorized();
         Session s = rows.getFirst();
         if (browser != s.browser()) throw Problem.forbidden();
+        // 待确认的客户端在首次成功读取资料时统一记录访问时间，不受普通访问的一分钟间隔影响。
+        if (s.pendingReceipt()) return s;
         long time = now();
         if (db.update("UPDATE qlm_session SET seen_at=? WHERE id=? AND seen_at<?", time, s.id(), time - 60000) == 1
                 && !browser) {
-            db.update("UPDATE qlm_device SET seen_at=? WHERE user_id=? AND id=?", time, s.user(), s.device());
+            recordDeviceVisit(s, time);
         }
         return s;
+    }
+
+    private void recordDeviceVisit(Session s, long time) {
+        // 普通请求可能晚于同一设备的下一次登录写回，不能把较新的访问时间改回去。
+        db.update("UPDATE qlm_device SET seen_at=? WHERE user_id=? AND id=? AND seen_at<?",
+                time, s.user(), s.device(), time);
     }
 
     private Session lockedSession(Session s) {
@@ -182,10 +194,13 @@ class Accounts {
             if (!s.device().equals(current.device()) || s.start() != current.start()) throw Problem.unauthorized();
             if (current.pendingReceipt()) {
                 long end = current.start() + 1000L * DEVICE_SECONDS;
-                if (db.update("UPDATE qlm_session SET receipt_pending=FALSE,expires_at=? "
+                long confirmedAt = now();
+                if (db.update("UPDATE qlm_session SET receipt_pending=FALSE,expires_at=?,seen_at=GREATEST(seen_at,?) "
                         + "WHERE id=? AND user_id=? AND receipt_pending=TRUE AND expires_at>?",
-                        end, s.id(), s.user(), now()) != 1) throw Problem.unauthorized();
-                event(s.user(), "login_device");
+                        end, confirmedAt, s.id(), s.user(), confirmedAt) != 1) throw Problem.unauthorized();
+                recordDeviceVisit(s, confirmedAt);
+                // 登录活动、会话和设备共用确认时刻，跨分钟提交也不会显示互相矛盾的时间。
+                eventAt(s.user(), "login_device", confirmedAt);
             }
         }
         return summary(s);
@@ -291,11 +306,11 @@ class Accounts {
     public void rename(Session s, String nickname, String expectedNickname) {
         confirm(s, false);
         // 在持有账号锁时逐字核对编辑前的名称，避免旧标签页覆盖刚保存的新昵称。
-        if (expectedNickname != null && !expectedNickname.equals(
-                db.queryForObject("SELECT nickname FROM qlm_user WHERE id=? FOR UPDATE", String.class, s.user()))) {
-            throw Problem.profileChanged();
-        }
-        db.update("UPDATE qlm_user SET nickname=? WHERE id=?", name(nickname), s.user());
+        var current = db.queryForObject("SELECT nickname FROM qlm_user WHERE id=? FOR UPDATE", String.class, s.user());
+        if (expectedNickname != null && !expectedNickname.equals(current)) throw Problem.profileChanged();
+        String next = name(nickname);
+        if (next.equals(current)) return;
+        db.update("UPDATE qlm_user SET nickname=? WHERE id=?", next, s.user());
         event(s.user(), "nickname");
     }
 
@@ -329,13 +344,19 @@ class Accounts {
     public void revoke(Session s, String session) {
         confirm(s, false);
         if (s.id().equals(session)) throw Problem.invalid();
-        int deleted = "others".equals(session)
-                ? db.update("DELETE FROM qlm_session WHERE user_id=? AND id<>?", s.user(), s.id())
-                : db.update("DELETE FROM qlm_session WHERE user_id=? AND id=?", s.user(), session);
-        if (deleted == 0 && !"others".equals(session)) throw Problem.denied();
-        // 退出所有其他会话后，先前批准但尚未领取的设备也不能再次取得令牌。
-        if ("others".equals(session)) deleted += db.update("DELETE FROM qlm_pairing WHERE approved_by=?", s.id());
-        if (deleted > 0) event(s.user(), "revoke");
+        // 与列表使用相同的到期边界。待定时清理的过期记录不能算作本次退出。
+        long time = now();
+        if ("others".equals(session)) {
+            int deleted = db.update("DELETE FROM qlm_session WHERE user_id=? AND id<>? AND expires_at>?",
+                    s.user(), s.id(), time);
+            // 其他会话的待领取授权随会话删除。还需撤销当前浏览器批准的有效授权。
+            deleted += db.update("DELETE FROM qlm_pairing WHERE approved_by=? AND expires_at>?", s.id(), time);
+            if (deleted == 0) return;
+        } else if (db.update("DELETE FROM qlm_session WHERE user_id=? AND id=? AND expires_at>?",
+                s.user(), session, time) != 1) {
+            throw Problem.denied();
+        }
+        event(s.user(), "revoke");
     }
 
     @Transactional

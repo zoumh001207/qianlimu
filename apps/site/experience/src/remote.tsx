@@ -181,10 +181,13 @@ export function Remote({ peer = null }: { peer?: HTMLDivElement | null }) {
   const start = useRef(Date.now())
   const location = useRef<Point>({ x: -1, y: -1 })
   const [launchTime] = useState(Date.now() - 300)
-  const ongoing = state.transfers.filter((t) => t.host === device.id && t.state === 'running')
-  const latest = state.transfers.find(
-    (t) => t.host === device.id && t.added > launchTime && t.state !== 'canceled',
+  const tasks = state.transfers.filter(
+    (t) => t.host === device.id && t.state !== 'canceled' && (t.state !== 'done' || t.added > launchTime),
   )
+  // 同批的小文件先完成时，进度浮层仍应展示正在传输或等待继续的任务。
+  const ongoing = tasks.find((t) => t.state === 'running')
+  const currentTask = ongoing || tasks.find((t) => t.state === 'paused') || tasks[0]
+  const newestId = tasks[0]?.id
   const [hiddenTask, hideTask] = useState('')
   const qualityText = qualityLabels[quality]
   function leave() {
@@ -256,10 +259,10 @@ export function Remote({ peer = null }: { peer?: HTMLDivElement | null }) {
     }
   }, [menu, drawing, app, modal, wide, expanded, view])
   useEffect(() => {
-    if (!latest || latest.state !== 'done') return
-    const tick = window.setTimeout(() => hideTask(latest.id), 4300)
+    if (currentTask?.state !== 'done') return
+    const tick = window.setTimeout(() => hideTask(newestId), 4300)
     return () => clearTimeout(tick)
-  }, [latest?.id, latest?.state])
+  }, [newestId, currentTask?.state])
   function size(mirror = false) {
     const el = mirror ? otherDesk.current : desk.current
     return { w: el?.clientWidth || 1, h: el?.clientHeight || 1 }
@@ -420,7 +423,7 @@ export function Remote({ peer = null }: { peer?: HTMLDivElement | null }) {
     >
       <FolderOpen size={20} />
       <span>{compact ? '文件' : '传文件'}</span>
-      {!!ongoing.length && <i className="indicator" />}
+      {ongoing && <i className="indicator" />}
     </button>
   )
   const speaker = (
@@ -631,20 +634,20 @@ export function Remote({ peer = null }: { peer?: HTMLDivElement | null }) {
           </div>
         </>
       )}
-      {latest && hiddenTask !== latest.id && !view && !drawing && !menu && (
+      {currentTask && hiddenTask !== newestId && !view && !drawing && !menu && (
         <div className="session-transfer">
           <button onClick={() => showFiles('queue')}>
             <ArrowLeftRight size={17} />
-            <span className="ellipsis">{latest.file.name}</span>
+            <span className="ellipsis">{currentTask.file.name}</span>
             <b>
-              {latest.state === 'done'
+              {currentTask.state === 'done'
                 ? '已完成'
-                : latest.state === 'paused'
+                : currentTask.state === 'paused'
                   ? '已暂停'
-                  : latest.progress + '%'}
+                  : currentTask.progress + '%'}
             </b>
           </button>
-          <Tool label="隐藏传输进度" onClick={() => hideTask(latest.id)}>
+          <Tool label="隐藏传输进度" onClick={() => hideTask(newestId)}>
             <X size={15} />
           </Tool>
         </div>

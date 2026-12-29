@@ -2,6 +2,7 @@
 import re
 import secrets
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect
@@ -457,6 +458,10 @@ def check_sessions(browser, origin, mailbox, client_api):
     # 禁用此测试上下文的广播接口，检查不支持跨标签页通知时的服务端并发保护。
     context = new_context()
     try:
+        # 仅推进这两个测试标签页的时钟。避免机器繁忙时，短会话先于弹窗或断网操作到期。
+        start = datetime.now(timezone.utc).replace(microsecond=0)
+        context.clock.install(time=start - timedelta(minutes=1))
+        context.clock.pause_at(start)
         context.add_init_script("Object.defineProperty(globalThis,'BroadcastChannel',{value:undefined});")
         stale = tab(context)
         anonymous = tab(context)
@@ -567,6 +572,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         expect(stale.locator("#sessions .until")).to_have_count(2)
         expect(stale.locator("#verify-window")).to_contain_text("有效至")
         expect(card).to_contain_text("已登录")
+        context.clock.run_for(1850)
         expect(card).to_contain_text("已退出")
         expect(stale.locator("#pending")).to_be_hidden()
         expect(stale.locator("#quota-info")).to_have_text("已用 1 / 2 个设备名额")
@@ -608,6 +614,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         assert client_api("client/me", token=received)["deviceLabel"] == label
         stale.evaluate("window.dispatchEvent(new Event('offline'))")
         expect(warning).to_be_visible()
+        context.clock.run_for(1600)
         expect(card).to_contain_text("状态待刷新")
         expect(card).not_to_contain_text("已退出")
         assert stale.locator("#profile-status").evaluate("e => e.scrollWidth<=e.clientWidth")
@@ -623,7 +630,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         }"""))
         expect(refresh_button).to_be_disabled()
         # 保持恢复请求未完成，跨过设备确认的第一个 3.6 秒轮询周期，旧定时器不得插队。
-        stale.wait_for_timeout(3900)
+        context.clock.run_for(3900)
         assert requests == [("GET", True)], requests
         blocked.abort()
         expect(refresh_button).to_be_enabled()
@@ -806,12 +813,16 @@ def check_sessions(browser, origin, mailbox, client_api):
             assert other["userId"] not in page.content()
             assert other["nickname"] not in page.content()
 
-        anonymous.locator("[data-section=overview]").click()
+        expect(anonymous.locator("#overview")).to_be_visible()
         anonymous.route(base + "me", almost_closed, times=1)
         with anonymous.expect_response(base + "me"):
             anonymous.locator("#profile-refresh").click()
+        expect(anonymous.locator("#profile-refresh")).to_be_enabled()
         anonymous.locator("#rename").click()
         anonymous.locator("#new-name").fill("即将到期的资料")
+        context.clock.run_for(1499)
+        expect(anonymous.locator("#new-name")).to_have_value("即将到期的资料")
+        context.clock.run_for(1)
         expect_locked(anonymous)
         assert call("me")["userId"] == other["userId"]
         anonymous.locator("#retry").click()

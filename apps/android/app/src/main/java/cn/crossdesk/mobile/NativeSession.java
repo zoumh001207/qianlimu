@@ -33,6 +33,7 @@ final class NativeSession implements AutoCloseable {
         void clipboard(String text);
         void statistics(RemoteNetworkStatistics.Snapshot value);
         default void fileTransfer(String name,double progress,boolean sending,File received) { }
+        default void fileSaved(File file, boolean success) { }
         default void controlFeedback(String message) { }
         default void disconnectLockChanged() { }
         default void microphoneChanged() { }
@@ -644,7 +645,7 @@ final class NativeSession implements AutoCloseable {
     }
     void saveFile(File file,android.net.Uri destination){
         if(closed)return;
-        documents.save(file,destination,success->ui(()->listener.controlFeedback(success?L10n.tr("文件已保存"):L10n.tr("文件保存失败，请重试"))));
+        documents.save(file,destination,success->ui(()->listener.fileSaved(file, success)));
     }
     @Override public void close() {
         if (closed) return;

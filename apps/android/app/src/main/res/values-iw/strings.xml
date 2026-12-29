@@ -709,4 +709,12 @@
     <string name="text_869f5bad7e0e2dee" formatted="false">"הסיסמה אופסה. יש להתחבר עם הסיסמה החדשה."</string>
     <string name="text_7216297f8cf6042a" formatted="false">"לא ניתן לאשר את האיפוס. כדאי לנסות להיכנס עם הסיסמה החדשה תחילה."</string>
     <string name="text_28ee6af30ee45cf2" formatted="false">"אם כתובת הדוא״ל מקושרת לחשבון, יש להזין את קוד האיפוס תוך 5 דקות."</string>
+    <string name="text_e961c3f3e8751109" formatted="false">"הסרת מכשיר"</string>
+    <string name="text_6d3eb6d6a8d6700b" formatted="false">"רק רשומה זו תימחק מהיסטוריית החיבורים. המכשיר, הקבוצות, התצוגה המקדימה, הסיסמה השמורה והגדרות המכשיר יישמרו."</string>
+    <string name="text_e6fffb294a231bd4" formatted="false">"המכשיר יוסר מהרשימה המקומית. היסטוריית החיבורים, השיוך לקבוצות, התצוגה המקדימה, הסיסמה השמורה וההגדרות שלו יימחקו גם הם."</string>
+    <string name="text_6e99e8c1514c8319" formatted="false">"חיפוש לפי שם, מזהה מכשיר או קבוצה"</string>
+    <string name="text_b37640d930565122" formatted="false">"התקבל. יש לשמור לפני הניתוק."</string>
+    <string name="text_091cf6c81d6a43d4" formatted="false">"לא נשמר במכשיר זה"</string>
+    <string name="text_e8e78c9ef448d21e" formatted="false">"ההעברה נקטעה"</string>
+    <string name="text_2ee5c35b08420783" formatted="false">"השמירה לא אושרה"</string>
 </resources>

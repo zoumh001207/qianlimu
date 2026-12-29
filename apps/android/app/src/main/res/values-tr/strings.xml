@@ -709,4 +709,12 @@
     <string name="text_869f5bad7e0e2dee" formatted="false">"Şifre sıfırlandı. Yeni şifrenizle giriş yapın."</string>
     <string name="text_7216297f8cf6042a" formatted="false">"Sıfırlama doğrulanamadı. Önce yeni şifrenizle giriş yapmayı deneyin."</string>
     <string name="text_28ee6af30ee45cf2" formatted="false">"E-posta hesaba bağlıysa sıfırlama kodunu 5 dakika içinde girin."</string>
+    <string name="text_e961c3f3e8751109" formatted="false">"Cihazı kaldır"</string>
+    <string name="text_6d3eb6d6a8d6700b" formatted="false">"Yalnızca bu bağlantı kaydı silinecek. Cihaz, grupları, önizleme, kayıtlı parola ve cihaza özel ayarlar korunacak."</string>
+    <string name="text_e6fffb294a231bd4" formatted="false">"Bu cihaz yerel listeden kaldırılacak. Bağlantı geçmişi, grup üyelikleri, önizlemesi, kayıtlı parolası ve cihaza özel ayarları da silinecek."</string>
+    <string name="text_6e99e8c1514c8319" formatted="false">"Ad, cihaz kimliği veya grup ara"</string>
+    <string name="text_b37640d930565122" formatted="false">"Alındı. Bağlantıyı kesmeden kaydedin."</string>
+    <string name="text_091cf6c81d6a43d4" formatted="false">"Bu cihaza kaydedilmedi"</string>
+    <string name="text_e8e78c9ef448d21e" formatted="false">"Aktarım kesildi"</string>
+    <string name="text_2ee5c35b08420783" formatted="false">"Kaydetme doğrulanamadı"</string>
 </resources>

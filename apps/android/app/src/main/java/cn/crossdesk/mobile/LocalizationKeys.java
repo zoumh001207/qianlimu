@@ -714,6 +714,14 @@ final class LocalizationKeys {
         IDS.put("密码已重置，请使用新密码登录。", R.string.text_869f5bad7e0e2dee);
         IDS.put("未能确认重置结果，请先尝试用新密码登录。", R.string.text_7216297f8cf6042a);
         IDS.put("如果邮箱已绑定账号，请在 5 分钟内输入重置验证码。", R.string.text_28ee6af30ee45cf2);
+        IDS.put("移除设备", R.string.text_e961c3f3e8751109);
+        IDS.put("仅删除这条连接记录，保留设备、分组、预览、已保存的密码和专属设置。", R.string.text_6d3eb6d6a8d6700b);
+        IDS.put("将从本机移除此设备，并删除其连接记录、分组信息、预览、已保存的密码和专属设置。", R.string.text_e6fffb294a231bd4);
+        IDS.put("搜索名称、设备码或分组", R.string.text_6e99e8c1514c8319);
+        IDS.put("已接收，请在断开前保存", R.string.text_b37640d930565122);
+        IDS.put("未保存到本机", R.string.text_091cf6c81d6a43d4);
+        IDS.put("传输中断", R.string.text_e8e78c9ef448d21e);
+        IDS.put("保存结果未确认", R.string.text_2ee5c35b08420783);
     }
     private LocalizationKeys() {}
 }

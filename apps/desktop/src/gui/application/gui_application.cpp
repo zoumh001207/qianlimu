@@ -52,12 +52,14 @@
 #include "features/feedback/diagnostic_export.h"
 #include "features/file_transfer/transfer_notification_layout.h"
 #include "features/file_transfer/transfer_notification_state.h"
+#include "features/file_transfer/transfer_progress.h"
 #include "features/file_transfer/file_browser_window.h"
 #include "features/gallery/gallery_fullscreen_transition.h"
 #include "features/gallery/gallery_window_state.h"
 #include "features/gallery/gallery_workspace.h"
 #include "features/gallery/preview_bandwidth.h"
 #include "features/gallery/preview_resolution.h"
+#include "features/gallery/recent_device_view.h"
 #include "features/input/pointer_motion.h"
 #include "relative_mouse_motion.h"
 #include "features/input/stream_keyboard_focus.h"
@@ -1637,6 +1639,14 @@ struct GuiApplication::SlintUi {
   slint::ComponentHandle<ui::MainWindow> main = ui::MainWindow::create();
   slint::ComponentHandle<ui::MainWindow> wall = ui::MainWindow::create();
   auto& Window(bool gallery) { return gallery ? wall : main; }
+  // 每个编辑器独立记住上一次看到的已保存值。代理密码只留在输入框中。
+  struct SettingsBaseline {
+    int language{}, codec{}, privacy_mode{}, relay_transport{}, proxy_mode{};
+    bool autostart{}, daemon{}, previews{}, rate_control{}, remote_cursor{}, pause_video{}, mute_local{};
+    bool privacy{}, privacy_unlock{}, trusted_only{}, virtual_display{}, force_relay{}, self_hosted{};
+    std::string path, host, port, proxy_url, proxy_user;
+  } settings_baselines[2];
+  void SyncSettingsDraft(GuiApplication& app, bool gallery_window, bool reset);
   std::shared_ptr<slint::VectorModel<ui::ReleaseNoteBlock>>
       release_note_blocks_model =
           std::make_shared<slint::VectorModel<ui::ReleaseNoteBlock>>();
@@ -1662,7 +1672,7 @@ struct GuiApplication::SlintUi {
   std::map<uint32_t, TransferNotification> transfer_notifications;
   std::optional<slint::ComponentHandle<ui::FileTransferNotification>> transfer_window;
   std::vector<uint32_t> visible_transfer_ids;
-  std::string transfer_details_peer;
+  transfer_notification::Destinations transfer_destinations;
   std::chrono::steady_clock::time_point next_transfer_sync{};
   std::optional<slint::ComponentHandle<ui::ClipboardFileNotification>> clipboard_notification;
   uint64_t clipboard_notification_id = 0;
@@ -2373,52 +2383,136 @@ bool GuiApplication::MinimizeMainWindowToTray() {
 #endif
 }
 
-void GuiApplication::ResetSettingsUi(bool gallery_window) {
-  if (!ui_) {
-    return;
-  }
-#if _WIN32
-  if (ui_->receive_folder_dialog &&
-      ui_->receive_folder_dialog->gallery == gallery_window) {
-    CancelReceiveFolderDialog();
-  }
+void GuiApplication::SlintUi::SyncSettingsDraft(GuiApplication& app, bool gallery_window, bool reset) {
+  const auto& window = Window(gallery_window);
+  const auto& config = *app.config_center_;
+  auto& saved = settings_baselines[gallery_window];
+  // 草稿仍等于旧值时才跟随外部保存。无论是否跟随，都要推进基线，避免下次刷新误判。
+  const auto merge = [reset](auto& previous, auto draft, auto latest) {
+    const bool replace = reset || draft == previous;
+    previous = latest;
+    return replace ? latest : draft;
+  };
+  window->set_language_index(merge(saved.language, window->get_language_index(), static_cast<int>(config.GetLanguage())));
+  window->set_codec_index(merge(saved.codec, window->get_codec_index(), config.GetVideoEncodeFormatIndex()));
+  window->set_autostart_enabled(merge(saved.autostart, window->get_autostart_enabled(), app.enable_autostart_));
+  window->set_daemon_enabled(merge(saved.daemon, window->get_daemon_enabled(), config.IsEnableDaemon()));
+  window->set_save_remote_previews(merge(saved.previews, window->get_save_remote_previews(), config.IsSaveRemotePreviews()));
+  window->set_desktop_realtime_rate_control(merge(saved.rate_control, window->get_desktop_realtime_rate_control(),
+                                                  config.IsDesktopRealtimeRateControlEnabled()));
+  window->set_use_remote_cursor(merge(saved.remote_cursor, window->get_use_remote_cursor(), config.UseRemoteCursor()));
+  window->set_pause_video_when_minimized(merge(saved.pause_video, window->get_pause_video_when_minimized(),
+                                               config.IsPauseVideoWhenMinimized()));
+  window->set_mute_local_audio(merge(saved.mute_local, window->get_mute_local_audio(), config.IsMuteLocalAudio()));
+  window->set_privacy_on_connect_enabled(merge(saved.privacy, window->get_privacy_on_connect_enabled(),
+                                               config.IsEnablePrivacyScreen()));
+  window->set_privacy_local_unlock_allowed(merge(saved.privacy_unlock, window->get_privacy_local_unlock_allowed(),
+                                                 config.IsPrivacyLocalUnlockAllowed()));
+  window->set_trusted_devices_only(merge(saved.trusted_only, window->get_trusted_devices_only(), config.IsTrustedDevicesOnly()));
+#ifdef __APPLE__
+  window->set_auto_virtual_display(merge(saved.virtual_display, window->get_auto_virtual_display(), config.IsAutoVirtualDisplay()));
 #endif
+#if defined(_WIN32) || defined(__APPLE__)
+  const auto& modes = kPrivacyScreenModes;
+  const auto selected = std::find(std::begin(modes), std::end(modes), config.GetPrivacyScreenMode());
+  const int mode = selected == std::end(modes) ? 0 : static_cast<int>(selected - modes);
+  window->set_privacy_mode_index(merge(saved.privacy_mode, window->get_privacy_mode_index(), mode));
+#endif
+  if (reset || !window->get_receive_folder_pending()) {
+    auto path = config.GetFileTransferSavePath();
+#if defined(__OHOS__)
+    // 沙箱默认路径不是系统桌面，未选择公共目录时显示实际接收位置。
+    if (path.empty()) path = FileReceiver().OutputDir().string();
+#endif
+    if (reset || std::string(window->get_file_save_path()) == saved.path)
+      window->set_file_save_path(UiText(path));
+    saved.path = std::move(path);
+  }
+
+  // 网络模式必须跟随已确认的主机策略，不能让旧草稿重新开启设备码联网。
+  const int network = config.IsIpDirectOnly() ? 1 : 0;
+  if (reset || window->get_network_mode_saved() != network) {
+    window->set_network_mode_saved(network);
+    window->set_network_mode_index(network);
+  }
+  if (reset || (window->get_force_relay_enabled() == saved.force_relay &&
+                window->get_relay_transport_index() == saved.relay_transport)) {
+    window->set_force_relay_enabled(config.IsForceRelay());
+    window->set_relay_transport_index(config.GetRelayTransportIndex());
+  }
+  saved.force_relay = config.IsForceRelay();
+  saved.relay_transport = config.GetRelayTransportIndex();
+
+  // 子弹窗取消会恢复打开时的地址，等它关闭再核对整组地址和端口。
+  if (reset || !window->get_self_host_settings_open()) {
+    window->set_self_hosted_enabled(merge(saved.self_hosted, window->get_self_hosted_enabled(), config.IsSelfHosted()));
+    const bool untouched = std::string(window->get_server_host()) == saved.host &&
+                           std::string(window->get_server_port()) == saved.port;
+    saved.host = config.GetSignalServerHost();
+    const int port = config.GetSignalServerPort();
+    saved.port = port > 0 ? std::to_string(port) : std::string{};
+    if (reset || untouched) {
+      window->set_server_host(UiText(saved.host));
+      window->set_server_port(UiText(saved.port));
+    }
+  }
+  const auto proxy = config.GetProxySettings();
+  if (reset || (window->get_proxy_mode_index() == saved.proxy_mode &&
+                std::string(window->get_signaling_proxy()) == saved.proxy_url &&
+                std::string(window->get_proxy_username()) == saved.proxy_user && window->get_proxy_password().empty())) {
+    window->set_proxy_mode_index(static_cast<int>(proxy.mode));
+    window->set_system_proxy_display(UiText(proxy.mode == ProxyMode::System ? proxy.url : ""));
+    window->set_legacy_proxy_available(proxy.mode == ProxyMode::SignalingOnly);
+    window->set_signaling_proxy(UiText(proxy.url));
+    window->set_proxy_username(UiText(proxy.username));
+    window->set_proxy_password("");
+    window->set_proxy_has_password(!proxy.credential.empty());
+  }
+  saved.proxy_mode = static_cast<int>(proxy.mode);
+  saved.proxy_url = proxy.url;
+  saved.proxy_user = proxy.username;
+
+  // 桌面墙的三个已保存索引就是各自的基线，允许两窗分别调节不同参数。
+  const auto& stream = gallery.stream_settings;
+  if (reset || window->get_gallery_resolution_draft() == window->get_gallery_resolution_index())
+    window->set_gallery_resolution_draft(stream.resolution);
+  if (reset || window->get_gallery_frame_rate_draft() == window->get_gallery_frame_rate_index())
+    window->set_gallery_frame_rate_draft(stream.FrameRateIndex());
+  if (reset || window->get_gallery_bandwidth_draft() == window->get_gallery_bandwidth_index())
+    window->set_gallery_bandwidth_draft(stream.BandwidthIndex());
+  window->set_gallery_resolution_index(stream.resolution);
+  window->set_gallery_frame_rate_index(stream.FrameRateIndex());
+  window->set_gallery_bandwidth_index(stream.BandwidthIndex());
+}
+
+void GuiApplication::ResetSettingsUi(bool gallery_window) {
+  if (!ui_) return;
+#if _WIN32
+  if (ui_->receive_folder_dialog && ui_->receive_folder_dialog->gallery == gallery_window)
+    CancelReceiveFolderDialog();
+  // 系统服务也可能由命令行或另一位管理员修改。
+  enable_autostart_ = config_center_->IsEnableAutostart();
+#endif
+  ui_->SyncSettingsDraft(*this, gallery_window, true);
   auto& main = ui_->Window(gallery_window);
-  main->set_language_index(language_button_value_);
   main->set_slint_backend_index(static_cast<int>(config_center_->GetSlintBackend()));
-  main->set_codec_index(video_encode_format_button_value_);
-  main->set_network_mode_index(config_center_->IsIpDirectOnly() ? 1 : 0);
   main->set_can_change_ip_only(CanChangeIpOnlyPolicy());
   main->set_settings_save_error("");
-  main->set_force_relay_enabled(config_center_->IsForceRelay());
-  main->set_relay_transport_index(config_center_->GetRelayTransportIndex());
-  main->set_self_hosted_enabled(enable_self_hosted_);
 #ifdef _WIN32
-  // The machine setting can also be changed by the CLI or another admin.
-  enable_autostart_ = config_center_->IsEnableAutostart();
   main->set_vb_cable_setup_visible(true);
   RefreshVbCableEndpoint();
 #endif
-  main->set_autostart_enabled(enable_autostart_);
 #if defined(__OHOS__)
   main->set_autostart_system_managed(true);
 #endif
-  main->set_daemon_enabled(enable_daemon_);
-  main->set_save_remote_previews(config_center_->IsSaveRemotePreviews());
-  main->set_desktop_realtime_rate_control(config_center_->IsDesktopRealtimeRateControlEnabled());
   main->set_clipboard_sync_enabled(config_center_->IsClipboardSyncEnabled());
-  main->set_use_remote_cursor(config_center_->UseRemoteCursor());
   main->set_workspace_quality(config_center_->DefaultVideoQuality());
+  main->invoke_sync_workspace_quality(main->get_workspace_quality());
   main->set_play_remote_audio(config_center_->PlayRemoteAudio());
-  main->set_pause_video_when_minimized(config_center_->IsPauseVideoWhenMinimized());
+  main->invoke_sync_play_remote_audio(main->get_play_remote_audio());
   main->set_mute_local_audio_available(SpeakerCapturer::SupportsMutedOutput());
-  main->set_mute_local_audio(config_center_->IsMuteLocalAudio());
-  main->set_privacy_on_connect_enabled(
-      config_center_->IsEnablePrivacyScreen());
-  main->set_privacy_local_unlock_allowed(config_center_->IsPrivacyLocalUnlockAllowed());
 #ifdef __APPLE__
   main->set_auto_virtual_display_available(true);
-  main->set_auto_virtual_display(config_center_->IsAutoVirtualDisplay());
   main->set_immersive_fullscreen_available(true);
   main->set_immersive_fullscreen(config_center_->IsMacosImmersiveFullscreenEnabled());
 #endif
@@ -2426,8 +2520,9 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
   main->invoke_sync_swap_macos_ctrl_cmd(main->get_swap_macos_ctrl_cmd());
   main->set_lock_on_disconnect_enabled(config_center_->IsLockOnDisconnect());
+  main->invoke_sync_lock_on_disconnect(main->get_lock_on_disconnect_enabled());
   main->set_require_full_srtp(config_center_->IsRequireFullSrtp());
-  main->set_trusted_devices_only(config_center_->IsTrustedDevicesOnly());
+  main->invoke_sync_require_full_srtp(main->get_require_full_srtp());
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   main->set_privacy_setting_available(true);
   main->set_lock_on_disconnect_available(true);
@@ -2435,38 +2530,7 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
   main->set_privacy_setting_available(false);
   main->set_lock_on_disconnect_available(false);
 #endif
-#if defined(_WIN32) || defined(__APPLE__)
-  const auto mode = config_center_->GetPrivacyScreenMode();
-  const auto& modes = kPrivacyScreenModes;
-  const auto selected = std::find(std::begin(modes), std::end(modes), mode);
-  main->set_privacy_mode_index(selected == std::end(modes) ? 0 : static_cast<int>(selected - modes));
-#endif
-#if defined(__OHOS__)
-  // The sandbox default is not the system desktop. Show the actual receive
-  // location until a public directory has been selected and authorized.
-  main->set_file_save_path(UiText(file_transfer_save_path_buf_[0]
-      ? std::string(file_transfer_save_path_buf_)
-      : FileReceiver().OutputDir().string()));
-#else
-  main->set_file_save_path(file_transfer_save_path_buf_);
-#endif
-  const auto proxy = config_center_->GetProxySettings();
-  main->set_proxy_mode_index(static_cast<int>(proxy.mode));
-  main->set_system_proxy_display(UiText(proxy.mode == ProxyMode::System ? proxy.url : ""));
-  main->set_legacy_proxy_available(proxy.mode == ProxyMode::SignalingOnly);
-  main->set_signaling_proxy(UiText(proxy.url));
-  main->set_proxy_username(UiText(proxy.username));
-  main->set_proxy_password("");
-  main->set_proxy_has_password(!proxy.credential.empty());
-  main->set_server_host(signal_server_ip_self_);
-  main->set_server_port(signal_server_port_self_);
   main->set_self_host_settings_error("");
-  main->set_gallery_resolution_index(ui_->gallery.stream_settings.resolution);
-  main->set_gallery_frame_rate_index(ui_->gallery.stream_settings.FrameRateIndex());
-  main->set_gallery_resolution_draft(ui_->gallery.stream_settings.resolution);
-  main->set_gallery_frame_rate_draft(ui_->gallery.stream_settings.FrameRateIndex());
-  main->set_gallery_bandwidth_index(ui_->gallery.stream_settings.BandwidthIndex());
-  main->set_gallery_bandwidth_draft(ui_->gallery.stream_settings.BandwidthIndex());
   main->set_gallery_settings_error("");
 }
 
@@ -2631,6 +2695,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     if (!config_center_->IsSelfHosted()) {
       main->set_settings_open(true);
       main->set_self_host_settings_open(true);
+      main->set_settings_tab(2);
       return;
     }
     if (!CanChangeIpOnlyPolicy() || !SaveNetworkAccess(false, false)) {
@@ -3030,27 +3095,6 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       const MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, url.c_str(), user.c_str(), password.c_str()};
       return MiniRtcCheckNetworkProxy(&proxy, host.c_str(), port);
     });
-  });
-  // 常用偏好只写入当前项，绝不代替用户提交另一窗口尚未保存的整份设置。
-  main->on_save_workspace_quality([this, main, gallery_window](int value) {
-    return !gallery_window && !main->get_settings_open() && config_center_ &&
-           config_center_->SetDefaultVideoQuality(value) == 0;
-  });
-  main->on_save_workspace_setting([this, main, gallery_window](slint::SharedString option, bool value) {
-    if (gallery_window || main->get_settings_open() || !config_center_) return false;
-    const bool sync_wall = !ui_->wall->get_settings_open();
-    if (option == "remote-audio") {
-      if (config_center_->SetPlayRemoteAudio(value) != 0) return false;
-    } else if (option == "lock" && main->get_lock_on_disconnect_available()) {
-      if (config_center_->SetLockOnDisconnect(value) != 0) return false;
-      if (sync_wall) ui_->wall->set_lock_on_disconnect_enabled(value);
-    } else if (option == "require-full-srtp") {
-      if (config_center_->SetRequireFullSrtp(value) != 0) return false;
-      if (sync_wall) ui_->wall->set_require_full_srtp(value);
-    } else {
-      return false;
-    }
-    return true;
   });
   main->on_save_settings([this, main] {
     return SaveSettingsFromUi(main->get_gallery_mode());
@@ -5158,12 +5202,12 @@ void GuiApplication::SyncMainWindow() {
   std::vector<slint::SharedString> recent_groups{
       tr_group("全部设备"),
       tr_group("未分组")};
-  const bool library = ui_->main->get_work_page() == 1;
-  const int history_filter = ui_->main->get_work_page() == 2 ? ui_->main->get_history_filter() : 0;
-  const bool incoming = !library && ui_->main->get_recent_incoming();
-  const bool favorites_only = !library && !incoming && ui_->main->get_recent_favorites_only();
-  const int library_filter = library ? ui_->main->get_library_filter() : 0;
-  const std::string library_query = library ? std::string(ui_->main->get_library_query()) : "";
+  const gallery::RecentDeviceView view(
+      ui_->main->get_work_page(), ui_->main->get_recent_incoming(),
+      ui_->main->get_history_filter(), ui_->main->get_recent_favorites_only());
+  const int library_filter = view.library ? ui_->main->get_library_filter() : 0;
+  const std::string query = view.library ? std::string(ui_->main->get_library_query())
+      : view.history ? std::string(ui_->main->get_history_query()) : "";
   int recent_group_index = 0;
   if (ui_->recent_group_filter) {
     if (ui_->recent_group_filter->empty()) recent_group_index = 1;
@@ -5223,27 +5267,14 @@ void GuiApplication::SyncMainWindow() {
     ui_->recent_preview_images.clear();
   }
   const auto matches_view = [&](const Thumbnail::RecentConnection& connection) {
-    // 手动添加的设备只进设备簿，成功连接前不显示在首页最近连接和历史中。
-    if (connection.saved_only && !library) return false;
-    // 旧直连记录留在原存储，设备页和历史页只展示设备码会话。
-    if (connection.incoming_lan || !connection.lan.address.empty() ||
-        Thumbnail::IsLanRecordId(connection.remote_id)) return false;
-    if (history_filter != 0) {
-      const std::string_view system = HostPlatformName(connection.platform);
-      const bool mobile = system == "android" || system == "ios" || system == "harmonyos";
-      const bool desktop = system == "macos" || system == "windows" || system == "linux";
-      if (history_filter == 1 ? !desktop : !mobile) return false;
-    }
-    return incoming == !connection.controller_id.empty() &&
-           (!favorites_only || connection.favorite) &&
-           (library || incoming ||
-            ui_->gallery.MatchesGroup(connection.remote_id, ui_->recent_group_filter));
+    return view.Includes(connection, ui_->gallery, ui_->recent_group_filter);
   };
   std::ostringstream signature_builder;
-  signature_builder << history_filter << ':' << library << ':' << library_filter << ':' << library_query << '\0'
+  signature_builder << view.history << ':' << view.platform << ':' << view.library << ':'
+                    << library_filter << ':' << query << '\0'
                     << save_previews << '\n'
                     << preview_size.width << ':' << preview_size.height << '\n'
-                    << incoming << ':' << favorites_only << '\n'
+                    << view.incoming << ':' << view.favorites_only << '\n'
                     << bool(ui_->recent_group_filter) << '\0'
                     << ui_->recent_group_filter.value_or("") << '\n';
   for (const auto& [key, connection] : recent_connections_) {
@@ -5254,7 +5285,7 @@ void GuiApplication::SyncMainWindow() {
                       << connection.remote_host_name << '\0'
                       << static_cast<int>(connection.platform) << '\0'
                       << settings_.RecentConnectionDisplayName(connection) << '\0';
-    if (incoming) {
+    if (view.incoming) {
       signature_builder << connection.controller_id << '\0' << connection.connected_at << '\n';
       continue;
     }
@@ -5271,17 +5302,32 @@ void GuiApplication::SyncMainWindow() {
 
   std::vector<ui::RecentConnection> model;
   model.reserve(recent_connections_.size());
+  const gallery::DeviceSearch search(query);
+  int total = 0, online = 0, favorites = 0;
   for (const auto& [_, connection] : recent_connections_) {
     if (!matches_view(connection)) continue;
+    const bool present = !view.incoming && device_presence_cache_.IsOnline(connection.remote_id);
+    const bool connected = !view.incoming && is_connected(connection.remote_id);
+    if (view.library) {
+      // 标签数量统计整个设备库，筛选和搜索只影响当前展示的行。
+      ++total;
+      online += present || connected;
+      favorites += connection.favorite;
+      if ((library_filter == 1 && !present && !connected) ||
+          (library_filter == 2 && !connection.favorite)) continue;
+    }
+    auto display_name = settings_.RecentConnectionDisplayName(connection);
+    if (connection.saved_only && display_name == connection.remote_id)
+      display_name = std::string(tr_group("远程设备"));
+    const auto& groups = group_labels[connection.remote_id];
+    if (!search.Matches(connection, display_name, groups)) continue;
     // Slint-generated scalar fields have no defaults. With no image,
     // has_thumbnail must remain false so the remote platform is rendered.
     ui::RecentConnection item{};
     item.remote_id = UiText(connection.remote_id);
     item.formatted_id = UiText(FormatPeerId(connection.remote_id.c_str()));
     item.host_name = UiText(connection.remote_host_name);
-    item.display_name = UiText(settings_.RecentConnectionDisplayName(connection));
-    if (connection.saved_only && std::string(item.display_name) == connection.remote_id)
-      item.display_name = tr_group("远程设备");
+    item.display_name = UiText(display_name);
     item.saved_only = connection.saved_only;
     // Keep the identifying end of a long host name when the card elides its middle.
     const char* suffix = item.display_name.end();
@@ -5289,17 +5335,17 @@ void GuiApplication::SyncMainWindow() {
       SDL_StepBackUTF8(item.display_name.begin(), &suffix);
     if (suffix > item.display_name.begin()) item.name_suffix = suffix;
     item.platform = UiText(HostPlatformName(connection.platform));
-    item.incoming = incoming;
-    item.favorite = !incoming && connection.favorite;
+    item.incoming = view.incoming;
+    item.favorite = !view.incoming && connection.favorite;
     if (connection.connected_at > 0) item.last_connected = LocalDateTime(connection.connected_at);
-    if (incoming) {
+    if (view.incoming) {
       item.source = UiText(connection.controller_id);
       model.push_back(std::move(item));
       continue;
     }
-    item.group_names = UiText(group_labels[connection.remote_id]);
-    item.online = device_presence_cache_.IsOnline(connection.remote_id);
-    item.connected = is_connected(connection.remote_id);
+    item.group_names = UiText(groups);
+    item.online = present;
+    item.connected = connected;
     if (save_previews && !connection.image_path.empty()) {
       const auto path = connection.image_path.string();
       auto cached = ui_->recent_preview_images.find(path);
@@ -5323,31 +5369,11 @@ void GuiApplication::SyncMainWindow() {
     }
     model.push_back(std::move(item));
   }
-  // LoadThumbnail already orders connections by last update time. Keep that
-  // order within each presence group while placing online devices first.
-  std::stable_partition(
-      model.begin(), model.end(),
-      [](const ui::RecentConnection& connection) { return connection.online; });
-  if (library) {
-    // 先统计完整列表，搜索和星标只影响本页展示，不改历史记录的分组与方向。
-    const auto online = [](const auto& item) { return item.online || item.connected; };
-    ui_->main->set_library_total(static_cast<int>(model.size()));
-    ui_->main->set_library_online(static_cast<int>(std::count_if(model.begin(), model.end(), online)));
-    ui_->main->set_library_favorites(static_cast<int>(std::count_if(model.begin(), model.end(),
-        [](const auto& item) { return item.favorite; })));
-    const auto normalize = [](std::string value) {
-      value = gallery::Workspace::NormalizeId(value);
-      for (auto& c : value) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-      return value;
-    };
-    const auto needle = normalize(library_query);
-    std::erase_if(model, [&](const auto& item) {
-      if (library_filter == 1 && !online(item)) return true;
-      if (library_filter == 2 && !item.favorite) return true;
-      return !needle.empty() &&
-             normalize(std::string(item.display_name)).find(needle) == std::string::npos &&
-             normalize(std::string(item.remote_id)).find(needle) == std::string::npos;
-    });
+  view.Order(model);
+  if (view.library) {
+    ui_->main->set_library_total(total);
+    ui_->main->set_library_online(online);
+    ui_->main->set_library_favorites(favorites);
   }
   ui_->recent_model->set_vector(std::move(model));
 }
@@ -7296,64 +7322,6 @@ void GuiApplication::SyncFileTransferNotifications() {
   ui_->next_transfer_sync = now + std::chrono::milliseconds(150);
   // 任务列表与通知共用一次快照，只显示属于本机的顶级任务，不保存额外的文件路径。
   auto tasks = transfers_.TransferTasks();
-  if (ui_->main->get_work_page() == 3) {
-    std::vector<ui::TransferRecord> rows;
-    const int filter = ui_->main->get_transfer_filter();
-    for (const auto& info : tasks) {
-      if (info.parent_id || !info.notify_locally) continue;
-      const bool done = info.status == Status::Completed;
-      const bool active = !done && info.status != Status::Failed && info.status != Status::Cancelled;
-      if ((filter == 1 && !active) || (filter == 2 && !done)) continue;
-      ui::TransferRecord row;
-      row.name = UiText(info.file_name);
-      row.peer = UiText(SessionDisplayName(info.remote_id));
-      row.complete = done;
-      row.active = active;
-      row.progress = done ? 100 : info.file_size == 0 ? 0 :
-          static_cast<int>(std::clamp(100.0 * info.sent_bytes / info.file_size, 0.0, 100.0));
-      if (done) row.state = UiText(localization::Literal("已完成", localization_language_index_));
-      else if (info.status == Status::Failed) row.state = UiText(localization::failed[localization_language_index_]);
-      else if (info.status == Status::Cancelled) row.state = UiText(localization::cancelled[localization_language_index_]);
-      else if (info.status == Status::Queued) row.state = UiText(localization::queued[localization_language_index_]);
-      else row.state = UiText(std::to_string(row.progress) + "%");
-      rows.push_back(std::move(row));
-    }
-    auto& files = ui_->transfer_records;
-    if (files->row_count() != rows.size()) {
-      files->set_vector(std::move(rows));
-    } else {
-      for (size_t i = 0; i < rows.size(); ++i) {
-        const auto old = files->row_data(i);
-        if (!old || old->name != rows[i].name || old->peer != rows[i].peer ||
-            old->state != rows[i].state || old->progress != rows[i].progress ||
-            old->active != rows[i].active || old->complete != rows[i].complete)
-          files->set_row_data(i, rows[i]);
-      }
-    }
-    std::vector<ui::TransferPeer> peers;
-    for (const auto& [_, view] : ui_->streams) {
-      if (!SlintUi::CanTransfer(view.session)) continue;
-      const auto& remote = view.session->remote_id_;
-      ui::TransferPeer peer;
-      peer.id = UiText(remote);
-      peer.name = UiText(SessionDisplayName(remote));
-      peers.push_back(std::move(peer));
-    }
-    // 只在设备或名称有变化时更新模型，保留列表焦点和滚动位置。
-    auto& model = ui_->transfer_peers;
-    if (model->row_count() != peers.size()) {
-      model->set_vector(std::move(peers));
-    } else {
-      for (size_t i = 0; i < peers.size(); ++i) {
-        const auto old = model->row_data(i);
-        if (!old || old->id != peers[i].id || old->name != peers[i].name)
-          model->set_row_data(i, peers[i]);
-      }
-    }
-  } else {
-    if (ui_->transfer_peers->row_count()) ui_->transfer_peers->set_vector({});
-    if (ui_->transfer_records->row_count()) ui_->transfer_records->set_vector({});
-  }
   std::set<uint32_t> live;
   for (auto& info : tasks) {
     if (info.parent_id || !info.notify_locally) continue;
@@ -7366,9 +7334,11 @@ void GuiApplication::SyncFileTransferNotifications() {
 
   auto& ids = ui_->visible_transfer_ids;
   ids.clear();
-  uint64_t bytes = 0, total = 0, rate = 0;
+  file_transfer::BatchBytes bytes;
+  uint64_t rate = 0;
   size_t active = 0, failed = 0, cancelled = 0, done_files = 0, file_count = 0;
-  ui_->transfer_details_peer.clear();
+  auto& destinations = ui_->transfer_destinations;
+  destinations = {};
   std::erase_if(ui_->transfer_notifications, [&](const auto& item) {
     const auto& notification = item.second;
     return !live.count(item.first) && (notification.info.batch ||
@@ -7394,17 +7364,84 @@ void GuiApplication::SyncFileTransferNotifications() {
     ids.push_back(id);
     failed += info.batch ? std::max(size_t(info.status == Status::Failed), info.batch->failed)
                          : size_t(info.status == Status::Failed);
-    cancelled += info.batch ? info.batch->cancelled : size_t(info.status == Status::Cancelled);
+    cancelled += info.batch ? std::max(size_t(info.status == Status::Cancelled), info.batch->cancelled)
+                            : size_t(info.status == Status::Cancelled);
     if (info.status != Status::Failed && info.status != Status::Cancelled && info.status != Status::Completed)
       ++active;
-    total += info.file_size;
-    bytes += info.sent_bytes;
-    rate += info.rate_bps;
+    bytes.Add(info.file_size, info.sent_bytes);
+    if (info.status == Status::Sending || info.status == Status::Receiving)
+      rate += info.rate_bps;
     done_files += info.batch ? info.batch->completed : size_t(info.status == Status::Completed);
     file_count += info.batch ? info.batch->files : 1;
-    if (ui_->transfer_details_peer.empty() && transfers_.BrowserSupported(info.remote_id) &&
-        transfers_.BrowserConnected(info.remote_id))
-      ui_->transfer_details_peer = info.remote_id;
+    destinations.Add(info.remote_id);
+  }
+  if (ui_->main->get_work_page() == 3) {
+    std::vector<ui::TransferRecord> rows;
+    const int filter = ui_->main->get_transfer_filter();
+    // 分发任务等待并发名额时还不在传输管理器中，按文件编号合并后再生成列表。
+    for (const auto& [_, notification] : ui_->transfer_notifications) {
+      const auto& info = notification.info;
+      const bool done = info.status == Status::Completed;
+      const bool active = !done && info.status != Status::Failed && info.status != Status::Cancelled;
+      if ((filter == 1 && !active) || (filter == 2 && !done)) continue;
+      ui::TransferRecord row;
+      row.name = UiText(info.file_name);
+      const auto peer_name = SessionDisplayName(info.remote_id);
+      row.peer = UiText(peer_name.empty() ? info.remote_id : peer_name);
+      row.complete = done;
+      row.active = active;
+      row.failed = info.status == Status::Failed;
+      row.running = info.status == Status::Sending || info.status == Status::Receiving;
+      row.receiving = info.receiving;
+      row.direction = UiText(localization::Literal(
+          info.receiving ? "接收" : "发送", localization_language_index_));
+      // 传输中保留已确认的字节数。等待对端确认时，即使大小相等也不代表已完成。
+      const auto total = FormatFileSize(info.file_size);
+      row.size_text = UiText(row.running && info.file_size > 0
+          ? FormatFileSize(std::min(info.sent_bytes, info.file_size)) + " / " + total
+          : total);
+      if (row.running) row.rate_text = UiText(FormatTransferRate(info.rate_bps));
+      row.progress = file_transfer::DisplayProgressPercent(info.sent_bytes, info.file_size, done);
+      if (done) row.state = UiText(localization::Literal("已完成", localization_language_index_));
+      else if (info.status == Status::Failed) row.state = UiText(localization::failed[localization_language_index_]);
+      else if (info.status == Status::Cancelled) row.state = UiText(localization::cancelled[localization_language_index_]);
+      else if (info.status == Status::Cancelling) row.state = UiText(localization::Literal("正在取消", localization_language_index_));
+      else if (info.status == Status::Queued) row.state = UiText(localization::queued[localization_language_index_]);
+      else row.state = UiText(std::to_string(row.progress) + "%");
+      rows.push_back(std::move(row));
+    }
+    auto& files = ui_->transfer_records;
+    if (files->row_count() != rows.size()) {
+      files->set_vector(std::move(rows));
+    } else {
+      for (size_t i = 0; i < rows.size(); ++i) {
+        const auto old = files->row_data(i);
+        if (!old || *old != rows[i]) files->set_row_data(i, rows[i]);
+      }
+    }
+    std::vector<ui::TransferPeer> peers;
+    for (const auto& [_, view] : ui_->streams) {
+      if (!SlintUi::CanTransfer(view.session)) continue;
+      const auto& remote = view.session->remote_id_;
+      ui::TransferPeer peer;
+      peer.id = UiText(remote);
+      peer.name = UiText(SessionDisplayName(remote));
+      peers.push_back(std::move(peer));
+    }
+    // 只在设备或名称有变化时更新模型，保留列表焦点和滚动位置。
+    auto& model = ui_->transfer_peers;
+    if (model->row_count() != peers.size()) {
+      model->set_vector(std::move(peers));
+    } else {
+      for (size_t i = 0; i < peers.size(); ++i) {
+        const auto old = model->row_data(i);
+        if (!old || old->id != peers[i].id || old->name != peers[i].name)
+          model->set_row_data(i, peers[i]);
+      }
+    }
+  } else {
+    if (ui_->transfer_peers->row_count()) ui_->transfer_peers->set_vector({});
+    if (ui_->transfer_records->row_count()) ui_->transfer_records->set_vector({});
   }
   if (ids.empty()) {
     if (ui_->transfer_window && (*ui_->transfer_window)->window().is_visible())
@@ -7450,8 +7487,19 @@ void GuiApplication::SyncFileTransferNotifications() {
     };
     window->on_dismissed(dismiss);
     window->on_open_requested([this] {
-      const auto peer = ui_->transfer_details_peer;
-      if (!peer.empty()) OpenFileManager(peer, true);
+      if (ui_->transfer_destinations.Multiple()) {
+        // 切页会关闭编辑框，用户正在填写资料时只唤起主窗口。
+        if (!ui_->main->get_add_device_open() && !ui_->main->get_computer_editing() &&
+            !ui_->main->get_settings_open()) {
+          ui_->main->set_work_page(3);
+          ui_->main->set_transfer_filter(0);
+        }
+        ShowMainWindow();
+        return;
+      }
+      const auto peer = ui_->transfer_destinations.SinglePeer();
+      if (!peer.empty() && transfers_.BrowserSupported(peer) && transfers_.BrowserConnected(peer))
+        OpenFileManager(peer, true);
     });
     window->on_cancel_requested([this] {
       if (ui_->visible_transfer_ids.size() == 1) CancelFileTransfer(ui_->visible_transfer_ids.front());
@@ -7470,15 +7518,28 @@ void GuiApplication::SyncFileTransferNotifications() {
   entry.name = UiText(first.file_name + (ids.size() > 1 ? " +" + std::to_string(ids.size() - 1) : ""));
   auto status = ids.size() == 1 && first.status == Status::Queued
       ? std::string(localization::queued[localization_language_index_]) : count;
-  if (failed) status += " · " + std::to_string(failed) + " " + localization::failed[localization_language_index_];
-  if (cancelled) status += " · " + std::to_string(cancelled) + " " + localization::cancelled[localization_language_index_];
+  if (ids.size() == 1 && first.status == Status::Cancelling)
+    status = localization::Literal("正在取消", localization_language_index_);
+  if (!file_count && (failed || cancelled)) {
+    status = failed ? localization::failed[localization_language_index_]
+                    : localization::cancelled[localization_language_index_];
+  } else {
+    if (failed) status += " · " + std::to_string(failed) + " " + localization::failed[localization_language_index_];
+    if (cancelled) status += " · " + std::to_string(cancelled) + " " + localization::cancelled[localization_language_index_];
+  }
   entry.status = UiText(status);
-  entry.progress = completed ? 1.f : total ? std::clamp(float(bytes) / total, 0.f, 1.f) : 0.f;
+  entry.progress = file_transfer::DisplayProgress(bytes.sent, bytes.total, completed);
   entry.speed = UiText(FormatTransferRate(static_cast<uint32_t>(std::min<uint64_t>(rate, UINT32_MAX))));
-  entry.size = UiText(FormatFileSize(bytes) + " / " + FormatFileSize(total));
+  entry.size = UiText(FormatFileSize(bytes.sent) + " / " + FormatFileSize(bytes.total));
   component->set_entry(entry);
-  auto device = ids.size() == 1 ? first.remote_id : ui_->transfer_details_peer;
-  if (!device.empty()) {
+  auto device = destinations.SinglePeer();
+  const bool can_open = destinations.Multiple() ||
+      (!device.empty() && transfers_.BrowserSupported(device) && transfers_.BrowserConnected(device));
+  if (destinations.Multiple()) {
+    device = localization::Literal("{0} 台设备", localization_language_index_);
+    if (const auto pos = device.find("{0}"); pos != std::string::npos)
+      device.replace(pos, 3, std::to_string(destinations.Count()));
+  } else if (!device.empty()) {
     const auto name = SessionDisplayName(device);
     if (!name.empty()) device = name;
   }
@@ -7488,7 +7549,7 @@ void GuiApplication::SyncFileTransferNotifications() {
   component->set_completed(completed);
   component->set_failed(failed > 0);
   component->set_cancelled(cancelled && !active);
-  component->set_can_open(!ui_->transfer_details_peer.empty());
+  component->set_can_open(can_open);
   component->set_can_cancel(ids.size() == 1 && !first.batch && !first.receiving &&
       (first.status == Status::Queued || first.status == Status::Sending));
   component->set_cancel_text(UiText(localization::cancel[localization_language_index_]));
@@ -7566,6 +7627,8 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
   if (ui_->Window(gallery_window)->get_receive_folder_pending() || host_proxy_save_request_) return false;
   const auto previous_host_config = config_center_->ExportSharedHostConfig();
 #endif
+  // 补上子弹窗编辑期间推迟的刷新，取消地址编辑后也不会将旧端点写回。
+  ui_->SyncSettingsDraft(*this, gallery_window, false);
   const auto previous_route = GetSignalingRoute(*config_center_);
   const bool saved = PersistSettingsFromUi(gallery_window);
 #ifdef _WIN32
@@ -7583,18 +7646,6 @@ bool GuiApplication::SaveSettingsFromUi(bool gallery_window) {
   }
 #endif
   const bool route_changed = previous_route != GetSignalingRoute(*config_center_);
-  auto& other = ui_->Window(!gallery_window);
-  const auto current_proxy = config_center_->GetProxySettings();
-  const auto& old = previous_route.second;
-  if (old != current_proxy && other->get_proxy_mode_index() == static_cast<int>(old.mode) &&
-      std::string(other->get_signaling_proxy()) == old.url &&
-      std::string(other->get_proxy_username()) == old.username && other->get_proxy_password().empty()) {
-    other->set_proxy_mode_index(static_cast<int>(current_proxy.mode));
-    other->set_legacy_proxy_available(current_proxy.mode == ProxyMode::SignalingOnly);
-    other->set_signaling_proxy(UiText(current_proxy.url));
-    other->set_proxy_username(UiText(current_proxy.username));
-    other->set_proxy_has_password(!current_proxy.credential.empty());
-  }
   // Individual settings are committed separately. Even if a later setter
   // fails, the saved endpoint and preview preference already apply.
   if (saved || route_changed)
@@ -7627,6 +7678,7 @@ void GuiApplication::FinishHostProxySave(uint64_t request, bool accepted) {
   } else {
     if (!config_center_->RestoreProxyFromHostConfig(previous_host_proxy_))
       LOG_ERROR("Could not restore the previous host proxy configuration");
+    window->set_settings_tab(2);
     window->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
   }
   previous_host_proxy_.clear();
@@ -7771,12 +7823,6 @@ void GuiApplication::SyncIpOnlyPolicyUi() {
 }
 
 bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
-#ifdef _WIN32
-  // A later setter can fail after earlier values were persisted. Reconcile
-  // with the host on the next status even when no config request was sent.
-  if (managed_host_frontend_)
-    local_host_status_.config_dirty = local_host_status_.identity_dirty = true;
-#endif
   auto& main = ui_->Window(gallery_window);
   main->set_settings_save_error("");
   // 先验证完整路径，再处理会写入磁盘或影响运行中会话的选项。
@@ -7796,10 +7842,12 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
   if (change_ip_only && !CanChangeIpOnlyPolicy()) {
+    main->set_settings_tab(2);
     main->set_settings_save_error(UiText(localization::ip_only_unavailable[localization_language_index_]));
     return false;
   }
   if (main->get_trusted_devices_only() && !trusted_devices_) {
+    main->set_settings_tab(3);
     main->set_settings_save_error(UiText(localization::Literal(
         "无法读取设备身份或可信列表，请修复后再启用。", localization_language_index_)));
     return false;
@@ -7830,12 +7878,14 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   if (proxy_changed) {
 #ifdef _WIN32
     if (managed_host_frontend_ && (!local_host_ || !local_host_->Connected() || !pending_local_config_.is_null())) {
+      main->set_settings_tab(2);
       main->set_settings_save_error(UiText(localization::proxy_host_pending[localization_language_index_]));
       return false;
     }
 #endif
     std::lock_guard lock(password_change_mutex_);
     if (HasActiveSession() || password_change_pending_ || credential_recovery_in_progress_) {
+      main->set_settings_tab(2);
       main->set_settings_save_error(UiText(localization::console_settings_busy[localization_language_index_]));
       return false;
     }
@@ -7848,12 +7898,43 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     main->set_self_host_settings_open(true);
     return false;
   }
-  if (change_ip_only && (proxy_changed || main->get_self_hosted_enabled() != config_center_->IsSelfHosted() ||
+  const bool endpoint_changed = main->get_self_hosted_enabled() != config_center_->IsSelfHosted() ||
       (has_endpoint && (std::string(main->get_server_host()) != config_center_->GetSignalServerHost() ||
-                       *ParsePort(main->get_server_port()) != config_center_->GetSignalServerPort())))) {
+                        *ParsePort(main->get_server_port()) != config_center_->GetSignalServerPort()));
+  if (change_ip_only && (proxy_changed || endpoint_changed)) {
+    main->set_settings_tab(2);
     main->set_settings_save_error(UiText(localization::ip_only_save_separately[localization_language_index_]));
     return false;
   }
+  const bool previous_lock = config_center_->IsLockOnDisconnect();
+  const bool previous_srtp = config_center_->IsRequireFullSrtp();
+  const bool lock_changed = main->get_lock_on_disconnect_available() && main->get_lock_on_disconnect_edited() &&
+      main->get_lock_on_disconnect_enabled() != previous_lock;
+  const bool srtp_changed = main->get_require_full_srtp_edited() && main->get_require_full_srtp() != previous_srtp;
+  bool publish_host = true;
+#ifdef _WIN32
+  if (managed_host_frontend_) {
+    // 托管主机接收整份配置。仅改本地偏好时无需联网，也不能替换正在等待确认的快照。
+    const bool network_changed = change_ip_only || proxy_changed || endpoint_changed ||
+        main->get_force_relay_enabled() != config_center_->IsForceRelay() ||
+        (main->get_force_relay_enabled() && main->get_relay_transport_index() != config_center_->GetRelayTransportIndex());
+    const bool video_changed = main->get_codec_index() != config_center_->GetVideoEncodeFormatIndex() ||
+        main->get_desktop_realtime_rate_control() != config_center_->IsDesktopRealtimeRateControlEnabled();
+    const int mode_index = main->get_privacy_mode_index();
+    const bool access_changed = lock_changed || srtp_changed ||
+        main->get_trusted_devices_only() != config_center_->IsTrustedDevicesOnly() ||
+        main->get_privacy_on_connect_enabled() != config_center_->IsEnablePrivacyScreen() ||
+        (mode_index >= 0 && mode_index < static_cast<int>(std::size(kPrivacyScreenModes)) &&
+         kPrivacyScreenModes[mode_index] != config_center_->GetPrivacyScreenMode());
+    publish_host = network_changed || video_changed || access_changed;
+    if (publish_host && (!local_host_ || !local_host_->Connected() || local_host_status_.config_dirty ||
+                         !pending_local_config_.is_null() || host_proxy_save_request_)) {
+      main->set_settings_tab(access_changed ? 3 : network_changed ? 2 : 1);
+      main->set_settings_save_error(UiText(localization::proxy_host_pending[localization_language_index_]));
+      return false;
+    }
+  }
+#endif
   const auto wall_settings = gallery::StreamSettings::FromIndices(
       main->get_gallery_resolution_draft(), main->get_gallery_frame_rate_draft(),
       main->get_gallery_bandwidth_draft());
@@ -7874,6 +7955,19 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     main->set_settings_tab(4);
     return false;
   }
+#ifdef _WIN32
+  // 仅在准备落盘时标记，后续某项失败也会在下次收到主机状态时重新核对。
+  if (managed_host_frontend_ && publish_host)
+    local_host_status_.config_dirty = local_host_status_.identity_dirty = true;
+#endif
+  const auto save_error = [&](int tab, const std::string& message = {}) {
+    if (wall_changed && !previous_wall.Save(shared_wall_path))
+      LOG_ERROR("Failed to restore DeskHub settings after common save failure");
+    main->set_settings_tab(tab);
+    main->set_settings_save_error(UiText(message.empty()
+        ? localization::Literal("保存失败，请重试", localization_language_index_) : message));
+    return false;
+  };
   if ((has_endpoint && config_center_->SetServerEndpoint(
           std::string(main->get_server_host()), *ParsePort(main->get_server_port())) != 0) ||
       config_center_->SetSelfHosted(main->get_self_hosted_enabled()) != 0) {
@@ -7886,55 +7980,30 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
   if (proxy_changed && config_center_->SetProxySettings(proxy, new_password) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(2);
   }
-#if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
-  if (config_center_->SetLockOnDisconnect(main->get_lock_on_disconnect_enabled()) != 0) {
-    if (wall_changed && !previous_wall.Save(shared_wall_path))
-      LOG_ERROR("Failed to restore DeskHub settings after lock preference save failure");
-    main->set_settings_save_error(UiText(
-        localization::Literal("无法保存断开后锁屏设置，请重试。", localization_language_index_)));
-    return false;
-  }
-#endif
   if (config_center_->SetPrivacyLocalUnlock(main->get_privacy_local_unlock_allowed()) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(
-        localization::Literal("无法保存隐私屏解锁设置，请重试。", localization_language_index_)));
-    return false;
+    return save_error(3, localization::Literal("无法保存隐私屏解锁设置，请重试。", localization_language_index_));
   }
 #ifdef __APPLE__
   if (config_center_->SetAutoVirtualDisplay(main->get_auto_virtual_display()) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(1);
   }
   const bool immersive = main->get_immersive_fullscreen();
   if (immersive != config_center_->IsMacosImmersiveFullscreenEnabled()) {
     if (config_center_->SetMacosImmersiveFullscreen(immersive) != 0) {
-      if (wall_changed) previous_wall.Save(shared_wall_path);
-      main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
-      return false;
+      return save_error(0);
     }
     SetMacStreamImmersiveFullscreen(immersive);
     ui_->Window(!gallery_window)->set_immersive_fullscreen(immersive);
   }
 #endif
   if (!SaveClipboardSyncSetting(main->get_clipboard_sync_enabled())) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(3);
   }
   if (main->get_swap_macos_ctrl_cmd_edited() &&
       config_center_->SetSwapMacosCtrlCmd(main->get_swap_macos_ctrl_cmd()) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(0);
   }
   SyncMacosModifierSwapSetting();
 #if defined(_WIN32) || defined(__APPLE__)
@@ -7942,30 +8011,18 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   const auto& modes = kPrivacyScreenModes;
   if (mode_index < 0 || mode_index >= static_cast<int>(std::size(modes)) ||
       config_center_->SetPrivacyScreenMode(modes[mode_index]) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(3);
   }
 #endif
   if (config_center_->SetDesktopRealtimeRateControl(main->get_desktop_realtime_rate_control()) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(localization::Literal(
-        "保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(1);
   }
   if (config_center_->SetPauseVideoWhenMinimized(main->get_pause_video_when_minimized()) != 0) {
-    if (wall_changed && !previous_wall.Save(shared_wall_path))
-      LOG_ERROR("Failed to restore DeskHub settings after video pause preference save failure");
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(1);
   }
   const int language = std::clamp(main->get_language_index(), 0, localization::kSystemLanguage);
   if (config_center_->SetLanguage(static_cast<ConfigCenter::LANGUAGE>(language)) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(0);
   }
   language_button_value_ = language;
   video_encode_format_button_value_ = std::clamp(
@@ -7982,28 +8039,20 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   SyncPrivacyScreenSettings();
   if (config_center_->SetVideoEncodeFormat(
           ConfigCenter::kVideoEncodeFormats[video_encode_format_button_value_]) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(1);
   }
   if (config_center_->SetRelayChoice(main->get_force_relay_enabled(),
                                      main->get_relay_transport_index()) != 0) {
-    if (wall_changed) previous_wall.Save(shared_wall_path);
-    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(2);
   }
   main->set_force_relay_enabled(config_center_->IsForceRelay());
   main->set_relay_transport_index(config_center_->GetRelayTransportIndex());
   if (config_center_->SetTrustedDevicesOnly(main->get_trusted_devices_only()) != 0) {
-    main->set_settings_save_error(UiText(localization::Literal(
-        "无法保存可信设备设置，请重试。", localization_language_index_)));
-    return false;
+    return save_error(3, localization::Literal("无法保存可信设备设置，请重试。", localization_language_index_));
   }
   TickControllerTrust();
   if (!SaveNetworkAccess(false, ip_only)) {
-    main->set_settings_save_error(UiText(localization::ip_only_save_failed[localization_language_index_]));
-    return false;
+    return save_error(2, localization::ip_only_save_failed[localization_language_index_]);
   }
 #if !defined(__OHOS__)
 #ifdef _WIN32
@@ -8017,51 +8066,83 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     main->set_autostart_enabled(enable_autostart_);
 #ifdef _WIN32
     const auto& translated = localization::Literal(autostart_error, localization_language_index_);
-    main->set_settings_save_error(UiText(translated.empty() ? autostart_error : translated));
+    return save_error(0, translated.empty() ? autostart_error : translated);
 #else
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
+    return save_error(0);
 #endif
-    return false;
   }
 #endif
   if (config_center_->SetDaemon(enable_daemon_) != 0) {
     enable_daemon_ = config_center_->IsEnableDaemon();
     main->set_daemon_enabled(enable_daemon_);
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(0);
   }
   if (config_center_->SetSaveRemotePreviews(main->get_save_remote_previews()) != 0) {
-    main->set_settings_tab(0);
-    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(0);
   }
   reload_recent_connections_ = true;
 #if defined(_WIN32) || defined(__APPLE__) || (defined(__linux__) && !defined(__OHOS__))
   if (main->get_mute_local_audio_available() &&
       config_center_->SetMuteLocalAudio(main->get_mute_local_audio()) != 0) {
-    main->set_settings_save_error(UiText(
-        localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(1);
   }
   if (config_center_->SetPrivacyScreen(main->get_privacy_on_connect_enabled()) !=
       0) {
-    main->set_settings_tab(3);
-    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(3);
   }
 #endif
 
   if (config_center_->SetFileTransferSavePath(path) != 0) {
-    main->set_settings_tab(0);
-    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
+    return save_error(0);
   }
   std::memset(file_transfer_save_path_buf_, 0,
               sizeof(file_transfer_save_path_buf_));
   std::strncpy(file_transfer_save_path_buf_, path.c_str(),
                sizeof(file_transfer_save_path_buf_) - 1);
+
+  if (config_center_->SetUseRemoteCursor(main->get_use_remote_cursor()) != 0) {
+    return save_error(1);
+  }
+  const auto previous_backend = config_center_->GetSlintBackend();
+  const auto backend = static_cast<SlintBackendPreference>(main->get_slint_backend_index());
+  if (config_center_->SetSlintBackend(backend) != 0) {
+    return save_error(0);
+  }
+  auto& other_window = ui_->Window(!gallery_window);
+  if (other_window->get_slint_backend_index() == static_cast<int>(previous_backend))
+    other_window->set_slint_backend_index(static_cast<int>(backend));
+
+  // 放在其他校验和写入之后，避免无关选项保存失败时提前应用这些偏好。
+  const int previous_quality = config_center_->DefaultVideoQuality();
+  const bool previous_audio = config_center_->PlayRemoteAudio();
+  const bool quality_changed = main->get_workspace_quality_edited() && main->get_workspace_quality() != previous_quality;
+  const bool audio_changed = main->get_play_remote_audio_edited() && main->get_play_remote_audio() != previous_audio;
+  const auto preference_error = [&](int tab, const char* message = "保存失败，请重试") {
+    // 只撤销本次确实写入的项，界面保持草稿，方便用户重试。
+    if (srtp_changed && config_center_->IsRequireFullSrtp() != previous_srtp &&
+        config_center_->SetRequireFullSrtp(previous_srtp) != 0)
+      LOG_ERROR("Could not restore SRTP preference");
+    if (lock_changed && config_center_->IsLockOnDisconnect() != previous_lock &&
+        config_center_->SetLockOnDisconnect(previous_lock) != 0)
+      LOG_ERROR("Could not restore lock preference");
+    if (audio_changed && config_center_->PlayRemoteAudio() != previous_audio &&
+        config_center_->SetPlayRemoteAudio(previous_audio) != 0)
+      LOG_ERROR("Could not restore remote audio preference");
+    if (quality_changed && config_center_->DefaultVideoQuality() != previous_quality &&
+        config_center_->SetDefaultVideoQuality(previous_quality) != 0)
+      LOG_ERROR("Could not restore video quality preference");
+    return save_error(tab, localization::Literal(message, localization_language_index_));
+  };
+  if (quality_changed && config_center_->SetDefaultVideoQuality(main->get_workspace_quality()) != 0)
+    return preference_error(1);
+  if (audio_changed && config_center_->SetPlayRemoteAudio(main->get_play_remote_audio()) != 0)
+    return preference_error(1);
+  if (lock_changed && config_center_->SetLockOnDisconnect(main->get_lock_on_disconnect_enabled()) != 0)
+    return preference_error(3, "无法保存断开后锁屏设置，请重试。");
+  if (srtp_changed && config_center_->SetRequireFullSrtp(main->get_require_full_srtp()) != 0)
+    return preference_error(3);
+  if (publish_host && !PublishSharedIdentity(true))
+    return preference_error(lock_changed || srtp_changed ? 3 : 2);
 
   if (wall_changed) {
     ui_->gallery.stream_settings = *wall_settings;
@@ -8071,25 +8152,6 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
         props->preview_needs_sync_ = true;
     ui_->gallery_synced = {};
   }
-  if (!PublishSharedIdentity(true)) {
-    main->set_settings_save_error(UiText(localization::Literal(
-        "保存失败，请重试", localization_language_index_)));
-    return false;
-  }
-  if (config_center_->SetUseRemoteCursor(main->get_use_remote_cursor()) != 0) {
-    main->set_settings_save_error(UiText(localization::Literal(
-        "保存失败，请重试", localization_language_index_)));
-    return false;
-  }
-  const auto previous_backend = config_center_->GetSlintBackend();
-  const auto backend = static_cast<SlintBackendPreference>(main->get_slint_backend_index());
-  if (config_center_->SetSlintBackend(backend) != 0) {
-    main->set_settings_save_error(UiText(localization::Literal("保存失败，请重试", localization_language_index_)));
-    return false;
-  }
-  auto& other_window = ui_->Window(!gallery_window);
-  if (other_window->get_slint_backend_index() == static_cast<int>(previous_backend))
-    other_window->set_slint_backend_index(static_cast<int>(backend));
   return true;
 }
 
@@ -8174,8 +8236,19 @@ void GuiApplication::ApplySettingsFromConfig(bool reconnect) {
 #endif
   if (ui_) {
     ui_->localized_language = -1;
-    if (!ui_->main->get_settings_open()) ResetSettingsUi();
-    if (!ui_->wall->get_settings_open()) ResetSettingsUi(true);
+    for (const bool gallery : {false, true}) {
+      const auto& window = ui_->Window(gallery);
+      if (!window->get_settings_open()) {
+        ResetSettingsUi(gallery);
+      } else {
+        // 主机回执和另一窗口保存时刷新基线，保留本窗口尚未提交的编辑。
+        ui_->SyncSettingsDraft(*this, gallery, false);
+        window->invoke_sync_workspace_quality(config_center_->DefaultVideoQuality());
+        window->invoke_sync_play_remote_audio(config_center_->PlayRemoteAudio());
+        window->invoke_sync_require_full_srtp(config_center_->IsRequireFullSrtp());
+        window->invoke_sync_lock_on_disconnect(config_center_->IsLockOnDisconnect());
+      }
+    }
   }
   if (changed_history) return;
   if (reconnect && !HasActiveSession()) {

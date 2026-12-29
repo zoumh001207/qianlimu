@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { FontAwesomeIcons, ImGuiCheckBox } from "common.slint";
-import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
+import { WorkbenchButton, WorkbenchStyle, WorkbenchTooltip } from "workbench_controls.slint";
 import { FlatSurface, SurfaceSeparator } from "ui_surface.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 
@@ -8,13 +8,11 @@ export global WorkspaceStrings {
     in-out property <string> picture-sound: "画面与声音";
     in-out property <string> local-access: "本机访问";
     in-out property <string> about-data: "关于与数据";
-    in-out property <string> more-settings: "高级设置";
     in-out property <string> local-speakers: "被控时将这台电脑的扬声器静音";
     in-out property <string> remote-pointer: "显示远程电脑上的鼠标指针";
     in-out property <string> lock-hint: "最后一个远程控制端断开后，自动锁定本机。";
     in-out property <string> require-full-srtp: "要求全程加密";
     in-out property <string> require-full-srtp-hint: "对方不支持全加密时拒绝 ID 连接；仅可信设备模式下始终要求全加密。";
-    in-out property <string> failed-to-save: "保存失败，请重试";
     in-out property <string> assist: "远程控制";
     in-out property <string> my-pcs: "我的设备";
     in-out property <string> recent: "连接记录";
@@ -136,9 +134,9 @@ export global WorkspaceStrings {
     in-out property <string> search-code: "设备名或设备码";
     in-out property <string> help: "使用帮助";
     in-out property <string> default-quality: "默认画质";
-    in-out property <string> quality-hint: "连接远程桌面时使用";
+    in-out property <string> quality-hint: "未单独设置画质时使用";
     in-out property <string> remote-audio: "远程声音";
-    in-out property <string> remote-audio-hint: "播放远程电脑上的声音";
+    in-out property <string> remote-audio-hint: "新建连接时播放远程声音";
     in-out property <string> quality-auto: "自动";
     in-out property <string> quality-smooth: "流畅";
     in-out property <string> quality-hd: "高清";
@@ -149,8 +147,6 @@ export global WorkspaceStrings {
     in-out property <string> temporary-code: "临时验证码";
     in-out property <string> sign-in-required: "登录后查看我的电脑";
     in-out property <string> host-info: "同账号设备可见，本机远控权限不变。";
-    in-out property <string> trusted-hint: "查看和移除已信任的设备。";
-    in-out property <string> more-settings-hint: "语言、网络和代理等全部设置都在这里";
 }
 
 export struct ComputerRow {
@@ -311,6 +307,31 @@ export component EmailFields inherits Rectangle {
 
 }
 
+// 设备库和账号目录使用相同的状态标记，缩略图上的文字另加不透明底色。
+export component DevicePresence inherits Rectangle {
+    in property <string> label;
+    in property <bool> online;
+    in property <bool> pending;
+    in property <bool> overlay;
+    in property <bool> multiline;
+    out property <length> label-width: caption.preferred-width + 34px;
+    height: 26px;
+    border-radius: 13px;
+    background: root.overlay ? white : transparent;
+    Rectangle {
+        x: root.overlay ? 10px : 0px; y: (parent.height - self.height) / 2;
+        width: 7px; height: 7px; border-radius: 4px;
+        background: root.online ? #11ac7c : root.pending ? #cb841a : #9baec4;
+    }
+    caption := Text {
+        x: root.overlay ? 23px : 14px; width: parent.width - self.x - (root.overlay ? 9px : 0px);
+        height: parent.height; text: root.label; vertical-alignment: center;
+        wrap: root.multiline ? word-wrap : no-wrap; overflow: elide;
+        color: root.online ? WorkbenchStyle.success : root.pending ? #90520b : WorkbenchStyle.muted-text;
+        font-size: 13px; font-weight: 500;
+    }
+}
+
 export component ComputerDirectory inherits Rectangle {
     in property <[ComputerRow]> computers;
     in property <int> total;
@@ -329,6 +350,10 @@ export component ComputerDirectory inherits Rectangle {
     in-out property <string> label;
     in-out property <int> editing;
     callback action(string, string);
+    private property <bool> narrow: self.width < 650px;
+    private property <length> scroll-offset;
+    changed query => { root.scroll-offset = 0px; }
+    changed online-only => { root.scroll-offset = 0px; }
     private property <bool> ready: root.status == 2 || root.status == 6 || root.status == 7;
     private property <string> notice: root.feedback != "" ? root.feedback
         : root.status == 3 ? WorkspaceStrings.unsupported
@@ -351,21 +376,26 @@ export component ComputerDirectory inherits Rectangle {
         width: parent.width; height: parent.height;
         toolbar := Rectangle {
             x: 0px; y: 0px; width: parent.width; height: 40px;
-            RoundedLineEdit {
-                x: 0px; y: 2px; width: min(270px, parent.width - join.width - 228px); height: 36px;
+            private property <length> gap: root.narrow ? 8px : 12px;
+            search := RoundedLineEdit {
+                x: 0px; y: 2px; height: 36px; width: min(270px, refresh.x - online.width - 2 * toolbar.gap);
                 text <=> root.query; placeholder-text: WorkspaceStrings.filter;
-                surrounding-background: #f5f8fc; font-size: 14px; tint-opacity: 0;
+                search-icon: true; border-radius: 9px; font-size: 13px; tint-opacity: 0.65;
             }
-            WorkbenchButton {
-                x: min(270px, parent.width - join.width - 228px) + 12px; y: 2px; height: 36px; width: 100px;
+            online := WorkbenchButton {
+                x: search.width + toolbar.gap; y: 2px; height: 36px;
+                width: min(root.narrow ? 104px : 144px, max(96px, self.content-width + 8px));
                 text: root.online-only ? WorkspaceStrings.only-online : WorkspaceStrings.all + "  " + root.total;
                 icon: root.online-only ? FontAwesomeIcons.check : FontAwesomeIcons.signal;
+                soft: root.online-only; normal-background: root.online-only ? WorkbenchStyle.tint : white;
                 text-color: root.online-only ? WorkbenchStyle.accent : WorkbenchStyle.text;
+                icon-color: root.online-only ? WorkbenchStyle.accent : WorkbenchStyle.muted-text;
+                accessible-checkable: true; accessible-checked: root.online-only;
                 tooltip: root.online-only ? WorkspaceStrings.all : WorkspaceStrings.only-online;
                 clicked => { root.online-only = !root.online-only; }
             }
-            WorkbenchButton {
-                x: join.x - 48px; y: 2px; width: 36px; height: 36px;
+            refresh := WorkbenchButton {
+                x: join.x - self.width - toolbar.gap; y: 2px; width: 36px; height: 36px;
                 icon: FontAwesomeIcons.rotate; enabled: !root.busy;
                 tooltip: WorkspaceStrings.refresh; clicked => { root.action("refresh",""); }
             }
@@ -392,66 +422,91 @@ export component ComputerDirectory inherits Rectangle {
             clicked => { root.action("enable-code", ""); }
         }
         table := FlatSurface {
-            x: 0px; y: 88px; width: parent.width; height: parent.height - self.y;
-            background: white; outline-color: #dce6f4; border-radius: 10px;
-            private property <length> os: self.width * 0.4;
-            private property <length> state: self.width * 0.58;
-            private property <length> action-x: self.width - 108px;
+            x: 0px; y: 88px; width: parent.width;
+            private property <length> row-height: root.narrow ? 66px : 70px;
+            private property <length> heading: 38px;
+            height: root.computers.length == 0 ? parent.height - self.y :
+                min(parent.height - self.y, self.heading + root.computers.length * self.row-height + 2px);
+            background: white; outline-color: #dce6f4; border-radius: 13px; clip: true;
+            private property <length> inset: root.narrow ? 12px : 18px;
+            private property <length> os: root.narrow ? self.state : self.width * 0.41;
+            private property <length> state: root.narrow ? self.width * 0.55 : self.width * 0.6;
+            private property <length> action-width: root.narrow ? 80px : 90px;
+            private property <length> action-x: self.width - self.action-width - self.inset - 4px;
             if root.computers.length > 0: Rectangle {
-                x: 1px; y: 1px; width: parent.width - 2px; height: 40px;
+                x: 1px; y: 1px; width: parent.width - 2px; height: table.heading;
+                background: WorkbenchStyle.field-surface;
                 Caption {
-                    x: 18px; width: table.os - 26px; height: parent.height;
-                    text: WorkspaceStrings.computer + " / " + WorkspaceStrings.updated;
+                    x: table.inset; width: table.os - self.x - 8px; height: parent.height;
+                    text: WorkspaceStrings.computer + " / " + (root.narrow ? WorkspaceStrings.system + " / " : "") + WorkspaceStrings.updated;
                 }
-                Caption { x: table.os; height: parent.height; text: WorkspaceStrings.system; }
-                Caption { x: table.state; height: parent.height; text: WorkspaceStrings.status; }
-                Caption { x: table.action-x; width: 90px; height: parent.height; horizontal-alignment: center; text: WorkspaceStrings.action; }
-                SurfaceSeparator { y: parent.height - 1px; width: parent.width; height: 1px; outline-color: #e7edf5; }
+                if !root.narrow: Caption { x: table.os; width: table.state - self.x - 8px; height: parent.height; text: WorkspaceStrings.system; }
+                Caption { x: table.state; width: table.action-x - self.x - 4px; height: parent.height; text: WorkspaceStrings.status; }
+                Caption { x: table.action-x; width: table.action-width; height: parent.height; horizontal-alignment: center; text: WorkspaceStrings.action; }
+                SurfaceSeparator { y: parent.height - 1px; width: parent.width; outline-color: WorkbenchStyle.separator; }
             }
             if root.computers.length > 0: ScrollView {
-                x: 1px; y: 41px; height: parent.height - 48px; width: parent.width - 2px;
-                content-width: self.visible-width;
-                content-height: root.computers.length * 58px;
-                for pc[i] in root.computers: Rectangle {
-                    y: i * 58px; height: 58px; width: parent.width;
-                    background: pc.local ? #f5f9ff : white;
-                    Image {
-                        x: 18px; y: 18px; width: 22px; height: 22px;
-                        source: @image-url("icons/recent-laptop.svg");
-                        colorize: pc.state == "online" || pc.local ? WorkbenchStyle.accent : #6c7f9a;
+                x: 1px; y: table.heading + 1px; height: parent.height - self.y - 1px; width: parent.width - 2px;
+                content-y <=> root.scroll-offset;
+                content-width: self.visible-width; content-height: root.computers.length * table.row-height;
+                for pc[i] in root.computers: row := Rectangle {
+                    y: i * table.row-height; height: table.row-height; width: parent.width;
+                    background: pc.local ? #f6f9ff : white;
+                    private property <string> details: root.narrow && pc.platform != ""
+                        ? pc.platform + (pc.updated != "" ? "    " + pc.updated : "") : pc.updated;
+                    icon := Rectangle {
+                        x: table.inset; y: (parent.height - self.height) / 2;
+                        width: root.narrow ? 36px : 40px; height: self.width; border-radius: 10px;
+                        background: pc.state == "online" || pc.local ? WorkbenchStyle.tint : #f1f4f8;
+                        Image {
+                            width: 23px; height: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                            source: @image-url("icons/recent-laptop.svg");
+                            colorize: pc.state == "online" || pc.local ? WorkbenchStyle.accent : #6c7f9a;
+                            accessible-role: none;
+                        }
                     }
-                    Caption {
-                        x: 51px; width: table.os - 61px; y: pc.updated == "" ? 0px : 6px;
-                        height: pc.updated == "" ? parent.height : 24px;
-                        text: pc.label; font-size: 14px; font-weight: 600; color: WorkbenchStyle.text;
+                    name := Caption {
+                        x: icon.x + icon.width + 12px; width: table.os - self.x - 12px;
+                        y: (parent.height - self.height) / 2 - (row.details == "" ? 0px : 11px); height: 24px;
+                        text: pc.label; font-size: root.narrow ? 14px : 15px; font-weight: 600; color: WorkbenchStyle.text;
                     }
-                    if pc.updated != "": Caption {
-                        x: 51px; y: 30px; width: table.os - 61px; height: 20px;
-                        text: pc.updated; font-size: 14px;
-                        accessible-label: WorkspaceStrings.updated + " " + pc.updated;
+                    detail-line := Caption {
+                        x: name.x; y: name.y + name.height; width: name.width; height: 21px;
+                        text: row.details; visible: row.details != "";
+                        accessible-label: (root.narrow ? pc.platform + " " : "") + (pc.updated == "" ? "" : WorkspaceStrings.updated + " " + pc.updated);
                     }
-                    Caption {
-                        x: table.os; width: table.state - self.x - 6px; height: parent.height;
+                    if !root.narrow: Caption {
+                        x: table.os; width: table.state - self.x - 8px; height: parent.height;
                         text: pc.platform; color: #334b6d;
                     }
-                    Caption {
-                        x: table.state; width: table.action-x - self.x - 4px; height: parent.height;
-                        text: pc.state == "online" ? WorkspaceStrings.online : pc.state == "lan" ? WorkspaceStrings.code-paused
+                    DevicePresence {
+                        x: table.state; width: table.action-x - self.x - 6px; height: parent.height;
+                        online: pc.state == "online"; pending: pc.state == "connecting" || pc.state == "unverified";
+                        multiline: true;
+                        label: pc.state == "online" ? WorkspaceStrings.online : pc.state == "lan" ? WorkspaceStrings.code-paused
                             : pc.state == "paused" ? WorkspaceStrings.paused : pc.state == "connecting" ? WorkspaceStrings.connecting
                             : pc.state == "unverified" ? WorkspaceStrings.checking : WorkspaceStrings.offline;
-                        color: pc.state == "online" ? #087651 : WorkbenchStyle.muted-text;
                     }
                     if pc.local: Caption {
-                        x: table.action-x; width: 90px; height: parent.height; horizontal-alignment: center;
+                        x: table.action-x; width: table.action-width; height: parent.height; horizontal-alignment: center;
                         text: WorkspaceStrings.this-pc; color: WorkbenchStyle.accent; font-weight: 600;
                     }
                     if !pc.local && pc.state == "online": WorkbenchButton {
-                        x: table.action-x; y: 13px; width: 90px; height: 32px;
+                        x: table.action-x; y: (parent.height - self.height) / 2; width: table.action-width; height: 34px;
                         primary: true; text: root.id-ready || root.show-activation ? WorkspaceStrings.connect : WorkspaceStrings.settings;
+                        accessible-label: self.text + " " + pc.label;
                         enabled: !root.busy && !root.show-activation;
                         clicked => { root.action(root.id-ready ? "resolve" : "settings", pc.id); }
                     }
-                    SurfaceSeparator { x: 12px; y: 57px; width: parent.width - 24px; height: 1px; outline-color: #edf1f7; }
+                    if i < root.computers.length - 1: SurfaceSeparator {
+                        x: table.inset; y: parent.height - 1px; width: parent.width - 2 * self.x; outline-color: WorkbenchStyle.separator;
+                    }
+                    info := TouchArea { x: name.x; width: name.width; height: parent.height; }
+                    if info.has-hover && (name.preferred-width > name.width || detail-line.preferred-width > detail-line.width): WorkbenchTooltip {
+                        x: name.x; y: max(0px, (parent.height - self.height) / 2);
+                        width-limit: table.action-x - self.x - 8px;
+                        text: pc.label + (row.details == "" ? "" : "\n" + row.details);
+                    }
                 }
             }
             if root.computers.length == 0: Rectangle {

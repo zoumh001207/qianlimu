@@ -1,0 +1,139 @@
+package cn.crossdesk.mobile;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+
+/** 仅由主线程更新。前后台共用同一份内存记录，不持有界面、系统文档地址或账号凭据。 */
+final class TransferHistory {
+    private static final int HISTORY_LIMIT = 80;
+    enum State { ACTIVE, SENT, RECEIVED, SAVING, SAVED, SAVE_FAILED, FAILED, INTERRUPTED, UNSAVED, UNKNOWN }
+
+    static final class Entry {
+        final String peer, name;
+        final boolean sending;
+        double progress;
+        State state;
+        File cache;
+
+        Entry(String peer, String name, boolean sending) {
+            this.peer = peer;
+            this.name = name;
+            this.sending = sending;
+        }
+
+        boolean completed() { return state == State.SENT || state == State.SAVED; }
+        boolean active() { return state == State.ACTIVE || state == State.SAVING; }
+        boolean matches(int tab) { return tab == 0 || (tab == 1 ? active() : completed()); }
+
+        String status() {
+            return switch (state) {
+                case ACTIVE -> (int)(100 * progress) + "%";
+                case SENT -> L10n.tr("已完成");
+                case RECEIVED -> L10n.tr("已接收，请在断开前保存");
+                case SAVING -> L10n.tr("保存") + "…";
+                case SAVED -> L10n.tr("文件已保存");
+                case SAVE_FAILED -> L10n.tr("文件保存失败，请重试");
+                case FAILED -> L10n.tr(" 传输失败").trim();
+                case INTERRUPTED -> L10n.tr("传输中断");
+                case UNSAVED -> L10n.tr("未保存到本机");
+                case UNKNOWN -> L10n.tr("保存结果未确认");
+            };
+        }
+
+        String direction() { return L10n.tr(sending ? "发送 " : "接收 ").trim(); }
+        String description() { return direction() + " " + name + " · " + status(); }
+    }
+
+    final List<Entry> rows = new ArrayList<>();
+    String latest = "";
+
+    void clear() {
+        rows.clear();
+        latest = "";
+    }
+
+    private void trimHistory() {
+        // 限制的是历史记录，不能淘汰仍在收发、等待另存或允许重试的文件。
+        // 若全是待办，允许暂时超过上限，断开后再统一收缩。
+        for (int i = rows.size() - 1; rows.size() > HISTORY_LIMIT && i >= 0; i--) {
+            Entry row = rows.get(i);
+            if (!row.active() && row.cache == null) rows.remove(i);
+        }
+    }
+
+    void record(String peer, String name, double progress, boolean sending, File received) {
+        if (name == null || name.isEmpty() || !Double.isFinite(progress)) return;
+        if (sending && progress == 0 && name.equals(L10n.tr("正在读取所选文件…"))) {
+            latest = name;
+            return;
+        }
+        String label = SessionDocuments.safeName(name);
+        Entry row = null;
+        for (Entry candidate : rows) {
+            if (candidate.state == State.ACTIVE && candidate.sending == sending
+                    && candidate.peer.equals(peer) && candidate.name.equals(label)) {
+                row = candidate;
+                break;
+            }
+        }
+        if (row == null) {
+            row = new Entry(peer, label, sending);
+            rows.add(0, row);
+        }
+        row.progress = progress;
+        if (progress < 0) row.state = State.FAILED;
+        else if (progress < 1) row.state = State.ACTIVE;
+        else if (sending) row.state = State.SENT;
+        else {
+            // 协议确认接收完成只代表文件已到会话缓存，用户仍需另存到系统文档。
+            row.cache = received;
+            row.state = received == null ? State.FAILED : State.RECEIVED;
+        }
+        latest = row.description();
+        trimHistory();
+    }
+
+    List<Entry> available() {
+        List<Entry> files = new ArrayList<>();
+        for (Entry row : rows) if (row.cache != null && row.state != State.SAVING) files.add(row);
+        return files;
+    }
+
+    // 使用本次接收的独立缓存路径定位结果，不能按文件名回写到下一份同名文件。
+    boolean beginSave(File file) {
+        for (Entry row : rows) {
+            if (file.equals(row.cache) && row.state != State.SAVING) {
+                row.state = State.SAVING;
+                latest = row.description();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    boolean saved(File file, boolean success) {
+        for (Entry row : rows) {
+            if (file.equals(row.cache) && row.state == State.SAVING) {
+                row.state = success ? State.SAVED : State.SAVE_FAILED;
+                // 成功后退出待保存列表，过期的文件选择结果不能覆盖已经确认的保存状态。
+                if (success) row.cache = null;
+                latest = row.description();
+                if (success) trimHistory();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void disconnect() {
+        for (Entry row : rows) {
+            if (row.state == State.ACTIVE) row.state = State.INTERRUPTED;
+            else if (row.state == State.SAVING) row.state = State.UNKNOWN;
+            else if (row.cache != null && row.state != State.SAVED) row.state = State.UNSAVED;
+            row.cache = null;
+        }
+        trimHistory();
+        latest = "";
+    }
+}

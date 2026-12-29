@@ -224,7 +224,7 @@ final class AccountPage {
                     : "登录后查看我的电脑";
             var intro = ui.text(L10n.tr(message), 14, false);
             intro.setTextColor(MobileUi.SECONDARY);
-            intro.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+            intro.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
             intro.setLineSpacing(ui.dp(4), 1);
             card.addView(intro, ui.size(-1, -2));
         }
@@ -600,7 +600,7 @@ final class AccountPage {
             host.setFormTitle(L10n.tr("找回密码"));
             screen.removeAllViews();
             var hint = ui.text(L10n.tr("使用已绑定邮箱的验证码重置密码，所有设备和网页将退出登录。"), 14, false);
-            hint.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+            hint.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
             hint.setTextColor(MobileUi.SECONDARY);
             hint.setLineSpacing(ui.dp(4), 1);
             screen.addView(hint);
@@ -1831,6 +1831,7 @@ final class AccountPage {
                     return;
                 }
                 boolean changed = !value.equals(profile) || !note.isEmpty();
+                if (profile == null) host.clearAccountTransfers();
                 profile = value;
                 if (confirmedExpiresAt != 0) {
                     expiresAt = confirmedExpiresAt;
@@ -1985,6 +1986,7 @@ final class AccountPage {
         retryAt = nextCheck = expiresAt = confirmedExpiresAt = 0;
         firstReadDelay = 5;
         token = null;
+        if (profile != null) host.clearAccountTransfers();
         profile = null;
         host.refreshAccountEntry();
         computers = null;

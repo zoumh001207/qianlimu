@@ -34,7 +34,7 @@ export type DialogState =
     }
   | { type: 'feature'; index: number }
   | { type: 'preview'; host: string; file: RemoteFile }
-  | { type: 'removeTransfer'; id: string }
+  | { type: 'removeTransfer'; id: string; queueHost?: string }
 export type Route = {
   platform: Platform
   tab: string
@@ -82,6 +82,26 @@ const emptyDrafts: Record<Client, Draft> = {
   pc: { value: '', mode: 'control' },
 }
 type Change = Partial<Store> | ((s: Store) => Store)
+
+// 定时器在后台窗口会被限速。提交用户操作前也要按当前时刻结算进度。
+function advanceTransfer(t: Transfer, now: number): Transfer {
+  if (t.state !== 'running') return t
+  const elapsed = now - (t.since ?? t.added)
+  const progress = Math.max(t.progress, Math.min(100, Math.floor((elapsed * 100) / transferTime(t))))
+  if (progress === t.progress && progress < 100) return t
+  return { ...t, progress, state: progress >= 100 ? 'done' : 'running' }
+}
+
+function inQueue(tasks: Transfer[], host: string, direction: Transfer['direction'], file: RemoteFile) {
+  return tasks.some(
+    (t) =>
+      t.host === host &&
+      t.direction === direction &&
+      t.file.id === file.id &&
+      (t.state === 'running' || t.state === 'paused'),
+  )
+}
+
 function useOrbitState() {
   const hasSessionHint = useAccountEntry()
   const [state, update] = useState<Store>(restore)
@@ -94,6 +114,7 @@ function useOrbitState() {
   const [drafts, setDrafts] = useState(emptyDrafts)
   const [active, setActive] = useState<{ host: string; mode: Mode; start: number; from: Client } | null>(null)
   const toastRef = useRef<number>(0)
+  const routeNotice = useRef<{ hash: string; text: string } | null>(null)
   // 浏览器本地只共享演示数据，路由、弹窗与光标留在各自窗口。
   const live = useRef(state)
   const lastSaved = useRef('')
@@ -119,41 +140,70 @@ function useOrbitState() {
   const setPrefs = (values: Partial<Preferences>) => patch((s) => ({ ...s, prefs: { ...s.prefs, ...values } }))
   const setDevice = (id: string, values: Partial<Device>) =>
     patch((s) => ({ ...s, devices: s.devices.map((d) => (d.id === id ? { ...d, ...values } : d)) }))
-  const setTransfer = (id: string, values: Partial<Transfer>) =>
-    patch((s) => ({
-      ...s,
-      transfers: s.transfers.map((t) => {
-        if (t.id !== id) return t
-        const next = { ...t, ...values }
-        if (values.state === 'running') next.since = Date.now() - (next.progress * transferTime(t)) / 100
-        return next
-      }),
-    }))
+  function updateTransfer(id: string, action: 'pause' | 'resume' | 'cancel' | 'retry') {
+    let notice = '任务状态已更新，请查看传输列表'
+    patch((s) => {
+      const now = Date.now()
+      const transfers = s.transfers.map((t) => advanceTransfer(t, now))
+      const index = transfers.findIndex((item) => item.id === id)
+      if (index < 0) return s
+      const t = transfers[index]
+      let next: Transfer | undefined
+      if (t.state === 'running' && action === 'pause') next = { ...t, state: 'paused' }
+      if (t.state === 'paused' && action === 'resume')
+        next = { ...t, state: 'running', since: now - (t.progress * transferTime(t)) / 100 }
+      if ((t.state === 'running' || t.state === 'paused') && action === 'cancel')
+        next = { ...t, state: 'canceled' }
+      if (t.state === 'canceled' && action === 'retry') {
+        // 每次重试分配新编号，其他窗口保留的旧确认框只能操作原来的任务。
+        if (inQueue(transfers, t.host, t.direction, t.file)) notice = '该文件已在传输队列中'
+        else next = { ...t, id: makeId(), added: now, since: now, state: 'running', progress: 0 }
+      }
+      if (t.state === 'done') notice = '文件已传输完成'
+      if (next) {
+        if (action === 'retry') {
+          transfers.splice(index, 1)
+          transfers.unshift(next)
+        } else transfers[index] = next
+        notice = action === 'cancel' ? '已取消传输' : ''
+      }
+      return { ...s, transfers }
+    })
+    toast(notice)
+  }
   const toast = (msg: string) => {
     window.clearTimeout(toastRef.current)
     setMessage(msg)
-    toastRef.current = window.setTimeout(() => setMessage(''), 3000)
+    if (msg) toastRef.current = window.setTimeout(() => setMessage(''), 3000)
   }
   const close = () => setModal(null)
-  function go(path: string) {
+  function go(path: string, notice = '') {
     close()
-    setMessage('')
+    routeNotice.current = null
     if (location.hash === '#' + path) {
       setRoute(routeFromHash())
+      toast(notice)
       return
     }
+    // 提示只交给目标页面，避免延迟计时器覆盖用户刚执行的下一步操作。
+    if (notice) routeNotice.current = { hash: '#' + path, text: notice }
     location.hash = path
   }
   useEffect(() => {
     function onHash() {
       setRoute(routeFromHash())
       setModal(null)
-      setMessage('')
+      const pending = routeNotice.current
+      routeNotice.current = null
+      toast(pending?.hash === location.hash ? pending.text : '')
       setWide(false)
       window.scrollTo({ top: 0, behavior: 'instant' })
     }
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.clearTimeout(toastRef.current)
+    }
   }, [])
   useEffect(() => {
     function sync() {
@@ -179,21 +229,13 @@ function useOrbitState() {
   const running = state.transfers.some((t) => t.state === 'running')
   useEffect(() => {
     if (!running) return
-    const tick = window.setInterval(
-      () =>
-        patch((s) => ({
-          ...s,
-          transfers: s.transfers.map((t) => {
-            if (t.state !== 'running') return t
-            const p = Math.max(
-              t.progress,
-              Math.min(100, Math.floor(((Date.now() - (t.since ?? t.added)) * 100) / transferTime(t))),
-            )
-            return { ...t, progress: p, state: p === 100 ? 'done' : 'running' }
-          }),
-        })),
-      165,
-    )
+    const tick = window.setInterval(() => {
+      const now = Date.now()
+      patch((s) => {
+        const transfers = s.transfers.map((t) => advanceTransfer(t, now))
+        return transfers.every((t, i) => t === s.transfers[i]) ? s : { ...s, transfers }
+      })
+    }, 165)
     return () => window.clearInterval(tick)
   }, [running])
   const client: Client =
@@ -322,7 +364,7 @@ function useOrbitState() {
     history.replaceState(null, '', '#' + path)
     setRoute(routeFromHash())
     window.scrollTo({ top: 0, behavior: 'instant' })
-    window.setTimeout(() => toast('已断开远程连接'), 160)
+    toast('已断开远程连接')
   }
   function pairFromMobile() {
     updateDraft({ value: formatID(selfID) }, 'app')
@@ -338,19 +380,33 @@ function useOrbitState() {
     go('duo')
   }
   function send(files: RemoteFile[], direction: Transfer['direction'], host: string) {
-    const tasks = files.map((file): Transfer => ({
-      id: makeId(),
-      host,
-      direction,
-      file,
-      added: Date.now(),
-      progress: 0,
-      state: 'running',
-    }))
-    patch((s) => ({ ...s, transfers: [...tasks, ...s.transfers] }))
-    if (!remote) go(((modal && 'from' in modal && modal.from) || client) + '/transfers')
-    else close()
-    window.setTimeout(() => toast(tasks.length + ' 个文件已加入传输队列'), 140)
+    let added = 0
+    patch((s) => {
+      const now = Date.now()
+      const transfers = s.transfers.map((t) => advanceTransfer(t, now))
+      const tasks = files
+        .filter((file) => !inQueue(transfers, host, direction, file))
+        .map((file): Transfer => ({
+          id: makeId(),
+          host,
+          direction,
+          file,
+          added: now,
+          progress: 0,
+          state: 'running',
+        }))
+      added = tasks.length
+      return { ...s, transfers: [...tasks, ...transfers] }
+    })
+    const skipped = files.length - added
+    const notice = !added
+      ? '所选文件已在传输队列中'
+      : added + ' 个文件已加入传输队列' + (skipped ? '，跳过 ' + skipped + ' 个重复任务' : '')
+    if (!remote) go(((modal && 'from' in modal && modal.from) || client) + '/transfers', notice)
+    else {
+      close()
+      toast(notice)
+    }
   }
   function reset() {
     setWide(false)
@@ -360,8 +416,8 @@ function useOrbitState() {
     setDrafts(emptyDrafts)
     patch(initialStore())
     close()
-    if (remote) go(client)
-    window.setTimeout(() => toast('已恢复初始演示数据'), 150)
+    if (remote) go(client, '已恢复初始演示数据')
+    else toast('已恢复初始演示数据')
   }
   async function copy(value: string, name = '设备码') {
     try {
@@ -391,7 +447,7 @@ function useOrbitState() {
     state,
     patch,
     setDevice,
-    setTransfer,
+    updateTransfer,
     setPrefs,
     client,
     route,

@@ -1,4 +1,5 @@
 #include "features/file_transfer/file_browser_window.h"
+#include "features/file_transfer/transfer_progress.h"
 
 #include <algorithm>
 #include <any>
@@ -465,7 +466,11 @@ void FileBrowserWindow::CancelDrag() {
 bool FileBrowserWindow::QueueTransfer(bool download, const std::vector<std::string>& paths,
                                       const std::string& destination) {
   if (paths.empty() || !TransferReady() || !SessionConnected()) return false;
-  if (!transfers_.Copy(remote_, paths, destination, download)) return false;
+  if (!transfers_.Copy(remote_, paths, destination, download)) {
+    // 队列已满时没有异步结果通知，保留选择，方便原地重试。
+    Notice(Error("busy"), true);
+    return false;
+  }
   next_sync_ = {};
   window_->set_tasks_expanded(true);
   Notice(Tr("正在准备传输 → ", "Preparing transfer → ") + destination, false);
@@ -506,14 +511,16 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   row.active = task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving || task.status == Status::Cancelling;
   row.failed = task.status == Status::Failed;
   row.can_cancel = !task.batch && (task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving);
-  row.progress = task.status == Status::Completed ? 1.f : task.file_size ? std::clamp(float(task.sent_bytes) / task.file_size, 0.f, 1.f) : 0.f;
+  const bool completed = task.status == Status::Completed;
+  row.progress = file_transfer::DisplayProgress(task.sent_bytes, task.file_size, completed);
+  const int percent = file_transfer::DisplayProgressPercent(task.sent_bytes, task.file_size, completed);
   const auto detail = Tr("已传输 ", "Transferred ") + Size(task.sent_bytes) +
       (task.rate_bps ? "  ·  " + Size(task.rate_bps / 8) + "/s" : "");
   row.detail = S(detail);
   switch (task.status) {
     case Status::Queued: row.status = S(Tr("排队中", "Queued")); break;
-    case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(int(row.progress * 100)) + "%"); break;
-    case Status::Receiving: row.status = S(Tr("接收中 ", "Receiving ") + std::to_string(int(row.progress * 100)) + "%"); break;
+    case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(percent) + "%"); break;
+    case Status::Receiving: row.status = S(Tr("接收中 ", "Receiving ") + std::to_string(percent) + "%"); break;
     case Status::Completed: row.status = S(Tr("已完成", "Completed")); break;
     case Status::Failed: row.status = S(Tr("失败 · 请重试", "Failed · Retry")); break;
     case Status::Cancelling: row.status = S(Tr("正在取消", "Cancelling")); break;

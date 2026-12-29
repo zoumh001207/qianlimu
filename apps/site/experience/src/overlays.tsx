@@ -56,7 +56,7 @@ const titles: Record<DialogState['type'], string> = {
   transfer: '文件传输',
   end: '断开远程连接',
   chooseTransfer: '选择远程设备',
-  removeTransfer: '取消传输',
+  removeTransfer: '传输任务',
   preview: '文件预览',
   reset: '恢复初始数据',
   clear: '清空连接记录',
@@ -635,6 +635,7 @@ function TransferDialog({ device: d, select }: { device: Device; select?: string
             <button
               aria-pressed={dir === 'get'}
               onClick={() => {
+                if (dir === 'get') return
                 setDir('get')
                 pick([])
                 setErr(false)
@@ -646,6 +647,7 @@ function TransferDialog({ device: d, select }: { device: Device; select?: string
             <button
               aria-pressed={dir === 'put'}
               onClick={() => {
+                if (dir === 'put') return
                 setDir('put')
                 pick([])
                 setErr(false)
@@ -701,7 +703,10 @@ function ModalContent({ m }: { m: DialogState }) {
     pairFromMobile,
     request,
     authorize,
-    setTransfer,
+    state,
+    byID,
+    setModal,
+    updateTransfer,
     reset,
     toast,
     close,
@@ -802,19 +807,46 @@ function ModalContent({ m }: { m: DialogState }) {
           }}
         />
       )
-    case 'removeTransfer':
+    case 'removeTransfer': {
+      const transfer = state.transfers.find((t) => t.id === m.id)
+      const queueDevice = m.queueHost && byID(m.queueHost)
+      const back = () =>
+        queueDevice ? setModal({ type: 'transfer', device: queueDevice, select: 'queue' }) : close()
+      if (!transfer || transfer.state === 'done' || transfer.state === 'canceled') {
+        const message = !transfer
+          ? '原任务已变更，请查看最新的传输记录。'
+          : '“' +
+            transfer.file.name +
+            '”' +
+            (transfer.state === 'done' ? '已完成，可在传输记录里查看。' : '已取消。')
+        return (
+          <>
+            <p className="confirm-copy" role="status">
+              {message}
+            </p>
+            <div className="dialog-actions">
+              <button className="btn primary" onClick={back}>
+                知道了
+              </button>
+            </div>
+          </>
+        )
+      }
+      const peer = byID(transfer.host)?.name || transfer.host
+      const direction = transfer.direction === 'get' ? '从“' + peer + '”接收' : '向“' + peer + '”发送'
       return (
         <Confirm
-          text="取消当前传输？之后可以在传输列表里重新开始。"
+          text={'要取消' + direction + '“' + transfer.file.name + '”吗？之后可以从头重新传输。'}
           no="保留任务"
+          onNo={back}
           yes="取消传输"
           onYes={() => {
-            setTransfer(m.id, { state: 'canceled' })
-            close()
-            toast('已取消传输')
+            updateTransfer(m.id, 'cancel')
+            back()
           }}
         />
       )
+    }
     case 'reset':
       return (
         <Confirm

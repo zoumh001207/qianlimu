@@ -119,6 +119,14 @@ public class PrivacyConsentTest {
             scenario.onActivity(activity->{notice(activity);assertNull(field(activity,"signaling"));});
         }
     }
+    @Test public void languageSectionsAndParagraphsSurviveDifferentLineEndings(){
+        String policy = "## 中文\n\n中文标题\n\n中文正文\n\n## English\n\nEnglish body";
+        for (String newline : new String[]{"\n", "\r\n", "\r"}) {
+            var document = new PrivacyPolicyDocument(policy.replace("\n", newline));
+            assertTrue(document.available);
+            assertEquals("中文标题\n\n中文正文", document.text);
+        }
+    }
     @Test public void bundledPolicyUsesAppLanguageAndMissingPolicyCannotAuthorize(){
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         PrivacyPolicyDocument policy=new PrivacyPolicyDocument(context);

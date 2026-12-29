@@ -32,6 +32,9 @@ final class WorkspaceViews {
 
     private int dp(float value) { return ui.dp(value); }
 
+    // 暗色下的文字和线形图标比填充按钮使用更浅的蓝色。
+    int accent() { return DARK ? 0xFF8FB4FF : BLUE; }
+
     static void command(View view, String label, Runnable action) {
         view.setClickable(true);
         view.setFocusable(true);
@@ -48,6 +51,10 @@ final class WorkspaceViews {
     private RippleDrawable ripple(int fill, int radius) {
         return new RippleDrawable(ColorStateList.valueOf(0x16205BE2),
                 ui.background(fill, radius), ui.background(SURFACE, radius));
+    }
+
+    void touchFeedback(View target) {
+        target.setForeground(ripple(Color.TRANSPARENT, 12));
     }
 
     TextView label(String caption, int size, int color, boolean bold) {
@@ -73,6 +80,7 @@ final class WorkspaceViews {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setMinimumHeight(dp(66));
         TextView heading = label(title, 23, INK, true);
+        heading.setSingleLine(false);
         heading.setMaxLines(2);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         bar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
@@ -93,22 +101,22 @@ final class WorkspaceViews {
         bar.setPadding(dp(7), 0, dp(7), 0);
         for (int i = 0; i < labels.length; i++) {
             int index = i;
-            int color = selected == i ? BLUE : SECONDARY;
+            int color = selected == i ? accent() : SECONDARY;
             LinearLayout button = ui.column();
             button.setGravity(Gravity.CENTER);
-            button.setPadding(dp(3), dp(8), dp(3), dp(7));
+            button.setPadding(dp(3), dp(5), dp(3), dp(5));
             button.setMinimumHeight(dp(64));
             button.setBackground(ripple(SURFACE, 14));
-            if (index == PROFILE) {
-                FrameLayout avatar = new FrameLayout(context);
-                avatar.addView(ui.icon(icons[i], color), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-                avatar.addView(badge, new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP | Gravity.END));
-                button.addView(avatar, ui.size(36, 22));
-            } else {
-                button.addView(ui.icon(icons[i], color), ui.size(22, 22));
-            }
-            ui.gap(button, 4);
+            FrameLayout icon = new FrameLayout(context);
+            if (i == selected) icon.setBackground(ui.background(SOFT_BLUE, 14));
+            icon.addView(ui.icon(icons[i], color), new FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER));
+            if (index == PROFILE)
+                icon.addView(badge, new FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP | Gravity.END));
+            button.addView(icon, ui.size(50, 28));
+            ui.gap(button, 2);
             TextView caption = label(labels[i], 12, color, selected == i);
+            caption.setSingleLine(false);
+            caption.setMaxLines(2);
             caption.setGravity(Gravity.CENTER);
             button.addView(caption, ui.size(-1, -2));
             button.setSelected(i == selected);
@@ -139,7 +147,10 @@ final class WorkspaceViews {
         row.setMinimumHeight(dp(48));
         row.setPadding(dp(7), 0, 0, 0);
         row.setBackground(ripple(Color.TRANSPARENT, 10));
-        row.addView(label(text, 12, SECONDARY, false));
+        // 长分组名只在视觉上截断，给平台筛选保留空间，读屏仍使用下方的完整名称。
+        TextView caption = label(text, 12, SECONDARY, false);
+        caption.setMaxWidth(dp(116));
+        row.addView(caption);
         row.addView(ui.icon("next", SECONDARY), ui.size(14, 14));
         command(row, text, action);
         return row;
@@ -152,19 +163,16 @@ final class WorkspaceViews {
         ui.card(card, 16);
         LinearLayout form = ui.column();
         form.setPadding(dp(15), dp(8), dp(15), dp(16));
-        LinearLayout heading = ui.row();
         String title = L10n.tr("快速连接");
         LinearLayout open = ui.row();
         open.setMinimumHeight(dp(48));
+        touchFeedback(open);
         TextView caption = label(title, 16, INK, true);
+        caption.setSingleLine(false);
         caption.setMaxLines(2);
-        open.addView(caption);
+        open.addView(caption, new LinearLayout.LayoutParams(-2, -2, 1));
         open.addView(ui.icon("next", SECONDARY), ui.size(16, 16));
         command(open, title, expand);
-        boolean stacked = context.getResources().getConfiguration().fontScale > 1.12f ||
-                context.getResources().getConfiguration().screenWidthDp < 340 || title.length() > 7;
-        if (stacked) form.addView(open, ui.size(-1, -2));
-        else heading.addView(open, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout modes = ui.row();
         // 权限是互斥选项。共享一个浅色底轨，蓝色主按钮留给连接操作。
         modes.setBackground(ui.background(SOFT_BLUE, 11));
@@ -178,7 +186,7 @@ final class WorkspaceViews {
                         ? new android.graphics.drawable.InsetDrawable(ripple(SURFACE, 8), dp(4))
                         : ripple(Color.TRANSPARENT, 8));
                 item.setTypeface(null, chosen ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-                item.setTextColor(chosen ? BLUE : SECONDARY);
+                item.setTextColor(chosen ? accent() : SECONDARY);
             }
         };
         for (int i = 0; i < options.length; i++) {
@@ -207,12 +215,34 @@ final class WorkspaceViews {
             modes.addView(item, params);
         }
         select.accept(watch);
-        heading.addView(modes, stacked ? ui.size(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1.65f));
+        // 按当前译文和实际可用宽度排版。分屏时保留设备码、焦点和权限选中状态。
+        LinearLayout heading = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int available = MeasureSpec.getSize(widthSpec);
+                int nameWidth = dp(16) + textWidth(caption);
+                int modesWidth = 2 * Math.max(dp(48), dp(16) + Math.max(textWidth(options[0]), textWidth(options[1])));
+                boolean stack = nameWidth + dp(8) + modesWidth > available;
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                int targetWidth = Math.max(modesWidth, Math.round(available * .62f));
+                var buttons = (LayoutParams) modes.getLayoutParams();
+                buttons.width = stack ? -1 : Math.min(targetWidth, available - nameWidth - dp(8));
+                open.getLayoutParams().width = stack ? -1 : available - buttons.width;
+                ((LayoutParams) caption.getLayoutParams()).weight = stack ? 1 : 0;
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.addView(open, ui.size(-2, -2));
+        heading.addView(modes, ui.size(-1, -2));
         form.addView(heading, ui.size(-1, -2));
         ui.gap(form, 8);
         card.addView(form, new FrameLayout.LayoutParams(-1, -2));
         parent.addView(card, ui.size(-1, -2));
         return form;
+    }
+
+    private static int textWidth(TextView label) {
+        return (int) Math.ceil(android.text.Layout.getDesiredWidth(label.getText(), label.getPaint()));
     }
 
     LinearLayout whitePanel() {
@@ -224,11 +254,13 @@ final class WorkspaceViews {
     static void resetPreview(ImageView image) {
         image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         image.setImageResource(R.drawable.device_preview_placeholder);
+        // 只修改当前占位图，不能给 ImageView 设置会作用于真实预览的滤镜。
+        if (DARK) image.getDrawable().mutate().setTint(SECONDARY);
     }
 
     private ImageView preview() {
         ImageView image = new ImageView(context);
-        image.setBackgroundColor(0xFFF3F7FE);
+        image.setBackgroundColor(DARK ? SURFACE_SOFT : 0xFFF3F7FE);
         resetPreview(image);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return image;
@@ -239,7 +271,8 @@ final class WorkspaceViews {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 // 预览图按整页宽度计算，和官网手机体验的 34cqw 同步。分屏时使用实际窗口宽度。
                 int pageWidth = MeasureSpec.getSize(widthSpec) + 2 * dp(18);
-                int height = Math.max(dp(115), Math.min(dp(205), Math.round(pageWidth * .34f)));
+                int height = pageWidth < dp(340) ? dp(90)
+                        : Math.max(dp(115), Math.min(dp(205), Math.round(pageWidth * .34f)));
                 super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
             }
         };
@@ -292,7 +325,7 @@ final class WorkspaceViews {
         detail.setGravity(Gravity.CENTER);
         detail.setLineSpacing(dp(4), 1);
         detail.setTextColor(SECONDARY);
-        detail.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        detail.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
         detail.setMaxWidth(dp(320));
         panel.addView(detail, ui.size(-2, -2));
         parent.addView(panel, ui.size(-1, -2));
@@ -302,17 +335,20 @@ final class WorkspaceViews {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
         if (overPhoto) {
-            row.setBackground(ui.background(0xBD0A214C, 14));
+            // 预览明暗不可控，使用不透明的主题背景和细描边，让状态文字始终清晰。
+            GradientDrawable chip = ui.background(SURFACE, 24);
+            chip.setStroke(Math.max(1, dp(.5f)), LINE);
+            row.setBackground(chip);
             row.setPadding(dp(10), dp(5), dp(10), dp(5));
             row.setMinimumHeight(dp(27.6f));
         }
         View dot = new View(context);
-        int color = online ? (overPhoto ? 0xFF46FFAF : 0xFF14BF8E) : (overPhoto ? 0xFFDFE5F1 : 0xFF95A6C2);
-        dot.setBackground(ui.background(color, 4));
+        int color = online ? GREEN : SECONDARY;
+        dot.setBackground(ui.background(DARK ? color : online ? 0xFF11AC7C : 0xFF9BAEC4, 4));
         LinearLayout.LayoutParams size = ui.size(6, 6);
         size.setMarginEnd(dp(6));
         row.addView(dot, size);
-        row.addView(label(status, 12, overPhoto ? Color.WHITE : online ? GREEN : SECONDARY, true));
+        row.addView(label(status, 12, color, true));
         return row;
     }
 
@@ -320,7 +356,7 @@ final class WorkspaceViews {
         View line = new View(context);
         line.setBackgroundColor(LINE);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Math.max(1, dp(.75f)));
-        params.setMargins(dp(15), 0, dp(9), 0);
+        params.setMargins(dp(15), 0, dp(15), 0);
         list.addView(line, params);
     }
 
@@ -328,6 +364,7 @@ final class WorkspaceViews {
         if ("macos".equals(platform) || "ios".equals(platform)) {
             ImageView mac = new ImageView(context);
             mac.setImageResource(R.drawable.workspace_mac);
+            if (DARK) mac.setImageTintList(ColorStateList.valueOf(INK));
             mac.setScaleType(ImageView.ScaleType.FIT_CENTER);
             mac.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             return mac;
@@ -338,7 +375,7 @@ final class WorkspaceViews {
 
     private FrameLayout monitor(ImageView photo) {
         FrameLayout frame = new FrameLayout(context);
-        photo.setBackground(ui.background(0xFFF3F7FE, 5));
+        photo.setBackground(ui.background(DARK ? SURFACE_SOFT : 0xFFF3F7FE, 5));
         photo.setClipToOutline(true);
         frame.addView(photo, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         return frame;
@@ -417,7 +454,7 @@ final class WorkspaceViews {
                 new FrameLayout.LayoutParams(dp(13), dp(13), Gravity.CENTER));
         filter.addView(box, ui.size(17, 17));
         String name = L10n.tr("只看在线");
-        TextView only = label(name, 13, checked ? BLUE : SECONDARY, checked);
+        TextView only = label(name, 13, checked ? accent() : SECONDARY, checked);
         only.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         only.setPaddingRelative(dp(6), 0, 0, 0);
         filter.addView(only);
@@ -435,37 +472,54 @@ final class WorkspaceViews {
         return filter;
     }
 
-    /** 同一组页签用于传输和记录，右边保留当前页面的主操作。 */
+    /** 筛选项始终可见。右侧操作较长时单独换行，避免重建列表后把选中项挤到屏幕外。 */
     LinearLayout filterBar(LinearLayout parent, String[] labels, int selected, IntConsumer choose) {
-        LinearLayout bar = ui.row();
-        bar.setMinimumHeight(dp(48));
-        bar.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout tabs = ui.row();
+        ui.card(tabs, 12);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
         for (int i = 0; i < labels.length; i++) {
             int index = i;
             boolean active = selected == i;
-            FrameLayout tab = new FrameLayout(context);
+            TextView tab = label(labels[i], 13, active ? accent() : SECONDARY, active);
+            tab.setGravity(Gravity.CENTER);
+            tab.setMinHeight(dp(48));
+            tab.setPadding(dp(4), dp(5), dp(4), dp(5));
+            tab.setSingleLine(false);
+            tab.setMaxLines(2);
             tab.setSelected(active);
-            tab.setBackground(ripple(Color.TRANSPARENT, 8));
-            TextView title = label(labels[i], 13, active ? BLUE : SECONDARY, active);
-            title.setMaxWidth(dp(84));
-            tab.addView(title, new FrameLayout.LayoutParams(-2, -1, Gravity.CENTER));
-            if (active) {
-                View line = new View(context);
-                line.setBackground(ui.background(BLUE, 2));
-                tab.addView(line, new FrameLayout.LayoutParams(dp(22), dp(3), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-            }
+            tab.setBackground(new android.graphics.drawable.InsetDrawable(
+                    ripple(active ? SOFT_BLUE : Color.TRANSPARENT, 9), dp(3)));
             command(tab, labels[i], () -> choose.accept(index));
-            LinearLayout.LayoutParams params = ui.size(-2, 48);
-            if (i != 0) params.setMarginStart(dp(15));
-            tabs.addView(tab, params);
+            tabs.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        android.widget.HorizontalScrollView scroller = new android.widget.HorizontalScrollView(context);
-        scroller.setHorizontalScrollBarEnabled(false);
-        scroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroller.addView(tabs, new FrameLayout.LayoutParams(-2, -2));
-        bar.addView(scroller, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout bar = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int available = MeasureSpec.getSize(widthSpec);
+                int minTab = dp(48);
+                for (int i = 0; i < tabs.getChildCount(); i++)
+                    minTab = Math.max(minTab, textWidth((TextView) tabs.getChildAt(i)) + dp(8));
+                View action = getChildAt(1);
+                int required = 0;
+                if (action != null) {
+                    int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+                    action.measure(free, free);
+                    required = action.getMeasuredWidth() + dp(8);
+                }
+                boolean stack = action != null && required + minTab * tabs.getChildCount() > available;
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                var size = (LayoutParams) tabs.getLayoutParams();
+                size.width = stack ? -1 : available - required;
+                size.bottomMargin = stack ? dp(6) : 0;
+                if (action != null) {
+                    var params = (LayoutParams) action.getLayoutParams();
+                    params.setMarginStart(stack ? 0 : dp(8));
+                    params.resolveLayoutDirection(getLayoutDirection());
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        bar.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        bar.addView(tabs, ui.size(-1, -2));
         parent.addView(bar, ui.size(-1, -2));
         return bar;
     }
@@ -475,78 +529,95 @@ final class WorkspaceViews {
         LinearLayout button = ui.row();
         button.setGravity(Gravity.CENTER);
         int inset = dp(primary ? 13 : 19);
-        int color = primary ? Color.WHITE : BLUE;
+        int color = Color.WHITE;
         button.setPadding(inset, 0, inset, 0);
         button.setMinimumHeight(dp(48));
-        button.setBackground(ripple(primary ? BLUE : SURFACE, primary ? 9 : 12));
+        button.setBackground(ripple(DARK ? 0xFF2458CE : BLUE, 12));
         button.addView(ui.icon(primary ? "plus" : "transfer", color), ui.size(17, 17));
         TextView text = label(title, primary ? 13 : 15, color, true);
-        text.setMaxWidth(dp(primary ? 115 : 228));
-        text.setPadding(dp(7), 0, 0, 0);
+        text.setSingleLine(false);
+        text.setMaxLines(2);
+        text.setGravity(Gravity.CENTER);
+        text.setPaddingRelative(dp(7), dp(5), 0, dp(5));
         button.addView(text);
         command(button, title, choose);
-        if (!primary) {
-            button.setElevation(dp(3));
-            if (android.os.Build.VERSION.SDK_INT >= 28) button.setOutlineSpotShadowColor(0x55345FAD);
-        }
         return button;
     }
 
-    void transferEmpty(LinearLayout parent, int tab, Runnable choose) {
-        LinearLayout box = ui.column();
+    void transferEmpty(LinearLayout parent, int tab, Runnable choose, Runnable resetFilter) {
+        LinearLayout box = whitePanel();
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(0, dp(78), 0, dp(30));
+        box.setPadding(dp(14), dp(24), dp(14), dp(26));
         ImageView folder = new ImageView(context);
         folder.setImageResource(R.drawable.transfer_folder);
         folder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        box.addView(folder, ui.size(99, 99));
-        ui.gap(box, 14);
+        box.addView(folder, ui.size(84, 84));
+        ui.gap(box, 12);
         String heading = tab == 1 ? L10n.tr("目前没有传输任务") :
                 tab == 2 ? L10n.tr("还没有已完成的文件") : L10n.tr("还没有传输记录");
         TextView title = ui.text(heading, 17, true);
         title.setGravity(Gravity.CENTER);
         box.addView(title, ui.size(-1, -2));
-        ui.gap(box, 9);
-        TextView message = ui.text(L10n.tr("在本机与远程电脑之间收发文件"), 13, false);
-        message.setTextColor(SECONDARY);
-        message.setGravity(Gravity.CENTER);
-        message.setPadding(dp(16), 0, dp(16), 0);
-        box.addView(message, ui.size(-1, -2));
-        ui.gap(box, 22);
-        box.addView(transferButton(false, choose), ui.size(-2, -2));
+        if (resetFilter == null) {
+            ui.gap(box, 7);
+            TextView message = ui.text(L10n.tr("在本机与远程电脑之间收发文件"), 14, false);
+            message.setTextColor(SECONDARY);
+            message.setGravity(Gravity.CENTER);
+            box.addView(message, ui.size(-1, -2));
+            ui.gap(box, 20);
+            box.addView(transferButton(false, choose), ui.size(-2, -2));
+        } else {
+            ui.gap(box, 8);
+            box.addView(pill(L10n.tr("清除筛选"), resetFilter), ui.size(-2, 48));
+        }
         parent.addView(box, ui.size(-1, -2));
     }
 
-    void transferRow(LinearLayout list, String filename, String status, double progress) {
+    void transferRow(LinearLayout list, TransferHistory.Entry entry) {
         LinearLayout row = ui.row();
         row.setPadding(dp(15), dp(14), dp(15), dp(14));
-        ImageView folder = new ImageView(context);
-        folder.setImageResource(R.drawable.transfer_folder);
-        folder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(folder, ui.size(42, 42));
+        // 图标只表达收发方向，结果由下方的独立状态文字说明。
+        FrameLayout direction = new FrameLayout(context);
+        int fill = entry.sending ? (DARK ? SOFT_BLUE : 0xFFEAF1FF) : (DARK ? SOFT_GREEN : 0xFFE3F7EF);
+        int ink = entry.sending ? accent() : GREEN;
+        direction.setBackground(ui.background(fill, 12));
+        direction.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        direction.addView(ui.icon(entry.sending ? "upload" : "download", ink),
+                new FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER));
+        row.addView(direction, ui.size(42, 42));
         LinearLayout copy = ui.column();
-        copy.setPadding(dp(12), 0, 0, 0);
-        copy.addView(label(filename, 14, INK, true));
+        copy.setPaddingRelative(dp(12), 0, 0, 0);
+        TextView title = label(entry.name, 14, INK, true);
+        title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        copy.addView(title);
+        ui.gap(copy, 3);
+        copy.addView(label(entry.direction() + " · " + DeviceCode.format(entry.peer), 12, SECONDARY, false));
         ui.gap(copy, 5);
-        copy.addView(label(status, 12, progress >= 1 ? GREEN : progress < 0 ? RED : SECONDARY, false));
+        TextView state = ui.text(entry.status(), 12, false);
+        state.setTextColor(switch (entry.state) {
+            case SAVED, SENT -> GREEN;
+            case ACTIVE, SAVING -> accent();
+            case RECEIVED, UNKNOWN -> AMBER;
+            default -> RED;
+        });
+        copy.addView(state);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         list.addView(row, ui.size(-1, -2));
     }
 
-    View clearButton(boolean enabled, Runnable clear) {
+    View clearButton(Runnable clear) {
         String text = L10n.tr("清空记录");
         LinearLayout link = ui.row();
         link.setBackground(ripple(Color.TRANSPARENT, 10));
         link.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         link.addView(ui.icon("wastebasket", SECONDARY), ui.size(16, 16));
         TextView caption = label(text, 13, SECONDARY, true);
-        caption.setMaxWidth(dp(122));
-        caption.setPadding(dp(5), 0, 0, 0);
+        caption.setSingleLine(false);
+        caption.setMaxLines(2);
+        caption.setPaddingRelative(dp(5), 0, 0, 0);
         link.addView(caption);
         link.setMinimumHeight(dp(48));
         command(link, text, clear);
-        link.setEnabled(enabled);
-        link.setAlpha(enabled ? 1f : .45f);
         return link;
     }
 
@@ -564,15 +635,18 @@ final class WorkspaceViews {
         LinearLayout line = ui.row();
         line.setMinimumHeight(dp(90));
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(15), dp(9), dp(14), dp(9));
+        line.setPaddingRelative(dp(15), dp(9), dp(14), dp(9));
         ImageView image = preview();
         line.addView(monitor(image), ui.size(42, 32));
         LinearLayout details = ui.column();
-        details.setPadding(dp(12), 0, dp(6), 0);
+        details.setPaddingRelative(dp(12), 0, dp(6), 0);
         details.addView(label(title, 14, INK, true));
         ui.gap(details, 3);
         String time = date > 0 ? visitDate(date) : identity;
-        details.addView(label(time, 12, SECONDARY, false));
+        TextView timestamp = label(time, 12, SECONDARY, false);
+        timestamp.setSingleLine(false);
+        timestamp.setMaxLines(2);
+        details.addView(timestamp);
         ui.gap(details, 5);
         LinearLayout elapsed = ui.row();
         elapsed.setGravity(Gravity.CENTER_VERTICAL);
@@ -582,7 +656,7 @@ final class WorkspaceViews {
             String duration = String.format(java.util.Locale.ROOT, "%02d:%02d:%02d",
                     seconds / 3600, (seconds / 60) % 60, seconds % 60);
             TextView durationLabel = label(duration, 12, SECONDARY, false);
-            durationLabel.setPadding(dp(6), 0, 0, 0);
+            durationLabel.setPaddingRelative(dp(6), 0, 0, 0);
             elapsed.addView(durationLabel);
         } else if (date > 0 || !system.isEmpty()) {
             elapsed.addView(label(date > 0 ? identity : system, 12, SECONDARY, false));
@@ -599,7 +673,7 @@ final class WorkspaceViews {
     }
 
     TextView pill(String title, Runnable action) {
-        TextView link = label(title, 12, BLUE, true);
+        TextView link = label(title, 12, accent(), true);
         link.setMaxWidth(dp(126));
         link.setGravity(Gravity.CENTER);
         link.setBackground(new android.graphics.drawable.InsetDrawable(ripple(SOFT_BLUE, 9), 0, dp(6), 0, dp(6)));
@@ -610,18 +684,21 @@ final class WorkspaceViews {
 
     void groupLabel(LinearLayout parent, String text) {
         TextView heading = label(text, 14, SECONDARY, true);
-        heading.setPadding(0, dp(8), 0, 0);
+        heading.setPaddingRelative(dp(2), dp(4), 0, 0);
+        heading.setSingleLine(false);
+        heading.setMinimumHeight(dp(43));
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        parent.addView(heading, ui.size(-1, 49));
+        parent.addView(heading, ui.size(-1, -2));
     }
 
-    LinearLayout preference(LinearLayout group, String title) {
+    private LinearLayout preference(LinearLayout group, String icon, String title) {
         LinearLayout line = ui.row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(14), dp(8), dp(14), dp(8));
-        line.setMinimumHeight(dp(58));
+        line.setPaddingRelative(dp(15), dp(4), dp(14), dp(4));
+        line.setMinimumHeight(dp(56));
+        line.addView(ui.icon(icon, SECONDARY), ui.size(21, 21));
         var text = label(title, 15, INK, false);
-        text.setPaddingRelative(0, 0, dp(8), 0);
+        text.setPaddingRelative(dp(12), 0, dp(8), 0);
         text.setSingleLine(false);
         text.setMaxLines(2);
         line.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
@@ -631,23 +708,25 @@ final class WorkspaceViews {
 
     void qualityPicker(LinearLayout group, String[] choices, int selected, IntConsumer apply) {
         String name = L10n.tr("默认画质");
-        LinearLayout row = preference(group, name);
+        LinearLayout row = preference(group, "display", name);
         LinearLayout picker = ui.row();
         picker.setGravity(Gravity.CENTER);
-        picker.setBackground(ui.background(SOFT_BLUE, 8));
+        picker.setBackground(new android.graphics.drawable.InsetDrawable(ui.background(SOFT_BLUE, 9), 0, dp(6), 0, dp(6)));
         picker.setPadding(dp(10), 0, dp(6), 0);
         picker.setMinimumWidth(dp(64));
-        TextView current = label(choices[selected], 13, BLUE, true);
+        TextView current = label(choices[selected], 13, accent(), true);
         current.setMaxWidth(dp(88));
         picker.addView(current);
-        picker.addView(ui.icon("qualityMenu", BLUE), ui.size(17, 17));
+        picker.addView(ui.icon("qualityMenu", accent()), ui.size(17, 17));
         row.addView(picker, ui.size(-2, 48));
+        if (android.os.Build.VERSION.SDK_INT >= 30) row.setStateDescription(current.getText());
         row.setBackground(ripple(Color.TRANSPARENT, 12));
         command(row, name, () -> new android.app.AlertDialog.Builder(context).setTitle(name)
                 .setSingleChoiceItems(choices, current.getTag() instanceof Integer value ? value : selected,
                         (dialog, index) -> {
                             current.setText(choices[index]);
                             current.setTag(index);
+                            if (android.os.Build.VERSION.SDK_INT >= 30) row.setStateDescription(current.getText());
                             apply.accept(index);
                             dialog.dismiss();
                         }).show());
@@ -655,13 +734,14 @@ final class WorkspaceViews {
 
     void soundSwitch(LinearLayout group, boolean play, java.util.function.Consumer<Boolean> apply) {
         String title = L10n.tr("远程声音");
-        LinearLayout row = preference(group, title);
+        LinearLayout row = preference(group, "audio", title);
         android.widget.Switch toggle = new android.widget.Switch(context);
         toggle.setContentDescription(title);
         styleToggle(toggle);
         toggle.setChecked(play);
         toggle.setOnCheckedChangeListener((button, enabled) -> apply.accept(enabled));
         row.addView(toggle, ui.size(-2, 48));
+        row.setBackground(ripple(Color.TRANSPARENT, 12));
         row.setOnClickListener(v -> toggle.toggle());
     }
 
@@ -692,10 +772,12 @@ final class WorkspaceViews {
         LinearLayout row = ui.row();
         row.setMinimumHeight(dp(54));
         row.setBackground(ripple(Color.TRANSPARENT, 12));
-        row.setPadding(dp(17), dp(7), dp(13), dp(7));
+        row.setPaddingRelative(dp(15), dp(7), dp(14), dp(7));
         row.addView(ui.icon(icon, SECONDARY), ui.size(21, 21));
         TextView label = label(title, 15, INK, false);
-        label.setPadding(dp(13), 0, dp(6), 0);
+        label.setPaddingRelative(dp(12), 0, dp(6), 0);
+        label.setSingleLine(false);
+        label.setMaxLines(2);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(ui.icon("next", SECONDARY), ui.size(16, 16));
         command(row, title, action);

@@ -16,16 +16,17 @@ final class BackgroundSession implements NativeSession.Listener {
     final String host, remote;
     final int port;
     NativeSession.Listener view;
-    String identity = "", platform = "", clipboard = "", fileStatus = "", endReason = "";
+    String identity = "", platform = "", clipboard = "", endReason = "";
     JSONArray displays = new JSONArray();
     RemoteVideoSettings videoSettings;
     RemoteDisplayResolutions displayResolutions=new RemoteDisplayResolutions();
     int signalState, selectedDisplay, width, height;
     boolean muted, remoteServiceAvailable, background, ended;
-    File receivedFile;
+    final TransferHistory files;
     RecentConnections.Visit visit;
 
-    BackgroundSession(Context context, NativeSession session, String host, int port, String remote) {
+    BackgroundSession(Context context, NativeSession session, String host, int port, String remote, TransferHistory files) {
+        this.files = files;
         this.context = context.getApplicationContext();
         this.session = session; this.host = host; this.port = port; this.remote = remote;
     }
@@ -44,6 +45,7 @@ final class BackgroundSession implements NativeSession.Listener {
         if (ended) return;
         ended = true; endReason = reason; clipboard = "";
         if (visit != null) visit.finish();
+        files.disconnect();
         session.close();
         if (signaling != null) { signaling.close(); signaling = null; }
         RemoteSessionService.release(context, this);
@@ -86,10 +88,12 @@ final class BackgroundSession implements NativeSession.Listener {
     @Override public void clipboard(String text) { clipboard = text; if (view != null) view.clipboard(text); }
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value) { if (view != null) view.statistics(value); }
     @Override public void fileTransfer(String name, double progress, boolean sending, File received) {
-        if (received != null) receivedFile = received;
-        fileStatus = progress < 0 ? L10n.format("{0} 传输失败", name) : (sending ? L10n.tr("发送 ") : L10n.tr("接收 ")) + name
-                + (progress >= 1 ? L10n.tr(" · 已完成") : " · " + (int)(progress * 100) + "%");
         if (view != null) view.fileTransfer(name, progress, sending, received);
+        else files.record(remote, name, progress, sending, received);
+    }
+    @Override public void fileSaved(File file, boolean success) {
+        if (view != null) view.fileSaved(file, success);
+        else files.saved(file, success);
     }
     @Override public void controlFeedback(String text) { if (view != null) view.controlFeedback(text); }
     @Override public void displayResolutionFailed(long requestId) { if(view!=null)view.displayResolutionFailed(requestId);else displayResolutions.expire(requestId); }

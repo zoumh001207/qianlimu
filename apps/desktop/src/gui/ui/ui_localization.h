@@ -154,19 +154,16 @@ inline int ApplyMainWindowStrings(
   profile.set_recovery_sent(Text(localization::Literal("如果邮箱已绑定账号，请在 5 分钟内输入重置验证码。", language)));
   profile.set_device_hint(Text(localization::Literal("在网页账号中心确认本次登录。", language)));
   profile.set_password_error(Text(localization::Literal("当前密码不正确。", language)));
-  profile.set_account_settings(Text(localization::Literal("账号与应用", language)));
   auto& workspace = window->global<ui::WorkspaceStrings>();
   workspace.set_picture_sound(Text(localization::Literal("画面与声音", language)));
   workspace.set_local_access(Text(localization::Literal("本机访问", language)));
   workspace.set_about_data(Text(localization::Literal("关于与数据", language)));
-  workspace.set_more_settings(Text(localization::Literal("高级设置", language)));
   workspace.set_local_speakers(Text(localization::Literal("被控时将这台电脑的扬声器静音", language)));
   workspace.set_remote_pointer(Text(localization::Literal("显示远程电脑上的鼠标指针", language)));
   workspace.set_lock_hint(Text(localization::Literal("最后一个远程控制端断开后，自动锁定本机。", language)));
   workspace.set_require_full_srtp(Text(localization::Literal("要求全程加密", language)));
   workspace.set_require_full_srtp_hint(Text(localization::Literal(
       "对方不支持全加密时拒绝 ID 连接；仅可信设备模式下始终要求全加密。", language)));
-  workspace.set_failed_to_save(Text(localization::Literal("保存失败，请重试", language)));
   workspace.set_assist(Text(localization::Literal("远程控制", language)));
   workspace.set_my_pcs(Text(localization::Literal("我的设备", language)));
   workspace.set_recent(Text(localization::Literal("连接记录", language)));
@@ -288,9 +285,9 @@ inline int ApplyMainWindowStrings(
   workspace.set_search_code(Text(localization::Literal("设备名或设备码", language)));
   workspace.set_help(Text(localization::Literal("使用帮助", language)));
   workspace.set_default_quality(Text(localization::Literal("默认画质", language)));
-  workspace.set_quality_hint(Text(localization::Literal("连接远程桌面时使用", language)));
+  workspace.set_quality_hint(Text(localization::Literal("未单独设置画质时使用", language)));
   workspace.set_remote_audio(Text(localization::Literal("远程声音", language)));
-  workspace.set_remote_audio_hint(Text(localization::Literal("播放远程电脑上的声音", language)));
+  workspace.set_remote_audio_hint(Text(localization::Literal("新建连接时播放远程声音", language)));
   workspace.set_quality_auto(Text(localization::Literal("自动", language)));
   workspace.set_quality_smooth(Text(localization::Literal("流畅", language)));
   workspace.set_quality_hd(Text(localization::Literal("高清", language)));
@@ -301,8 +298,6 @@ inline int ApplyMainWindowStrings(
   workspace.set_temporary_code(Text(localization::Literal("临时验证码", language)));
   workspace.set_sign_in_required(Text(localization::Literal("登录后查看我的电脑", language)));
   workspace.set_host_info(Text(localization::Literal("同账号设备可见，本机远控权限不变。", language)));
-  workspace.set_trusted_hint(Text(localization::Literal("查看和移除已信任的设备。", language)));
-  workspace.set_more_settings_hint(Text(localization::Literal("语言、网络和代理等全部设置都在这里", language)));
   auto& strings = window->global<ui::UiStrings>();
   strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
   strings.set_receive_microphone(Text(localization::receive_microphone[language]));
@@ -396,12 +391,11 @@ inline int ApplyMainWindowStrings(
   strings.set_group_access(Text(localization::Literal("本机访问与安全", language)));
   strings.set_group_network(Text(localization::Literal("连接与网络", language)));
   strings.set_group_general(Text(localization::Literal("通用", language)));
-  strings.set_group_advanced(Text(localization::Literal("高级设置", language)));
+  strings.set_group_interface(Text(localization::Literal("界面", language)));
   strings.set_group_display_sound_desc(Text(localization::Literal("远程画面和声音怎么传过来", language)));
   strings.set_group_access_desc(Text(localization::Literal("谁能连这台电脑、连上后能做什么", language)));
   strings.set_group_network_desc(Text(localization::Literal("这台电脑怎么连出去、怎么接受连接", language)));
   strings.set_group_general_desc(Text(localization::Literal("语言、开机启动等日常选项", language)));
-  strings.set_group_advanced_desc(Text(localization::Literal("不清楚作用的话不要改这里", language)));
   strings.set_remote_code_hint(Text(localization::Literal("设备码在对方千里目首页的蓝色卡片上", language)));
   strings.set_remote_address_hint(Text(localization::Literal("地址在对方千里目首页的蓝色卡片上", language)));
   strings.set_hint_language(Text(localization::Literal("界面显示的语言。", language)));

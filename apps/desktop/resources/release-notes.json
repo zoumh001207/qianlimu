@@ -1,74 +1,74 @@
 {
   "zh-CN": [
-    "1.7.15 更新内容",
-    "可用绑定邮箱或 QQ 号和密码登录。忘记密码时，用一封验证邮件即可重置。",
-    "在个人中心更换头像、编辑昵称和本机名称，查看和管理登录设备。",
-    "桌面设置重新分组，手机端的设备列表和账号页面更清晰。"
+    "1.7.16 更新内容",
+    "高级选项已移入设置菜单，切换分类后可一起保存。",
+    "在小窗口也能按电脑或手机筛选连接记录。",
+    "传输列表显示收发方向、文件大小和实时速率。"
   ],
   "en-US": [
-    "What’s New in 1.7.15",
-    "Sign in with your email or QQ number and password. Reset your password with one email.",
-    "Change your photo, nickname and device name, or sign out another device from your profile.",
-    "Desktop settings are grouped by task. Mobile device lists and account screens are easier to navigate."
+    "What’s New in 1.7.16",
+    "Find advanced options in Settings and save changes across sections together.",
+    "Filter connection history by computer or phone even in small windows.",
+    "See transfer direction, file size and current speed in the task list."
   ],
   "zh-Hant": [
-    "1.7.15 更新內容",
-    "使用綁定的電子郵件或 QQ 號碼和密碼登入。忘記密碼時，只需一封驗證郵件即可重設。",
-    "在個人中心更換頭像、編輯暱稱和本機名稱，管理已登入的裝置。",
-    "桌面設定重新分組，手機的裝置清單和帳號頁面更清楚。"
+    "1.7.16 更新內容",
+    "進階選項已移至設定選單，切換分類後可一起儲存。",
+    "在小視窗也能依電腦或手機篩選連線記錄。",
+    "傳輸清單顯示收發方向、檔案大小和即時速率。"
   ],
   "ru-RU": [
-    "Что нового в версии 1.7.15",
-    "Войдите с паролем по почте или номеру QQ. Для сброса пароля достаточно одного письма.",
-    "В профиле можно изменить фото, псевдоним и имя устройства или завершить сеанс на другом устройстве.",
-    "Настройки на компьютере сгруппированы по задачам. Упрощены список устройств и профиль на телефоне."
+    "Что нового в версии 1.7.16",
+    "Дополнительные параметры теперь в настройках. Сохраняйте изменения всех разделов сразу.",
+    "Даже в небольшом окне можно фильтровать историю подключений по типу устройства.",
+    "В списке передач видны направление, размер файла и текущая скорость."
   ],
   "ja": [
-    "1.7.15 の更新内容",
-    "メールアドレスまたは QQ 番号とパスワードでログインできます。再設定に必要なメールは 1 通だけです。",
-    "プロフィールで画像、ニックネーム、端末名を変更し、他の端末からログアウトできます。",
-    "パソコンの設定を整理し、スマホの端末一覧とアカウント画面を見やすくしました。"
+    "1.7.16 の更新内容",
+    "詳細設定を設定メニューにまとめました。複数の項目を一度に保存できます。",
+    "小さな画面でも接続履歴をパソコンとスマートフォンで絞り込めます。",
+    "転送一覧に送受信の方向、ファイルサイズ、転送速度を表示します。"
   ],
   "ko": [
-    "1.7.15 업데이트 내용",
-    "이메일 또는 QQ 번호와 비밀번호로 로그인하세요. 이메일 한 통으로 비밀번호를 재설정할 수 있습니다.",
-    "프로필에서 사진, 닉네임, 기기 이름을 변경하고 다른 기기를 로그아웃할 수 있습니다.",
-    "PC 설정을 기능별로 정리하고 모바일 기기 목록과 계정 화면을 개선했습니다."
+    "1.7.16 업데이트 내용",
+    "고급 옵션을 설정 메뉴에 모았습니다. 여러 섹션의 변경 사항을 한 번에 저장할 수 있습니다.",
+    "작은 창에서도 컴퓨터와 휴대폰별로 연결 기록을 필터링할 수 있습니다.",
+    "전송 목록에서 송수신 방향, 파일 크기와 현재 속도를 확인하세요."
   ],
   "de": [
-    "Neuerungen in 1.7.15",
-    "Mit E-Mail oder QQ-Nummer und Passwort anmelden. Eine E-Mail genügt zum Zurücksetzen.",
-    "Im Profil können Sie Bild, Spitznamen und Gerätenamen ändern oder andere Geräte abmelden.",
-    "Die Desktop-Einstellungen sind neu gruppiert. Geräteliste und Konto sind auf dem Handy übersichtlicher."
+    "Neuerungen in 1.7.16",
+    "Erweiterte Optionen stehen jetzt in den Einstellungen. Änderungen lassen sich gemeinsam speichern.",
+    "Filtern Sie den Verbindungsverlauf auch in kleinen Fenstern nach Computer oder Telefon.",
+    "Die Übertragungsliste zeigt Richtung, Dateigröße und aktuelle Geschwindigkeit."
   ],
   "fr": [
-    "Nouveautés de la version 1.7.15",
-    "Connectez-vous avec votre adresse e-mail ou votre numéro QQ et votre mot de passe. Un seul e-mail suffit pour le réinitialiser.",
-    "Modifiez votre photo, votre pseudo et le nom de cet appareil, ou déconnectez un autre appareil depuis votre profil.",
-    "Les réglages sur ordinateur sont regroupés par usage. Les pages du compte et des appareils sont plus claires sur mobile."
+    "Nouveautés de la version 1.7.16",
+    "Les options avancées sont dans les paramètres. Enregistrez toutes vos modifications en une fois.",
+    "Même dans une petite fenêtre, filtrez les connexions par ordinateur ou téléphone.",
+    "La liste des transferts indique le sens, la taille du fichier et la vitesse actuelle."
   ],
   "es": [
-    "Novedades de la versión 1.7.15",
-    "Inicia sesión con tu correo o número QQ y tu contraseña. Un solo correo basta para restablecerla.",
-    "Cambia la foto, el apodo y el nombre del dispositivo o cierra otras sesiones desde tu perfil.",
-    "Se han agrupado los ajustes de escritorio y simplificado las pantallas de cuenta y dispositivos en el móvil."
+    "Novedades de la versión 1.7.16",
+    "Las opciones avanzadas están en Ajustes. Guarda los cambios de varias secciones a la vez.",
+    "Filtra el historial por ordenador o teléfono incluso en ventanas pequeñas.",
+    "La lista de transferencias muestra el sentido, el tamaño del archivo y la velocidad actual."
   ],
   "pt-BR": [
-    "Novidades da versão 1.7.15",
-    "Entre com seu e-mail ou número QQ e sua senha. Redefina a senha com um único e-mail.",
-    "No perfil, altere a foto, o apelido e o nome do dispositivo ou encerre sessões em outros aparelhos.",
-    "As configurações do computador estão agrupadas por função. As telas de conta e dispositivos ficaram mais claras no celular."
+    "Novidades da versão 1.7.16",
+    "As opções avançadas estão em Configurações. Salve as alterações de várias seções de uma vez.",
+    "Filtre o histórico por computador ou celular mesmo em janelas pequenas.",
+    "A lista de transferências mostra a direção, o tamanho do arquivo e a velocidade atual."
   ],
   "tr": [
-    "1.7.15 sürümündeki yenilikler",
-    "E-posta veya QQ numarası ve parolanızla oturum açın. Parolanızı tek e-postayla sıfırlayın.",
-    "Profilinizden fotoğrafınızı, takma adınızı ve cihaz adını değiştirin veya başka bir cihazdaki oturumu kapatın.",
-    "Masaüstü ayarları işlevlere göre gruplandı. Mobil cihaz listesi ve hesap ekranları sadeleştirildi."
+    "1.7.16 sürümündeki yenilikler",
+    "Gelişmiş seçenekler artık Ayarlar menüsünde. Farklı bölümlerdeki değişiklikleri birlikte kaydedin.",
+    "Küçük pencerelerde bile bağlantı geçmişini bilgisayar veya telefona göre filtreleyin.",
+    "Aktarım listesinde yön, dosya boyutu ve anlık hız gösterilir."
   ],
   "he": [
-    "מה חדש בגרסה 1.7.15",
-    "ניתן להיכנס עם כתובת דוא״ל או מספר QQ וסיסמה. לאיפוס הסיסמה מספיקה הודעה אחת.",
-    "בפרופיל אפשר לעדכן תמונה, כינוי ושם מכשיר או לנתק מכשיר אחר.",
-    "הגדרות המחשב קובצו לפי משימה. מסכי החשבון ורשימת המכשירים בנייד נעשו ברורים יותר."
+    "מה חדש בגרסה 1.7.16",
+    "האפשרויות המתקדמות עברו להגדרות. אפשר לשמור שינויים בכמה חלקים יחד.",
+    "גם בחלון קטן אפשר לסנן את היסטוריית החיבורים לפי מחשב או טלפון.",
+    "רשימת ההעברות מציגה את הכיוון, את גודל הקובץ ואת המהירות הנוכחית."
   ]
 }

@@ -62,7 +62,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private static final String PLAY_REMOTE_AUDIO = "playRemoteAudio";
     private final RecentConnectionPresence recentPresence=new RecentConnectionPresence();
     private LinearLayout recentGrid;
-    private String recentFilter;
     private final Runnable presenceTick=new Runnable(){public void run(){
         if(!recentPresence.isConnected())return;
         recentPresence.maintain(android.os.SystemClock.elapsedRealtime());
@@ -122,7 +121,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private static final int PICK_FILE=41,SAVE_FILE=42;
     static final int PICK_AVATAR = 43;
     private NativeSession documentSession;
-    private java.io.File receivedFile,documentToSave;
+    private java.io.File documentToSave;
+    private AlertDialog receivedPicker;
     private final Runnable documentTimeout=()->{if(documentSession!=null&&!foreground)end(L10n.tr("文件选择已超时，会话已结束"));};
     private RemoteVideoSettings videoSettings=new RemoteVideoSettings(1);
     private SharedPreferences sessionDefaults;
@@ -359,14 +359,23 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private static final class WorkspaceState {
         int tab = WorkspaceViews.DEVICES;
         int transferTab, historyTab;
-        final List<WorkspaceTransfer> files = new ArrayList<>();
+        TransferHistory files = new TransferHistory();
         boolean searching, onlineOnly;
-        String query = "", server = "", draft;
+        String query = "", server = "", draft, deviceGroup, historyGroup;
         EditText search;
         TextView accountEntry, profileName, profileDetail, passwordEntry;
         android.widget.ImageView profileAvatar;
         LinearLayout profileActions;
         WorkspaceViews views;
+
+        String group() {
+            return tab == WorkspaceViews.HISTORY ? historyGroup : deviceGroup;
+        }
+
+        void setGroup(String group) {
+            if (tab == WorkspaceViews.HISTORY) historyGroup = group;
+            else deviceGroup = group;
+        }
     }
     private final WorkspaceState workspace = new WorkspaceState();
 
@@ -408,15 +417,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             workspace.transferTab = workspace.historyTab = 0;
             workspace.onlineOnly = false;
             workspace.draft = null;
-            recentFilter = null;
+            workspace.deviceGroup = workspace.historyGroup = null;
         }
-        if (!searching) workspace.query = "";
+        if (!searching || workspace.tab != tab) workspace.query = "";
         workspace.search = null;
         if (workspace.tab != tab) workspace.transferTab = workspace.historyTab = 0;
         workspace.tab = tab;
         workspace.searching = searching;
         backAction = searching || tab != WorkspaceViews.DEVICES
-                ? () -> showWorkspace(WorkspaceViews.DEVICES, false) : null;
+                ? () -> showWorkspace(searching ? tab : WorkspaceViews.DEVICES, false) : null;
         installRoot("home", false);
         WorkspaceViews views = workspace.views;
         views.background(canvas);
@@ -429,11 +438,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             } else {
                 boolean historyPage = tab == WorkspaceViews.HISTORY;
                 LinearLayout bar = views.toolbar(root, historyPage ? L10n.tr("连接记录") : L10n.tr("我的设备"));
+                bar.addView(views.tool("search", L10n.tr("搜索设备"), INK, 22,
+                        () -> showWorkspace(tab, true)), ui.size(48, 48));
                 if (historyPage) {
                     bar.addView(views.tool("help", L10n.tr("使用帮助"), INK, 22, this::workspaceHistoryHelp), ui.size(48, 48));
                 } else {
-                    bar.addView(views.tool("search", L10n.tr("搜索设备"), INK, 22,
-                            () -> showWorkspace(WorkspaceViews.DEVICES, true)), ui.size(48, 48));
                     bar.addView(views.tool("plus", L10n.tr("添加设备"), INK, 24,
                             () -> connectionOptions(true)), ui.size(48, 48));
                     buildQuickPanel(content);
@@ -484,8 +493,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 .setNegativeButton(L10n.tr("取消"), null)
                 .setPositiveButton(L10n.tr("清空记录"), (dialog, which) -> {
                     if (!server.equals(serverKey())) return;
-                    if (!history.clearHistory(server)) toast(L10n.tr("保存失败，请重试"));
-                    recentFilter = null;
+                    if (!history.clearHistory(server)) {
+                        toast(L10n.tr("保存失败，请重试"));
+                        return;
+                    }
+                    workspace.historyGroup = null;
+                    workspace.historyTab = 0;
                     renderRecentConnections();
                 }).show();
     }
@@ -503,33 +516,59 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout bar = row();
         bar.setPadding(dp(18), dp(7), dp(12), dp(7));
         LinearLayout box = row();
-        box.setPadding(dp(14), 0, dp(6), 0);
+        box.setPaddingRelative(0, 0, dp(4), 0);
         box.setBackground(ui.background(SURFACE, 14));
-        box.addView(ui.icon("search", SECONDARY), ui.size(19, 19));
-        EditText search = field(L10n.tr("搜索设备"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        EditText search = field(L10n.tr("搜索名称、设备码或分组"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         workspace.search = search;
         search.setBackground(null);
+        search.setPaddingRelative(dp(14), 0, dp(2), 0);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
                 | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        search.setOnEditorActionListener((view, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
+            hideKeyboard();
+            return true;
+        });
         search.setTextSize(15);
+        setCompactHint(search, L10n.tr("搜索设备"));
         search.setText(workspace.query);
+        View clear = workspace.views.tool("close", L10n.tr("清空输入"), SECONDARY, 17, () -> {
+            search.setText("");
+            focusEntry(search);
+        });
+        clear.setVisibility(search.length() == 0 ? View.GONE : View.VISIBLE);
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 if (workspace.search != search) return;
                 workspace.query = s.toString();
+                clear.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
                 renderRecentConnections();
             }
             public void afterTextChanged(Editable text) {}
         });
         box.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1));
+        box.addView(clear, ui.size(48, 48));
         box.addView(workspace.views.tool("sliders", L10n.tr("分组"), SECONDARY, 20, this::showRecentFilter), ui.size(48, 48));
         bar.addView(box, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView cancel = ui.action(L10n.tr("取消"), BLUE, () -> showWorkspace(WorkspaceViews.DEVICES, false));
-        cancel.setPadding(dp(12), 0, dp(4), 0);
+        TextView cancel = ui.action(L10n.tr("取消"), BLUE, () -> showWorkspace(workspace.tab, false));
+        cancel.setPaddingRelative(dp(12), 0, dp(4), 0);
+        cancel.setMinWidth(dp(48));
+        cancel.setMaxWidth(dp(100));
         cancel.setTextSize(14);
         bar.addView(cancel, ui.size(-2, 48));
         root.addView(bar, ui.size(-1, -2));
+    }
+
+    // 窄屏、分屏或大字号下使用短提示，保留完整的无障碍描述及原来的输入字号。
+    private void setCompactHint(EditText editor, String shortHint) {
+        String fullHint = editor.getHint().toString();
+        editor.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            int available = r - l - editor.getCompoundPaddingLeft() - editor.getCompoundPaddingRight();
+            String hint = android.text.Layout.getDesiredWidth(fullHint, editor.getPaint()) <= available
+                    ? fullHint : shortHint;
+            if (!hint.contentEquals(editor.getHint())) editor.setHint(hint);
+        });
     }
 
     private EditText deviceCodeInput() {
@@ -562,15 +601,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         entry.setBackground(idle);
         form.addView(entry, ui.size(-1, 52));
         EditText editor = deviceCodeInput();
-        // 窄屏、分屏或大字号下使用短提示，保留完整的无障碍描述及原来的输入字号。
-        String fullHint = editor.getHint().toString();
-        String shortHint = L10n.tr("输入 9 位设备码");
-        editor.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-            int available = r - l - editor.getCompoundPaddingLeft() - editor.getCompoundPaddingRight();
-            String hint = android.text.Layout.getDesiredWidth(fullHint, editor.getPaint()) <= available
-                    ? fullHint : shortHint;
-            if (!hint.contentEquals(editor.getHint())) editor.setHint(hint);
-        });
+        setCompactHint(editor, L10n.tr("输入 9 位设备码"));
         remote = editor;
         editor.setText(workspace.draft == null ? "" : formatId(workspace.draft));
         editor.setOnFocusChangeListener((view, focused) -> {
@@ -601,12 +632,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         var status = statusControl();
         status.setMaxWidth(dp(Math.min(190, getResources().getConfiguration().screenWidthDp / 2)));
         actions.addView(status, ui.size(-2, 48));
-        workspace.accountEntry = ui.action("", BLUE, this::openWorkspaceAccount);
+        workspace.accountEntry = ui.action("", views.accent(), this::openWorkspaceAccount);
         workspace.accountEntry.setTextSize(14);
         workspace.accountEntry.setSingleLine(false);
         workspace.accountEntry.setMaxLines(2);
         workspace.accountEntry.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         workspace.accountEntry.setPaddingRelative(dp(6), 0, dp(5), 0);
+        views.touchFeedback(workspace.accountEntry);
         actions.addView(workspace.accountEntry, new LinearLayout.LayoutParams(0, dp(48), 1));
         refreshAccountEntry();
         lead.addView(actions, ui.size(-1, -2));
@@ -712,42 +744,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         focusEntry(value);
     }
 
-    // 仅在当前工作区内存中保留文件名和进度，不写入偏好或设备历史。
-    private static final class WorkspaceTransfer {
-        final String name;
-        final boolean sending;
-        double progress;
-
-        WorkspaceTransfer(String name, boolean sending, double progress) {
-            this.name = name;
-            this.sending = sending;
-            this.progress = progress;
-        }
-
-        boolean active() { return progress >= 0 && progress < 1; }
-
-        boolean matches(int tab) {
-            return tab == 0 || (tab == 1 ? active() : progress >= 1);
-        }
-
-        String status() {
-            if (progress < 0) return L10n.format("{0} 传输失败", name);
-            return (sending ? L10n.tr("发送 ") : L10n.tr("接收 ")).trim() +
-                    (progress >= 1 ? L10n.tr(" · 已完成") : " · " + (int)(100 * progress) + "%");
-        }
-    }
-
-    private void recordTransfer(String name, double progress, boolean sending) {
-        if (name == null || name.isEmpty() || name.equals(L10n.tr("正在读取所选文件…"))) return;
-        String label = new java.io.File(name.replace('\\', '/')).getName();
-        for (WorkspaceTransfer entry : workspace.files) {
-            if (entry.sending == sending && entry.name.equals(label) && entry.active()) {
-                entry.progress = progress;
-                return;
-            }
-        }
-        workspace.files.add(0, new WorkspaceTransfer(label, sending, progress));
-        if (workspace.files.size() > 80) workspace.files.remove(workspace.files.size() - 1);
+    void clearAccountTransfers() {
+        workspace.files.clear();
+        if ("home".equals(page) && workspace.tab == WorkspaceViews.TRANSFERS)
+            showWorkspace(WorkspaceViews.TRANSFERS, false);
     }
 
     private void transferPage(LinearLayout stack) {
@@ -757,26 +757,28 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             showWorkspace(WorkspaceViews.DEVICES, false);
             connectionOptions(false);
         };
-        LinearLayout bar = views.filterBar(stack, new String[]{
-                L10n.tr("全部"), L10n.tr("传输中"), L10n.tr("已完成")
-        }, selected, tab -> {
+        java.util.function.IntConsumer filter = tab -> {
             if (workspace.transferTab == tab) return;
             workspace.transferTab = tab;
             stack.removeAllViews();
             transferPage(stack);
-        });
-        bar.addView(views.transferButton(true, start), ui.size(-2, -2));
+        };
+        LinearLayout bar = views.filterBar(stack, new String[]{
+                L10n.tr("全部"), L10n.tr("传输中"), L10n.tr("已完成")
+        }, selected, filter);
+        // 没有任何记录时只在空状态中显示主操作。筛选无结果时仍可一键查看全部记录。
+        boolean hasRecords = !workspace.files.rows.isEmpty();
+        if (hasRecords) bar.addView(views.transferButton(true, start), ui.size(-2, -2));
+        ui.gap(stack, 12);
         LinearLayout files = views.whitePanel();
-        for (WorkspaceTransfer row : workspace.files) {
+        for (TransferHistory.Entry row : workspace.files.rows) {
             if (!row.matches(selected)) continue;
             if (files.getChildCount() > 0) views.divider(files);
-            views.transferRow(files, row.name, row.status(), row.progress);
+            views.transferRow(files, row);
         }
-        if (files.getChildCount() == 0) views.transferEmpty(stack, selected, start);
-        else {
-            ui.gap(stack, 16);
-            stack.addView(files, ui.size(-1, -2));
-        }
+        if (files.getChildCount() == 0)
+            views.transferEmpty(stack, selected, start, hasRecords ? () -> filter.accept(0) : null);
+        else stack.addView(files, ui.size(-1, -2));
     }
 
     private TextView statusControl() {
@@ -799,6 +801,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         WorkspaceViews views = workspace.views;
         LinearLayout brand = row();
         ui.card(brand, 14);
+        views.touchFeedback(brand);
         brand.setPadding(dp(15), dp(12), dp(15), dp(12));
         brand.setMinimumHeight(dp(92));
         workspace.profileAvatar = AccountAvatar.view(ui, accountPage.profileAvatar());
@@ -830,7 +833,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             Runnable back = () -> showWorkspace(WorkspaceViews.PROFILE, false);
             for (boolean password : new boolean[]{false, true}) {
                 var label = password ? accountPage.passwordTitle() : L10n.tr("编辑资料");
-                var item = ui.action(label, BLUE, () -> accountPage.openEditorFromHome(back, password));
+                var item = ui.action(label, views.accent(), () -> accountPage.openEditorFromHome(back, password));
+                views.touchFeedback(item);
                 if (password) workspace.passwordEntry = item;
                 item.setTextSize(14);
                 item.setSingleLine(false);
@@ -862,7 +866,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 enabled -> preferences.edit().putBoolean(PLAY_REMOTE_AUDIO, enabled).apply());
         stack.addView(media, ui.size(-1, -2));
 
-        ui.gap(stack, 18);
+        ui.gap(stack, 14);
         LinearLayout tools = views.whitePanel();
         LinearLayout announcements = views.entry(tools, "envelope", L10n.tr("通知公告"), this::announcements);
         announcementBadge = text("", 11, true);
@@ -897,57 +901,59 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void renderRecentConnections() {
         if (recentGrid == null) return;
         JSONArray all = history.list(serverKey());
-        if (recentFilter != null && !recentFilter.isEmpty() && !RecentConnections.availableGroups(all).contains(recentFilter)) {
-            recentFilter = null;
-        }
         WorkspaceViews views = workspace.views;
         boolean historyPage = workspace.tab == WorkspaceViews.HISTORY;
         boolean browsing = workspace.searching || historyPage;
+        JSONArray historyRows = RecentConnections.historyRows(all);
+        String recentFilter = browsing ? workspace.group() : null;
+        if (recentFilter != null && (historyPage && historyRows.length() == 0 || !recentFilter.isEmpty()
+                && !RecentConnections.availableGroups(historyPage ? historyRows : all).contains(recentFilter))) {
+            workspace.setGroup(null);
+            recentFilter = null;
+        }
         long now = android.os.SystemClock.elapsedRealtime();
         // 首页按最近连接顺序排列，在线状态变化时不移动用户正在点选的设备。
-        JSONArray records = workspace.searching && !historyPage ? recentPresence.ordered(all, now) : all;
-        JSONObject featured = browsing ? null : all.optJSONObject(0);
+        JSONArray records = historyPage ? historyRows : workspace.searching ? recentPresence.ordered(all, now) : all;
+        JSONObject featured = browsing ? null : historyRows.optJSONObject(0);
         recentGrid.removeAllViews();
         previewCards.clear();
-        if (!browsing) {
+        if (!browsing && (featured != null || all.length() == 0)) {
             ui.gap(recentGrid, 6);
             LinearLayout recent = views.section(recentGrid, L10n.tr("最近连接"));
             if (featured == null) {
                 recent.addView(views.moreLink(L10n.tr("体验指南"), this::workspaceHelp));
                 views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("成功连接后，这里会显示最近的远程设备。"));
             } else {
-                recent.addView(views.moreLink(L10n.tr("全部设备"), () -> showWorkspace(WorkspaceViews.DEVICES, true)));
+                recent.addView(views.moreLink(L10n.tr("全部设备"), () -> {
+                    workspace.deviceGroup = null;
+                    workspace.onlineOnly = false;
+                    showWorkspace(WorkspaceViews.DEVICES, true);
+                }));
                 addRecent(recentGrid, featured, true, false);
             }
         }
-        boolean hasHistory = false;
         List<JSONObject> visible = new ArrayList<>();
-        String query = DeviceCode.compact(workspace.query.toLowerCase(java.util.Locale.ROOT)).replace(" ", "");
+        String query = RecentConnections.searchText(workspace.query);
         for (int i = 0; i < records.length(); i++) {
             JSONObject record = records.optJSONObject(i);
             if (record == null) continue;
             String id = record.optString("id");
             if (featured != null && id.equals(featured.optString("id"))) continue;
-            if (historyPage && record.optBoolean("historyCleared")) continue;
-            hasHistory = true;
             if (historyPage && workspace.historyTab != 0) {
                 String platform = record.optString("platform");
                 boolean mobile = "android".equals(platform) || "ios".equals(platform) || "harmonyos".equals(platform);
                 boolean desktop = "macos".equals(platform) || "windows".equals(platform) || "linux".equals(platform);
                 if (workspace.historyTab == 1 ? !desktop : !mobile) continue;
             }
-            if (browsing && recentFilter != null) {
+            if (recentFilter != null) {
                 Set<String> groups = RecentConnections.groups(record);
                 if (recentFilter.isEmpty() ? !groups.isEmpty() : !groups.contains(recentFilter)) continue;
             }
             if (!historyPage && workspace.onlineOnly && !recentPresence.isOnline(id, now)) continue;
-            if (workspace.searching && !query.isEmpty()) {
-                String name = RecentConnections.displayName(record).toLowerCase(java.util.Locale.ROOT).replace(" ", "");
-                if (!name.contains(query) && !id.toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
-            }
+            if (!RecentConnections.matchesSearch(record, query)) continue;
             visible.add(record);
         }
-        if (browsing || all.length() > 1) {
+        if (browsing || all.length() > (featured == null ? 0 : 1)) {
             if (historyPage) {
                 LinearLayout bar = views.filterBar(recentGrid, new String[]{
                         L10n.tr("全部"), L10n.tr("电脑端"), L10n.tr("手机端")
@@ -959,12 +965,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 });
                 if (recentFilter != null) {
                     bar.addView(views.moreLink(recentGroupLabel(recentFilter), this::showRecentFilter));
-                } else {
-                    bar.addView(views.clearButton(hasHistory, this::confirmClearHistory));
+                } else if (workspace.historyTab != 0 || !query.isEmpty()) {
+                    // 结果只显示一部分时，不把清空整个服务器历史的入口放在筛选结果旁。
+                    bar.addView(views.moreLink(L10n.tr("清除筛选"), this::clearRecentFilters));
+                } else if (!workspace.searching && historyRows.length() > 0) {
+                    bar.addView(views.clearButton(this::confirmClearHistory));
                 }
-                ui.gap(recentGrid, 11);
+                ui.gap(recentGrid, 12);
             } else {
-                String section = browsing ? recentGroupLabel(recentFilter) : L10n.tr("其他设备");
+                String section = featured == null ? recentGroupLabel(recentFilter) : L10n.tr("其他设备");
                 LinearLayout bar = views.section(recentGrid, section + "  " + visible.size());
                 bar.addView(views.onlineFilter(workspace.onlineOnly, () -> {
                     workspace.onlineOnly = !workspace.onlineOnly;
@@ -972,7 +981,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 }), ui.size(-2, -2));
             }
             if (visible.isEmpty()) {
-                if (historyPage && !hasHistory) {
+                if (historyPage && historyRows.length() == 0) {
                     views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("成功连接后，这里会显示最近的远程设备。"));
                 } else {
                     boolean byName = workspace.searching && !query.isEmpty();
@@ -986,19 +995,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     panel.setPadding(dp(16), dp(16), dp(16), dp(16));
                     TextView empty = views.label(hint, 14, SECONDARY, false);
                     empty.setGravity(Gravity.CENTER);
-                    panel.addView(empty, ui.size(-1, 36));
-                    if (filtered) {
-                        panel.addView(ui.action(L10n.tr("清除筛选"), BLUE, () -> {
-                            recentFilter = null;
-                            workspace.historyTab = 0;
-                            workspace.onlineOnly = false;
-                            workspace.query = "";
-                            if (workspace.search != null && workspace.search.length() > 0) {
-                                workspace.search.setText("");
-                            } else {
-                                renderRecentConnections();
-                            }
-                        }), ui.size(-2, 48));
+                    empty.setSingleLine(false);
+                    empty.setMinimumHeight(dp(36));
+                    panel.addView(empty, ui.size(-1, -2));
+                    if (filtered && (!historyPage || recentFilter != null)) {
+                        panel.addView(ui.action(L10n.tr("清除筛选"), BLUE, this::clearRecentFilters), ui.size(-2, 48));
                     }
                     recentGrid.addView(panel, ui.size(-1, -2));
                 }
@@ -1014,6 +1015,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
     }
 
+    private void clearRecentFilters() {
+        workspace.setGroup(null);
+        if (workspace.tab == WorkspaceViews.HISTORY) workspace.historyTab = 0;
+        else workspace.onlineOnly = false;
+        workspace.query = "";
+        if (workspace.search != null && workspace.search.length() > 0) workspace.search.setText("");
+        else renderRecentConnections();
+    }
+
     private String recentGroupLabel(String filter) {
         if (filter == null) return L10n.tr("全部设备");
         return filter.isEmpty() ? L10n.tr("未分组") : filter;
@@ -1023,18 +1033,22 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         List<String> filters = new ArrayList<>();
         filters.add(null);
         filters.add("");
-        String[] groups = RecentConnections.availableGroups(history.list(server)).toArray(new String[0]);
+        boolean historyPage = workspace.tab == WorkspaceViews.HISTORY;
+        JSONArray records = history.list(server);
+        String[] groups = RecentConnections.availableGroups(historyPage
+                ? RecentConnections.historyRows(records) : records).toArray(new String[0]);
         java.util.Collections.addAll(filters, groups);
         String[] labels = new String[filters.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = recentGroupLabel(filters.get(i));
         AlertDialog.Builder picker = new AlertDialog.Builder(this).setTitle(L10n.tr("分组"))
-            .setSingleChoiceItems(labels, filters.indexOf(recentFilter), (dialog, index) -> {
+            .setSingleChoiceItems(labels, filters.indexOf(workspace.group()), (dialog, index) -> {
                 if (!server.equals(serverKey())) return;
-                recentFilter = filters.get(index);
+                workspace.setGroup(filters.get(index));
                 dialog.dismiss();
                 renderRecentConnections();
             });
-        if (groups.length > 0) {
+        // 历史页只筛选可见记录，不在这里改动整个设备库的分组。
+        if (!historyPage && groups.length > 0) {
             picker.setNeutralButton(L10n.tr("删除分组"), (dialog, which) ->
                 new AlertDialog.Builder(this).setTitle(L10n.tr("删除分组"))
                     .setItems(groups, (list, index) -> confirmDeleteGroup(server, groups[index]))
@@ -1107,15 +1121,39 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
-        String[] actions = {L10n.tr("仅观看"), L10n.tr("修改名称"), L10n.tr("修改分组"), L10n.tr("删除记录")};
+        boolean historyOnly = workspace.tab == WorkspaceViews.HISTORY;
+        String action = historyOnly ? L10n.tr("删除记录") : L10n.tr("移除设备");
+        String[] actions = {L10n.tr("仅观看"), L10n.tr("修改名称"), L10n.tr("修改分组"), action};
         new AlertDialog.Builder(this).setTitle(RecentConnections.displayName(item)).setItems(actions, (dialog, index) -> {
+            if (!server.equals(serverKey())) return;
             switch (index) {
                 case 0: openRecent(id, true); break;
                 case 1: editRecentDevice(server, item, false); break;
                 case 2: editRecentDevice(server, item, true); break;
-                case 3: history.delete(server, id); renderRecentConnections(); break;
+                case 3: confirmRecentRemoval(server, item, action, historyOnly); break;
             }
         }).show();
+    }
+
+    private void confirmRecentRemoval(String server, JSONObject item, String action, boolean historyOnly) {
+        String id = item.optString("id");
+        String name = RecentConnections.displayName(item);
+        String target = name.equals(id) ? formatId(id) : name + "\n" + formatId(id);
+        String detail = historyOnly
+                ? L10n.tr("仅删除这条连接记录，保留设备、分组、预览、已保存的密码和专属设置。")
+                : L10n.tr("将从本机移除此设备，并删除其连接记录、分组信息、预览、已保存的密码和专属设置。");
+        new AlertDialog.Builder(this).setTitle(action).setMessage(target + "\n\n" + detail)
+                .setNegativeButton(L10n.tr("取消"), null)
+                .setPositiveButton(action, (dialog, which) -> {
+                    if (!server.equals(serverKey())) return;
+                    boolean saved = historyOnly ? history.deleteHistoryEntry(server, id) : history.removeDevice(server, id);
+                    if (!saved) {
+                        toast(L10n.tr("保存失败，请重试"));
+                        return;
+                    }
+                    if (historyOnly) renderRecentConnections();
+                    else recentPresence.watch(history.list(server), android.os.SystemClock.elapsedRealtime());
+                }).show();
     }
     private void editRecentDevice(String server, JSONObject item, boolean editGroups) {
         String id = item.optString("id");
@@ -1340,7 +1378,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (signaling == null) { toast(L10n.tr("请先完成联网授权")); return; }
         videoWidth=videoHeight=0;enteredPictureInPicture=false;
         pictureInPicture.disconnect();updatePictureInPicture();
-        remoteServiceAvailable=false;receivedFile=null;
+        remoteServiceAvailable=false;
         resetRemoteVersionCheck();
         sessionDefaults = defaultsForDevice(id);
         resetVideoSettings();
@@ -1493,7 +1531,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean closeWindow=isInPictureInPictureMode();
         pictureInPicture.disconnect();updatePictureInPicture();
         if(controls!=null)controls.cancelMouseInput();if(video!=null)video.releaseMouse();
-        mainHandler.removeCallbacks(documentTimeout);documentSession=null;documentToSave=null;receivedFile=null;remoteServiceAvailable=false;
+        mainHandler.removeCallbacks(documentTimeout);documentSession=null;documentToSave=null;remoteServiceAvailable=false;
+        if (receivedPicker != null) receivedPicker.dismiss();
         resetRemoteVersionCheck();
         sessionDefaults = preferences;
         resetVideoSettings();
@@ -1502,7 +1541,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(session!=null){session.close();session=null;}
         if(!foreground)stopSignaling();
         pendingPassword="";remoteClipboard="";hostPlatform="";displays=new JSONArray();ready=false;video=null;controls=null;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        for (WorkspaceTransfer entry : workspace.files) if (entry.active()) entry.progress = -1;
+        workspace.files.disconnect();
         if(closeWindow){finish();return;}
         home(reason);
         appUpdates.checkNow();
@@ -1549,9 +1588,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         section(content, "").addView(custom);
         if (custom.isChecked()) sessionSettings(content, profile);
         custom.setOnCheckedChangeListener((button, enabled) -> {
-            SharedPreferences.Editor edit = profile.edit().clear();
-            if (enabled) {
-                edit.putBoolean("enabled", true);
+            // 暂停使用只切回全局设置。首次启用时复制一份默认值，以后恢复本设备的选择。
+            SharedPreferences.Editor edit = profile.edit().putBoolean("enabled", enabled);
+            if (enabled && !profile.contains("enabled")) {
                 edit.putBoolean(RemoteOrientation.AUTO_ROTATE, RemoteOrientation.enabled(preferences, preferences));
                 for (String key : new String[]{"relativeMouse", VirtualMousePreference.KEY, VirtualMousePreference.FIXED_POINTER_KEY,
                         "gameMode", "nativeTouch", FIXED_PICTURE}) {
@@ -2083,10 +2122,33 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!ready||session==null)return;
         openDocument(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),PICK_FILE);
     }
-    private void saveReceivedFile(){
-        if(!ready||session==null||receivedFile==null)return;
-        documentToSave=receivedFile;
-        openDocument(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,receivedFile.getName()),SAVE_FILE);
+    private void saveReceivedFile() {
+        if (!ready || session == null || documentSession != null || receivedPicker != null) return;
+        List<TransferHistory.Entry> options = workspace.files.available();
+        if (options.isEmpty()) return;
+        NativeSession source = session;
+        if (options.size() == 1) {
+            chooseDestination(source, options.get(0));
+            return;
+        }
+        String[] labels = new String[options.size()];
+        for (int i = 0; i < labels.length; i++) {
+            TransferHistory.Entry option = options.get(i);
+            labels[i] = (i + 1) + ". " + option.name + " · " + option.status();
+        }
+        receivedPicker = new AlertDialog.Builder(this).setTitle(L10n.tr("保存收到的文件"))
+                .setItems(labels, (dialog, index) -> chooseDestination(source, options.get(index)))
+                .setNegativeButton(L10n.tr("取消"), null).create();
+        receivedPicker.setOnDismissListener(dialog -> receivedPicker = null);
+        receivedPicker.show();
+    }
+
+    private void chooseDestination(NativeSession source, TransferHistory.Entry entry) {
+        if (!ready || source != session || source.isClosed() || documentSession != null
+                || !workspace.files.available().contains(entry)) return;
+        documentToSave = entry.cache;
+        openDocument(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, entry.name), SAVE_FILE);
     }
     private void openDocument(Intent intent,int request){
         if(documentSession!=null)return;
@@ -2106,15 +2168,29 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         documentSession=null;documentToSave=null;mainHandler.removeCallbacks(documentTimeout);
         pictureInPicture.choosingDocument(false);updatePictureInPicture();
         if(source==null||source!=session||!ready||result!=RESULT_OK||data==null||data.getData()==null)return;
-        if(request==PICK_FILE)source.sendFile(data.getData());else if(saved!=null)source.saveFile(saved,data.getData());
+        if (request == PICK_FILE) source.sendFile(data.getData());
+        else if (saved != null && !source.isClosed() && workspace.files.beginSave(saved)) {
+            refreshTransferStatus();
+            source.saveFile(saved, data.getData());
+        }
     }
-    @Override public void fileTransfer(String name,double progress,boolean sending,java.io.File received){
-        if(!ready)return;
-        recordTransfer(name, progress, sending);
-        if(received!=null)receivedFile=received;
-        String fileStatus=progress<0?L10n.format("{0} 传输失败",name):(sending?L10n.tr("发送 "):L10n.tr("接收 "))+name+(progress>=1?L10n.tr(" · 已完成"):" · "+(int)(progress*100)+"%");
-        if(controls!=null)controls.fileStatus(fileStatus,receivedFile!=null);
-        if(progress<0||progress>=1)toast(fileStatus);
+
+    private void refreshTransferStatus() {
+        if (controls != null) controls.fileStatus(workspace.files.latest, !workspace.files.available().isEmpty());
+    }
+
+    @Override public void fileTransfer(String name, double progress, boolean sending, java.io.File received) {
+        if (!ready) return;
+        workspace.files.record(connectedRemote, name, progress, sending, received);
+        refreshTransferStatus();
+        if (progress < 0 || progress >= 1) toast(workspace.files.latest);
+    }
+
+    @Override public void fileSaved(java.io.File file, boolean success) {
+        if (ready && workspace.files.saved(file, success)) {
+            refreshTransferStatus();
+            toast(workspace.files.latest);
+        }
     }
     @Override public void controlFeedback(String message){
         toast(message);
@@ -2578,13 +2654,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         retained.identity=localIdentity;retained.signalState=signalState;retained.platform=hostPlatform;retained.displays=displays;
         retained.visit = visit;
         retained.muted=muted;retained.selectedDisplay=selectedDisplay;retained.remoteServiceAvailable=remoteServiceAvailable;
-        retained.clipboard=remoteClipboard;retained.videoSettings=videoSettings;retained.displayResolutions=displayResolutions;retained.receivedFile=receivedFile;
+        retained.clipboard=remoteClipboard;retained.videoSettings=videoSettings;retained.displayResolutions=displayResolutions;
         retained.width=videoWidth;retained.height=videoHeight;
     }
     private boolean prepareBackgroundSession(boolean inform){
         if(!ready||session==null||session.isClosed()||isFinishing()||!hasNetworkConsent())return false;
         if(backgroundSession!=null&&!backgroundSession.ended)return RemoteSessionService.current()==backgroundSession;
-        BackgroundSession retained=new BackgroundSession(this,session,host,port,connectedRemote);
+        BackgroundSession retained=new BackgroundSession(this,session,host,port,connectedRemote,workspace.files);
         backgroundSession=retained;captureBackgroundSession();retained.attach(this);session.setListener(retained);
         if(!RemoteSessionService.retain(this,retained)){
             session.setListener(this);retained.detach(this);backgroundSession=null;
@@ -2619,12 +2695,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         sessionDefaults = defaultsForDevice(connectedRemote);
         visit = retained.visit;
         hostPlatform=retained.platform;displays=retained.displays;muted=retained.muted;selectedDisplay=retained.selectedDisplay;
-        remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;receivedFile=retained.receivedFile;
+        remoteServiceAvailable=retained.remoteServiceAvailable;remoteClipboard=retained.clipboard;workspace.files=retained.files;
         videoSettings=retained.videoSettings;displayResolutions=retained.displayResolutions;ready=true;retained.attach(this);
         if(rebuild)sessionScreen();
         if(videoSettings.supported && videoSettings.requestId == 0) updateVideoSettings(videoSettings.selection, 0);
         if(retained.width>0&&retained.height>0)videoSize(retained.width,retained.height);
-        if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);controls.fileStatus(retained.fileStatus,receivedFile!=null);}
+        if(controls!=null){controls.setHostPlatform(hostPlatform);controls.setMuted(muted);controls.videoSettings(videoSettings);controls.displayResolutions(displayResolutions,selectedDisplay);refreshTransferStatus();}
         retained.setBackground(false);signaling(signalState,localIdentity);
         return true;
     }
@@ -2699,6 +2775,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     @Override protected void onDestroy(){
         if (codeServiceDialog != null) codeServiceDialog.dismiss();
         if (quickSheet != null) quickSheet.dismiss();
+        if (receivedPicker != null) receivedPicker.dismiss();
         accountPage.destroy();
         releaseKeys();
         getSystemService(InputManager.class).unregisterInputDeviceListener(inputDevices);

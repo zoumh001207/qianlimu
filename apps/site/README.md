@@ -47,6 +47,7 @@ Pop-Location
 
 - `npm run build` 进行类型检查，输出首页正文、CSS、脚本和许可到 [bundle](experience/bundle)，同时生成 `demo/千里目.html` 和三个快捷入口。保持 `bundle` 和 [art](experience/art) 随源码一起更新，Python 构建和现有网关部署都直接使用这些文件。
 - `npm run verify` 还会运行交互、双屏联动、分辨率、无障碍和官网集成测试。测试使用本机 Chrome、Edge 或 Chromium，可用 `CHROME_PATH` 指定可执行文件。浏览器进程和临时预览服务在完成后关闭。
+- 单独复查文件传输时，先运行 `npm run build`，再运行 `node checks/transfers.mjs`。测试在离线浏览器中打开 PC 和手机演示，检查取消确认期间完成、跨窗口重试、重复提交和多文件进度。
 - 首页的 `#pc`、`#app`、`#duo` 和 `#demo` 分别进入桌面、手机和双屏体验。模拟连接、验证码、传输和演示文件都在浏览器本地处理。离线版可双击打开，客户端安装包下载和真实账号入口位于在线站点。
 - 客户端与交互体验使用相同的逻辑尺寸。1440 × 900 的视口对应 1156 × 746 的 PC 工作区，1280 × 720 对应 1152 × 615。手机按可用宽度布局，适配系统状态栏、手势区和横屏。窗口尺寸变更后，同时核验 [网页尺寸测试](experience/checks/layout.mjs)和[本机软件渲染测试](../desktop/tests/slint_popup_render_test.cpp)。
 

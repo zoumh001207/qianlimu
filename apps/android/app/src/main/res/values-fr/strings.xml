@@ -709,4 +709,12 @@
     <string name="text_869f5bad7e0e2dee" formatted="false">"Mot de passe réinitialisé. Connectez-vous avec le nouveau mot de passe."</string>
     <string name="text_7216297f8cf6042a" formatted="false">"Réinitialisation non confirmée. Essayez d’abord de vous connecter avec le nouveau mot de passe."</string>
     <string name="text_28ee6af30ee45cf2" formatted="false">"Si cet e-mail est associé à un compte, entrez le code dans les 5 minutes."</string>
+    <string name="text_e961c3f3e8751109" formatted="false">"Retirer l’appareil"</string>
+    <string name="text_6d3eb6d6a8d6700b" formatted="false">"Seule cette entrée de l’historique des connexions sera supprimée. L’appareil, ses groupes, son aperçu, son mot de passe enregistré et ses paramètres seront conservés."</string>
+    <string name="text_e6fffb294a231bd4" formatted="false">"Cet appareil sera retiré de la liste locale. Son historique de connexions, son appartenance aux groupes, son aperçu, son mot de passe enregistré et ses paramètres seront également supprimés."</string>
+    <string name="text_6e99e8c1514c8319" formatted="false">"Rechercher par nom, ID d’appareil ou groupe"</string>
+    <string name="text_b37640d930565122" formatted="false">"Reçu. Enregistrez avant la déconnexion."</string>
+    <string name="text_091cf6c81d6a43d4" formatted="false">"Non enregistré sur cet appareil"</string>
+    <string name="text_e8e78c9ef448d21e" formatted="false">"Transfert interrompu"</string>
+    <string name="text_2ee5c35b08420783" formatted="false">"Enregistrement non confirmé"</string>
 </resources>

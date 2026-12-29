@@ -254,19 +254,22 @@ class DeviceAuthorization {
     }
 
     // 比较时必须先锁账号，再锁本人的设备。使用 Java 精确比较，避免数据库的大小写和重音折叠规则。
-    private void checkLabel(Accounts.Session s, String id, String expectedLabel) {
-        if (expectedLabel == null) return;
+    private String checkedLabel(Accounts.Session s, String id, String expectedLabel) {
         var labels = db.query("SELECT label FROM qlm_device WHERE user_id=? AND id=? FOR UPDATE",
                 (r, i) -> r.getString(1), s.user(), id);
         if (labels.isEmpty()) throw Problem.denied();
-        if (!expectedLabel.equals(labels.getFirst())) throw Problem.profileChanged();
+        String current = labels.getFirst();
+        if (expectedLabel != null && !expectedLabel.equals(current)) throw Problem.profileChanged();
+        return current;
     }
 
     @Transactional
     public void rename(Accounts.Session s, String id, String label, String expectedLabel) {
         accounts.confirm(s, false);
-        checkLabel(s, id, expectedLabel);
-        if (db.update("UPDATE qlm_device SET label=? WHERE user_id=? AND id=?", Accounts.name(label), s.user(), id) != 1)
+        String current = checkedLabel(s, id, expectedLabel);
+        String next = Accounts.name(label);
+        if (next.equals(current)) return;
+        if (db.update("UPDATE qlm_device SET label=? WHERE user_id=? AND id=?", next, s.user(), id) != 1)
             throw Problem.denied();
         accounts.event(s.user(), "rename_device");
     }
@@ -293,8 +296,8 @@ class DeviceAuthorization {
         accounts.confirm(s, false);
         // 兼容只提交设备编号的旧客户端。新页面同时携带名称和会话，空串表示当时没有有效登录。
         if ((expectedLabel == null) != (expectedSessionId == null)) throw Problem.invalid();
-        checkLabel(s, id, expectedLabel);
         if (expectedSessionId != null) {
+            checkedLabel(s, id, expectedLabel);
             var sessions = db.query("SELECT id FROM qlm_session WHERE user_id=? AND device_id=? AND expires_at>? FOR UPDATE",
                     (r, i) -> r.getString(1), s.user(), id, clock.millis());
             if (sessions.size() > 1 || !expectedSessionId.equals(sessions.isEmpty() ? "" : sessions.getFirst())) {

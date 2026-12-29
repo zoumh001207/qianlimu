@@ -1383,6 +1383,59 @@ class AccountApiTest {
         assertThat(run(get(BASE + "me").cookie(first)).getStatus()).isEqualTo(401);
     }
 
+    @Test void webRevocationOnlyCountsLiveSessionsAndApprovals() throws Exception {
+        var web = login(EMAIL);
+        var device = accounts.authorize(accept(start(), web), false);
+        var approval = start();
+        long expiresAt = time.get() + approval.get("expiresIn").asLong() * 1000L;
+        ok("devices/approve", Map.of("code", approval.get("code").asText()), web);
+        // 未确认的登录刚好到期。后台清理前后，页面应当得到相同结果。
+        time.set(device.end());
+        assertThat(me(web).get("sessions")).hasSize(1);
+        assertThat(call("sessions/revoke", Map.of("id", device.id()), web).getStatus()).isEqualTo(404);
+        time.set(expiresAt);
+        assertThat(me(web).get("approvals")).isEmpty();
+        int before = count("qlm_event");
+        ok("sessions/revoke", Map.of("id", "others"), web);
+        assertThat(count("qlm_event")).isEqualTo(before);
+        // 仅剩有效的待领取授权时仍可撤销。重复操作不再增加活动记录。
+        var pending = start();
+        ok("devices/approve", Map.of("code", pending.get("code").asText()), web);
+        before = count("qlm_event");
+        ok("sessions/revoke", Map.of("id", "others"), web);
+        ok("sessions/revoke", Map.of("id", "others"), web);
+        assertThat(count("qlm_event")).isEqualTo(before + 1);
+        assertThat(call("client/poll", Map.of("ticket", pending.get("ticket").asText()), null)
+                .getStatus()).isEqualTo(404);
+        assertThat(me(web).get("devices")).hasSize(1);
+    }
+
+    @Test void unchangedNamesDoNotCreateActivityAndStillCheckOriginalValues() throws Exception {
+        var web = login(EMAIL);
+        String desktop = accept(start(), web);
+        assertThat(clientMe(desktop).getStatus()).isEqualTo(200);
+        var join = new HostKey().sign(directory(desktop), true, "", "lan", "");
+        assertThat(nativeCall(desktop, "join", join).getStatus()).isEqualTo(200);
+        var profile = me(web);
+        String nickname = profile.get("nickname").asText();
+        String device = profile.get("devices").get(0).get("id").asText();
+        String computer = profile.get("computers").get(0).get("id").asText();
+        int before = count("qlm_event");
+        // 旧网页不传原值。新网页传入原值时，即使新名称与当前名称相同，也要先核对原值。
+        ok("me/rename", Map.of("nickname", " " + nickname + " "), web);
+        ok("me/rename", Map.of("nickname", nickname, "expectedNickname", nickname), web);
+        ok("devices/rename", Map.of("id", device, "label", " 书房电脑 "), web);
+        ok("devices/rename", Map.of("id", device, "label", "书房电脑", "expectedLabel", "书房电脑"), web);
+        ok("computers/rename", Map.of("id", computer, "label", " 书房电脑 ", "expectedLabel", "书房电脑"), web);
+        assertThat(call("me/rename", Map.of("nickname", nickname, "expectedNickname", "旧昵称"), web)
+                .getStatus()).isEqualTo(409);
+        assertThat(call("devices/rename", Map.of("id", device, "label", "书房电脑", "expectedLabel", "旧设备名"), web)
+                .getStatus()).isEqualTo(409);
+        assertThat(call("computers/rename", Map.of("id", computer, "label", "书房电脑", "expectedLabel", "旧备注"), web)
+                .getStatus()).isEqualTo(409);
+        assertThat(count("qlm_event")).isEqualTo(before);
+    }
+
     @Test void clientProfileContainsOnlyItsOwnRegisteredLabelAndTracksWebChanges() throws Exception {
         var web = login(EMAIL);
         String local = accept(start(), web);
@@ -1562,6 +1615,41 @@ class AccountApiTest {
         assertThat(me(web).toString()).doesNotContain("login_device");
     }
 
+    @Test void delayedReceiptUpdatesBothActivityTimesBeforeRegularRefresh() throws Exception {
+        var web = login(EMAIL);
+        String raw = accept(start(), web);
+        long confirmed = time.addAndGet(42000L);
+        assertThat(clientMe(raw).getStatus()).isEqualTo(200);
+        assertThat(deviceSession(web).get("seenAt").asLong()).isEqualTo(confirmed);
+        assertThat(me(web).get("devices").get(0).get("seenAt").asLong()).isEqualTo(confirmed);
+        // 确认后继续按分钟合并普通访问的时间更新。
+        time.addAndGet(30000L);
+        assertThat(parse(clientSessions(raw)).get("sessions").get(0).get("seenAt").asLong()).isEqualTo(confirmed);
+        long next = time.addAndGet(31000L);
+        assertThat(clientMe(raw).getStatus()).isEqualTo(200);
+        assertThat(deviceSession(web).get("seenAt").asLong()).isEqualTo(next);
+        assertThat(me(web).get("devices").get(0).get("seenAt").asLong()).isEqualTo(next);
+    }
+
+    @Test void onlySuccessfulReceiptRecordsTheSameInstantInActivityAndDeviceHistory() throws Exception {
+        var web = login(EMAIL);
+        String raw = accept(start(), web);
+        long issued = time.get();
+        time.addAndGet(61000L);
+        // 超过普通访问的合并间隔，尚未确认的会话也不能通过一次失败的请求刷新访问时间。
+        assertThat(clientSessions(raw).getStatus()).isEqualTo(403);
+        assertThat(deviceSession(web).get("seenAt").asLong()).isEqualTo(issued);
+        assertThat(me(web).get("devices").get(0).get("seenAt").asLong()).isEqualTo(issued);
+        // 同一请求内时间会向前走。跨分钟时，活动列表不能显示登录晚于该设备的上次访问。
+        when(clock.millis()).thenAnswer(call -> time.incrementAndGet());
+        assertThat(clientMe(raw).getStatus()).isEqualTo(200);
+        long confirmed = deviceSession(web).get("seenAt").asLong();
+        assertThat(confirmed).isGreaterThan(issued + 61000L);
+        assertThat(me(web).get("devices").get(0).get("seenAt").asLong()).isEqualTo(confirmed);
+        assertThat(db.queryForObject("SELECT happened_at FROM qlm_event WHERE event_type='login_device'",
+                Long.class)).isEqualTo(confirmed);
+    }
+
     @Test void simultaneousReceiptsCommitOneLoginWithoutExtendingTheOriginalWeek() throws Exception {
         var web = login(EMAIL);
         long start = time.get();
@@ -1582,6 +1670,8 @@ class AccountApiTest {
         }
         var row = deviceSession(web);
         assertThat(row.get("pendingReceipt").asBoolean()).isFalse();
+        assertThat(row.get("seenAt").asLong()).isEqualTo(time.get());
+        assertThat(me(web).get("devices").get(0).get("seenAt").asLong()).isEqualTo(time.get());
         assertThat(row.get("expiresAt").asLong()).isEqualTo(end);
         assertThat(db.queryForObject("SELECT COUNT(*) FROM qlm_event WHERE event_type='login_device'",
                 Integer.class)).isOne();

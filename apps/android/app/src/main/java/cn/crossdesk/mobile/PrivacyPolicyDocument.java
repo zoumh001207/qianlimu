@@ -17,7 +17,9 @@ final class PrivacyPolicyDocument {
     PrivacyPolicyDocument(String document){this(document,true);}
     private PrivacyPolicyDocument(String document,boolean chinese){
         available=document!=null&&!document.trim().isEmpty();
-        String value=available?document:L10n.tr("隐私政策暂时无法读取，请拒绝联网并重新安装应用。");
+        // 打包时保留仓库的原始换行。先统一换行，再按语言标题和空行拆分正文。
+        String value=available?document.replace("\r\n","\n").replace('\r','\n')
+                :L10n.tr("隐私政策暂时无法读取，请拒绝联网并重新安装应用。");
         int start=value.indexOf("## 中文\n"),end=start<0?-1:value.indexOf("## English",start);
         text=chinese&&start>=0&&end>start?value.substring(start+"## 中文\n".length(),end).trim():
                 !chinese&&end>=0?value.substring(end+"## English".length()).trim():value;

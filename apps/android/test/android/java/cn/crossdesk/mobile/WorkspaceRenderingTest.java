@@ -26,6 +26,140 @@ public class WorkspaceRenderingTest {
     private static final String HOST = "workspace-test.invalid";
     private static final String KEY = "recentList:" + HOST + ":9099";
 
+    @Test public void localSaveIsIndependentOfTransportAndDisconnect() {
+        var log = new TransferHistory();
+        var first = new java.io.File("first/report.pdf");
+        var second = new java.io.File("second/report.pdf");
+        log.record("123456789", "report.pdf", .7, false, null);
+        log.record("123456789", "report.pdf", 1, false, first);
+        log.record("123456789", "report.pdf", 1, false, second);
+        assertEquals(2, log.available().size());
+        assertFalse(log.rows.get(0).matches(2));
+        assertTrue(log.beginSave(first));
+        assertFalse(log.beginSave(first));
+        assertTrue(log.saved(first, false));
+        assertEquals(TransferHistory.State.SAVE_FAILED, log.rows.get(1).state);
+        assertTrue(log.beginSave(first));
+        assertTrue(log.saved(first, true));
+        assertTrue(log.rows.get(1).matches(2));
+        assertEquals(1, log.available().size());
+        assertEquals(second, log.available().get(0).cache);
+        assertFalse(log.beginSave(first));
+        assertFalse(log.saved(first, false));
+        assertTrue(log.rows.get(1).matches(2));
+        assertTrue(log.beginSave(second));
+        log.record("123456789", "report.pdf", .4, true, null);
+        log.disconnect();
+        assertFalse(log.saved(second, true));
+        assertTrue(log.available().isEmpty());
+        assertEquals(TransferHistory.State.INTERRUPTED, log.rows.get(0).state);
+        assertEquals(TransferHistory.State.UNKNOWN, log.rows.get(1).state);
+        assertEquals(TransferHistory.State.SAVED, log.rows.get(2).state);
+        for (var row : log.rows) assertNull(row.cache);
+        log.record("987654321", "report.pdf", 1, false, first);
+        log.disconnect();
+        assertEquals(TransferHistory.State.UNSAVED, log.rows.get(0).state);
+        log.clear();
+        assertTrue(log.rows.isEmpty());
+        assertEquals("",log.latest);
+    }
+
+    @Test public void historyLimitPreservesPendingFilesAndFailedExports() {
+        var log = new TransferHistory();
+        var pending = new java.io.File("first/合同.pdf");
+        var retry = new java.io.File("second/合同.pdf");
+        var saving = new java.io.File("third/合同.pdf");
+        for (var file : new java.io.File[]{pending, retry, saving})
+            log.record("123456789", file.getName(), 1, false, file);
+        assertTrue(log.beginSave(retry));
+        assertTrue(log.saved(retry, false));
+        assertTrue(log.beginSave(saving));
+        log.record("123456789", "传输中.zip", .5, true, null);
+        for (int i = 0; i < 100; i++) log.record("123456789", i + ".txt", 1, true, null);
+        assertEquals(80, log.rows.size());
+        assertEquals(2, log.available().size());
+        assertTrue(log.beginSave(pending));
+        assertTrue(log.beginSave(retry));
+        assertTrue(log.saved(retry, true));
+        assertTrue(log.saved(saving, true));
+        assertFalse(log.beginSave(retry));
+        assertFalse(log.beginSave(saving));
+        log.disconnect();
+        assertEquals(TransferHistory.State.UNKNOWN, log.rows.get(79).state);
+        assertEquals(TransferHistory.State.SAVED, log.rows.get(78).state);
+        assertEquals(TransferHistory.State.SAVED, log.rows.get(77).state);
+        assertEquals(TransferHistory.State.INTERRUPTED, log.rows.get(76).state);
+    }
+
+    @Test public void unsavedFilesMayExceedLimitUntilDisconnect() {
+        var log = new TransferHistory();
+        for (int i = 0; i < 85; i++) {
+            String name = i + ".csv";
+            log.record("123456789", name, 1, false, new java.io.File("inbox/" + name));
+        }
+        assertEquals(85, log.available().size());
+        var first = new java.io.File("inbox/0.csv");
+        assertTrue(log.beginSave(first));
+        assertTrue(log.saved(first, false));
+        assertTrue(log.beginSave(first));
+        assertTrue(log.saved(first, true));
+        assertEquals(84, log.available().size());
+        log.disconnect();
+        assertEquals(80, log.rows.size());
+        assertEquals("84.csv", log.rows.get(0).name);
+        assertTrue(log.available().isEmpty());
+        for (var row : log.rows) {
+            assertNull(row.cache);
+            assertEquals(TransferHistory.State.UNSAVED, row.state);
+        }
+    }
+
+    @Test public void deletingAVisitKeepsTheDeviceAndItsOwnSettingsUntilExplicitRemoval() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        RecentConnections history = new RecentConnections(context);
+        String server = "visit-" + java.util.UUID.randomUUID() + ".invalid:9099";
+        String other = server.replace(":9099", ":9100");
+        String id = "526918370", second = "318472905";
+        SharedPreferences profile = history.deviceProfile(server, id);
+        SharedPreferences prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        try {
+            history.save(other, id, "另一台设备", "linux", true, "other-test");
+            history.save(server, second, "旧电脑", "macos", false, "").finish();
+            var current = history.save(server, id, "Studio-PC", "windows", true, "saved-test");
+            history.edit(server, id, "桌边电脑", java.util.Collections.singleton("设计小组"));
+            profile.edit().putInt("quality", 3).commit();
+            assertFalse(history.deleteHistoryEntry(server, ""));
+            assertTrue(history.deleteHistoryEntry(server, id));
+            current.finish();
+            JSONArray devices = history.list(server);
+            assertEquals(2, devices.length());
+            assertEquals(second, RecentConnections.historyRows(devices).getJSONObject(0).getString("id"));
+            assertEquals(1, RecentConnections.historyRows(devices).length());
+            JSONObject removed = devices.getJSONObject(0);
+            assertFalse(removed.has("connectedAt") || removed.has("connectedSeconds"));
+            assertEquals("桌边电脑", RecentConnections.displayName(removed));
+            assertTrue(RecentConnections.groups(removed).contains("设计小组"));
+            assertEquals(3, profile.getInt("quality", 0));
+            assertTrue(history.remembersPassword(server, id));
+            assertEquals("saved-test", history.password(server, id));
+            assertTrue(history.clearHistory(server));
+            assertEquals(0, RecentConnections.historyRows(history.list(server)).length());
+            assertEquals("saved-test", history.password(server, id));
+            assertTrue(history.removeDevice(server, id));
+            assertFalse(history.contains(server, id));
+            assertTrue(history.password(server, id).isEmpty());
+            assertTrue(profile.getAll().isEmpty());
+            assertTrue(history.contains(server, second));
+            assertEquals("other-test", history.password(other, id));
+            assertEquals(1, RecentConnections.historyRows(history.list(other)).length());
+        } finally {
+            history.removeDevice(server, id);
+            history.removeDevice(other, id);
+            profile.edit().clear().commit();
+            prefs.edit().remove("recentList:" + server).remove("recentList:" + other).commit();
+        }
+    }
+
     @Test public void clearHistoryKeepsDevicesAndRejectsDelayedEvents() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         RecentConnections history = new RecentConnections(context);
@@ -111,6 +245,60 @@ public class WorkspaceRenderingTest {
                 filter.getMinimumHeight() >= Math.round(48 * filter.getResources().getDisplayMetrics().density));
     }
 
+    private static void checkTabs(MainActivity activity, int selected, String... names) {
+        for (int index = 0; index < names.length; index++) {
+            View tab = find(root(activity), L10n.tr(names[index]), true);
+            assertNotNull(names[index], tab);
+            assertEquals(names[index], index == selected, tab.isSelected());
+            int min = Math.round(48 * tab.getResources().getDisplayMetrics().density);
+            assertTrue(names[index] + " 的触控范围不足", tab.getHeight() >= min && tab.getWidth() >= min);
+            var area = new android.graphics.Rect();
+            assertTrue(names[index] + " 被遮挡", tab.getGlobalVisibleRect(area));
+            assertEquals(names[index] + " 只能看到部分内容", tab.getWidth(), area.width());
+        }
+    }
+
+    // 用纯色背景模拟明暗两种桌面，不读取用户真实预览。
+    private static void checkPreviewStatus(MainActivity activity) {
+        var ui = new MobileUi(activity);
+        var views = new WorkspaceViews(ui);
+        for (boolean online : new boolean[]{true, false}) {
+            String status = L10n.tr(online ? "在线" : "离线");
+            var photo = views.device(ui.column(), "PC", "windows", "Windows", status, online,
+                    false, true, "PC", () -> {}, () -> {});
+            assertNull("占位图不能改变真实预览的颜色", photo.getImageTintList());
+            assertNull(photo.getColorFilter());
+            ViewGroup cover = (ViewGroup) photo.getParent();
+            cover.measure(View.MeasureSpec.makeMeasureSpec(ui.dp(284), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            cover.layout(0, 0, cover.getMeasuredWidth(), cover.getMeasuredHeight());
+            TextView label = (TextView) find(cover, status, false);
+            assertEquals(online ? MobileUi.GREEN : MobileUi.SECONDARY, label.getCurrentTextColor());
+            View chip = (View) label.getParent();
+            Bitmap frame = Bitmap.createBitmap(cover.getWidth(), cover.getHeight(), Bitmap.Config.ARGB_8888);
+            try {
+                for (int color : new int[]{android.graphics.Color.BLACK, android.graphics.Color.WHITE}) {
+                    photo.setImageDrawable(new android.graphics.drawable.ColorDrawable(color));
+                    cover.draw(new android.graphics.Canvas(frame));
+                    assertEquals(color, frame.getPixel(frame.getWidth() / 2, frame.getHeight() - ui.dp(8)));
+                    assertEquals(MobileUi.SURFACE, frame.getPixel(chip.getLeft() + ui.dp(5),
+                            chip.getTop() + chip.getHeight() / 2));
+                }
+            } finally {
+                frame.recycle();
+            }
+        }
+    }
+
+    // 窄屏可以缩短可见占位文字，读屏名称仍须能完整说明输入内容。
+    private static void checkInputHint(EditText input, String full, String compact) {
+        assertEquals(L10n.tr(full), input.getContentDescription().toString());
+        int width = input.getWidth() - input.getCompoundPaddingLeft() - input.getCompoundPaddingRight();
+        assertTrue("输入区域应可见", width > 0);
+        float required = android.text.Layout.getDesiredWidth(L10n.tr(full), input.getPaint());
+        assertEquals(L10n.tr(required > width ? compact : full), input.getHint().toString());
+    }
+
     // 对照独立手机预览测量安全区内的控件，在大字号下保留系统的无障碍缩放。
     private static void checkHomeSize(MainActivity activity) {
         var page = (android.view.ViewGroup) root(activity);
@@ -121,12 +309,12 @@ public class WorkspaceRenderingTest {
         View entry = (View) field(activity, "remote");
         View card = (View) entry.getParent().getParent().getParent();
         assertEquals("快速连接的顶部距安全区", 72f, relativeTop(card, page) / dp, 1.1f);
-        int stacked = page.getResources().getConfiguration().screenWidthDp < 340 ? 48 : 0;
-        assertEquals("快速连接的高度", 132f + stacked, card.getHeight() / dp, 1.1f);
+        assertEquals("常规字号下快速连接的高度", 132f, card.getHeight() / dp, 1.1f);
         assertEquals("快速连接的左右边距", 18f, (page.getWidth() - card.getWidth()) / 2f / dp, .7f);
         View cover = ((android.view.ViewGroup) field(activity, "recentGrid")).getChildAt(2);
-        assertEquals("首个设备的位置", 315f + stacked, relativeTop(cover, page) / dp, 1.5f);
-        assertEquals("封面与设备名总高度", Math.max(115, .34f * width) + 59, cover.getHeight() / dp, 1.5f);
+        assertEquals("首个设备的位置", 315f, relativeTop(cover, page) / dp, 1.5f);
+        float preview = width < 340 ? 90 : Math.max(115, .34f * width);
+        assertEquals("封面与设备名总高度", preview + 59, cover.getHeight() / dp, 1.5f);
         assertEquals("底部导航的高度", 64f, page.getChildAt(page.getChildCount() - 1).getHeight() / dp, .7f);
     }
 
@@ -268,6 +456,8 @@ public class WorkspaceRenderingTest {
             states.put(new JSONObject().put("id", numbers[i]).put("online", i != 2));
         }
         fixtures.put(new JSONObject().put("id", "192.168.1.80:52888").put("name", "已停用的旧地址"));
+        fixtures.getJSONObject(1).put("alias", names[1]).put("name", "Studio PC")
+                .put("groups", new JSONArray().put("摄影小组"));
         JSONObject presence = new JSONObject().put("type", "presence").put("devices", states);
         prefs.edit().putString("host", HOST).putInt("port", 9099).putBoolean("networkConsent", false)
                 .putString("lastRemote", "192.168.1.80:52888").putString(KEY, fixtures.toString()).commit();
@@ -286,12 +476,21 @@ public class WorkspaceRenderingTest {
                 EditText remote = (EditText) field(activity, "remote");
                 assertTrue(remote.getText().toString().isEmpty());
                 assertNull(find(root(activity), "已停用的旧地址", false));
-                assertEquals(L10n.tr("输入对方的 9 位设备码"), remote.getHint().toString());
-                assertEquals(remote.getHint().toString(), remote.getContentDescription().toString());
             });
             capture("devices");
             scene.onActivity(activity -> {
                 checkHomeSize(activity);
+                checkPreviewStatus(activity);
+                var page = (ViewGroup) root(activity);
+                if (page.getResources().getConfiguration().fontScale <= 1.15f
+                        && page.getHeight() >= new MobileUi(activity).dp(580)
+                        && page.getResources().getConfiguration().screenWidthDp >= 320
+                        && page.getResources().getConfiguration().screenWidthDp <= 420 && L10n.tr("设备").equals("设备")) {
+                    View card = ((ViewGroup) field(activity, "recentGrid")).getChildAt(2);
+                    View nav = page.getChildAt(page.getChildCount() - 1);
+                    assertTrue("首台设备名称和系统信息应完整可见", relativeTop(card, nav) + card.getHeight() <= 0);
+                }
+                checkInputHint((EditText) field(activity, "remote"), "输入对方的 9 位设备码", "输入 9 位设备码");
                 checkOnlineFilter(activity, false);
                 click(root(activity), "只看在线");
                 checkOnlineFilter(activity, true);
@@ -306,6 +505,14 @@ public class WorkspaceRenderingTest {
                 assertNull(find(root(activity), names[0], false));
                 search.setText("３１８　４７２");
                 assertNotNull(find(root(activity), names[1], false));
+                for (String query : new String[]{"３１８-４７２-９０５", "ＳｔｕＤＩＯ pc", "摄影 小组", "家里"}) {
+                    search.setText(query);
+                    assertNotNull(query, find(root(activity), names[1], false));
+                    assertNull(query, find(root(activity), names[2], false));
+                }
+                click(root(activity), "清空输入");
+                assertEquals("", search.getText().toString());
+                assertNotNull(find(root(activity), names[2], false));
                 search.setText("不存在的设备");
                 assertNotNull(find(root(activity), L10n.tr("没有匹配的设备"), false));
                 click(root(activity), "清除筛选");
@@ -317,11 +524,13 @@ public class WorkspaceRenderingTest {
             });
             capture("search");
             scene.onActivity(activity -> {
+                checkInputHint((EditText) field(field(activity, "workspace"), "search"),
+                        "搜索名称、设备码或分组", "搜索设备");
                 click(root(activity), "取消");
                 click(root(activity), "传输");
                 assertNotNull(find(root(activity), L10n.tr("文件传输"), false));
                 assertNotNull(find(root(activity), L10n.tr("选择设备传文件"), true));
-                assertNotNull(find(root(activity), L10n.tr("新建传输"), true));
+                assertNull("空状态只有一个传输入口", find(root(activity), L10n.tr("新建传输"), true));
                 click(root(activity), "传输中");
                 assertNotNull(find(root(activity), L10n.tr("目前没有传输任务"), false));
                 click(root(activity), "已完成");
@@ -331,6 +540,37 @@ public class WorkspaceRenderingTest {
             });
             capture("transfer");
             scene.onActivity(activity -> {
+                checkTabs(activity, 0, "全部", "传输中", "已完成");
+                var files = (TransferHistory) field(field(activity, "workspace"), "files");
+                files.record(numbers[0], "会议纪要.pdf", 1, true, null);
+                files.record(numbers[0], "报告.zip", .56, true, null);
+                files.disconnect();
+                files.record(numbers[1], "行程表.xlsx", 1, false, new java.io.File("mock/行程表.xlsx"));
+                files.disconnect();
+                click(root(activity), "已完成");
+                assertNotNull(find(root(activity), "会议纪要.pdf", false));
+                assertNull(find(root(activity), "行程表.xlsx", false));
+                click(root(activity), "传输中");
+                assertNotNull(find(root(activity), L10n.tr("新建传输"), true));
+                assertNull(find(root(activity), L10n.tr("选择设备传文件"), true));
+                click(root(activity), "清除筛选");
+                assertNotNull(find(root(activity), L10n.tr("传输中断"), false));
+                assertNotNull(find(root(activity), L10n.tr("未保存到本机"), false));
+            });
+            capture("transfer-results");
+            scene.onActivity(activity -> {
+                checkTabs(activity, 0, "全部", "传输中", "已完成");
+                click(root(activity), "已完成");
+            });
+            capture("transfer-completed");
+            scene.onActivity(activity -> {
+                checkTabs(activity, 2, "全部", "传输中", "已完成");
+                click(root(activity), "全部");
+                activity.clearAccountTransfers();
+                assertNull(find(root(activity), "会议纪要.pdf", false));
+                assertNotNull(find(root(activity), L10n.tr("还没有传输记录"), false));
+            });
+            scene.onActivity(activity -> {
                 click(root(activity), "记录");
                 assertNotNull(find(root(activity), L10n.tr("连接记录"), false));
                 assertNotNull(find(root(activity), L10n.tr("清空记录"), true));
@@ -339,11 +579,44 @@ public class WorkspaceRenderingTest {
                 assertNotNull(find(root(activity), names[3], false));
                 click(root(activity), "手机端");
                 assertNull(find(root(activity), names[3], false));
+                assertNull(find(root(activity), L10n.tr("清空记录"), true));
+                click(root(activity), "清除筛选");
+                assertNotNull(find(root(activity), names[3], false));
                 click(root(activity), "电脑端");
                 assertNotNull(find(root(activity), names[3], false));
+                click(root(activity), "搜索设备");
+                var search = (EditText) field(field(activity, "workspace"), "search");
+                search.setText("摄影小组");
+                assertNotNull(find(root(activity), names[1], false));
+                assertNull(find(root(activity), names[0], false));
+                assertNull(find(root(activity), L10n.tr("清空记录"), true));
+                click(root(activity), "取消");
+                assertNotNull(find(root(activity), L10n.tr("连接记录"), false));
+                assertNotNull(find(root(activity), names[0], false));
                 click(root(activity), "全部");
+                assertNotNull(find(root(activity), L10n.tr("清空记录"), true));
             });
             capture("history");
+            scene.onActivity(activity -> {
+                checkTabs(activity, 0, "全部", "电脑端", "手机端");
+                var history = (RecentConnections) field(activity, "history");
+                assertTrue(history.deleteHistoryEntry(HOST + ":9099", numbers[0]));
+                click(root(activity), "设备");
+                assertNotNull(find(root(activity), names[0], false));
+                var grid = (ViewGroup) field(activity, "recentGrid");
+                assertNotNull(find(grid.getChildAt(2), names[1], false));
+                click(root(activity), "记录");
+                assertNull(find(root(activity), names[0], false));
+                assertNotNull(find(root(activity), names[1], false));
+                assertTrue(history.clearHistory(HOST + ":9099"));
+                click(root(activity), "设备");
+                assertNull(find(root(activity), L10n.tr("最近连接"), false));
+                for (String name : names) assertNotNull(find(root(activity), name, false));
+                click(root(activity), "记录");
+                assertNotNull(find(root(activity), L10n.tr("还没有连接记录"), false));
+                assertNull(find(root(activity), L10n.tr("清空记录"), true));
+            });
+            capture("history-empty");
             scene.onActivity(activity -> {
                 click(root(activity), "我的");
                 assertNotNull(find(root(activity), L10n.tr("设置"), true));
@@ -401,6 +674,25 @@ public class WorkspaceRenderingTest {
                 assertFalse(((android.widget.RadioButton) find(sheet, L10n.tr("远程控制"), true)).isChecked());
                 click(sheet, "取消");
                 assertNull(field(activity, "session"));
+                RecentConnections history = (RecentConnections) field(activity, "history");
+                var profile = history.deviceProfile(HOST + ":9099", numbers[0]);
+                try {
+                    var method = MainActivity.class.getDeclaredMethod("deviceSettings", JSONObject.class);
+                    method.setAccessible(true);
+                    method.invoke(activity, fixtures.optJSONObject(0));
+                    // Switch 没有额外的点击监听时也会切换状态，直接断言写入的配置。
+                    find(root(activity), L10n.tr("使用设备专属设置"), true).performClick();
+                    assertTrue(profile.getBoolean("enabled", false));
+                    profile.edit().putInt(RemoteVideoSettings.DEFAULT_FRAME_RATE, 144).apply();
+                    find(root(activity), L10n.tr("使用设备专属设置"), true).performClick();
+                    assertFalse(profile.getBoolean("enabled", true));
+                    find(root(activity), L10n.tr("使用设备专属设置"), true).performClick();
+                    assertEquals(144, profile.getInt(RemoteVideoSettings.DEFAULT_FRAME_RATE, 0));
+                } catch (ReflectiveOperationException error) {
+                    throw new AssertionError(error);
+                } finally {
+                    profile.edit().clear().commit();
+                }
             });
         } finally {
             SharedPreferences.Editor edit = prefs.edit();

@@ -709,4 +709,12 @@
     <string name="text_869f5bad7e0e2dee" formatted="false">"パスワードを再設定しました。新しいパスワードでログインしてください。"</string>
     <string name="text_7216297f8cf6042a" formatted="false">"再設定を確認できません。まず新しいパスワードでログインをお試しください。"</string>
     <string name="text_28ee6af30ee45cf2" formatted="false">"登録済みのメールアドレスの場合は、5 分以内に再設定コードを入力してください。"</string>
+    <string name="text_e961c3f3e8751109" formatted="false">"デバイスを削除"</string>
+    <string name="text_6d3eb6d6a8d6700b" formatted="false">"この接続履歴のみを削除します。デバイス、グループ、プレビュー、保存済みのパスワード、デバイス別の設定は保持されます。"</string>
+    <string name="text_e6fffb294a231bd4" formatted="false">"このデバイスをローカルの一覧から削除します。接続履歴、グループの割り当て、プレビュー、保存済みのパスワード、デバイス別の設定も削除されます。"</string>
+    <string name="text_6e99e8c1514c8319" formatted="false">"名前、デバイスID、グループで検索"</string>
+    <string name="text_b37640d930565122" formatted="false">"受信済み。切断前に保存してください。"</string>
+    <string name="text_091cf6c81d6a43d4" formatted="false">"この端末に未保存"</string>
+    <string name="text_e8e78c9ef448d21e" formatted="false">"転送が中断されました"</string>
+    <string name="text_2ee5c35b08420783" formatted="false">"保存を確認できません"</string>
 </resources>

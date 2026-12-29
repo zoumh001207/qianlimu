@@ -709,4 +709,12 @@
     <string name="text_869f5bad7e0e2dee" formatted="false">"Passwort zurückgesetzt. Melde dich mit dem neuen Passwort an."</string>
     <string name="text_7216297f8cf6042a" formatted="false">"Zurücksetzen nicht bestätigt. Versuche zuerst, dich mit dem neuen Passwort anzumelden."</string>
     <string name="text_28ee6af30ee45cf2" formatted="false">"Ist die E-Mail-Adresse verknüpft, gib den Code innerhalb von 5 Minuten ein."</string>
+    <string name="text_e961c3f3e8751109" formatted="false">"Gerät entfernen"</string>
+    <string name="text_6d3eb6d6a8d6700b" formatted="false">"Nur dieser Eintrag im Verbindungsverlauf wird gelöscht. Gerät, Gruppen, Vorschau, gespeichertes Passwort und Geräteeinstellungen bleiben erhalten."</string>
+    <string name="text_e6fffb294a231bd4" formatted="false">"Dieses Gerät wird aus der lokalen Liste entfernt. Sein Verbindungsverlauf, seine Gruppenzuordnungen, die Vorschau, das gespeicherte Passwort und die Geräteeinstellungen werden ebenfalls gelöscht."</string>
+    <string name="text_6e99e8c1514c8319" formatted="false">"Nach Name, Geräte-ID oder Gruppe suchen"</string>
+    <string name="text_b37640d930565122" formatted="false">"Empfangen. Vor dem Trennen speichern."</string>
+    <string name="text_091cf6c81d6a43d4" formatted="false">"Nicht auf diesem Gerät gespeichert"</string>
+    <string name="text_e8e78c9ef448d21e" formatted="false">"Übertragung unterbrochen"</string>
+    <string name="text_2ee5c35b08420783" formatted="false">"Speichern nicht bestätigt"</string>
 </resources>

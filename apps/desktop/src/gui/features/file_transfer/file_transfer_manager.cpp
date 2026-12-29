@@ -1,4 +1,5 @@
 #include "features/file_transfer/file_transfer_manager.h"
+#include "features/file_transfer/transfer_progress.h"
 
 #include <algorithm>
 #include <limits>
@@ -388,7 +389,9 @@ void FileTransferManager::UpdateReceiveProgress(
   receive_rate_samples_.try_emplace(info.file_id,
       ReceiveRateSample{std::chrono::steady_clock::now(), 0});
   if (!progress.name.empty()) info.file_name = progress.name;
-  if (progress.total || !info.file_size) info.file_size = progress.total;
+  // 排队时的非空文件可能在开始传输前变成空文件。取消包没有实际长度时保留预估值。
+  if (progress.total || progress.status == file_transfer::ReceiveStatus::Completed)
+    info.file_size = progress.total;
   info.sent_bytes = progress.received;
   switch (progress.status) {
     case file_transfer::ReceiveStatus::Receiving: info.status = Status::Receiving; break;
@@ -790,15 +793,13 @@ FileTransferManager::TransferTasks(const std::string& remote) {
       if (!batch.batch->legacy && (remote.empty() || batch.remote_id == remote))
         groups.emplace(batch.file_id, batch);
   }
-  std::map<uint32_t, size_t> observed;
+  std::map<uint32_t, file_transfer::BatchBytes> observed;
   for (const auto& file : files) {
     const auto found = groups.find(file.parent_id);
     if (found == groups.end()) continue;
     auto& group = found->second;
     auto& progress = *group.batch;
-    ++observed[file.parent_id];
-    if (!progress.scanned) group.file_size += file.file_size;
-    group.sent_bytes += file.sent_bytes;
+    observed[file.parent_id].Add(file.file_size, file.sent_bytes);
     group.rate_bps = static_cast<uint32_t>(std::min<uint64_t>(UINT32_MAX,
         uint64_t(group.rate_bps) + file.rate_bps));
     progress.completed += file.status == Status::Completed;
@@ -807,7 +808,10 @@ FileTransferManager::TransferTasks(const std::string& remote) {
   }
   for (auto& [id, group] : groups) {
     auto& progress = *group.batch;
-    const auto count = observed[id];
+    const auto& bytes = observed[id];
+    const auto count = bytes.count;
+    group.file_size = bytes.Total(progress.files, group.file_size);
+    group.sent_bytes = bytes.sent;
     progress.files = std::max(progress.files, count);
     const auto finished = progress.completed + progress.failed + progress.cancelled;
     if (progress.disconnected && count < progress.files && progress.error.empty())

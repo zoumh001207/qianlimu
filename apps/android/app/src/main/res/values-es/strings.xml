@@ -709,4 +709,12 @@
     <string name="text_869f5bad7e0e2dee" formatted="false">"Contraseña restablecida. Inicia sesión con la nueva contraseña."</string>
     <string name="text_7216297f8cf6042a" formatted="false">"No se confirmó el cambio. Intenta iniciar sesión con la nueva contraseña."</string>
     <string name="text_28ee6af30ee45cf2" formatted="false">"Si el correo está vinculado a una cuenta, introduce el código en 5 minutos."</string>
+    <string name="text_e961c3f3e8751109" formatted="false">"Quitar dispositivo"</string>
+    <string name="text_6d3eb6d6a8d6700b" formatted="false">"Solo se eliminará esta entrada del historial de conexiones. Se conservarán el dispositivo, sus grupos, la vista previa, la contraseña guardada y sus ajustes."</string>
+    <string name="text_e6fffb294a231bd4" formatted="false">"Se quitará este dispositivo de la lista local. También se eliminarán su historial de conexiones, sus asignaciones a grupos, la vista previa, la contraseña guardada y sus ajustes."</string>
+    <string name="text_6e99e8c1514c8319" formatted="false">"Buscar por nombre, ID de dispositivo o grupo"</string>
+    <string name="text_b37640d930565122" formatted="false">"Recibido. Guarda antes de desconectar."</string>
+    <string name="text_091cf6c81d6a43d4" formatted="false">"Sin guardar en este dispositivo"</string>
+    <string name="text_e8e78c9ef448d21e" formatted="false">"Transferencia interrumpida"</string>
+    <string name="text_2ee5c35b08420783" formatted="false">"Guardado sin confirmar"</string>
 </resources>

@@ -709,4 +709,12 @@
     <string name="text_869f5bad7e0e2dee" formatted="false">"密碼已重設，請使用新密碼登入。"</string>
     <string name="text_7216297f8cf6042a" formatted="false">"無法確認重設結果，請先嘗試用新密碼登入。"</string>
     <string name="text_28ee6af30ee45cf2" formatted="false">"若信箱已綁定帳號，請在 5 分鐘內輸入重設驗證碼。"</string>
+    <string name="text_e961c3f3e8751109" formatted="false">"移除裝置"</string>
+    <string name="text_6d3eb6d6a8d6700b" formatted="false">"僅刪除這筆連線紀錄，保留裝置、群組、預覽、已儲存的密碼和專屬設定。"</string>
+    <string name="text_e6fffb294a231bd4" formatted="false">"將從本機移除此裝置，並刪除其連線紀錄、群組資訊、預覽、已儲存的密碼和專屬設定。"</string>
+    <string name="text_6e99e8c1514c8319" formatted="false">"搜尋名稱、裝置碼或群組"</string>
+    <string name="text_b37640d930565122" formatted="false">"已接收，請在中斷連線前儲存"</string>
+    <string name="text_091cf6c81d6a43d4" formatted="false">"未儲存至本機"</string>
+    <string name="text_e8e78c9ef448d21e" formatted="false">"傳輸中斷"</string>
+    <string name="text_2ee5c35b08420783" formatted="false">"儲存結果未確認"</string>
 </resources>

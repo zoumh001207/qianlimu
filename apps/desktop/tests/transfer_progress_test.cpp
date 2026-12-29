@@ -1,0 +1,63 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <cassert>
+
+#include "gui/features/file_transfer/transfer_notification_state.h"
+#include "gui/features/file_transfer/transfer_progress.h"
+
+using crossdesk::file_transfer::BatchBytes;
+using crossdesk::file_transfer::DisplayProgress;
+using crossdesk::file_transfer::DisplayProgressPercent;
+
+int main() {
+  // 打开通知时，多个同设备任务可直达目录，多个设备只能打开总览。
+  crossdesk::transfer_notification::Destinations targets;
+  assert(targets.SinglePeer().empty() && !targets.Multiple());
+  targets.Add("office");
+  targets.Add("office");
+  assert(targets.Count() == 1 && targets.SinglePeer() == "office");
+  targets.Add("home");
+  assert(targets.Multiple() && targets.Count() == 2 && targets.SinglePeer().empty());
+  targets = {};
+  targets.Add("home");
+  assert(!targets.Multiple() && targets.SinglePeer() == "home");
+
+  // 空文件也要收到成功结果才能完成。未确认、取消、写入失败均不能显示 100%。
+  assert(DisplayProgress(0, 0, false) == 0.f);
+  assert(DisplayProgressPercent(0, 0, false) == 0);
+  assert(DisplayProgress(0, 0, true) == 1.f);
+  assert(DisplayProgressPercent(0, 0, true) == 100);
+  assert(DisplayProgress(100, 100, false) == .99f);
+  assert(DisplayProgressPercent(100, 100, false) == 99);
+  assert(DisplayProgressPercent(101, 100, false) == 99);
+  assert(DisplayProgressPercent(100, 100, true) == 100);
+
+  // 不经单精度浮点数截断整数百分比，大文件只剩最后一个字节时也不能显示完成。
+  for (int percent = 0; percent < 100; ++percent) {
+    assert(DisplayProgressPercent(percent, 100, false) == percent);
+  }
+  assert(DisplayProgressPercent(UINT64_MAX - 1, UINT64_MAX, false) == 99);
+  assert(DisplayProgressPercent(UINT64_MAX / 2, UINT64_MAX - 1, false) == 50);
+  assert(DisplayProgress(UINT64_MAX - 1, UINT64_MAX, false) <= .99f);
+
+  // 等待后续清单时先使用扫描总量，全部文件到齐后用实际总量，包括文件缩小为零。
+  BatchBytes shrunk;
+  shrunk.Add(40, 30);
+  assert(shrunk.Total(2, 110) == 110);
+  shrunk.Add(0, 0);
+  assert(shrunk.count == 2 && shrunk.Total(2, 110) == 40 && shrunk.sent == 30);
+  assert(DisplayProgressPercent(shrunk.sent, shrunk.Total(2, 110), false) == 75);
+  BatchBytes grown;
+  grown.Add(120, 110);
+  assert(grown.Total(2, 100) == 120);
+  grown.Add(20, 0);
+  assert(grown.Total(2, 100) == 140 && grown.sent == 110);
+  assert(grown.Total(0, 0) == 140);
+
+  // 多个超大文件的合计数值不得回绕。
+  BatchBytes large;
+  large.Add(UINT64_MAX - 10, UINT64_MAX - 20);
+  large.Add(50, 30);
+  assert(large.Total(2, 0) == UINT64_MAX && large.sent == UINT64_MAX);
+}

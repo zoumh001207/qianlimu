@@ -226,7 +226,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
           <h1>我的电脑 <span class="count" id="computer-count"></span></h1>
           <button class="primary" data-enroll><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg>添加电脑</button>
         </div>
-        <p class="muted" id="computer-help">在客户端选择在线电脑发起连接。连接时仍需验证远控密码。</p>
+        <p class="muted" id="computer-help">在客户端选择在线电脑，验证远控密码后连接。</p>
         <div class="panel computer-panel">
           <div id="computer-tools" class="device-query" role="search" aria-label="筛选我的电脑">
             <div class="field">
@@ -241,6 +241,11 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
               <option value="paused">已暂停协助</option>
               <option value="connecting">正在连接</option>
               <option value="unverified">待核验</option>
+            </select>
+            <select id="computer-order" aria-label="电脑排序方式" aria-controls="computer-list">
+              <option value="online">在线优先</option>
+              <option value="recent">最近更新</option>
+              <option value="name">按名称排序</option>
             </select>
           </div>
           <div id="computer-result" hidden><span id="computer-matches" role="status"></span><button class="link" id="clear-computers">清除筛选</button></div>
