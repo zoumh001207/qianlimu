@@ -12,6 +12,7 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,18 +27,27 @@ final class RemoteKeyboardInput extends EditText {
     private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
     private String sent = "";
     private String committed = "";
-    private boolean accepting, resetting, enterPending;
+    // 输入法的一次批量更新可能跨越多次回车。逐段保存按键前的文字，避免把下一行写到上一行。
+    private record Boundary(String text, int key, int count) {}
+    private final ArrayDeque<Boundary> pending = new ArrayDeque<>();
+    private boolean accepting, resetting;
     private int batches, generation;
     private final Runnable synchronize = this::flush;
     private void flush() {
-        if (!accepting || batches > 0 || !finishEdit()) return;
-        if (enterPending || sent.length() > 2048 || sent.indexOf('\n') >= 0) resetContext();
+        if (!accepting || batches > 0) return;
+        boolean submitted = !pending.isEmpty() && pending.getLast().key() == 13;
+        if (!finishEdit()) return;
+        if ((submitted && sent.isEmpty()) || sent.length() > 2048 || sent.indexOf('\n') >= 0) resetContext();
     }
 
     RemoteKeyboardInput(Context context, Sender sender) {
         super(context);this.sender=sender;
         setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_ACTION_NONE);
+        setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN
+                | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_NONE);
+        setSaveEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            setImportantForContentCapture(IMPORTANT_FOR_CONTENT_CAPTURE_NO);
         setCursorVisible(false);setBackground(null);setPadding(0,0,0,0);setAlpha(0);
         setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -71,22 +81,25 @@ final class RemoteKeyboardInput extends EditText {
         resetContext();
         return true;
     }
-    private boolean finishEdit() {
-        if (!synchronize()) return false;
-        if (enterPending) sender.key(13);
-        return true;
-    }
     void finishInputContext() {
         if (accepting) finishEdit();
         resetContext();
     }
     private void resetContext() {
-        generation++;batches=0;main.removeCallbacks(synchronize);resetting=true;
-        // EditText.setText replaces the buffer and internally restarts the IME,
-        // even while paused. Clear in place so only the explicit restart below
-        // can renew the input connection.
-        enterPending=false;sent=committed="";BaseInputConnection.removeComposingSpans(getText());getText().clear();setSelection(0);resetting=false;
+        generation++;batches=0;main.removeCallbacks(synchronize);
+        pending.clear();
+        sent = "";
+        clearBuffer();
         if(accepting&&hasFocus())getContext().getSystemService(InputMethodManager.class).restartInput(this);
+    }
+    private void clearBuffer() {
+        // 原地清空，避免 setText 隐式重启输入法，打断同批后面的编辑。
+        resetting = true;
+        committed = "";
+        BaseInputConnection.removeComposingSpans(getText());
+        getText().clear();
+        setSelection(0);
+        resetting = false;
     }
     private void schedule() { if(!resetting&&accepting){main.removeCallbacks(synchronize);main.post(synchronize);} }
     private boolean composing() { return BaseInputConnection.getComposingSpanStart(getText())>=0; }
@@ -104,8 +117,15 @@ final class RemoteKeyboardInput extends EditText {
         for(int end=iterator.next();end!=BreakIterator.DONE;start=end,end=iterator.next())result.add(text.substring(start,end));
         return result;
     }
-    private boolean synchronize() {
+    private boolean finishEdit() {
         if (resetting) return false;
+        while (!pending.isEmpty()) {
+            Boundary command = pending.removeFirst();
+            // 文本未送达时，不能把后续回车提交给远端的旧内容。
+            if (!sendChanges(command.text())) return false;
+            for (int i = 0; i < command.count(); ++i) sender.key(command.key());
+            sent = "";
+        }
         Editable value = getText();
         int markedStart = BaseInputConnection.getComposingSpanStart(value);
         boolean complete = batches == 0 && markedStart < 0;
@@ -117,22 +137,27 @@ final class RemoteKeyboardInput extends EditText {
             String prefix = value.subSequence(0, markedStart).toString();
             if (prefix.startsWith(committed)) committed = prefix;
         }
-        String current = committed;
-        if (current.equals(sent)) return complete;
+        return sendChanges(committed) && complete;
+    }
+    private boolean sendChanges(String current) {
+        if (current.equals(sent)) return true;
         List<String> old=characters(sent),next=characters(current);int prefix=0,offset=0;
         while(prefix<old.size()&&prefix<next.size()&&old.get(prefix).equals(next.get(prefix))){offset+=next.get(prefix).length();prefix++;}
         if(!sender.edit(old.size()-prefix,current.substring(offset))){resetContext();return false;}
         sent=current;
-        return complete;
+        return true;
     }
-    private void enter() {
-        if(!accepting)return;
-        BaseInputConnection.removeComposingSpans(getText());
-        enterPending=true;schedule();
+
+    private void queueKey(int code, int count) {
+        if (!accepting) return;
+        pending.addLast(new Boundary(getText().toString(), code, Math.min(count, 2048)));
+        if (length() != 0) clearBuffer();
+        else committed = "";
+        schedule();
     }
     @Override public boolean onKeyDown(int code,KeyEvent event) {
-        if(accepting&&code==KeyEvent.KEYCODE_ENTER){enter();return true;}
-        if(accepting&&code==KeyEvent.KEYCODE_DEL&&length()==0){sender.key(8);return true;}
+        if(accepting&&code==KeyEvent.KEYCODE_ENTER){queueKey(13, 1);return true;}
+        if(accepting&&code==KeyEvent.KEYCODE_DEL&&length()==0){queueKey(8, 1);return true;}
         return super.onKeyDown(code,event);
     }
     @Override public boolean onKeyUp(int code,KeyEvent event) {
@@ -160,15 +185,15 @@ final class RemoteKeyboardInput extends EditText {
             }
             @Override public boolean deleteSurroundingText(int before,int after){
                 if(!active())return false;
-                if(length()==0&&before>0&&after==0){for(int i=0;i<Math.min(before,2048);i++)sender.key(8);return true;}
+                if(length()==0&&before>0&&after==0){queueKey(8, before);return true;}
                 return afterImeEdit(super.deleteSurroundingText(before,after));
             }
             @Override public boolean deleteSurroundingTextInCodePoints(int before,int after){
                 if(!active())return false;
-                if(length()==0&&before>0&&after==0){for(int i=0;i<Math.min(before,2048);i++)sender.key(8);return true;}
+                if(length()==0&&before>0&&after==0){queueKey(8, before);return true;}
                 return afterImeEdit(super.deleteSurroundingTextInCodePoints(before,after));
             }
-            @Override public boolean performEditorAction(int action){if(!active())return false;enter();return true;}
+            @Override public boolean performEditorAction(int action){if(!active())return false;queueKey(13, 1);return true;}
             @Override public boolean sendKeyEvent(KeyEvent event){return active()&&super.sendKeyEvent(event);}
             @Override public boolean setSelection(int start,int end){return active()&&super.setSelection(start,end);}
             @Override public void closeConnection(){if(active())super.closeConnection();}
