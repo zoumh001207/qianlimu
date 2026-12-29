@@ -153,6 +153,46 @@ def run(browser):
         assert page.evaluate("Object.keys(localStorage).length") == 0
         page.locator("#rename").click()
         nickname = page.locator("#new-name")
+        # 只比较实际提交的值。关闭、取消与系统返回均可撤回，隐藏的表单不能提交。
+        original = nickname.input_value()
+        nickname.fill(" " + original + " ")
+        page.keyboard.press("Escape")
+        expect(page.locator("#dialog")).not_to_be_visible()
+        page.locator("#rename").click()
+        nickname.fill("我还没写完")
+        nickname.evaluate("input => input.setSelectionRange(1,3)")
+        page.keyboard.down("Escape")
+        page.keyboard.down("Escape")
+        page.keyboard.up("Escape")
+        keep = page.get_by_role("button",name="继续编辑")
+        discard = page.get_by_role("button",name="放弃修改")
+        expect(keep).to_be_focused()
+        expect(page.locator("#discard-note")).to_contain_text("昵称")
+        expect(nickname).to_be_hidden()
+        page.keyboard.press("Control+s")
+        page.locator("#dialog-inner form").evaluate("form => form.requestSubmit()")
+        expect(keep).to_be_focused()
+        snap(page, "profile-discard")
+        page.keyboard.press("Enter")
+        expect(nickname).to_be_focused()
+        expect(nickname).to_have_value("我还没写完")
+        assert nickname.evaluate("input => [input.selectionStart,input.selectionEnd]") == [1,3]
+        page.locator("#dismiss").click()
+        expect(keep).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(nickname).to_be_focused()
+        # 模拟系统返回发出的关闭请求。再次返回应恢复原表单。
+        for _ in range(2):
+            assert not page.locator("#dialog").evaluate(
+                "el => el.dispatchEvent(new Event('cancel', {cancelable:true}))")
+        expect(nickname).to_be_focused()
+        page.locator("#dialog-inner").get_by_role("button",name="取消",exact=True).click()
+        expect(keep).to_be_focused()
+        discard.click()
+        expect(page.locator("#dialog")).not_to_be_visible()
+        expect(page.locator("#nickname")).to_have_text(original)
+        page.locator("#rename").click()
+        expect(nickname).to_have_value(original)
         # UTF-16 中的辅助平面字符也只计一个码点，不能在第 12 个表情处截断。
         nickname.fill("星" * 12 + "🌟" * 12)
         expect(nickname).to_have_value("星" * 12 + "🌟" * 12)
@@ -163,7 +203,7 @@ def run(browser):
             expect(nickname).to_have_attribute("aria-invalid","true")
             assert not nickname.evaluate("el => el.validity.valid")
         page.locator("#new-name").fill("一川")
-        page.locator("#dialog-inner button[type=submit]").click()
+        page.keyboard.press("Control+s")
         expect(page.locator("#nickname")).to_have_text("一川")
         page.goto(ORIGIN + "/#devices")
         page.reload()
@@ -385,6 +425,11 @@ def run(browser):
         page.set_viewport_size({"width":1366, "height":900})
         page.locator(".device").first.get_by_text("重命名").click()
         page.locator("#new-name").fill("<b>测试</b>")
+        page.locator("#dismiss").click()
+        expect(page.locator("#discard-note")).to_contain_text("设备名称")
+        assert "<b>测试</b>" not in page.locator("#dialog").inner_text()
+        page.keyboard.press("Escape")
+        expect(page.locator("#new-name")).to_have_value("<b>测试</b>")
         page.locator("#dialog-inner button[type=submit]").click()
         expect(page.locator(".device-grid")).to_contain_text("<b>测试</b>")
         assert not page.locator(".device-grid b").count()
@@ -755,8 +800,7 @@ def check_password(browser):
         save_avatar = page.get_by_role("button", name="保存头像")
         expect(save_avatar).to_be_disabled()
         # 模拟大图解码较慢。不能提前提交旧预设，后选的图案也不能被迟到的图片覆盖。
-        page.get_by_role("button", name="山峰").click()
-        page.evaluate("""() => {
+        slow_photo = """() => {
             const decode = window.createImageBitmap;
             window.createImageBitmap = source => new Promise(resolve => {
                 window.finishPhoto = async () => {
@@ -764,12 +808,34 @@ def check_password(browser):
                     resolve(await decode(source));
                 };
             });
-        }""")
+        }"""
+        page.evaluate(slow_photo)
         page.locator("#dialog-inner input[type=file]").set_input_files(OUTPUT / "password-login-mobile.png")
         expect(save_avatar).to_be_disabled()
         expect(page.locator("#dialog-note")).to_contain_text("正在处理图片")
-        page.get_by_role("button", name="松树").click()
+        page.keyboard.press("Escape")
+        expect(page.locator("#discard-note")).to_contain_text("头像")
+        assert page.locator("dialog").evaluate("e => e.scrollWidth <= e.clientWidth")
+        snap(page, "avatar-discard", full_page=False)
+        page.keyboard.press("Escape")
+        expect(page.locator("#dialog-note")).to_be_visible()
+        expect(page.locator("#dialog-note")).to_contain_text("正在处理图片")
+        page.keyboard.press("Escape")
+        page.get_by_role("button",name="放弃修改").click()
+        page.locator("#edit-avatar").click()
         page.evaluate("finishPhoto()")
+        expect(save_avatar).to_be_disabled()
+        page.get_by_role("button", name="山峰").click()
+        expect(save_avatar).to_be_enabled()
+        page.evaluate(slow_photo)
+        page.locator("#dialog-inner input[type=file]").set_input_files(OUTPUT / "password-login-mobile.png")
+        expect(save_avatar).to_be_disabled()
+        page.get_by_role("button", name="松树").click()
+        page.locator("#dismiss").click()
+        page.evaluate("finishPhoto()")
+        expect(page.get_by_role("button", name="继续编辑")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("button", name="松树")).to_be_focused()
         expect(page.get_by_role("button", name="松树")).to_have_attribute("aria-pressed", "true")
         expect(save_avatar).to_be_enabled()
         snap(page, "avatar-choices")
@@ -799,6 +865,11 @@ def check_password(browser):
         initial = api("client/me", token=token)
         assert initial["avatar"] == "avatar-2"
         page.locator("[data-section=overview]").click()
+        page.locator("#edit-avatar").click()
+        page.get_by_role("button", name="月亮").click()
+        page.get_by_role("button", name="松树").click()
+        page.keyboard.press("Escape")
+        expect(page.locator("#dialog")).not_to_be_visible()
         page.locator("#edit-avatar").click()
         page.get_by_role("button", name="月亮").click()
         # 打开编辑框后，由同一个账号的原生客户端先保存另一张头像。

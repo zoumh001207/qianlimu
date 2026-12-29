@@ -410,6 +410,9 @@ dialog .record h3 { margin:0; }
 dialog .name-hint { text-align:right;font-size:.86rem;margin-top:6px;font-variant-numeric:tabular-nums; }
 dialog p { color:#4e627e;font-size:.94rem;line-height:1.8;white-space:pre-line; }
 dialog .actions { margin-top:24px;justify-content:flex-end;gap:10px; }
+#discard-note + .actions { flex-wrap:wrap; }
+#discard-note + .actions > button { flex:1 0 auto; }
+#discard-note + .actions .danger:hover { background:#fff1f3;border-color:#edc2c5;color:#a61a29; }
 dialog .record { padding:13px;background:#f3f7ff;border-radius:10px;border:0;margin:12px 0 18px; }
 #pair-code { font:600 1.12rem/1.4 ui-monospace,Consolas,monospace;letter-spacing:.08em; }
 .pair-summary { border-radius:14px;background:#f1f5ff;overflow:hidden; }

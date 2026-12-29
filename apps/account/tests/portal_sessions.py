@@ -229,6 +229,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         first.locator("#new-name").fill("分屏联测")
         delayed, response = held_request(first, "me/rename",
                                         first.locator("#dialog-inner button[type=submit]").click)
+        expect(first.locator("#new-name")).not_to_be_editable()
         first.keyboard.press("Escape")
         first.locator("#shortcut-pair").click()
         expect(first.locator("#pair-code")).to_be_visible()
@@ -260,6 +261,8 @@ def check_sessions(browser, origin, mailbox, client_api):
         first.locator("[data-section=overview]").click()
         first.locator("#rename").click()
         first.locator("#new-name").fill("过期的输入")
+        first.keyboard.press("Escape")
+        expect(first.locator("#discard-note")).to_be_visible()
         second.locator("#signout").click()
         expect(second.locator("#login")).to_be_visible()
         expect(first.locator("#login")).to_be_visible()
@@ -267,6 +270,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         expect(first.locator("#refresh")).to_be_enabled()
         expect(first.locator("#dialog")).not_to_be_visible()
         expect(first.locator("#new-name")).to_have_count(0)
+        expect(first.locator("#discard-note")).to_have_count(0)
         assert "分屏联测" not in first.locator("body").text_content()
         assert old_id not in first.locator("body").text_content()
 
@@ -658,6 +662,7 @@ def check_sessions(browser, origin, mailbox, client_api):
         }""")
         expect(stale.locator("#new-name")).to_have_value("编辑内容应保留")
         stale.keyboard.press("Escape")
+        stale.get_by_role("button",name="放弃修改").click()
         refresh_button.click()
         expect(warning).to_be_hidden()
         assert call("me")["nickname"] == other["nickname"]

@@ -17,6 +17,7 @@ const format = new Intl.DateTimeFormat('zh-CN', { year:'numeric',month:'2-digit'
 const state = { config:null, me:null, route:'overview', loginForDevice:location.hash === '#activate' };
 let toastTimer, approvalTimer, reviewTimer, sessionTimer;
 let modalNumber = 0;
+let profileDraft;
 let profileRequest = 0;
 let pairing = false;
 let signingIn = false;
@@ -175,6 +176,12 @@ function dialogNote(text, success=false) {
   $('dialog-note').classList.toggle('sent',success);
   $('dialog-note').textContent = text;
 }
+function clearModal() {
+  profileDraft = undefined;
+  root.replaceChildren();
+  $('dialog-note').hidden = false;
+  dialog.removeAttribute('aria-describedby');
+}
 function openModal(title) {
   maskPasswords();
   // 保存后资料会先刷新，浏览器原本要还原焦点的按钮可能已经被替换。
@@ -187,8 +194,7 @@ function openModal(title) {
   clearTimeout(reviewTimer);
   clearTimeout(computerTimer);
   modalNumber++;
-  root.replaceChildren();
-  dialog.removeAttribute('aria-describedby');
+  clearModal();
   $('dialog-title').textContent = title;
   dialogNote('');
   $('toast').hidden = true;
@@ -477,9 +483,10 @@ function actionForm(label, action, danger=false) {
   const actions = tag('div', undefined, 'actions');
   const submit = button(label, danger ? 'warn-button' : 'primary');
   submit.type = 'submit';
-  actions.append(button('取消', 'secondary', () => dialog.close()),submit);
+  actions.append(button('取消', 'secondary', dismissDialog),submit);
   form.addEventListener('submit', e => {
     e.preventDefault();
+    if (!dialog.open || !form.isConnected || form.hidden) return;
     if (form.querySelector('[data-mail-action][aria-busy]') || $('verify-wx')?.hasAttribute('aria-busy')) {
       dialogNote('请等当前验证请求完成再提交');
       return;
@@ -805,7 +812,7 @@ function showLogin() {
   $('profile-at').removeAttribute('title');
   $('verification-status').hidden = true;
   dialog.close();
-  root.replaceChildren();
+  clearModal();
   dialogNote('');
   $('login-form').reset();
   $('dashboard').hidden = true;
@@ -979,11 +986,56 @@ async function showAvatar(container, value, fallback) {
   }
 }
 
+// 只保护正在编辑的公开资料。密码、验证码和退出登录始终走原有的清理流程。
+function watchProfile(form, label, modified) {
+  const submit = form.querySelector('button[type=submit]');
+  submit.setAttribute('aria-keyshortcuts','Control+S Meta+S');
+  profileDraft = {form, submit, label, modified};
+}
+function dismissDialog() {
+  const draft = profileDraft;
+  // 已发出的请求不能撤回，关闭时保留原有的刷新和跨弹窗隔离逻辑。
+  if (!draft || draft.submit.hasAttribute('aria-busy')) return dialog.close();
+  if (draft.resume) return draft.resume();
+  if (!draft.modified()) return dialog.close();
+  const title = $('dialog-title').textContent;
+  const focus = draft.form.querySelector('input[type=text], [aria-pressed=true]') ||
+    draft.form.querySelector('button:not(:disabled)');
+  const fields = [...root.children];
+  const review = tag('div');
+  const note = tag('p',draft.label + '的修改尚未保存。放弃后需要重新编辑。');
+  note.id = 'discard-note';
+  const actions = tag('div',undefined,'actions');
+  const resume = () => {
+    if (!review.isConnected || !dialog.open) return;
+    review.remove();
+    fields.forEach(field => field.hidden = false);
+    $('dialog-title').textContent = title;
+    $('dialog-note').hidden = false;
+    dialog.removeAttribute('aria-describedby');
+    draft.resume = undefined;
+    focus?.focus();
+  };
+  const keep = button('继续编辑','primary',resume);
+  actions.append(button('放弃修改','secondary danger',() => {
+    if (review.isConnected) dialog.close();
+  }),keep);
+  review.append(note,actions);
+  draft.resume = resume;
+  fields.forEach(field => field.hidden = true);
+  $('dialog-note').hidden = true;
+  $('dialog-title').textContent = '放弃修改？';
+  root.append(review);
+  dialog.setAttribute('aria-describedby',note.id);
+  dialog.scrollTop = 0;
+  keep.focus();
+}
 function editAvatar() {
   const me = state.me;
   if (!me || hideExpiredSession()) return;
   openModal('更换头像');
   let selected = me.avatar;
+  let processing = false;
   let revision = 0;
   const {form,actions} = actionForm('保存头像',async () => {
     if (selected === me.avatar) return dialog.close();
@@ -1006,6 +1058,7 @@ function editAvatar() {
   const select = value => {
     if (submit.hasAttribute('aria-busy')) return;
     revision++;
+    processing = false;
     selected = value;
     submit.disabled = selected === me.avatar;
     dialogNote('');
@@ -1026,6 +1079,7 @@ function editAvatar() {
     file.value = '';
     if (!source || submit.hasAttribute('aria-busy')) return;
     const current = ++revision;
+    processing = false;
     // 处理期间不能保存先前的选择。改选预设时立即解除等待，迟到的解码结果只能丢弃。
     submit.disabled = true;
     if (source.size > 12 * 1024 * 1024 || !['image/jpeg','image/png'].includes(source.type)) {
@@ -1033,6 +1087,7 @@ function editAvatar() {
       dialogNote('请选择不超过 12 MB 的 JPG 或 PNG 文件。');
       return;
     }
+    processing = true;
     dialogNote('正在处理图片…');
     try {
       const image = await createImageBitmap(source);
@@ -1058,7 +1113,10 @@ function editAvatar() {
     } catch {
       if (form.isConnected && current === revision) dialogNote('无法读取这张图片，请重新选择。');
     } finally {
-      if (form.isConnected && current === revision) submit.disabled = selected === me.avatar;
+      if (form.isConnected && current === revision) {
+        processing = false;
+        submit.disabled = selected === me.avatar;
+      }
     }
   };
   const tools = tag('div',undefined,'avatar-files');
@@ -1067,6 +1125,7 @@ function editAvatar() {
   }),button('恢复默认','link',() => select('')));
   form.append(preview,choices,tools,tag('p','图片会居中裁成正方形，仅上传缩小后的头像。','dialog-tip'),actions);
   select(selected);
+  watchProfile(form,'头像',() => processing || selected !== me.avatar);
   choices.firstElementChild.focus();
 }
 
@@ -1074,10 +1133,21 @@ function rename(device,computer = false) {
   openModal(computer ? '修改电脑名称' : device ? '修改设备名称' : '修改昵称');
   if (computer) root.append(tag('p',computerDetails(device),'dialog-tip'));
   const before = device ? device.label : state.me.nickname;
-  const {form,actions} = actionForm('保存',() => computer
-    ? saveComputerName(device,input.value.trim()) : saveName(device,input.value.trim(),before));
+  const label = computer ? '电脑名称' : device ? '设备名称' : '昵称';
+  const {form,actions} = actionForm('保存',async () => {
+    const name = input.value.trim();
+    if (name === before) return dialog.close();
+    // 保存中的输入不会再次发送，避免误以为后续键入的内容也已保存。
+    input.readOnly = true;
+    try {
+      if (computer) await saveComputerName(device,name);
+      else await saveName(device,name,before);
+    } finally {
+      input.readOnly = false;
+    }
+  });
   // 浏览器的 maxlength 按 UTF-16 码元截断。昵称和设备名统一按服务端的 Unicode 码点规则计数。
-  const input = field(form,computer ? '电脑名称' : device ? '设备名称' : '昵称','new-name','请输入 1 至 24 个字符','text',96);
+  const input = field(form,label,'new-name','请输入 1 至 24 个字符','text',96);
   input.value = before;
   input.dir = 'auto';
   input.spellcheck = false;
@@ -1097,6 +1167,7 @@ function rename(device,computer = false) {
   input.addEventListener('input',inspect);
   inspect();
   form.append(hint,actions);
+  watchProfile(form,label,() => input.value.trim() !== before);
   input.select();
 }
 const computerStates = {online:'在线',lan:'仅局域网',connecting:'正在连接',paused:'已暂停协助',unverified:'待核验',offline:'离线'};
@@ -2550,8 +2621,7 @@ dialog.addEventListener('close', () => {
   if (dialog.open) return;
   clearTimeout(reviewTimer);
   modalNumber++;
-  root.replaceChildren();
-  dialog.removeAttribute('aria-describedby');
+  clearModal();
   dialogNote('');
   if (pairing) {
     pairing = false;
@@ -2560,7 +2630,26 @@ dialog.addEventListener('close', () => {
   scheduleApprovals();
   scheduleComputerRefresh();
 });
-$('dismiss').onclick = () => dialog.close();
+$('dismiss').onclick = dismissDialog;
+dialog.addEventListener('cancel',event => {
+  if (!profileDraft) return;
+  event.preventDefault();
+  dismissDialog();
+});
+dialog.addEventListener('keydown',event => {
+  if (!profileDraft || event.isComposing || event.defaultPrevented) return;
+  // 浏览器连续的原生关闭请求可能无法取消。键盘返回在当前页面处理，长按不重复切换。
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    if (!event.repeat) dismissDialog();
+    return;
+  }
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+      event.key.toLowerCase() !== 's') return;
+  event.preventDefault();
+  const {form,submit} = profileDraft;
+  if (!event.repeat && !form.hidden && !submit.disabled) form.requestSubmit(submit);
+});
 $('help').onclick = () => documentPage('help');
 $('retry').onclick = $('check-availability').onclick = () => location.reload();
 $('wx-go').onclick = () => signIn($('wx-go'),() => beginWechat('login'));
