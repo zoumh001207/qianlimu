@@ -22357,6 +22357,62 @@
       "pt-BR": "Reproduzir áudio remoto nas novas conexões",
       "tr": "Yeni bağlantılarda uzak sesi çal",
       "he": "השמעת שמע מרוחק בחיבורים חדשים"
+    },
+    "搜索设置": {
+      "zh-Hans": "搜索设置",
+      "en": "Search settings",
+      "ru": "Поиск настроек",
+      "zh-Hant": "搜尋設定",
+      "ja": "設定を検索",
+      "ko": "설정 검색",
+      "de": "Einstellungen suchen",
+      "fr": "Rechercher un réglage",
+      "es": "Buscar ajustes",
+      "pt-BR": "Buscar configurações",
+      "tr": "Ayarlarda ara",
+      "he": "חיפוש בהגדרות"
+    },
+    "搜索结果": {
+      "zh-Hans": "搜索结果",
+      "en": "Search results",
+      "ru": "Результаты поиска",
+      "zh-Hant": "搜尋結果",
+      "ja": "検索結果",
+      "ko": "검색 결과",
+      "de": "Suchergebnisse",
+      "fr": "Résultats",
+      "es": "Resultados",
+      "pt-BR": "Resultados",
+      "tr": "Arama sonuçları",
+      "he": "תוצאות חיפוש"
+    },
+    "没有匹配的设置": {
+      "zh-Hans": "没有匹配的设置",
+      "en": "No matching settings",
+      "ru": "Настройки не найдены",
+      "zh-Hant": "找不到相符的設定",
+      "ja": "一致する設定はありません",
+      "ko": "일치하는 설정이 없습니다",
+      "de": "Keine passenden Einstellungen",
+      "fr": "Aucun réglage correspondant",
+      "es": "No hay ajustes coincidentes",
+      "pt-BR": "Nenhuma configuração encontrada",
+      "tr": "Eşleşen bir ayar yok",
+      "he": "לא נמצאו הגדרות תואמות"
+    },
+    "清空搜索": {
+      "zh-Hans": "清空搜索",
+      "en": "Clear search",
+      "ru": "Очистить поиск",
+      "zh-Hant": "清除搜尋",
+      "ja": "検索をクリア",
+      "ko": "검색 지우기",
+      "de": "Suche löschen",
+      "fr": "Effacer la recherche",
+      "es": "Borrar búsqueda",
+      "pt-BR": "Limpar busca",
+      "tr": "Aramayı temizle",
+      "he": "ניקוי החיפוש"
     }
   },
   "desktop": {
@@ -24165,7 +24221,11 @@
       "未单独设置画质时使用",
       "新建连接时播放远程声音",
       "发送",
-      "接收"
+      "接收",
+      "搜索设置",
+      "搜索结果",
+      "没有匹配的设置",
+      "清空搜索"
     ],
     "android": [
       "全部",

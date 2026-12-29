@@ -19,7 +19,7 @@ import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
 import { DeviceGroupDialog, DeviceGroupOption } from "device_group_dialog.slint";
 import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } from "gallery_view.slint";
 import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dialog.slint";
-import { SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
+import { SettingsSearch, SettingsDialog, SettingsButton, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
 import { GallerySettings } from "gallery_settings.slint";
 import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
 import { GroupFilter } from "group_filter.slint";
@@ -1376,6 +1376,27 @@ export component MainWindow inherits Window {
     private property <bool> menu-open: false;
     in-out property <bool> settings-open: false;
     in-out property <int> settings-tab: 0;
+    in-out property <string> settings-search-query <=> SettingsSearch.query;
+    private property <int> settings-find-request;
+    changed settings-search-query => {
+        root.settings-toggle-hint-visible = false;
+        root.settings-scroll-y = 0px;
+    }
+    function handle-settings-key(event: KeyEvent) -> EventResult {
+        if root.settings-child-open || root.settings-busy { return reject; }
+        if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                && event.text.to-lowercase() == "f" {
+            root.settings-find-request += 1;
+            return accept;
+        }
+        if event.text == Key.Escape {
+            // 搜索不创建第二份草稿，先清空关键词，保留跨分类的修改。
+            if root.settings-search-query != "" { root.settings-search-query = ""; }
+            else { root.discard-settings(); }
+            return accept;
+        }
+        return reject;
+    }
     private property <bool> settings-busy: root.receive-folder-pending || root.host-proxy-save-pending;
     private property <bool> settings-child-open: root.autostart-guide-open || root.self-host-settings-open
         || root.trusted-devices-open || root.account-open || root.about-open || root.feedback-open
@@ -1599,6 +1620,7 @@ export component MainWindow inherits Window {
     changed connection-dialog-open => { if root.connection-dialog-open { root.gallery-action("release", ""); } }
     changed permission-dialog-open => { if root.permission-dialog-open { root.gallery-action("release", ""); } }
     changed settings-open => {
+        root.settings-search-query = "";
         root.clear-proxy-check();
         root.settings-toggle-hint-visible = false;
         if root.settings-open {
@@ -1750,7 +1772,7 @@ export component MainWindow inherits Window {
                     return accept;
                 }
                 if root.settings-open && !root.settings-child-open {
-                    if event.text == Key.Escape { root.discard-settings(); }
+                    root.handle-settings-key(event);
                     return accept;
                 }
                 return reject;
@@ -4280,12 +4302,19 @@ export component MainWindow inherits Window {
             UiStrings.group-network, WorkspaceStrings.local-access, GalleryStrings.texts[54]];
         private property <[string]> details: [UiStrings.group-general-desc, UiStrings.group-display-sound-desc,
             UiStrings.group-network-desc, UiStrings.group-access-desc, GalleryStrings.texts[145]];
-        key-pressed(event) => {
-            if event.text == Key.Escape && !root.settings-child-open {
-                root.discard-settings(); return accept;
-            }
-            return reject;
-        }
+        private property <int> find-request: root.settings-find-request;
+        changed find-request => { settings-find.focus-and-select(); }
+        key-pressed(event) => { return root.handle-settings-key(event); }
+        // 代理和自托管相关的说明、凭据警告和操作必须伴随对应的选项显示。
+        private property <bool> proxy-match: SettingsSearch.matches(self.titles[2], UiStrings.network-proxy
+            + " " + UiStrings.hint-proxy + " " + UiStrings.proxy-system + " " + UiStrings.proxy-manual
+            + " " + UiStrings.proxy-address + " " + UiStrings.proxy-user + " " + UiStrings.proxy-password
+            + " " + UiStrings.proxy-check + " HTTP SOCKS5");
+        private property <bool> self-host-match: SettingsSearch.matches(self.titles[2], UiStrings.self-hosted
+            + " " + UiStrings.hint-self-hosted + " " + UiStrings.self-hosted-required);
+        private property <bool> relay-match: SettingsSearch.matches(self.titles[2], UiStrings.force-relay
+            + " " + UiStrings.hint-force-relay + " " + UiStrings.relay-transport + " " + UiStrings.hint-relay-transport
+            + " UDP TCP");
         Rectangle { background: white; TouchArea { clicked => { focus-sink.focus(); } } }
         settings-nav := Rectangle {
             x: 0px; y: 0px; width: clamp(parent.width * 0.205, 164px, 228px); height: parent.height;
@@ -4313,9 +4342,13 @@ export component MainWindow inherits Window {
                     : index == 1 ? @image-url("icons/room-sound.svg")
                     : index == 2 ? @image-url("icons/home-network.svg")
                     : index == 3 ? @image-url("icons/nav-control.svg") : @image-url("icons/home-grid.svg");
-                nav-title: label; chosen: root.settings-tab == index;
+                nav-title: label; chosen: !SettingsSearch.active && root.settings-tab == index;
                 accessible-checkable: true; accessible-checked: self.chosen;
-                clicked => { root.settings-tab = index; focus-sink.focus(); }
+                clicked => {
+                    root.settings-search-query = "";
+                    root.settings-tab = index;
+                    focus-sink.focus();
+                }
             }
             if !root.gallery-mode: Rectangle {
                 x: settings-nav.inset; width: parent.width - 2 * self.x;
@@ -4351,19 +4384,26 @@ export component MainWindow inherits Window {
             height: parent.height;
             background: transparent; border-radius: 0px; outline-enabled: false;
             TouchArea { clicked => { focus-sink.focus(); } }
+            settings-find := RoundedLineEdit {
+                x: parent.width - self.width - settings-dialog.content-inset - (root.integrated-title ? 116px : 0px);
+                y: 24px; width: clamp(parent.width * 0.34, 170px, 280px); height: 36px;
+                search-icon: true; font-size: 14px; enabled: !root.settings-busy && !root.settings-child-open;
+                placeholder-text: SettingsSearch.placeholder; text <=> root.settings-search-query;
+            }
             Text {
                 x: settings-dialog.content-inset; y: 17px;
-                width: parent.width - 2 * self.x - (root.integrated-title ? 116px : 0px); height: 34px;
-                text: settings-frame.titles[root.settings-tab]; font-size: 23px;
+                width: max(0px, settings-find.x - self.x - 12px); height: 34px;
+                text: SettingsSearch.active ? SettingsSearch.results : settings-frame.titles[root.settings-tab]; font-size: 23px;
                 font-weight: 700; color: WorkbenchStyle.text; overflow: elide;
             }
             Text {
                 x: settings-dialog.content-inset; y: 52px;
-                width: parent.width - 2 * self.x; height: 22px;
-                text: settings-frame.details[root.settings-tab]; font-size: 13px;
+                width: max(0px, settings-find.x - self.x - 12px); height: 22px;
+                text: SettingsSearch.active ? SettingsSearch.clear + " · Esc" : settings-frame.details[root.settings-tab];
+                font-size: 13px;
                 color: WorkbenchStyle.muted-text; overflow: elide;
             }
-            if root.settings-tab != 4: settings-scroll := ScrollView {
+            settings-scroll := ScrollView {
                 x: settings-dialog.content-inset; y: 86px;
                 width: parent.width - 2 * settings-dialog.content-inset
                     + settings-dialog.scrollbar-gutter;
@@ -4382,31 +4422,37 @@ export component MainWindow inherits Window {
                     settings-content := VerticalLayout {
                         padding: 0px;
                         padding-right: settings-dialog.scrollbar-gutter; padding-bottom: 2px;
-                        spacing: 14px;
-                        if root.settings-tab == 0: SettingsGroup {
+                        spacing: SettingsSearch.active ? 0px : 14px;
+                        if root.settings-tab == 0 || SettingsSearch.active: SettingsGroup {
+                            title: SettingsSearch.active ? settings-frame.titles[0] : "";
                             SettingsRow {
+                                category: settings-frame.titles[0]; keywords: "Language";
                                 label: UiStrings.language; hint: UiStrings.hint-language; label-reserve: 224px;
                                 SettingsSelect {
                                     x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;
                                     width: 180px; model: root.language-options; current-index <=> root.language-index;
+                                    accessible-label: UiStrings.language;
                                     // 小窗口下让长语言列表在下方滚动，避免弹层被挤到选择框上方并遮住当前选项。
                                     maximum-popup-height: max(100px, root.height - self.absolute-position.y - self.height - 20px);
                                 }
                             }
-                            if !root.autostart-system-managed: SettingsToggleRow { label: UiStrings.autostart; hint: UiStrings.hint-autostart; checked <=> root.autostart-enabled; enabled: root.autostart-available && !root.settings-session-active; }
+                            if !root.autostart-system-managed: SettingsToggleRow { category: settings-frame.titles[0]; label: UiStrings.autostart; hint: UiStrings.hint-autostart; checked <=> root.autostart-enabled; enabled: root.autostart-available && !root.settings-session-active; }
                             if root.autostart-system-managed: SettingsToggleRow {
+                                category: settings-frame.titles[0];
                                 label: UiStrings.autostart; hint: UiStrings.hint-autostart;
                                 checked: root.autostart-status == AutostartStatus.enabled;
                                 toggle-on-click: false;
                                 clicked => { root.autostart-guide-open = true; }
                             }
-                            SettingsToggleRow { label: UiStrings.daemon; hint: UiStrings.hint-daemon; checked <=> root.daemon-enabled; enabled: !root.settings-session-active; }
-                            SettingsToggleRow { label: UiStrings.save-remote-previews; hint: UiStrings.hint-save-previews; checked <=> root.save-remote-previews; }
+                            SettingsToggleRow { category: settings-frame.titles[0]; label: UiStrings.daemon; hint: UiStrings.hint-daemon; checked <=> root.daemon-enabled; enabled: !root.settings-session-active; }
+                            SettingsToggleRow { category: settings-frame.titles[0]; label: UiStrings.save-remote-previews; hint: UiStrings.hint-save-previews; checked <=> root.save-remote-previews; }
                             SettingsRow {
+                                category: settings-frame.titles[0];
                                 label: UiStrings.file-save-path; hint: UiStrings.hint-file-save-path; enabled: !root.settings-session-active; label-reserve: 148px;
                                 SettingsButton { x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 104px; height: 32px; text: root.file-save-path == "" ? UiStrings.default-desktop : root.file-save-path; enabled: !root.settings-session-active; clicked => { root.browse-save-path(); } }
                             }
                             SettingsHintToggleRow {
+                                category: settings-frame.titles[0]; keywords: "macOS Ctrl Cmd";
                                 label: UiStrings.swap-macos-ctrl-cmd; hint: UiStrings.swap-macos-ctrl-cmd-hint;
                                 checked <=> root.swap-macos-ctrl-cmd; divider: false;
                                 hover-changed(show, px, py) => {
@@ -4414,8 +4460,12 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
-                        if root.settings-tab == 1: SettingsGroup {
+                        if root.settings-tab == 1 || SettingsSearch.active: SettingsGroup {
+                            title: SettingsSearch.active ? settings-frame.titles[1] : "";
                             SettingsRow {
+                                category: settings-frame.titles[1];
+                                keywords: WorkspaceStrings.quality-auto + " " + WorkspaceStrings.quality-smooth
+                                    + " " + WorkspaceStrings.quality-hd + " " + WorkspaceStrings.quality-ultra;
                                 label: WorkspaceStrings.default-quality; hint: WorkspaceStrings.quality-hint;
                                 label-reserve: quality-selector.width + 42px;
                                 quality-selector := SettingsQuality {
@@ -4425,20 +4475,24 @@ export component MainWindow inherits Window {
                                 }
                             }
                             SettingsToggleRow {
+                                category: settings-frame.titles[1];
                                 label: WorkspaceStrings.remote-audio; hint: WorkspaceStrings.remote-audio-hint;
                                 checked <=> root.play-remote-audio;
                             }
                             SettingsRow {
+                                category: settings-frame.titles[1]; keywords: "H.264 H.265 H264 H265 AV1";
                                 label: UiStrings.codec; hint: UiStrings.hint-codec; enabled: !root.settings-session-active;
                                 label-reserve: codec-select.width + 44px;
                                 codec-select := SettingsSelect {
                                     x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 104px;
                                     enabled: !root.settings-session-active;
+                                    accessible-label: UiStrings.codec;
                                     model: ["H.264", "H.265", "AV1"];
                                     current-index <=> root.codec-index;
                                 }
                             }
                             SettingsHintToggleRow {
+                                category: settings-frame.titles[1]; keywords: "FPS";
                                 label: UiStrings.desktop-rate-control; hint: UiStrings.desktop-rate-control-hint;
                                 checked <=> root.desktop-realtime-rate-control;
                                 hover-changed(show, px, py) => {
@@ -4446,6 +4500,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             SettingsHintToggleRow {
+                                category: settings-frame.titles[1];
                                 label: UiStrings.pause-video-when-minimized; hint: UiStrings.pause-video-when-minimized-hint;
                                 checked <=> root.pause-video-when-minimized;
                                 hover-changed(show, px, py) => {
@@ -4453,17 +4508,20 @@ export component MainWindow inherits Window {
                                 }
                             }
                             SettingsToggleRow {
+                                category: settings-frame.titles[1];
                                 label: UiStrings.use-remote-cursor; hint: UiStrings.hint-remote-cursor;
                                 checked <=> root.use-remote-cursor;
                                 divider: root.auto-virtual-display-available || root.mute-local-audio-available || root.vb-cable-setup-visible;
                             }
                             if root.auto-virtual-display-available: SettingsToggleRow {
+                                category: settings-frame.titles[1];
                                 label: UiStrings.auto-virtual-display; hint: UiStrings.hint-virtual-display;
                                 divider: root.mute-local-audio-available || root.vb-cable-setup-visible;
                                 checked <=> root.auto-virtual-display;
                             }
-                            if root.mute-local-audio-available: SettingsToggleRow { label: UiStrings.mute-local-audio; hint: UiStrings.hint-mute-local-audio; checked <=> root.mute-local-audio; divider: root.vb-cable-setup-visible; }
+                            if root.mute-local-audio-available: SettingsToggleRow { category: settings-frame.titles[1]; label: UiStrings.mute-local-audio; hint: UiStrings.hint-mute-local-audio; checked <=> root.mute-local-audio; divider: root.vb-cable-setup-visible; }
                             if root.vb-cable-setup-visible: SettingsRow {
+                                category: settings-frame.titles[1]; keywords: "VB-CABLE";
                                 label: UiStrings.receive-microphone; hint: UiStrings.hint-receive-microphone; divider: false;
                                 label-reserve: cable-setup.width + 44px;
                                 cable-setup := SettingsButton {
@@ -4475,8 +4533,10 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
-                        if root.settings-tab == 2: SettingsGroup {
+                        if root.settings-tab == 2 || SettingsSearch.active: SettingsGroup {
+                            title: SettingsSearch.active ? settings-frame.titles[2] : "";
                             SettingsRow {
+                                category: settings-frame.titles[2];
                                 label: WorkspaceStrings.device-code; hint: WorkspaceStrings.mode-hint; label-reserve: mode-select.width + 44px;
                                 mode-select := SettingsSelect {
                                     x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 180px;
@@ -4488,6 +4548,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             SettingsRow {
+                                matches-search: settings-frame.proxy-match;
                                 label: UiStrings.network-proxy; hint: UiStrings.hint-proxy; label-reserve: 224px; enabled: root.proxy-editable;
                                 SettingsSelect {
                                     x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 180px;
@@ -4500,6 +4561,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if root.proxy-mode-index == 2 || root.proxy-mode-index == 3: SettingsRow {
+                                matches-search: settings-frame.proxy-match;
                                 label: UiStrings.proxy-address;
                                 hint: root.proxy-mode-index == 3 ? "HTTP" : "HTTP / SOCKS5";
                                 label-reserve: proxy-address-field.width + 44px; enabled: root.proxy-editable;
@@ -4513,10 +4575,12 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if root.proxy-mode-index == 1 && root.system-proxy-display != "": SettingsRow {
+                                matches-search: settings-frame.proxy-match;
                                 label: UiStrings.proxy-address; hint: root.system-proxy-display;
                                 label-reserve: 28px;
                             }
                             if root.proxy-mode-index == 2: SettingsRow {
+                                matches-search: settings-frame.proxy-match;
                                 label: UiStrings.proxy-user; hint: UiStrings.hint-proxy-user;
                                 label-reserve: proxy-user-field.width + 44px; enabled: root.proxy-editable;
                                 proxy-user-field := RoundedLineEdit {
@@ -4528,6 +4592,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if root.proxy-mode-index == 2: SettingsRow {
+                                matches-search: settings-frame.proxy-match;
                                 label: UiStrings.proxy-password; hint: UiStrings.hint-proxy-password;
                                 label-reserve: proxy-password-field.width + 44px; enabled: root.proxy-editable;
                                 proxy-password-field := RoundedLineEdit {
@@ -4538,13 +4603,14 @@ export component MainWindow inherits Window {
                                     input-type: InputType.password; text <=> root.proxy-password;
                                 }
                             }
-                            if root.proxy-mode-index == 2 && root.proxy-username != "": Rectangle {
+                            if settings-frame.proxy-match && root.proxy-mode-index == 2 && root.proxy-username != "": Rectangle {
                                 height: 72px;
                                 Text { x: 12px; width: parent.width - 24px; height: parent.height;
                                     wrap: word-wrap; vertical-alignment: center; font-size: 14px;
                                     text: UiStrings.proxy-credential-hint; color: WorkbenchStyle.text; }
                             }
                             if root.proxy-mode-index != 0: SettingsRow {
+                                matches-search: settings-frame.proxy-match;
                                 SettingsButton {
                                     x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; height: 32px;
                                     width: self.label-width + 16px; text: UiStrings.proxy-check;
@@ -4552,23 +4618,26 @@ export component MainWindow inherits Window {
                                     clicked => { root.check-proxy(); }
                                 }
                             }
-                            if root.proxy-mode-index != 0 && root.proxy-check-result != "": Rectangle {
+                            if settings-frame.proxy-match && root.proxy-mode-index != 0 && root.proxy-check-result != "": Rectangle {
                                 height: 72px;
                                 Text { x: 12px; width: parent.width - 24px; height: parent.height;
                                     wrap: word-wrap; vertical-alignment: center; font-size: 14px;
                                     text: root.proxy-check-result; color: WorkbenchStyle.text; }
                             }
                             if root.proxy-mode-index == 0 || root.proxy-mode-index == 3: SettingsToggleRow {
+                                matches-search: settings-frame.relay-match;
                                 label: UiStrings.force-relay; hint: UiStrings.hint-force-relay;
                                 checked <=> root.force-relay-enabled;
                                 enabled: !root.settings-session-active && !root.ip-only-draft;
                             }
                             if root.proxy-mode-index == 1 || root.proxy-mode-index == 2: SettingsToggleRow {
+                                matches-search: settings-frame.relay-match;
                                 label: UiStrings.force-relay; hint: UiStrings.hint-force-relay;
                                 checked: true;
                                 enabled: false;
                             }
                             if root.relay-transport-visible: SettingsRow {
+                                matches-search: settings-frame.relay-match;
                                 label: UiStrings.relay-transport; hint: UiStrings.hint-relay-transport;
                                 label-reserve: 172px;
                                 enabled: !root.settings-session-active;
@@ -4581,6 +4650,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             SettingsToggleRow {
+                                matches-search: settings-frame.self-host-match;
                                 label: UiStrings.self-hosted; hint: UiStrings.hint-self-hosted;
                                 label-reserve: self-host-edit.width + 96px;
                                 checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active && root.ip-only-saved;
@@ -4597,7 +4667,7 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
-                            if !root.self-hosted-enabled && root.can-change-ip-only: Rectangle {
+                            if settings-frame.self-host-match && !root.self-hosted-enabled && root.can-change-ip-only: Rectangle {
                                 height: 36px;
                                 Text {
                                     x: 12px; width: parent.width - 24px; height: parent.height;
@@ -4605,7 +4675,7 @@ export component MainWindow inherits Window {
                                     text: UiStrings.self-hosted-required;
                                 }
                             }
-                            if !root.can-change-ip-only: Rectangle {
+                            if settings-frame.self-host-match && !root.can-change-ip-only: Rectangle {
                                 height: 72px;
                                 Text {
                                     x: 12px; width: parent.width - 24px; height: 70px;
@@ -4614,16 +4684,19 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
-                        if root.settings-tab == 3: SettingsGroup {
+                        if root.settings-tab == 3 || SettingsSearch.active: SettingsGroup {
+                            title: SettingsSearch.active ? settings-frame.titles[3] : "";
                             SettingsHintToggleRow {
+                                category: settings-frame.titles[3];
                                 label: UiStrings.clipboard-sync; hint: UiStrings.clipboard-sync-hint;
                                 checked <=> root.clipboard-sync-enabled;
                                 hover-changed(show, px, py) => {
                                     root.update-toggle-hint(UiStrings.clipboard-sync-hint, show, px, py);
                                 }
                             }
-                            SettingsToggleRow { label: UiStrings.privacy-on-connect; hint: UiStrings.hint-privacy-on-connect; checked <=> root.privacy-on-connect-enabled; enabled: root.privacy-setting-available; }
+                            SettingsToggleRow { category: settings-frame.titles[3]; label: UiStrings.privacy-on-connect; hint: UiStrings.hint-privacy-on-connect; checked <=> root.privacy-on-connect-enabled; enabled: root.privacy-setting-available; }
                             if root.privacy-mode-options.length > 0: SettingsRow {
+                                category: settings-frame.titles[3];
                                 label: UiStrings.privacy-mode; hint: UiStrings.hint-privacy-mode;
                                 label-reserve: privacy-select.width + 44px;
                                 privacy-select := SettingsSelect {
@@ -4634,14 +4707,16 @@ export component MainWindow inherits Window {
                                     current-index <=> root.privacy-mode-index;
                                 }
                             }
-                            SettingsToggleRow { label: UiStrings.privacy-local-unlock; hint: UiStrings.hint-privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
-                            SettingsToggleRow { label: UiStrings.lock-on-disconnect; hint: WorkspaceStrings.lock-hint; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
+                            SettingsToggleRow { category: settings-frame.titles[3]; label: UiStrings.privacy-local-unlock; hint: UiStrings.hint-privacy-local-unlock; checked <=> root.privacy-local-unlock-allowed; enabled: root.privacy-setting-available; }
+                            SettingsToggleRow { category: settings-frame.titles[3]; label: UiStrings.lock-on-disconnect; hint: WorkspaceStrings.lock-hint; checked <=> root.lock-on-disconnect-enabled; enabled: root.lock-on-disconnect-available; }
                             SettingsToggleRow {
+                                category: settings-frame.titles[3]; keywords: "SRTP";
                                 label: WorkspaceStrings.require-full-srtp; hint: WorkspaceStrings.require-full-srtp-hint;
                                 checked <=> root.require-full-srtp;
                             }
-                            SettingsToggleRow { label: TrustStrings.only; hint: UiStrings.hint-trusted-only; checked <=> root.trusted-devices-only; }
+                            SettingsToggleRow { category: settings-frame.titles[3]; label: TrustStrings.only; hint: UiStrings.hint-trusted-only; checked <=> root.trusted-devices-only; }
                             SettingsRow {
+                                category: settings-frame.titles[3];
                                 label: TrustStrings.title; hint: UiStrings.hint-trusted-devices; divider: root.mac-permission-settings-visible || root.portable-service-settings-visible;
                                 label-reserve: trusted-button.width + 44px;
                                 trusted-button := SettingsButton {
@@ -4652,6 +4727,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if root.mac-permission-settings-visible: SettingsRow {
+                                category: settings-frame.titles[3];
                                 label: UiStrings.system-permissions; hint: UiStrings.hint-system-permissions; divider: root.portable-service-settings-visible;
                                 label-reserve: permissions-button.width + 44px;
                                 permissions-button := SettingsButton {
@@ -4662,6 +4738,7 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if root.portable-service-settings-visible: SettingsRow {
+                                category: settings-frame.titles[3];
                                 label: UiStrings.service-settings-label; hint: UiStrings.hint-service; divider: false;
                                 label-reserve: service-button.width + 44px;
                                 service-button := SettingsButton {
@@ -4674,9 +4751,10 @@ export component MainWindow inherits Window {
                                 }
                             }
                         }
-                        if root.settings-tab == 0 && (root.immersive-fullscreen-available || root.slint-backend-options.length > 0): SettingsGroup {
+                        if (root.settings-tab == 0 || SettingsSearch.active) && (root.immersive-fullscreen-available || root.slint-backend-options.length > 0): SettingsGroup {
                             title: UiStrings.group-interface;
                             if root.immersive-fullscreen-available: SettingsHintToggleRow {
+                                category: settings-frame.titles[0]; keywords: UiStrings.group-interface;
                                 label: UiStrings.immersive-fullscreen; hint: UiStrings.immersive-fullscreen-hint;
                                 divider: root.slint-backend-options.length > 0;
                                 checked <=> root.immersive-fullscreen;
@@ -4685,10 +4763,12 @@ export component MainWindow inherits Window {
                                 }
                             }
                             if root.slint-backend-options.length > 0: SettingsHintArea {
+                                height: backend-row.height; visible: backend-row.matches-search;
                                 hover-changed(show, px, py) => {
                                     root.update-toggle-hint(UiStrings.slint-backend-hint, show, px, py);
                                 }
-                                SettingsRow {
+                                backend-row := SettingsRow {
+                                    category: settings-frame.titles[0]; keywords: UiStrings.group-interface + " Slint";
                                     width: parent.width; label: UiStrings.slint-backend; hint: UiStrings.slint-backend-hint; divider: false;
                                     label-reserve: backend-select.width + 44px;
                                     backend-select := SettingsSelect {
@@ -4702,22 +4782,34 @@ export component MainWindow inherits Window {
                             }
 
                         }
-                        if root.settings-tab == 0 && root.service-autostart-platform: Text {
+                        if (root.settings-tab == 0 || SettingsSearch.active) && root.service-autostart-platform
+                                && SettingsSearch.matches(settings-frame.titles[0], UiStrings.autostart + " " + UiStrings.hint-autostart): Text {
                             text: root.service-autostart-hint; wrap: word-wrap;
                             font-size: 13px; color: WorkbenchStyle.muted-text;
                         }
-
+                        if root.settings-tab == 4 || SettingsSearch.active: GallerySettings {
+                            resolution-index <=> root.gallery-resolution-draft;
+                            frame-rate-index <=> root.gallery-frame-rate-draft;
+                            bandwidth-index <=> root.gallery-bandwidth-draft;
+                            error: root.gallery-settings-error;
+                        }
                     }
                 }
             }
-            if root.settings-tab == 4: GallerySettings {
-                x: settings-dialog.content-inset; y: 86px;
-                width: parent.width - 2 * settings-dialog.content-inset;
-                height: max(0px, parent.height - 152px - settings-dialog.error-space);
-                resolution-index <=> root.gallery-resolution-draft;
-                frame-rate-index <=> root.gallery-frame-rate-draft;
-                bandwidth-index <=> root.gallery-bandwidth-draft;
-                error: root.gallery-settings-error;
+            if SettingsSearch.active && settings-scroll.content-height <= 2px: Rectangle {
+                x: settings-dialog.content-inset; y: settings-scroll.y;
+                width: parent.width - 2 * self.x; height: settings-scroll.height;
+                Text {
+                    y: max(0px, (parent.height - 82px) / 2); height: 30px;
+                    width: parent.width; horizontal-alignment: center; color: WorkbenchStyle.text;
+                    font-size: 16px; font-weight: 500; text: SettingsSearch.no-results;
+                }
+                WorkbenchButton {
+                    x: (parent.width - self.width) / 2; y: max(40px, parent.height / 2);
+                    width: min(parent.width, max(104px, self.content-width + 16px)); height: 36px;
+                    text: SettingsSearch.clear;
+                    clicked => { root.settings-search-query = ""; settings-find.focus(); }
+                }
             }
             settings-error := Text {
                 visible: root.settings-save-error != "" || root.host-proxy-save-pending;
@@ -4744,10 +4836,11 @@ export component MainWindow inherits Window {
                     enabled: !root.settings-busy;
                     clicked => {
                         if root.save-settings() { root.settings-open = false; focus-sink.focus(); }
+                        else if !root.host-proxy-save-pending { root.settings-search-query = ""; }
                     }
                 }
             }
-            if root.window-active && root.settings-tab != 4 && root.settings-toggle-hint-visible: Rectangle {
+            if root.window-active && (root.settings-tab != 4 || SettingsSearch.active) && root.settings-toggle-hint-visible: Rectangle {
                 // Keep the immediate hint outside ScrollView's clipping area.
                 width: min(260px, parent.width - 16px);
                 height: max(28px, settings-toggle-hint-text.preferred-height + 12px);
@@ -4774,7 +4867,7 @@ export component MainWindow inherits Window {
         }
         // 在无系统标题栏的平台保留窗口操作和拖动区域。
         if root.integrated-title: TouchArea {
-            x: 0px; y: 0px; width: parent.width - 128px; height: 54px;
+            x: 0px; y: 0px; width: settings-dialog.x + settings-find.x - 8px; height: 54px;
             property <int> phase: self.pressed ? 1 : 0;
             changed phase => { root.main-title-drag(phase, self.mouse-x, self.mouse-y); }
             moved => { if self.pressed { root.main-title-drag(2, self.mouse-x, self.mouse-y); } }

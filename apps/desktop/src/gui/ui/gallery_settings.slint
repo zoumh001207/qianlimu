@@ -1,19 +1,24 @@
 import { UiRadius } from "ui_radius.slint";
 import { GalleryStrings } from "device_strings.slint";
-import { SettingsGroup, SettingsRow, SettingsSelect } from "settings_controls.slint";
+import { SettingsGroup, SettingsRow, SettingsSearch, SettingsSelect } from "settings_controls.slint";
 
 export component GallerySettings inherits Rectangle {
     in-out property <int> resolution-index: 0;
     in-out property <int> frame-rate-index: 0;
     in-out property <int> bandwidth-index: 3;
     in property <string> error;
+    height: presets.visible ? presets.height + (root.error != "" ? 58px : 0px) : 0px;
+    visible: presets.visible;
     presets := SettingsGroup {
+        title: SettingsSearch.active ? GalleryStrings.texts[54] : "";
         y: 0px; width: parent.width;
         rows: 3;
         SettingsRow {
             label: GalleryStrings.texts[146];
+            category: GalleryStrings.texts[54]; keywords: "320 180 640 360 1280 720 1920 1080 2560 1440 3840 2160 4K";
             label-reserve: self.width - 112px;
             SettingsSelect {
+                accessible-label: parent.label;
                 border-radius: UiRadius.control;
                 x: 136px; y: (parent.height - self.height) / 2; width: parent.width - 150px;
                 current-index <=> root.resolution-index;
@@ -24,8 +29,10 @@ export component GallerySettings inherits Rectangle {
         }
         SettingsRow {
             label: GalleryStrings.texts[149];
+            category: GalleryStrings.texts[54]; keywords: "FPS 15 30 60 120 144";
             label-reserve: self.width - 112px;
             SettingsSelect {
+                accessible-label: parent.label;
                 border-radius: UiRadius.control;
                 x: 136px; y: (parent.height - self.height) / 2; width: parent.width - 150px;
                 current-index <=> root.frame-rate-index;
@@ -34,8 +41,10 @@ export component GallerySettings inherits Rectangle {
         }
         SettingsRow {
             label: GalleryStrings.texts[151];
+            category: GalleryStrings.texts[54]; keywords: "Mbps 2 5 10 20 50 100";
             label-reserve: self.width - 112px; divider: false;
             SettingsSelect {
+                accessible-label: parent.label;
                 border-radius: UiRadius.control;
                 x: 136px; y: (parent.height - self.height) / 2; width: parent.width - 150px;
                 current-index <=> root.bandwidth-index;

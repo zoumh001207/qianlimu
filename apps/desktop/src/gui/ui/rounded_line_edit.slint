@@ -23,6 +23,10 @@ export component RoundedLineEdit inherits Rectangle {
     background: white;
     clip: true;
     forward-focus: editor;
+    public function focus-and-select() {
+        editor.focus();
+        editor.select-all();
+    }
 
     editor := LineEdit {
         x: root.search-icon ? 23px : -2px; y: -2px;

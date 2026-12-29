@@ -316,6 +316,64 @@ bool VerifyComputerDirectory(const slint::ComponentHandle<crossdesk::ui::MainWin
   return true;
 }
 
+bool VerifySettingsSearch(const slint::ComponentHandle<crossdesk::ui::MainWindow>& main,
+                          RenderTestWindow& screen, const std::string& key, int width, int height) {
+  auto& search = main->global<crossdesk::ui::SettingsSearch>();
+  const auto shortcut = [&] {
+    main->window().dispatch_key_press_event(slint::platform::key_codes::Control);
+    screen.Key("f");
+    main->window().dispatch_key_release_event(slint::platform::key_codes::Control);
+    screen.Settle();
+  };
+  const int original = main->get_settings_tab();
+  const int toggle_x = width - (width > 900 ? 74 : 62);
+  const int center = (width + (width > 900 ? 228 : 164)) / 2;
+  screen.Click(width - 224, 42);
+  screen.Key("  sRtP　");
+  if (!Check(search.get_active() && search.invoke_matches("", "SRTP") && !search.invoke_matches("", "HTTP") &&
+             main->get_settings_tab() == original, "拖动区不遮挡搜索，忽略大小写和全角空格") ||
+      !SaveWorkspace(screen, key + "-settings-query")) return false;
+  screen.Click(toggle_x, 158);
+  if (!Check(!main->get_require_full_srtp() && main->get_require_full_srtp_edited(),
+             "跨分类搜索结果只显示匹配行并可直接修改")) return false;
+  shortcut();
+  screen.Key("Mbps");
+  if (!Check(main->get_settings_search_query() == "Mbps" && !main->get_require_full_srtp(),
+             "搜索快捷键选中原关键词，覆盖搜索时保留设置草稿") ||
+      !SaveWorkspace(screen, key + "-settings-gallery")) return false;
+  screen.Key(slint::platform::key_codes::Escape);
+  if (!Check(!search.get_active() && main->get_settings_open() && main->get_settings_tab() == original &&
+             main->get_require_full_srtp_edited(), "首次 Esc 清空搜索，恢复分类并保留编辑状态")) return false;
+  main->set_proxy_mode_index(2);
+  main->set_proxy_password("private-test-input");
+  main->set_settings_search_query("private-test-input");
+  screen.Settle();
+  if (!SaveWorkspace(screen, key + "-settings-empty")) return false;
+  screen.Click(center, (height + 20) / 2 + 18);
+  if (!Check(!search.get_active() && main->get_proxy_password() == "private-test-input",
+             "不匹配输入的凭据，空结果可一键清空搜索")) return false;
+  main->set_proxy_password("");
+  main->set_proxy_mode_index(0);
+  main->set_settings_search_query("h.265  AV1");
+  screen.Settle();
+  if (!Check(search.invoke_matches("", "AV1 H.265") && !search.invoke_matches("", "AV1 H.264"),
+             "多个关键词应当同时命中，顺序不限") ||
+      !SaveWorkspace(screen, key + "-settings-codec")) return false;
+  main->set_settings_search_query("声音");
+  screen.Settle();
+  if (!Check(!search.invoke_matches("画面与声音", "视频编码") && search.invoke_matches("画面与声音", "远程声音"),
+             "仅部分匹配分类名不应返回无关选项") ||
+      !SaveWorkspace(screen, key + "-settings-sound")) return false;
+  screen.Click(82, 264);
+  if (!Check(!search.get_active() && main->get_settings_tab() == 3 &&
+             !main->get_require_full_srtp(), "点分类清空搜索，保留跨分类修改")) return false;
+  screen.Click(toggle_x, 488);
+  if (!Check(main->get_require_full_srtp() && !main->get_require_full_srtp_edited(),
+             "分类仍然可以恢复原有值")) return false;
+  screen.Click(82, 108 + 52 * original);
+  return true;
+}
+
 bool VerifyWorkspace(RenderTestPlatform& platform) {
   using crossdesk::ui::RecentConnection;
   using crossdesk::ui::TransferPeer;
@@ -712,6 +770,7 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       main->set_saved_proxy_address("");
       main->set_saved_proxy_username("");
       screen.Click(82, 316);
+      if (!VerifySettingsSearch(main, screen, key, start.client_width, start.client_height)) return false;
     }
     if (start.width == 1440) {
       const auto clean = [&] {
@@ -804,12 +863,15 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       main->set_account_until("");
       main->set_account_supported(false);
       main->set_account_editable(false);
+      main->set_settings_search_query("H264");
+      screen.Settle();
       screen.Click(90, 704);
       if (!Check(main->get_about_open(), "设置侧栏打开关于") ||
           !SaveWorkspace(screen, key + "-settings-about")) return false;
       screen.Key(slint::platform::key_codes::Escape);
-      if (!Check(!main->get_about_open() && main->get_settings_open() && main->get_settings_tab() == 3 && draft(),
-                 "关于按 Esc 只关闭当前弹窗")) return false;
+      if (!Check(!main->get_about_open() && main->get_settings_open() && main->get_settings_tab() == 3 &&
+                 main->get_settings_search_query() == "H264" && draft(),
+                 "关于按 Esc 只关闭当前弹窗，保留搜索和草稿")) return false;
       for (bool proxy : {true, false}) {
         main->set_host_proxy_save_pending(proxy);
         main->set_receive_folder_pending(!proxy);
@@ -817,14 +879,16 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
         screen.Click(1072, 713);
         screen.Click(975, 713);
         screen.Key(slint::platform::key_codes::Escape);
-        if (!Check(!cancelled && !saves && main->get_settings_open() && draft(),
-                   "等待主机确认或选择目录时不能重复提交或取消设置")) return false;
+        if (!Check(!cancelled && !saves && main->get_settings_open() && draft() &&
+                   main->get_settings_search_query() == "H264",
+                   "等待主机确认或选择目录时不能重复提交、取消设置或清空搜索")) return false;
       }
       main->set_receive_folder_pending(false);
       screen.Settle();
       screen.Click(1072, 713);
-      if (!Check(saves == 1 && main->get_settings_open() && draft() && !main->get_settings_save_error().empty(),
-                 "保存失败留在原页并保留所有分类的修改")) return false;
+      if (!Check(saves == 1 && main->get_settings_open() && draft() && !main->get_settings_save_error().empty() &&
+                 main->get_settings_search_query().empty(),
+                 "保存失败时退出搜索并显示出错分类，保留所有修改")) return false;
       screen.Key(slint::platform::key_codes::Escape);
       if (!Check(cancelled == 1 && !main->get_settings_open() && main->get_work_page() == source_page && clean() &&
                  main->get_workspace_quality() == 0 && main->get_play_remote_audio() &&
@@ -834,10 +898,13 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       screen.Click(50, settings_y);
       if (!Check(main->get_settings_open() && main->get_settings_tab() == 0 && clean(),
                  "重新打开默认进入通用设置") || !edit_preferences()) return false;
+      main->set_settings_search_query("高清");
+      screen.Settle();
       screen.Click(1072, 713);
       if (!Check(saves == 2 && cancelled == 1 && !main->get_settings_open() &&
-                 main->get_work_page() == source_page && changed() && clean(),
-                 "保存一次提交全部分类并返回来源页")) return false;
+                 main->get_work_page() == source_page && changed() && clean() &&
+                 main->get_settings_search_query().empty(),
+                 "搜索中保存一次提交全部分类并返回来源页，不残留查询")) return false;
       main->on_save_settings([] { return false; });
       main->on_cancel_settings([] {});
     } else {

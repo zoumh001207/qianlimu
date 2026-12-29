@@ -1093,6 +1093,10 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"新建连接时播放远程声音", {"新建连接时播放远程声音", "Play remote audio on new connections", "Воспроизводить удалённый звук при новом подключении", "新建連線時播放遠端聲音", "新しい接続でリモート音声を再生", "새 연결에서 원격 오디오 재생", "Remote-Audio bei neuen Verbindungen abspielen", "Lire le son distant à chaque nouvelle connexion", "Reproducir audio remoto en conexiones nuevas", "Reproduzir áudio remoto nas novas conexões", "Yeni bağlantılarda uzak sesi çal", "השמעת שמע מרוחק בחיבורים חדשים"}},
   {"发送", {"发送", "Send", "Отправка", "傳送", "送信", "송신", "Senden", "Envoi", "Enviar", "Enviar", "Gönder", "שליחה"}},
   {"接收", {"接收", "Receive", "Приём", "接收", "受信", "수신", "Empfangen", "Réception", "Recibir", "Receber", "Al", "קבלה"}},
+  {"搜索设置", {"搜索设置", "Search settings", "Поиск настроек", "搜尋設定", "設定を検索", "설정 검색", "Einstellungen suchen", "Rechercher un réglage", "Buscar ajustes", "Buscar configurações", "Ayarlarda ara", "חיפוש בהגדרות"}},
+  {"搜索结果", {"搜索结果", "Search results", "Результаты поиска", "搜尋結果", "検索結果", "검색 결과", "Suchergebnisse", "Résultats", "Resultados", "Resultados", "Arama sonuçları", "תוצאות חיפוש"}},
+  {"没有匹配的设置", {"没有匹配的设置", "No matching settings", "Настройки не найдены", "找不到相符的設定", "一致する設定はありません", "일치하는 설정이 없습니다", "Keine passenden Einstellungen", "Aucun réglage correspondant", "No hay ajustes coincidentes", "Nenhuma configuração encontrada", "Eşleşen bir ayar yok", "לא נמצאו הגדרות תואמות"}},
+  {"清空搜索", {"清空搜索", "Clear search", "Очистить поиск", "清除搜尋", "検索をクリア", "검색 지우기", "Suche löschen", "Effacer la recherche", "Borrar búsqueda", "Limpar busca", "Aramayı temizle", "ניקוי החיפוש"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };

@@ -10,6 +10,7 @@
 #include <slint.h>
 
 #include <string>
+#include <string_view>
 
 #include "../../config_center/slint_backend_preference.h"
 #include "../../privacy/privacy_screen_mode.h"
@@ -38,6 +39,50 @@ void ApplyServerStrings(const Component& component, int language_index) {
   strings.set_disconnect_all(Text(localization::server_disconnect_all[language]));
   strings.set_confirm_disconnect(Text(localization::server_confirm_disconnect[language]));
   strings.set_cancel(Text(localization::cancel[language]));
+}
+
+// 输入法可能插入全角空格或不换行空格。统一分词后，只需对每一项做不区分大小写的包含判断。
+inline slint::SharedString NormalizeSettingsQuery(const slint::SharedString& query) {
+  const auto lower = query.to_lowercase();
+  std::string_view input(lower);
+  std::string result;
+  bool space = false;
+  while (!input.empty()) {
+    const auto skip = input.substr(0, 3) == "\xe3\x80\x80" ? 3u :
+        input.substr(0, 2) == "\xc2\xa0" ? 2u :
+        std::string_view(" \t\r\n\f\v").find(input.front()) != std::string_view::npos ? 1u : 0u;
+    if (skip) {
+      space = !result.empty();
+      input.remove_prefix(skip);
+    } else {
+      if (space) result.push_back(' ');
+      space = false;
+      result.push_back(input.front());
+      input.remove_prefix(1);
+    }
+  }
+  return Text(result);
+}
+
+inline bool MatchesSettingsQuery(const slint::SharedString& normalized,
+                                 const slint::SharedString& category, const slint::SharedString& text) {
+  const auto lower = text.to_lowercase();
+  const auto group = category.to_lowercase();
+  const std::string_view content(lower);
+  const std::string_view heading(group);
+  std::string_view words(normalized);
+  // 完整分类名可以展开整组。部分命中分类名时，至少还要有一个词匹配具体选项。
+  if (words.empty() || words == heading) return true;
+  bool matched = false;
+  while (!words.empty()) {
+    const auto end = words.find(' ');
+    const auto token = words.substr(0, end);
+    if (content.find(token) != std::string_view::npos) matched = true;
+    else if (heading.find(token) == std::string_view::npos) return false;
+    if (end == std::string_view::npos) break;
+    words.remove_prefix(end + 1);
+  }
+  return matched;
 }
 
 inline int ApplyMainWindowStrings(
@@ -298,6 +343,13 @@ inline int ApplyMainWindowStrings(
   workspace.set_temporary_code(Text(localization::Literal("临时验证码", language)));
   workspace.set_sign_in_required(Text(localization::Literal("登录后查看我的电脑", language)));
   workspace.set_host_info(Text(localization::Literal("同账号设备可见，本机远控权限不变。", language)));
+  auto& search = window->global<ui::SettingsSearch>();
+  search.on_normalize(NormalizeSettingsQuery);
+  search.on_contains_words(MatchesSettingsQuery);
+  search.set_placeholder(Text(localization::Literal("搜索设置", language)));
+  search.set_results(Text(localization::Literal("搜索结果", language)));
+  search.set_no_results(Text(localization::Literal("没有匹配的设置", language)));
+  search.set_clear(Text(localization::Literal("清空搜索", language)));
   auto& strings = window->global<ui::UiStrings>();
   strings.set_built_in_microphone(Text(localization::built_in_microphone[language]));
   strings.set_receive_microphone(Text(localization::receive_microphone[language]));
