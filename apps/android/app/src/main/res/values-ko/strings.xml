@@ -727,4 +727,10 @@
     <string name="text_bff836d78d5aa39a" formatted="false">"즐겨찾기만 보기"</string>
     <string name="text_45bd81dd675c7d40" formatted="false">"즐겨찾기가 없습니다"</string>
     <string name="text_5268eb896ed8dd7d" formatted="false">"기기 옆의 별표를 누르면 여기에 표시됩니다."</string>
+    <string name="text_c189c4297967dfcd" formatted="false">"기기"</string>
+    <string name="text_ef3cfaffa5941388" formatted="false">"내 정보"</string>
+    <string name="text_203c08e0d44ac375" formatted="false">"홈"</string>
+    <string name="text_b70bb4acc0484cf0" formatted="false">"나"</string>
+    <string name="text_632ed5c444d38aa7" formatted="false">"기록"</string>
+    <string name="text_44ce7ae909bbb28b" formatted="false">"검색"</string>
 </resources>

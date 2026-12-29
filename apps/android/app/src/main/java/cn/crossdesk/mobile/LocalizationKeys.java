@@ -732,6 +732,12 @@ final class LocalizationKeys {
         IDS.put("只看收藏", R.string.text_bff836d78d5aa39a);
         IDS.put("还没有收藏", R.string.text_45bd81dd675c7d40);
         IDS.put("点击设备旁的星标，常用连接就会出现在这里。", R.string.text_5268eb896ed8dd7d);
+        IDS.put("设备页签", R.string.text_c189c4297967dfcd);
+        IDS.put("个人页签", R.string.text_ef3cfaffa5941388);
+        IDS.put("首页", R.string.text_203c08e0d44ac375);
+        IDS.put("我", R.string.text_b70bb4acc0484cf0);
+        IDS.put("历史简称", R.string.text_632ed5c444d38aa7);
+        IDS.put("搜索", R.string.text_44ce7ae909bbb28b);
     }
     private LocalizationKeys() {}
 }

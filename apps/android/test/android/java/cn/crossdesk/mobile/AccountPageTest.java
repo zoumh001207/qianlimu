@@ -731,7 +731,7 @@ public class AccountPageTest {
             capture("personal");
             scenario.onActivity(activity -> {
                 invoke(activity, "navigateBack");
-                assertTrue(command(root(activity), "我的").performClick());
+                assertTrue(command(root(activity), "个人页签").performClick());
                 assertTrue(action(root(activity), "编辑资料").isClickable());
                 assertTrue(action(root(activity), "设置密码").isClickable());
             });
@@ -741,7 +741,7 @@ public class AccountPageTest {
                 assertNotNull(field(page(activity), "editor"));
                 invoke(activity, "navigateBack");
                 assertEquals("home", field(activity, "page"));
-                assertTrue(command(root(activity), "我的").isSelected());
+                assertTrue(command(root(activity), "个人页签").isSelected());
                 assertTrue(command(root(activity), "账号中心").performClick());
                 action(root(activity), "编辑资料").performClick();
                 var editor = field(page(activity), "editor");
@@ -1216,7 +1216,7 @@ public class AccountPageTest {
             scenario.onActivity(activity -> {
                 invoke(activity, "navigateBack");
                 invoke(activity, "navigateBack");
-                assertTrue(command(root(activity), "我的").performClick());
+                assertTrue(command(root(activity), "个人页签").performClick());
                 action(root(activity), "编辑资料").performClick();
                 Object editor = field(page(activity), "editor");
                 ((EditText) field(editor, "label")).setText("通勤平板");

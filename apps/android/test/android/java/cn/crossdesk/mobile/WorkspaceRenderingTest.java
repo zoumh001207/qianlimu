@@ -298,6 +298,26 @@ public class WorkspaceRenderingTest {
                 filter.getMinimumHeight() >= Math.round(48 * filter.getResources().getDisplayMetrics().density));
     }
 
+    private static void checkNavigation(MainActivity activity, int selected) {
+        String[] titles = {"设备页签", "传输", "记录", "个人页签"};
+        int min = new MobileUi(activity).dp(48);
+        for (int i = 0; i < titles.length; i++) {
+            var button = (ViewGroup) find(root(activity), L10n.tr(titles[i]), true);
+            assertNotNull(titles[i], button);
+            assertEquals(titles[i], selected == i, button.isSelected());
+            assertTrue("底栏触控区域 " + titles[i], button.getWidth() >= min && button.getHeight() >= min);
+            TextView caption = (TextView) button.getChildAt(button.getChildCount() - 1);
+            var layout = caption.getLayout();
+            String text = caption.getText().toString();
+            assertFalse(text.isEmpty());
+            int last = layout.getLineCount() - 1;
+            assertEquals(text, 0, layout.getEllipsisCount(last));
+            assertEquals(text, text.length(), layout.getLineEnd(last));
+            if (button.getResources().getConfiguration().fontScale <= 1.3f)
+                assertEquals("常用字号的底栏不应拆行 " + text, 1, layout.getLineCount());
+        }
+    }
+
     private static void checkTabs(MainActivity activity, int selected, String... names) {
         for (int index = 0; index < names.length; index++) {
             View tab = find(root(activity), L10n.tr(names[index]), true);
@@ -344,12 +364,13 @@ public class WorkspaceRenderingTest {
     }
 
     // 窄屏可以缩短可见占位文字，读屏名称仍须能完整说明输入内容。
-    private static void checkInputHint(EditText input, String full, String compact) {
+    private static void checkInputHint(EditText input, String full, String compact, String minimal) {
         assertEquals(L10n.tr(full), input.getContentDescription().toString());
         int width = input.getWidth() - input.getCompoundPaddingLeft() - input.getCompoundPaddingRight();
         assertTrue("输入区域应可见", width > 0);
         float required = android.text.Layout.getDesiredWidth(L10n.tr(full), input.getPaint());
-        assertEquals(L10n.tr(required > width ? compact : full), input.getHint().toString());
+        float next = android.text.Layout.getDesiredWidth(L10n.tr(compact), input.getPaint());
+        assertEquals(L10n.tr(required <= width ? full : next <= width ? compact : minimal), input.getHint().toString());
     }
 
     // 对照独立手机预览测量安全区内的控件，在大字号下保留系统的无障碍缩放。
@@ -550,6 +571,7 @@ public class WorkspaceRenderingTest {
             capture("devices");
             scene.onActivity(activity -> {
                 checkHomeSize(activity);
+                checkNavigation(activity, WorkspaceViews.DEVICES);
                 checkCompleteLabel(root(activity), L10n.tr("等待隐私授权"));
                 checkPreviewStatus(activity);
                 var page = (ViewGroup) root(activity);
@@ -561,7 +583,7 @@ public class WorkspaceRenderingTest {
                     View nav = page.getChildAt(page.getChildCount() - 1);
                     assertTrue("首台设备名称和系统信息应完整可见", relativeTop(card, nav) + card.getHeight() <= 0);
                 }
-                checkInputHint((EditText) field(activity, "remote"), "输入对方的 9 位设备码", "输入 9 位设备码");
+                checkInputHint((EditText) field(activity, "remote"), "输入对方的 9 位设备码", "输入 9 位设备码", "设备码");
                 checkOnlineFilter(activity, false);
                 click(root(activity), "只看在线");
                 checkOnlineFilter(activity, true);
@@ -594,8 +616,10 @@ public class WorkspaceRenderingTest {
                 assertTrue("收藏按钮的触控区域不能小于 48dp", star.getWidth() >= target && star.getHeight() >= target);
                 checkCompleteLabel(root(activity), "318 472 905");
                 checkCompleteLabel(root(activity), "摄影小组");
-                var cancel = (TextView) find(root(activity), L10n.tr("取消"), true);
-                float textLight = android.graphics.Color.luminance(cancel.getCurrentTextColor());
+                View cancel = find(root(activity), L10n.tr("取消"), true);
+                assertNotNull(cancel);
+                assertTrue("退出搜索的点击范围不足", cancel.getWidth() >= target && cancel.getHeight() >= target);
+                float textLight = android.graphics.Color.luminance(MobileUi.accent());
                 for (int background : new int[]{MobileUi.BACKGROUND, MobileUi.SURFACE, MobileUi.SOFT_BLUE}) {
                     float bgLight = android.graphics.Color.luminance(background);
                     float contrast = (Math.max(textLight, bgLight) + .05f) / (Math.min(textLight, bgLight) + .05f);
@@ -648,7 +672,7 @@ public class WorkspaceRenderingTest {
             capture("search");
             scene.onActivity(activity -> {
                 checkInputHint((EditText) field(field(activity, "workspace"), "search"),
-                        "搜索名称、设备码或分组", "搜索设备");
+                        "搜索名称、设备码或分组", "搜索设备", "搜索");
                 click(root(activity), "取消");
                 click(root(activity), "传输");
                 assertNotNull(find(root(activity), L10n.tr("文件传输"), false));
@@ -664,6 +688,7 @@ public class WorkspaceRenderingTest {
             capture("transfer");
             scene.onActivity(activity -> {
                 checkTabs(activity, 0, "全部", "传输中", "已完成");
+                checkNavigation(activity, WorkspaceViews.TRANSFERS);
                 var files = (TransferHistory) field(field(activity, "workspace"), "files");
                 files.record(numbers[0], "会议纪要.pdf", 1, true, null);
                 files.record(numbers[0], "报告.zip", .56, true, null);
@@ -726,7 +751,7 @@ public class WorkspaceRenderingTest {
                 checkTabs(activity, 0, "全部", "电脑端", "手机端");
                 var history = (RecentConnections) field(activity, "history");
                 assertTrue(history.deleteHistoryEntry(HOST + ":9099", numbers[0]));
-                click(root(activity), "设备");
+                click(root(activity), "设备页签");
                 assertNotNull(find(root(activity), names[0], false));
                 var grid = (ViewGroup) field(activity, "recentGrid");
                 assertNotNull(find(grid.getChildAt(2), names[1], false));
@@ -734,7 +759,7 @@ public class WorkspaceRenderingTest {
                 assertNull(find(root(activity), names[0], false));
                 assertNotNull(find(root(activity), names[1], false));
                 assertTrue(history.clearHistory(HOST + ":9099"));
-                click(root(activity), "设备");
+                click(root(activity), "设备页签");
                 assertNull(find(root(activity), L10n.tr("最近连接"), false));
                 for (String name : names) assertNotNull(find(root(activity), name, false));
                 click(root(activity), "记录");
@@ -743,7 +768,7 @@ public class WorkspaceRenderingTest {
             });
             capture("history-empty");
             scene.onActivity(activity -> {
-                click(root(activity), "我的");
+                click(root(activity), "个人页签");
                 assertNotNull(find(root(activity), L10n.tr("设置"), true));
                 assertNotNull(find(root(activity), L10n.tr("账号中心"), true));
                 assertNotNull(find(root(activity), L10n.tr("默认画质"), true));
@@ -763,8 +788,13 @@ public class WorkspaceRenderingTest {
             capture("profile");
             scene.onActivity(activity -> {
                 View profile = root(activity);
+                checkNavigation(activity, WorkspaceViews.PROFILE);
+                var quality = find(profile, L10n.tr("默认画质"), true);
+                int chosen = prefs.getInt(RemoteVideoSettings.DEFAULT_QUALITY, -1);
+                String[] qualities = {"流畅", "高清", "超清"};
+                checkCompleteLabel(quality, L10n.tr(chosen >= 0 && chosen < qualities.length ? qualities[chosen] : "自动"));
                 assertTrue("软键盘收起后个人页应占满可用高度", profile.getHeight() > activity.getWindow().getDecorView().getHeight() * .78);
-                click(root(activity), "设备");
+                click(root(activity), "设备页签");
                 var entry = (EditText) field(activity, "remote");
                 // 不应从地址中截取九位数字，也不能因此打开联网确认或密码弹窗。
                 for (String bad : new String[]{"123.456.789", "192.168.1.80:52888", "1234567890", "home.local"}) {

@@ -459,7 +459,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             renderRecentConnections();
         } else {
             LinearLayout bar = views.toolbar(root,
-                    tab == WorkspaceViews.TRANSFERS ? L10n.tr("文件传输") : L10n.tr("我的"));
+                    tab == WorkspaceViews.TRANSFERS ? L10n.tr("文件传输") : L10n.tr("个人页签"));
             if (tab == WorkspaceViews.TRANSFERS)
                 bar.addView(views.tool("help", L10n.tr("使用帮助"), INK, 22, this::workspaceHelp), ui.size(48, 48));
             LinearLayout stack = column();
@@ -517,7 +517,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     private void searchBar() {
         LinearLayout bar = row();
-        bar.setPadding(dp(18), dp(7), dp(12), dp(7));
+        bar.setPaddingRelative(dp(4), dp(7), dp(16), dp(7));
+        // 与清空输入分开。返回按钮固定在起始侧，长译文不挤占搜索区域。
+        View back = workspace.views.tool("back", L10n.tr("取消"), accent(), 21,
+                () -> showWorkspace(workspace.tab, false));
+        back.setTooltipText(L10n.tr("返回"));
+        bar.addView(back, ui.size(48, 48));
         LinearLayout box = row();
         box.setPaddingRelative(0, 0, dp(4), 0);
         box.setBackground(ui.background(SURFACE, 14));
@@ -533,7 +538,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             return true;
         });
         search.setTextSize(15);
-        ui.compactHint(search, L10n.tr("搜索设备"));
+        ui.compactHint(search, L10n.tr("搜索设备"), L10n.tr("搜索"));
         search.setText(workspace.query);
         View clear = workspace.views.tool("close", L10n.tr("清空输入"), SECONDARY, 17, () -> {
             search.setText("");
@@ -554,12 +559,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         box.addView(clear, ui.size(48, 48));
         box.addView(workspace.views.tool("sliders", L10n.tr("分组"), SECONDARY, 20, this::showRecentFilter), ui.size(48, 48));
         bar.addView(box, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView cancel = ui.action(L10n.tr("取消"), accent(), () -> showWorkspace(workspace.tab, false));
-        cancel.setPaddingRelative(dp(12), 0, dp(4), 0);
-        cancel.setMinWidth(dp(48));
-        cancel.setMaxWidth(dp(100));
-        cancel.setTextSize(14);
-        bar.addView(cancel, ui.size(-2, 48));
         root.addView(bar, ui.size(-1, -2));
     }
 
@@ -576,7 +575,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         value.setTextDirection(View.TEXT_DIRECTION_LTR);
         value.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         value.setHintTextColor(SECONDARY);
-        value.setPadding(dp(14), 0, dp(4), 0);
+        value.setPaddingRelative(dp(14), 0, dp(4), 0);
         return value;
     }
 
@@ -593,6 +592,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         TextView connect = ui.primary(L10n.tr("连接"), () -> promptConnection(id()));
         connect.setContentDescription(L10n.tr("连接"));
         connect.setMinWidth(dp(72));
+        connect.setPadding(dp(10), 0, dp(10), 0);
         FrameLayout connectBox = new FrameLayout(this);
         connectBox.setPaddingRelative(0, 0, dp(2), 0);
         connectBox.addView(connect, new FrameLayout.LayoutParams(-1, dp(48)));
@@ -605,7 +605,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         idle.setStroke(dp(1), LINE);
         entry.setBackground(idle);
         form.addView(entry, ui.size(-1, -2));
-        ui.compactHint(editor, L10n.tr("输入 9 位设备码"));
+        ui.compactHint(editor, L10n.tr("输入 9 位设备码"), L10n.tr("设备码"));
         remote = editor;
         editor.setText(workspace.draft == null ? "" : formatId(workspace.draft));
         editor.setOnFocusChangeListener((view, focused) -> {

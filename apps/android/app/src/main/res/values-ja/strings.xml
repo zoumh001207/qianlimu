@@ -727,4 +727,10 @@
     <string name="text_bff836d78d5aa39a" formatted="false">"お気に入りのみ"</string>
     <string name="text_45bd81dd675c7d40" formatted="false">"お気に入りはありません"</string>
     <string name="text_5268eb896ed8dd7d" formatted="false">"デバイスに星を付けるとここに表示されます。"</string>
+    <string name="text_c189c4297967dfcd" formatted="false">"デバイス"</string>
+    <string name="text_ef3cfaffa5941388" formatted="false">"マイページ"</string>
+    <string name="text_203c08e0d44ac375" formatted="false">"ホーム"</string>
+    <string name="text_b70bb4acc0484cf0" formatted="false">"自分"</string>
+    <string name="text_632ed5c444d38aa7" formatted="false">"履歴"</string>
+    <string name="text_44ce7ae909bbb28b" formatted="false">"検索"</string>
 </resources>

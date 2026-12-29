@@ -90,10 +90,11 @@ final class WorkspaceViews {
         badge.setVisibility(View.GONE);
         badge.setBackground(ui.background(0xFFDF3857, 5));
         badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        String[] labels = {L10n.tr("设备"), L10n.tr("传输"), L10n.tr("记录"), L10n.tr("我的")};
+        String[] labels = {L10n.tr("设备页签"), L10n.tr("传输"), L10n.tr("记录"), L10n.tr("个人页签")};
+        String[] compact = {L10n.tr("首页"), L10n.tr("文件"), L10n.tr("历史简称"), L10n.tr("我")};
         String[] icons = {"display", "transfer", "history", "user"};
         ui.divider(root);
-        LinearLayout bar = ui.row();
+        var bar = new WorkspaceTabStrip(ui, labels, compact, true);
         bar.setBackgroundColor(SURFACE);
         bar.setPadding(dp(7), 0, dp(7), 0);
         for (int i = 0; i < labels.length; i++) {
@@ -118,7 +119,7 @@ final class WorkspaceViews {
             button.addView(caption, ui.size(-1, -2));
             button.setSelected(i == selected);
             command(button, labels[i], () -> navigate.accept(index));
-            bar.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+            bar.addTab(button, caption);
         }
         root.addView(bar, ui.size(-1, -2));
         return badge;
@@ -547,7 +548,10 @@ final class WorkspaceViews {
 
     /** 筛选项始终可见。右侧操作较长时单独换行，避免重建列表后把选中项挤到屏幕外。 */
     LinearLayout filterBar(LinearLayout parent, String[] labels, int selected, IntConsumer choose) {
-        LinearLayout tabs = ui.row();
+        String[] compact = labels.clone();
+        for (int i = 0; i < labels.length; i++)
+            if (labels[i].equals(L10n.tr("已完成"))) compact[i] = L10n.tr("完成");
+        var tabs = new WorkspaceTabStrip(ui, labels, compact, false);
         ui.card(tabs, 12);
         tabs.setGravity(Gravity.CENTER_VERTICAL);
         for (int i = 0; i < labels.length; i++) {
@@ -563,14 +567,11 @@ final class WorkspaceViews {
             tab.setBackground(new android.graphics.drawable.InsetDrawable(
                     ripple(active ? SOFT_BLUE : Color.TRANSPARENT, 9), dp(3)));
             command(tab, labels[i], () -> choose.accept(index));
-            tabs.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+            tabs.addTab(tab, tab);
         }
         LinearLayout bar = new LinearLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = MeasureSpec.getSize(widthSpec);
-                int minTab = dp(48);
-                for (int i = 0; i < tabs.getChildCount(); i++)
-                    minTab = Math.max(minTab, textWidth((TextView) tabs.getChildAt(i)) + dp(8));
                 View action = getChildAt(1);
                 int required = 0;
                 if (action != null) {
@@ -578,7 +579,7 @@ final class WorkspaceViews {
                     action.measure(free, free);
                     required = action.getMeasuredWidth() + dp(8);
                 }
-                boolean stack = action != null && required + minTab * tabs.getChildCount() > available;
+                boolean stack = action != null && required + tabs.preferredWidth() > available;
                 setOrientation(stack ? VERTICAL : HORIZONTAL);
                 var size = (LayoutParams) tabs.getLayoutParams();
                 size.width = stack ? -1 : available - required;
@@ -766,34 +767,34 @@ final class WorkspaceViews {
         parent.addView(heading, ui.size(-1, -2));
     }
 
-    private LinearLayout preference(LinearLayout group, String icon, String title) {
-        LinearLayout line = ui.row();
-        line.setGravity(Gravity.CENTER_VERTICAL);
+    private LinearLayout preference(LinearLayout group, String icon, String title, View action) {
+        var caption = ui.row();
+        caption.addView(ui.icon(icon, SECONDARY), ui.size(21, 21));
+        var text = ui.text(title, 15, false);
+        text.setPaddingRelative(dp(12), 0, dp(8), 0);
+        caption.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        // 标题优先占满可用区域。较长的画质选项可沿末端单独排一行。
+        LinearLayout line = ui.actionRow(caption, action, () -> dp(41) + textWidth(text), false);
         line.setPaddingRelative(dp(15), dp(4), dp(14), dp(4));
         line.setMinimumHeight(dp(56));
-        line.addView(ui.icon(icon, SECONDARY), ui.size(21, 21));
-        var text = label(title, 15, INK, false);
-        text.setPaddingRelative(dp(12), 0, dp(8), 0);
-        text.setSingleLine(false);
-        text.setMaxLines(2);
-        line.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-        group.addView(line);
+        group.addView(line, ui.size(-1, -2));
         return line;
     }
 
     void qualityPicker(LinearLayout group, String[] choices, int selected, IntConsumer apply) {
         String name = L10n.tr("默认画质");
-        LinearLayout row = preference(group, "display", name);
         LinearLayout picker = ui.row();
+        picker.setMinimumHeight(dp(48));
         picker.setGravity(Gravity.CENTER);
         picker.setBackground(new android.graphics.drawable.InsetDrawable(ui.background(SOFT_BLUE, 9), 0, dp(6), 0, dp(6)));
-        picker.setPadding(dp(10), 0, dp(6), 0);
+        picker.setPaddingRelative(dp(10), dp(7), dp(6), dp(7));
         picker.setMinimumWidth(dp(64));
         TextView current = label(choices[selected], 13, accent(), true);
-        current.setMaxWidth(dp(88));
-        picker.addView(current);
+        current.setSingleLine(false);
+        current.setGravity(Gravity.CENTER);
+        picker.addView(current, new LinearLayout.LayoutParams(0, -2, 1));
         picker.addView(ui.icon("qualityMenu", accent()), ui.size(17, 17));
-        row.addView(picker, ui.size(-2, 48));
+        LinearLayout row = preference(group, "display", name, picker);
         if (android.os.Build.VERSION.SDK_INT >= 30) row.setStateDescription(current.getText());
         row.setBackground(ripple(Color.TRANSPARENT, 12));
         command(row, name, () -> new android.app.AlertDialog.Builder(context).setTitle(name)
@@ -809,13 +810,13 @@ final class WorkspaceViews {
 
     void soundSwitch(LinearLayout group, boolean play, java.util.function.Consumer<Boolean> apply) {
         String title = L10n.tr("远程声音");
-        LinearLayout row = preference(group, "audio", title);
         android.widget.Switch toggle = new android.widget.Switch(context);
         toggle.setContentDescription(title);
         styleToggle(toggle);
         toggle.setChecked(play);
         toggle.setOnCheckedChangeListener((button, enabled) -> apply.accept(enabled));
-        row.addView(toggle, ui.size(-2, 48));
+        toggle.setMinimumHeight(dp(48));
+        LinearLayout row = preference(group, "audio", title, toggle);
         row.setBackground(ripple(Color.TRANSPARENT, 12));
         row.setOnClickListener(v -> toggle.toggle());
     }

@@ -727,4 +727,10 @@
     <string name="text_bff836d78d5aa39a" formatted="false">"只看收藏"</string>
     <string name="text_45bd81dd675c7d40" formatted="false">"還沒有收藏"</string>
     <string name="text_5268eb896ed8dd7d" formatted="false">"點選裝置旁的星號，常用連線就會出現在這裡。"</string>
+    <string name="text_c189c4297967dfcd" formatted="false">"裝置"</string>
+    <string name="text_ef3cfaffa5941388" formatted="false">"我的"</string>
+    <string name="text_203c08e0d44ac375" formatted="false">"首頁"</string>
+    <string name="text_b70bb4acc0484cf0" formatted="false">"我"</string>
+    <string name="text_632ed5c444d38aa7" formatted="false">"記錄"</string>
+    <string name="text_44ce7ae909bbb28b" formatted="false">"搜尋"</string>
 </resources>

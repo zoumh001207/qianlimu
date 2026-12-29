@@ -107,9 +107,9 @@ public class AppUpdateCheckerTest {
                 checker.setEnabled(true);
                 replies.get(0).accept("1.7.0".getBytes(StandardCharsets.UTF_8));
                 assertEquals(View.VISIBLE, ((View)field(activity, "workspaceBadge")).getVisibility());
-                View profile = findText((View) field(activity, "root"), L10n.tr("我的"));
-                assertNotNull(profile);
-                assertTrue(((View) profile.getParent()).performClick());
+                View profile = TestViews.clickableRow((View) field(activity, "workspaceBadge"));
+                assertEquals(L10n.tr("个人页签"), profile.getContentDescription());
+                assertTrue(profile.performClick());
                 assertEquals(View.VISIBLE, ((View)field(activity, "settingsUpdateDot")).getVisibility());
                 assertEquals(L10n.tr("设置，有新版本"), ((View)field(activity, "settingsUpdateButton")).getContentDescription());
                 ((View)field(activity, "settingsUpdateButton")).performClick();

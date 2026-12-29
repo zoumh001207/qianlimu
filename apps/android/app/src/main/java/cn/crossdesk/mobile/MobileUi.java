@@ -205,11 +205,16 @@ final class MobileUi {
     }
 
     void compactHint(EditText editor, String shortHint) {
+        compactHint(editor, shortHint, shortHint);
+    }
+
+    void compactHint(EditText editor, String shortHint, String minimalHint) {
         String fullHint = editor.getHint().toString();
         editor.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
             int available = r - l - editor.getCompoundPaddingLeft() - editor.getCompoundPaddingRight();
             String hint = android.text.Layout.getDesiredWidth(fullHint, editor.getPaint()) <= available
-                    ? fullHint : shortHint;
+                    ? fullHint : android.text.Layout.getDesiredWidth(shortHint, editor.getPaint()) <= available
+                    ? shortHint : minimalHint;
             if (!hint.contentEquals(editor.getHint())) editor.setHint(hint);
         });
     }
