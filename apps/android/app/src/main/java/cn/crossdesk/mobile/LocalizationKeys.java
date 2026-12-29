@@ -760,6 +760,11 @@ final class LocalizationKeys {
         IDS.put("放弃修改？", R.string.text_a1b1820d51168e4c);
         IDS.put("继续编辑", R.string.text_fd4b9e3b6c685bae);
         IDS.put("放弃修改", R.string.text_9b7824cefa1e8b16);
+        IDS.put("搜索名称或按键", R.string.text_b8bae1f02691723d);
+        IDS.put("没有匹配的快捷键", R.string.text_078e8e5838657e09);
+        IDS.put("删除快捷键？", R.string.text_ec1f29d49ac8498e);
+        IDS.put("从常用栏移除", R.string.text_35c9f501de062221);
+        IDS.put("向下移动", R.string.text_3fb8206e76ee4075);
     }
     private LocalizationKeys() {}
 }

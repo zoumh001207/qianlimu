@@ -755,4 +755,9 @@
     <string name="text_a1b1820d51168e4c" formatted="false">"捨棄修改？"</string>
     <string name="text_fd4b9e3b6c685bae" formatted="false">"繼續編輯"</string>
     <string name="text_9b7824cefa1e8b16" formatted="false">"捨棄修改"</string>
+    <string name="text_b8bae1f02691723d" formatted="false">"搜尋名稱或按鍵"</string>
+    <string name="text_078e8e5838657e09" formatted="false">"沒有符合的快速鍵"</string>
+    <string name="text_ec1f29d49ac8498e" formatted="false">"刪除快速鍵？"</string>
+    <string name="text_35c9f501de062221" formatted="false">"從常用列移除"</string>
+    <string name="text_3fb8206e76ee4075" formatted="false">"向下移動"</string>
 </resources>

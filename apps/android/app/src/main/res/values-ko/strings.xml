@@ -755,4 +755,9 @@
     <string name="text_a1b1820d51168e4c" formatted="false">"변경 사항을 버릴까요?"</string>
     <string name="text_fd4b9e3b6c685bae" formatted="false">"계속 편집"</string>
     <string name="text_9b7824cefa1e8b16" formatted="false">"변경 사항 버리기"</string>
+    <string name="text_b8bae1f02691723d" formatted="false">"이름 또는 키로 검색"</string>
+    <string name="text_078e8e5838657e09" formatted="false">"일치하는 단축키가 없습니다"</string>
+    <string name="text_ec1f29d49ac8498e" formatted="false">"단축키를 삭제할까요?"</string>
+    <string name="text_35c9f501de062221" formatted="false">"즐겨찾기 모음에서 제거"</string>
+    <string name="text_3fb8206e76ee4075" formatted="false">"아래로 이동"</string>
 </resources>

@@ -22917,6 +22917,76 @@
       "pt-BR": "Use dois dedos para ampliar",
       "tr": "İki parmakla yakınlaştırın",
       "he": "צביטה לשינוי גודל התצוגה"
+    },
+    "搜索名称或按键": {
+      "zh-Hans": "搜索名称或按键",
+      "en": "Search by name or key",
+      "ru": "Поиск по названию или клавише",
+      "zh-Hant": "搜尋名稱或按鍵",
+      "ja": "名前またはキーで検索",
+      "ko": "이름 또는 키로 검색",
+      "de": "Nach Name oder Taste suchen",
+      "fr": "Chercher par nom ou par touche",
+      "es": "Buscar por nombre o tecla",
+      "pt-BR": "Buscar por nome ou tecla",
+      "tr": "Ada veya tuşa göre ara",
+      "he": "חיפוש לפי שם או מקש"
+    },
+    "没有匹配的快捷键": {
+      "zh-Hans": "没有匹配的快捷键",
+      "en": "No matching shortcuts",
+      "ru": "Подходящих сочетаний нет",
+      "zh-Hant": "沒有符合的快速鍵",
+      "ja": "一致するショートカットはありません",
+      "ko": "일치하는 단축키가 없습니다",
+      "de": "Keine passenden Tastenkürzel",
+      "fr": "Aucun raccourci correspondant",
+      "es": "No hay atajos coincidentes",
+      "pt-BR": "Nenhum atalho encontrado",
+      "tr": "Eşleşen kısayol yok",
+      "he": "אין קיצורי דרך תואמים"
+    },
+    "删除快捷键？": {
+      "zh-Hans": "删除快捷键？",
+      "en": "Delete shortcut?",
+      "ru": "Удалить сочетание клавиш?",
+      "zh-Hant": "刪除快速鍵？",
+      "ja": "ショートカットを削除しますか？",
+      "ko": "단축키를 삭제할까요?",
+      "de": "Tastenkürzel löschen?",
+      "fr": "Supprimer ce raccourci ?",
+      "es": "¿Eliminar el atajo?",
+      "pt-BR": "Excluir atalho?",
+      "tr": "Kısayol silinsin mi?",
+      "he": "למחוק את קיצור הדרך?"
+    },
+    "从常用栏移除": {
+      "zh-Hans": "从常用栏移除",
+      "en": "Unpin from favorites bar",
+      "ru": "Убрать с панели избранного",
+      "zh-Hant": "從常用列移除",
+      "ja": "よく使う項目バーから外す",
+      "ko": "즐겨찾기 모음에서 제거",
+      "de": "Aus Favoritenleiste entfernen",
+      "fr": "Retirer de la barre des favoris",
+      "es": "Quitar de la barra de favoritos",
+      "pt-BR": "Remover da barra de favoritos",
+      "tr": "Sık kullanılanlar çubuğundan kaldır",
+      "he": "הסרה מסרגל המועדפים"
+    },
+    "向下移动": {
+      "zh-Hans": "向下移动",
+      "en": "Move down",
+      "ru": "Переместить вниз",
+      "zh-Hant": "向下移動",
+      "ja": "下に移動",
+      "ko": "아래로 이동",
+      "de": "Nach unten verschieben",
+      "fr": "Descendre",
+      "es": "Bajar",
+      "pt-BR": "Mover para baixo",
+      "tr": "Aşağı taşı",
+      "he": "הזזה למטה"
     }
   },
   "desktop": {
@@ -25504,7 +25574,12 @@
       "双指缩放画面",
       "放弃修改？",
       "继续编辑",
-      "放弃修改"
+      "放弃修改",
+      "搜索名称或按键",
+      "没有匹配的快捷键",
+      "删除快捷键？",
+      "从常用栏移除",
+      "向下移动"
     ],
     "ios": [
       "全部",

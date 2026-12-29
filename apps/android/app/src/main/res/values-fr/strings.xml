@@ -755,4 +755,9 @@
     <string name="text_a1b1820d51168e4c" formatted="false">"Abandonner les modifications ?"</string>
     <string name="text_fd4b9e3b6c685bae" formatted="false">"Continuer"</string>
     <string name="text_9b7824cefa1e8b16" formatted="false">"Abandonner"</string>
+    <string name="text_b8bae1f02691723d" formatted="false">"Chercher par nom ou par touche"</string>
+    <string name="text_078e8e5838657e09" formatted="false">"Aucun raccourci correspondant"</string>
+    <string name="text_ec1f29d49ac8498e" formatted="false">"Supprimer ce raccourci ?"</string>
+    <string name="text_35c9f501de062221" formatted="false">"Retirer de la barre des favoris"</string>
+    <string name="text_3fb8206e76ee4075" formatted="false">"Descendre"</string>
 </resources>

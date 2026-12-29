@@ -603,6 +603,19 @@ public class WorkspaceRenderingTest {
     }
 
     private static void capture(String name, SessionControls session) throws Exception {
+        captureWindow(name, session, null);
+    }
+
+    private static void captureManager(String name, RemoteKeyboard keyboard) throws Exception {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        Dialog[] dialog = new Dialog[1];
+        runner.runOnMainSync(() -> dialog[0] = (Dialog) field(field(keyboard, "shortcutPanel"), "manager"));
+        assertNotNull(dialog[0]);
+        runner.waitForIdleSync();
+        captureWindow(name, dialog[0].getWindow().getDecorView(), dialog[0].getWindow());
+    }
+
+    private static void captureWindow(String name, View session, android.view.Window overlay) throws Exception {
         var runner = InstrumentationRegistry.getInstrumentation();
         runner.waitForIdleSync();
         boolean save = name != null && "1".equals(InstrumentationRegistry.getArguments().getString("qlmWorkspace"));
@@ -626,7 +639,7 @@ public class WorkspaceRenderingTest {
             if (!save) return;
             var result = new java.util.concurrent.CompletableFuture<Bitmap>();
             runner.runOnMainSync(() -> {
-                var window = ((android.app.Activity) session.getContext()).getWindow();
+                var window = overlay != null ? overlay : ((android.app.Activity) session.getContext()).getWindow();
                 var view = window.getDecorView();
                 var bitmap = Bitmap.createBitmap(view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
                 android.view.PixelCopy.request(window, bitmap, code -> {
@@ -796,6 +809,210 @@ public class WorkspaceRenderingTest {
         exerciseSessionTools(false, true);
     }
 
+    @Test public void keyboardPagesFitLandscapeAndCannotForwardAfterClose() throws Exception {
+        exerciseSessionTools(true, true);
+    }
+
+    private static void settleWindow() {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        runner.waitForIdleSync();
+        runner.runOnMainSync(() -> {});
+    }
+
+    private static View dialogRoot(Dialog dialog) {
+        assertTrue(dialog.isShowing());
+        return dialog.getWindow().getDecorView();
+    }
+
+    private static void captureDialog(String name, Dialog dialog) throws Exception {
+        settleWindow();
+        captureWindow(name, dialogRoot(dialog), dialog.getWindow());
+    }
+
+    private static void shortcutKey(Dialog dialog, int code, int modifiers, int repeat) {
+        long now = SystemClock.uptimeMillis();
+        assertTrue(dialog.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, repeat, modifiers)));
+        assertTrue(dialog.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, modifiers)));
+    }
+
+    private static void toggleShortcut(View dialog, String label) {
+        var box = (android.widget.CheckBox) find(dialog, L10n.tr(label), true);
+        assertNotNull(label, box);
+        boolean before = box.isChecked();
+        // 系统复选框可能在没有额外点击监听器时返回 false，状态变化才是有效行为。
+        box.performClick();
+        assertNotEquals(label, before, box.isChecked());
+    }
+
+    private static void shortcutTool(View dialog, String action, String name) {
+        var view = find(dialog, L10n.tr(action) + " · " + name, true);
+        assertNotNull(action + " · " + name, view);
+        int min = Math.round(48 * view.getResources().getDisplayMetrics().density);
+        assertTrue(action, view.getWidth() >= min && view.getHeight() >= min && view.isEnabled());
+        assertTrue(action, view.performClick());
+    }
+
+    @Test public void shortcutLibraryKeepsDraftsAndPlatformChangesLocal() throws Exception {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        var context = runner.getTargetContext();
+        var settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        boolean had = settings.contains("networkConsent");
+        boolean saved = settings.getBoolean("networkConsent", false);
+        settings.edit().putBoolean("networkConsent", false).commit();
+        String testKey = "shortcut-qa-" + java.util.UUID.randomUUID();
+        // 绑定独立的偏好文件，创建、固定和删除都不能触碰用户自己的快捷键。
+        var store = new RemoteShortcuts(new android.content.ContextWrapper(context) {
+            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
+                return context.getSharedPreferences(testKey, mode);
+            }
+        });
+        ShortcutManager[] window = new ShortcutManager[1];
+        android.app.AlertDialog[] alert = new android.app.AlertDialog[1];
+        String title = "测试窗口 A";
+        try (var scene = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                scene.onActivity(activity -> {
+                    Dialog privacy = (Dialog) field(activity, "privacyDialog");
+                    if (privacy != null) click(dialogRoot(privacy), "暂不同意");
+                    window[0] = new ShortcutManager(activity, new MobileUi(activity), store, "windows");
+                    window[0].show();
+                });
+                settleWindow();
+                var manager = window[0];
+                var original = store.pins("windows");
+                scene.onActivity(activity -> {
+                    var page = dialogRoot(manager);
+                    var count = (TextView) find(page, "4 / 8", false);
+                    assertNotNull(count);
+                    assertEquals(1, count.getLayout().getParagraphDirection(0));
+                    var input = findCodeEditor(page);
+                    input.setText("shift");
+                    shortcutKey(manager, KeyEvent.KEYCODE_F, KeyEvent.META_CTRL_ON, 0);
+                    assertTrue(input.hasFocus());
+                    assertEquals(0, input.getSelectionStart());
+                    assertEquals(input.length(), input.getSelectionEnd());
+                    shortcutKey(manager, KeyEvent.KEYCODE_ESCAPE, 0, 0);
+                    shortcutKey(manager, KeyEvent.KEYCODE_ESCAPE, 0, 1);
+                    assertEquals(0, input.length());
+                    assertTrue(manager.isShowing());
+                });
+                settleWindow();
+                scene.onActivity(activity -> shortcutTool(dialogRoot(manager), "向下移动", "Esc"));
+                settleWindow();
+                scene.onActivity(activity -> {
+                    assertEquals("tab", store.pins("windows").get(0));
+                    shortcutTool(dialogRoot(manager), "向上移动", "Esc");
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    assertEquals(original, store.pins("windows"));
+                    click(dialogRoot(manager), "新建");
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    var page = dialogRoot(manager);
+                    click(page, "保存");
+                    assertNotNull(findCodeEditor(page).getError());
+                    findCodeEditor(page).setText(title);
+                    toggleShortcut(page, "Shift");
+                    click(page, "返回");
+                    alert[0] = (android.app.AlertDialog) field(manager, "confirmation");
+                    assertNotNull(alert[0]);
+                });
+                captureDialog("shortcut-discard", alert[0]);
+                scene.onActivity(activity -> {
+                    assertTrue(store.custom().isEmpty());
+                    alert[0].getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    var page = dialogRoot(manager);
+                    assertEquals(title, findCodeEditor(page).getText().toString());
+                    assertNotNull(find(page, "Ctrl + Shift + S", false));
+                    shortcutKey(manager, KeyEvent.KEYCODE_S, KeyEvent.META_CTRL_ON, 0);
+                });
+                captureDialog("shortcut-pinned", manager);
+                scene.onActivity(activity -> {
+                    assertEquals(1, store.custom().size());
+                    assertEquals("windows", store.custom().get(0).platform);
+                    assertTrue(store.pins("windows").contains(store.custom().get(0).id));
+                    shortcutTool(dialogRoot(manager), "从常用栏移除", title);
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    assertEquals(1, store.custom().size());
+                    assertEquals(original, store.pins("windows"));
+                    shortcutTool(dialogRoot(manager), "编辑", title);
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    var page = dialogRoot(manager);
+                    click(page, "macOS");
+                    toggleShortcut(page, "固定到键盘上方");
+                    click(page, "保存");
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    var item = store.custom().get(0);
+                    assertEquals("macos", item.platform);
+                    assertEquals("Ctrl + Shift + S", item.chord());
+                    assertFalse(store.pins("windows").contains(item.id));
+                    assertTrue(store.pins("macos").contains(item.id));
+                    shortcutTool(dialogRoot(manager), "编辑", title);
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    var page = dialogRoot(manager);
+                    completeShortcutLabel(page, "Option");
+                    completeShortcutLabel(page, "Cmd");
+                    findCodeEditor(page).setText("未保存的名称");
+                    manager.cancel();
+                    alert[0] = (android.app.AlertDialog) field(manager, "confirmation");
+                    assertNotNull(alert[0]);
+                    alert[0].getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    assertEquals(title, store.custom().get(0).name);
+                    shortcutTool(dialogRoot(manager), "编辑", title);
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    click(dialogRoot(manager), "删除");
+                    assertEquals(1, store.custom().size());
+                    alert[0] = (android.app.AlertDialog) field(manager, "confirmation");
+                    assertNotNull(alert[0]);
+                });
+                captureDialog("shortcut-delete", alert[0]);
+                scene.onActivity(activity -> alert[0].cancel());
+                settleWindow();
+                scene.onActivity(activity -> {
+                    assertEquals(1, store.custom().size());
+                    click(dialogRoot(manager), "删除");
+                    var confirm = (android.app.AlertDialog) field(manager, "confirmation");
+                    confirm.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+                });
+                settleWindow();
+                scene.onActivity(activity -> {
+                    assertTrue(store.custom().isEmpty());
+                    assertEquals(original, store.pins("windows"));
+                    assertEquals(original, store.pins("macos"));
+                    assertNull(field(activity, "session"));
+                });
+            } finally {
+                scene.onActivity(activity -> {
+                    if (window[0] != null) window[0].dismiss();
+                });
+            }
+        } finally {
+            context.deleteSharedPreferences(testKey);
+            var edit = settings.edit();
+            if (had) edit.putBoolean("networkConsent", saved);
+            else edit.remove("networkConsent");
+            edit.commit();
+        }
+    }
+
     private static void checkKeycaps(RemoteKeyboard keyboard) {
         var keys = (java.util.Map<?, ?>) field(keyboard, "keyViews");
         assertTrue(keys.size() > 20);
@@ -812,7 +1029,28 @@ public class WorkspaceRenderingTest {
         }
     }
 
-    private void exerciseKeyboard(ActivityScenario<MainActivity> scene, SessionControls panel) throws Exception {
+    private static void completeShortcutLabel(View dialog, String word) {
+        String label = L10n.tr(word);
+        checkCompleteLabel(dialog, label);
+        var text = (TextView) find(dialog, label, false);
+        var layout = text.getLayout();
+        int height = text.getHeight() - text.getCompoundPaddingTop() - text.getCompoundPaddingBottom();
+        int width = text.getWidth() - text.getCompoundPaddingLeft() - text.getCompoundPaddingRight();
+        assertTrue(label + " 实际文字高度 " + layout.getHeight() + " > " + height, layout.getHeight() <= height + 1);
+        for (int line = 0; line < layout.getLineCount(); ++line)
+            assertTrue(label + " 文字超出控件宽度", layout.getLineWidth(line) <= width + 1);
+    }
+
+    private static View shortcutManager(RemoteKeyboard keyboard) {
+        var shortcuts = (RemoteShortcutPanel) field(keyboard, "shortcutPanel");
+        var dialog = (Dialog) field(shortcuts, "manager");
+        assertNotNull(dialog);
+        assertTrue(dialog.isShowing());
+        return dialog.getWindow().getDecorView();
+    }
+
+    private void exerciseKeyboard(ActivityScenario<MainActivity> scene, SessionControls panel, boolean landscape) throws Exception {
+        String prefix = landscape ? "keyboard-wide-" : "keyboard-";
         var keyboard = (RemoteKeyboard) field(panel, "keyboard");
         scene.onActivity(activity -> {
             panel.setHostPlatform("windows");
@@ -821,14 +1059,14 @@ public class WorkspaceRenderingTest {
             keyboard.open();
             keyboard.editor.start();
         });
-        capture("keyboard-native", panel);
+        capture(prefix + "native", panel);
         scene.onActivity(activity -> {
             assertTrue(keyboard.isOpen());
             assertTrue(keyboard.editor.isAcceptingInput());
             click(keyboard, "电脑键盘");
             panel.keyboardInsets(0, false, new MobileUi(activity).dp(24));
         });
-        capture("keyboard-letters", panel);
+        capture(prefix + "letters", panel);
         scene.onActivity(activity -> {
             assertTrue(keyboard.isComputer());
             assertFalse(keyboard.editor.isAcceptingInput());
@@ -842,17 +1080,54 @@ public class WorkspaceRenderingTest {
             assertFalse(win.isSelected());
             click(keyboard, "符号功能");
         });
-        capture("keyboard-functions", panel);
+        capture(prefix + "functions", panel);
         scene.onActivity(activity -> {
             checkKeycaps(keyboard);
             click(keyboard, "更多快捷键");
         });
-        capture("keyboard-shortcuts", panel);
+        capture(prefix + "shortcuts", panel);
         scene.onActivity(activity -> {
             checkCompleteLabel(keyboard, L10n.tr("管理与自定义"));
+            click(keyboard, "管理与自定义");
+        });
+        captureManager(prefix + "manager", keyboard);
+        scene.onActivity(activity -> {
+            var dialog = shortcutManager(keyboard);
+            click(dialog, "新建");
+        });
+        captureManager(prefix + "editor", keyboard);
+        scene.onActivity(activity -> {
+            var dialog = shortcutManager(keyboard);
+            for (String label : new String[]{"Ctrl", "Shift", "Alt", "Win", "固定到键盘上方"})
+                completeShortcutLabel(dialog, label);
+            completeShortcutLabel(dialog, "新建快捷键");
+            completeShortcutLabel(dialog, "保存");
+            assertEquals(1, ((TextView) find(dialog, L10n.tr("保存"), false)).getLineCount());
+            completeShortcutLabel(dialog, "本地编辑，输入不会发送到远端");
+            assertFalse(keyboard.editor.isAcceptingInput());
+            click(dialog, "返回");
+        });
+        capture(null);
+        scene.onActivity(activity -> {
+            var dialog = shortcutManager(keyboard);
+            completeShortcutLabel(dialog, "管理快捷键");
+            var search = findCodeEditor(dialog);
+            assertNotNull(search);
+            search.setText("ＣＴＲＬ＋Ｃ");
+            assertNotNull(find(dialog, L10n.tr("复制"), false));
+            assertNull(find(dialog, L10n.tr("粘贴"), false));
+            search.setText("qianlimu_no_results");
+            assertNotNull(find(dialog, L10n.tr("没有匹配的快捷键"), false));
+            click(dialog, "清空输入");
+            assertNotNull(find(dialog, L10n.tr("粘贴"), false));
+            completeShortcutLabel(dialog, "新建");
+            click(dialog, "返回");
+        });
+        capture(null, panel);
+        scene.onActivity(activity -> {
             click(keyboard, "按键");
         });
-        capture("keyboard-special", panel);
+        capture(prefix + "special", panel);
         View[] stale = new View[1];
         scene.onActivity(activity -> {
             checkCompleteLabel(keyboard, L10n.tr("管理与自定义"));
@@ -865,7 +1140,7 @@ public class WorkspaceRenderingTest {
             assertNotNull(stale[0]);
             click(keyboard, "下一页");
         });
-        capture("keyboard-next", panel);
+        capture(prefix + "next", panel);
         scene.onActivity(activity -> {
             assertTrue(find(keyboard, L10n.tr("上一页"), true).isEnabled());
             assertFalse(stale[0].isAttachedToWindow());
@@ -956,7 +1231,7 @@ public class WorkspaceRenderingTest {
             });
             SessionControls panel = overlay[0];
             if (keyboardOnly) {
-                exerciseKeyboard(scene, panel);
+                exerciseKeyboard(scene, panel, landscape);
                 assertTrue(events.toString(), events.isEmpty());
                 assertEquals(0, sent[0]);
                 return;

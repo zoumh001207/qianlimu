@@ -755,4 +755,9 @@
     <string name="text_a1b1820d51168e4c" formatted="false">"¿Descartar cambios?"</string>
     <string name="text_fd4b9e3b6c685bae" formatted="false">"Seguir editando"</string>
     <string name="text_9b7824cefa1e8b16" formatted="false">"Descartar"</string>
+    <string name="text_b8bae1f02691723d" formatted="false">"Buscar por nombre o tecla"</string>
+    <string name="text_078e8e5838657e09" formatted="false">"No hay atajos coincidentes"</string>
+    <string name="text_ec1f29d49ac8498e" formatted="false">"¿Eliminar el atajo?"</string>
+    <string name="text_35c9f501de062221" formatted="false">"Quitar de la barra de favoritos"</string>
+    <string name="text_3fb8206e76ee4075" formatted="false">"Bajar"</string>
 </resources>
