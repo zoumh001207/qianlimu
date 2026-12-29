@@ -2,7 +2,7 @@ import { ScrollView, ListView, Spinner } from "std-widgets.slint";
 import { WorkbenchStyle, WorkbenchButton, WorkbenchCard } from "workbench_controls.slint";
 import { FlatSurface, UiSurface, SurfaceSeparator } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
-import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { RoundedLineEdit, DeviceSearchEdit } from "rounded_line_edit.slint";
 import { FontAwesomeIcons, ControlStyle, ImGuiFontStyle } from "common.slint";
 
 export struct BrowserEntry {
@@ -200,6 +200,20 @@ component BrowserPane inherits WorkbenchCard {
     callback tree-open(int);
     callback tree-toggle(int);
     callback filter(string);
+    callback activate;
+    callback finish-edit;
+    private property <int> find-request;
+    private property <bool> editing: query.has-focus || path-editor.has-focus;
+    changed editing => { if root.editing { root.activate(); } }
+    public function find-files() {
+        if !query.enabled { return; }
+        if directory-popup.is-open { directory-popup.close(); }
+        root.find-request += 1;
+    }
+    function clear-query() {
+        root.filter-text = "";
+        root.filter("");
+    }
     callback toggle-hidden;
     callback sort(int);
     pure callback drag-data(string, int) -> data-transfer;
@@ -222,7 +236,7 @@ component BrowserPane inherits WorkbenchCard {
         padding-left: 14px; padding-right: 14px;
         padding-top: 12px; padding-bottom: 12px; spacing: 6px;
         HorizontalLayout {
-            height: 24px; spacing: 8px;
+            height: 30px; spacing: 8px;
             Text { text: root.heading; color: WorkbenchStyle.text; font-size: ImGuiFontStyle.prominent; font-weight: 600; vertical-alignment: center; }
             Text {
                 horizontal-stretch: 1;
@@ -231,13 +245,25 @@ component BrowserPane inherits WorkbenchCard {
                 color: root.destination ? WorkbenchStyle.accent : WorkbenchStyle.muted;
                 font-size: ImGuiFontStyle.body; horizontal-alignment: right; vertical-alignment: center; overflow: elide;
             }
-            RoundedLineEdit {
-                width: min(164px, root.width * 0.4); height: 24px;
-                text <=> root.filter-text; tint-opacity: 0.15;
-                placeholder-text: root.chinese ? "筛选名称…" : "Filter by name…";
-                enabled: root.enabled && !root.busy && !root.dragging;
-                edited => { root.filter(self.text); }
-                accepted => { self.clear-focus(); }
+            FocusScope {
+                width: min(196px, root.width * 0.44); height: 30px;
+                forward-focus: query;
+                key-pressed(event) => {
+                    if event.text != Key.Escape || root.dragging || !query.enabled { return reject; }
+                    if root.filter-text != "" { root.clear-query(); }
+                    else { root.finish-edit(); }
+                    accept
+                }
+                query := DeviceSearchEdit {
+                    width: parent.width; height: parent.height;
+                    find-request: root.find-request;
+                    text <=> root.filter-text; tint-opacity: 0.15;
+                    placeholder-text: root.chinese ? "筛选名称…" : "Filter by name…";
+                    field-label: root.heading + (root.chinese ? " · 筛选文件名" : " · Filter by name");
+                    enabled: root.enabled && !root.busy && !root.dragging;
+                    edited => { root.filter(self.text); }
+                    accepted => { root.finish-edit(); }
+                }
             }
         }
         HorizontalLayout {
@@ -248,7 +274,7 @@ component BrowserPane inherits WorkbenchCard {
                 tooltip-above: true; tooltip-align-left: true;
                 accessible-label: self.tooltip;
                 enabled: root.can-up && !root.busy && root.enabled && !root.dragging;
-                clicked => { root.up(); }
+                clicked => { root.activate(); root.up(); }
             }
             path-focus := FocusScope {
                 horizontal-stretch: 1; height: 32px;
@@ -256,7 +282,7 @@ component BrowserPane inherits WorkbenchCard {
                 key-pressed(event) => {
                     if event.text == Key.Escape {
                         root.path = root.current-path;
-                        path-editor.clear-focus();
+                        root.finish-edit();
                         return accept;
                     }
                     reject
@@ -266,14 +292,14 @@ component BrowserPane inherits WorkbenchCard {
                     tint-opacity: 0.2;
                     enabled: root.enabled && !root.dragging;
                     placeholder-text: root.chinese ? "输入路径，按回车打开" : "Enter a folder path";
-                    accepted => { root.navigate(self.text); self.clear-focus(); }
+                    accepted => { root.activate(); root.navigate(self.text); root.finish-edit(); }
                 }
             }
             tree-trigger := BrowserButton {
                 width: 28px; height: 32px; quiet: true; icon: FontAwesomeIcons.folder-open;
                 enabled: root.enabled && !root.dragging;
                 accessible-label: root.chinese ? "浏览目录树" : "Browse folder tree";
-                clicked => { if directory-popup.is-open { directory-popup.close(); } else { directory-popup.show(); } }
+                clicked => { root.activate(); if directory-popup.is-open { directory-popup.close(); } else { directory-popup.show(); } }
             }
         }
         body := Rectangle {
@@ -292,25 +318,25 @@ component BrowserPane inherits WorkbenchCard {
                                 label: (root.chinese ? "选择全部" : "Select all")
                                     + (self.indeterminate ? (root.chinese ? "，部分已选" : ", partially selected") : "");
                                 enabled: root.enabled && root.entries.length > 0 && !root.busy && root.error == "" && !root.dragging;
-                                toggled => { root.select-all(); }
+                                toggled => { root.activate(); root.select-all(); }
                             }
                             BrowserSortHeader {
                                 horizontal-stretch: 1; text: root.chinese ? "名称" : "Name"; chinese: root.chinese;
                                 active: root.sort-column == 0; descending: root.sort-descending;
                                 enabled: root.enabled && !root.busy && root.error == "" && !root.dragging;
-                                clicked => { root.sort(0); }
+                                clicked => { root.activate(); root.sort(0); }
                             }
                             BrowserSortHeader {
                                 width: root.modified-column-width; text: root.chinese ? "修改日期" : "Modified"; chinese: root.chinese;
                                 active: root.sort-column == 1; descending: root.sort-descending; default-descending: true; right-aligned: true;
                                 enabled: root.enabled && !root.busy && root.error == "" && !root.dragging;
-                                clicked => { root.sort(1); }
+                                clicked => { root.activate(); root.sort(1); }
                             }
                             BrowserSortHeader {
                                 width: root.size-column-width; text: root.chinese ? "大小" : "Size"; chinese: root.chinese;
                                 active: root.sort-column == 2; descending: root.sort-descending; default-descending: true; right-aligned: true;
                                 enabled: root.enabled && !root.busy && root.error == "" && !root.dragging;
-                                clicked => { root.sort(2); }
+                                clicked => { root.activate(); root.sort(2); }
                             }
                         }
                     }
@@ -336,7 +362,7 @@ component BrowserPane inherits WorkbenchCard {
                                     Menu {
                                         MenuItem {
                                             title: root.open-directory-text;
-                                            activated => { root.open-directory(entry.path); }
+                                            activated => { root.activate(); root.open-directory(entry.path); }
                                         }
                                     }
                                     HorizontalLayout {
@@ -362,6 +388,7 @@ component BrowserPane inherits WorkbenchCard {
                                         }
                                         pointer-event(event) => {
                                             if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                                                root.activate();
                                                 self.drag-armed = root.transfer-ready && !entry.link;
                                                 self.drag-started = false;
                                             } else if event.kind == PointerEventKind.cancel {
@@ -388,7 +415,7 @@ component BrowserPane inherits WorkbenchCard {
                                         clicked => { if !self.drag-started { root.select-entry(index); } }
                                         double-clicked => { if !self.drag-started { root.open-entry(index); } }
                                     }
-                                    BrowserCheckBox { x: 6px; y: (parent.height - self.height) / 2; width: 24px; checked: entry.selected; label: (root.chinese ? "选择 " : "Select ") + entry.name; enabled: !entry.link && root.enabled && !root.busy && root.error == "" && !root.dragging; toggled => { root.select-entry(index); } }
+                                    BrowserCheckBox { x: 6px; y: (parent.height - self.height) / 2; width: 24px; checked: entry.selected; label: (root.chinese ? "选择 " : "Select ") + entry.name; enabled: !entry.link && root.enabled && !root.busy && root.error == "" && !root.dragging; toggled => { root.activate(); root.select-entry(index); } }
                                 }
                             }
                         }
@@ -405,7 +432,7 @@ component BrowserPane inherits WorkbenchCard {
                 }
                 if root.filter-text != "": HorizontalLayout {
                     alignment: center;
-                    BrowserButton { width: 112px; height: 28px; text-size: ImGuiFontStyle.base; text: root.chinese ? "清空筛选" : "Clear filter"; clicked => { root.filter-text = ""; root.filter(""); } }
+                    BrowserButton { width: 112px; height: 28px; text-size: ImGuiFontStyle.base; text: root.chinese ? "清空筛选" : "Clear filter"; enabled: root.enabled && !root.dragging; clicked => { root.activate(); root.clear-query(); } }
                 }
             }
             if root.error != "" && !root.busy: Rectangle {
@@ -417,7 +444,7 @@ component BrowserPane inherits WorkbenchCard {
                     Text { text: root.error; color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body; wrap: word-wrap; horizontal-alignment: center; }
                     HorizontalLayout {
                         alignment: center;
-                        BrowserButton { width: 128px; height: 28px; text-size: ImGuiFontStyle.base; text: root.chinese ? "打开主目录" : "Open home folder"; clicked => { root.navigate(""); } }
+                        BrowserButton { width: 128px; height: 28px; text-size: ImGuiFontStyle.base; text: root.chinese ? "打开主目录" : "Open home folder"; clicked => { root.activate(); root.navigate(""); } }
                     }
                 }
             }
@@ -450,7 +477,7 @@ component BrowserPane inherits WorkbenchCard {
         }
     }
     directory-popup := PopupWindow {
-        x: 14px; y: 78px; width: root.width - 28px; height: min(330px, max(180px, root.height - 90px));
+        x: 14px; y: 84px; width: root.width - 28px; height: min(330px, max(180px, root.height - 90px));
         close-policy: close-on-click-outside;
         FlatSurface {
             width: parent.width; height: parent.height; background: WorkbenchStyle.surface; outline-color: UiSurface.edge; border-radius: UiRadius.menu;
@@ -458,8 +485,8 @@ component BrowserPane inherits WorkbenchCard {
                 padding: 12px; spacing: 10px;
                 HorizontalLayout {
                     height: 28px; spacing: 8px;
-                    BrowserButton { text: root.chinese ? "主目录" : "Home"; quiet: true; height: 28px; clicked => { root.navigate(""); directory-popup.close(); } }
-                    BrowserButton { text: root.chinese ? "磁盘" : "Drives"; quiet: true; height: 28px; clicked => { root.navigate("@roots"); directory-popup.close(); } }
+                    BrowserButton { text: root.chinese ? "主目录" : "Home"; quiet: true; height: 28px; clicked => { root.activate(); root.navigate(""); directory-popup.close(); } }
+                    BrowserButton { text: root.chinese ? "磁盘" : "Drives"; quiet: true; height: 28px; clicked => { root.activate(); root.navigate("@roots"); directory-popup.close(); } }
                 }
                 tree-list := Rectangle {
                     out property <length> content-gutter: 18px;
@@ -474,12 +501,12 @@ component BrowserPane inherits WorkbenchCard {
                             height: 29px; border-radius: UiRadius.control;
                             background: node.selected ? ControlStyle.selected.with-alpha(0.3) : tree-touch.has-hover ? ControlStyle.hover.with-alpha(0.2) : transparent;
                             Text { x: 24px + min(node.depth, 8) * 12px; width: parent.width - self.x - 4px; height: parent.height; text: node.name; color: node.selected ? WorkbenchStyle.accent : WorkbenchStyle.text; font-size: ImGuiFontStyle.base; vertical-alignment: center; overflow: elide; }
-                            tree-touch := TouchArea { clicked => { root.tree-open(index); directory-popup.close(); } }
-                            BrowserButton { x: min(node.depth, 8) * 12px; width: 22px; height: 28px; quiet: true; icon: node.expanded ? FontAwesomeIcons.angle-down : FontAwesomeIcons.angle-right; clicked => { root.tree-toggle(index); } }
+                            tree-touch := TouchArea { clicked => { root.activate(); root.tree-open(index); directory-popup.close(); } }
+                            BrowserButton { x: min(node.depth, 8) * 12px; width: 22px; height: 28px; quiet: true; icon: node.expanded ? FontAwesomeIcons.angle-down : FontAwesomeIcons.angle-right; clicked => { root.activate(); root.tree-toggle(index); } }
                         }
                     }
                 }
-                BrowserCheckBox { width: parent.width; show-label: true; label: root.chinese ? "显示隐藏项" : "Show hidden files"; checked: root.show-hidden; toggled => { root.toggle-hidden(); } }
+                BrowserCheckBox { width: parent.width; show-label: true; label: root.chinese ? "显示隐藏项" : "Show hidden files"; checked: root.show-hidden; toggled => { root.activate(); root.toggle-hidden(); } }
             }
         }
     }
@@ -550,6 +577,7 @@ export component FileBrowserWindow inherits Window {
     in-out property <bool> tasks-expanded: false;
     private property <length> task-list-max-height: min(144px, max(72px, root.height - 440px));
     private property <int> selected-count: root.local-selected + root.remote-selected;
+    private property <bool> remote-active;
     private property <bool> path-pending: root.local-path != root.local-current-path || root.remote-path != root.remote-current-path;
     private property <bool> notice-visible: false;
     changed notice => { root.notice-visible = root.notice != ""; }
@@ -581,6 +609,8 @@ export component FileBrowserWindow inherits Window {
     callback dropped(bool, data-transfer) -> bool;
     callback cancel-drag;
     function start-drag(data: data-transfer, entry: BrowserEntry) {
+        // 文件行不接收键盘焦点。把 Esc 交给窗口，不能让它留在搜索框或路径框里。
+        focus.focus();
         root.drag-payload = data;
         root.drag-entry = entry;
         root.drop-target = -1;
@@ -609,7 +639,14 @@ export component FileBrowserWindow inherits Window {
         // from children whose dimensions adapt to the current window size.
         x: 0px; y: 0px; width: root.width; height: root.height;
         key-pressed(event) => {
-            if event.text == Key.Escape { root.cancel-drag(); return accept; }
+            if event.text == Key.Escape && root.drag-active { root.cancel-drag(); return accept; }
+            // 只定位上一次操作的窗格，不覆盖对侧的筛选和未提交路径。
+            if !root.drag-active && (event.modifiers.control || event.modifiers.meta)
+                    && !event.modifiers.alt && !event.modifiers.shift && event.text.to-lowercase() == "f" {
+                if root.remote-active && root.connected { remote-pane.find-files(); }
+                else { local-pane.find-files(); }
+                return accept;
+            }
             reject
         }
         focus-lost => { if root.drag-active { root.cancel-drag(); } }
@@ -635,6 +672,8 @@ export component FileBrowserWindow inherits Window {
             HorizontalLayout {
                 vertical-stretch: 1; spacing: 12px;
                 local-pane := BrowserPane {
+                    activate => { root.remote-active = false; }
+                    finish-edit => { focus.focus(); }
                     width: (parent.width - 12px) / 2;
                     horizontal-stretch: 1; chinese: root.chinese; heading: root.chinese ? "本机" : "Local"; subtitle: root.local-role;
                     path <=> root.local-path; status: root.local-status; error: root.local-error; busy: root.local-busy;
@@ -659,6 +698,8 @@ export component FileBrowserWindow inherits Window {
                     drag-cancel => { root.cancel-drag(); }
                 }
                 remote-pane := BrowserPane {
+                    activate => { root.remote-active = true; }
+                    finish-edit => { focus.focus(); }
                     width: (parent.width - 12px) / 2;
                     horizontal-stretch: 1; chinese: root.chinese; heading: root.chinese ? "远端" : "Remote"; subtitle: root.remote-role; enabled: root.connected;
                     path <=> root.remote-path; status: root.remote-status; error: root.remote-error; busy: root.remote-busy;

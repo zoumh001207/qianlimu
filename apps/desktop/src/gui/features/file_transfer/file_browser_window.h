@@ -9,7 +9,7 @@
 
 #include "crossdesk_ui.h"
 #include "features/file_transfer/file_transfer_manager.h"
-#include <optional>
+#include "features/file_transfer/file_listing.h"
 #include <set>
 
 namespace crossdesk {
@@ -28,13 +28,8 @@ class FileBrowserWindow {
   bool PresentsResult(uint32_t id, FileTransferManager::FileTransferState::FileTransferStatus status) const;
 
  private:
-  enum class SortColumn { Name, Modified, Size };
-  struct Entry {
-    ui::BrowserEntry row;
-    std::string name_key, modified;
-    uint64_t bytes = 0;
-    std::optional<int64_t> modified_ms;
-  };
+  using SortColumn = file_listing::SortColumn;
+  using Entry = file_listing::Entry;
   struct Pane {
     std::string path, parent, home, filter, error, loading;
     bool loaded = false, busy = false, show_hidden = false;
@@ -63,7 +58,6 @@ class FileBrowserWindow {
   bool CenterOnScreen();
   void ShowWhenReady();
   void UpdatePane(bool remote);
-  void SortEntries(Pane& pane);
   void UpdateTree(bool remote);
   bool TransferReady() const;
   bool SessionConnected() const;

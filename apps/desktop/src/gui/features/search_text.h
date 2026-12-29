@@ -49,6 +49,29 @@ inline std::string NormalizeWords(std::string_view input) {
   return result;
 }
 
+// 名称已折叠大小写和全角字符。数字段按数值比较，不转换成可能溢出的整数。
+inline int CompareNames(std::string_view a, std::string_view b) {
+  const auto number = [](std::string_view& text) {
+    auto digits = text.substr(0, text.find_first_not_of("0123456789"));
+    text.remove_prefix(digits.size());
+    while (!digits.empty() && digits.front() == '0') digits.remove_prefix(1);
+    return digits;
+  };
+  while (!a.empty() && !b.empty()) {
+    if (a.front() >= '0' && a.front() <= '9' && b.front() >= '0' && b.front() <= '9') {
+      const auto left = number(a);
+      const auto right = number(b);
+      if (left.size() != right.size()) return left.size() < right.size() ? -1 : 1;
+      if (left != right) return left.compare(right);
+    } else {
+      if (a.front() != b.front()) return static_cast<unsigned char>(a.front()) - static_cast<unsigned char>(b.front());
+      a.remove_prefix(1);
+      b.remove_prefix(1);
+    }
+  }
+  return a.size() == b.size() ? 0 : a.empty() ? -1 : 1;
+}
+
 // 已登录设备只传展示名和平台，连接记录另外传设备码、备注和分组。
 class DeviceQuery {
  public:

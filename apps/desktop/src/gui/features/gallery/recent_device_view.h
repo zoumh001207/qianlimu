@@ -12,29 +12,6 @@
 
 namespace crossdesk::gallery {
 
-// 名称已折叠大小写和全角字符。数字段按数值比较，不转换成可能溢出的整数。
-inline bool DeviceNameLess(std::string_view a, std::string_view b) {
-  const auto number = [](std::string_view& text) {
-    auto digits = text.substr(0, text.find_first_not_of("0123456789"));
-    text.remove_prefix(digits.size());
-    while (!digits.empty() && digits.front() == '0') digits.remove_prefix(1);
-    return digits;
-  };
-  while (!a.empty() && !b.empty()) {
-    if (a.front() >= '0' && a.front() <= '9' && b.front() >= '0' && b.front() <= '9') {
-      const auto left = number(a);
-      const auto right = number(b);
-      if (left.size() != right.size()) return left.size() < right.size();
-      if (left != right) return left < right;
-    } else {
-      if (a.front() != b.front()) return static_cast<unsigned char>(a.front()) < static_cast<unsigned char>(b.front());
-      a.remove_prefix(1);
-      b.remove_prefix(1);
-    }
-  }
-  return a.empty() && !b.empty();
-}
-
 // 三个页面共用同一个模型，只有连接记录页可以使用方向、平台、收藏和分组筛选。
 struct RecentDeviceView {
   RecentDeviceView(int page, bool controlled, int platform_filter, bool favorites)
@@ -80,7 +57,7 @@ struct RecentDeviceView {
       named.reserve(rows.size());
       for (auto& row : rows) named.push_back({normalize(row.display_name), std::move(row)});
       std::stable_sort(named.begin(), named.end(), [](const auto& a, const auto& b) {
-        return DeviceNameLess(a.key, b.key);
+        return search::CompareNames(a.key, b.key) < 0;
       });
       for (std::size_t i = 0; i < rows.size(); ++i) rows[i] = std::move(named[i].row);
     } else {

@@ -17,7 +17,7 @@
 
 #include "../../config_center/slint_backend_preference.h"
 #include "../../privacy/privacy_screen_mode.h"
-#include "../features/search_text.h"
+#include "ui_search.h"
 #include "crossdesk_ui.h"
 #include "localization.h"
 
@@ -43,11 +43,6 @@ void ApplyServerStrings(const Component& component, int language_index) {
   strings.set_disconnect_all(Text(localization::server_disconnect_all[language]));
   strings.set_confirm_disconnect(Text(localization::server_confirm_disconnect[language]));
   strings.set_cancel(Text(localization::cancel[language]));
-}
-
-// Slint 提供 Unicode 大小写转换，设备和设置搜索共用相同的全角输入处理。
-inline std::string SearchWords(std::string_view value) {
-  return search::NormalizeWords(slint::SharedString(value).to_lowercase());
 }
 
 using LoginDevicesModel = std::shared_ptr<slint::Model<ui::LoginDeviceRow>>;

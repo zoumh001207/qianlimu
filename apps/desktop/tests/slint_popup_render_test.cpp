@@ -2,6 +2,7 @@
 #include "application/window_geometry.h"
 #include "assets/fonts/fa_solid_900.h"
 #include "features/gallery/device_code.h"
+#include "features/file_transfer/file_listing.h"
 #include "slint_render_test_platform.h"
 #include "ui/model_update.h"
 #include "ui/session_ink.h"
@@ -1752,6 +1753,177 @@ bool VerifyLoginDeviceSearch(RenderTestPlatform& platform) {
   return true;
 }
 
+bool VerifyFileNames() {
+  namespace files = crossdesk::file_listing;
+  const auto item = [](const std::string& name, bool folder = false, bool link = false) {
+    crossdesk::ui::BrowserEntry row{};
+    row.name = slint::SharedString(name);
+    row.path = slint::SharedString("/资料/" + name);
+    row.directory = folder;
+    row.link = link;
+    return files::Entry{row, "", 0, std::nullopt};
+  };
+  std::vector<files::Entry> items{item("Étude 10"), item("ÉＴＵＤＥ　２"), item("Étude 02"),
+      item("归档", true), item(".Étude 2"), item("Étude 2.lnk", false, true), item("file[1].zip")};
+  std::set<std::string> selected{"/资料/ÉＴＵＤＥ　２", "/资料/Étude 10", "/资料/Étude 2.lnk", "/资料/.Étude 2", "/missing"};
+  auto found = files::Filter(items, false, "  étude  2　", selected);
+  if (!Check(found.total == 6 && found.rows.size() == 2 && found.selectable == 1 &&
+                 found.rows[0].selected && !found.rows[1].selected &&
+                 found.rows[0].path == "/资料/ÉＴＵＤＥ　２" &&
+                 selected == std::set<std::string>{"/资料/ÉＴＵＤＥ　２"},
+             "大小写、全角及空格只参与查找，隐藏项、链接和消失的项目不能继续勾选")) return false;
+  found = files::Filter(items, true, "", selected);
+  if (!Check(found.rows.size() == 7 && selected.size() == 1 && !found.rows[0].selected,
+             "清空条件和显示隐藏项不会恢复之前清除的勾选")) return false;
+  found = files::Filter(items, false, "[1]", selected);
+  if (!Check(found.rows.size() == 1 && found.rows[0].name == "file[1].zip" && selected.empty(),
+             "文件名按连续文本查询，符号不作为通配符")) return false;
+  items.resize(4);
+  files::Sort(items, files::SortColumn::Name, false);
+  if (!Check(items[0].row.directory && items[1].row.name == "Étude 02" &&
+                 items[2].row.name == "ÉＴＵＤＥ　２" && items[3].row.name == "Étude 10",
+             "目录优先，等值数字按原名区分，数字 2 排在 10 之前")) return false;
+  files::Sort(items, files::SortColumn::Name, true);
+  if (!Check(items.front().row.directory && items[1].row.name == "Étude 10",
+             "降序也将目录置顶")) return false;
+  items[1].modified = "2026-11-26"; items[1].modified_ms = 100;
+  items[2].modified = "2026-11-27";
+  files::Sort(items, files::SortColumn::Modified, true);
+  if (!Check(items[1].modified == "2026-11-27" && items.back().modified.empty(),
+             "兼容旧版时间文本，未知时间最后")) return false;
+  items[1].modified_ms = 200;
+  files::Sort(items, files::SortColumn::Modified, false);
+  return Check(items[1].modified_ms == 100 && items.back().modified.empty(),
+               "按时间戳升序仍将未提供时间的文件排在最后");
+}
+
+bool VerifyFileSearch(RenderTestPlatform& platform) {
+  namespace keys = slint::platform::key_codes;
+  namespace files = crossdesk::file_listing;
+  using Row = crossdesk::ui::BrowserEntry;
+  auto browser = crossdesk::ui::FileBrowserWindow::create();
+  auto& screen = *platform.adapter;
+  browser->window().window_handle().register_font_from_data(fa_solid_900_ttf, fa_solid_900_ttf_len);
+  browser->window().set_size(slint::LogicalSize({760, 500}));
+  browser->set_local_path("D:/资料");
+  browser->set_local_current_path("D:/资料");
+  browser->set_remote_path("/home/studio");
+  browser->set_remote_current_path("/home/studio");
+  browser->set_local_role("当前电脑");
+  browser->set_remote_role("工作室");
+  browser->set_peer_name("工作室 · 本次连接");
+  browser->set_local_filter("旧词");
+  browser->set_remote_filter("报告");
+  std::vector<files::Entry> items;
+  for (const char* name : {"报告 10.pdf", "报告 2.pdf", "图纸", "报价单.docx", "素材", "归档.zip"}) {
+    Row row{};
+    row.name = name;
+    row.path = slint::SharedString(std::string("/home/studio/") + name);
+    row.directory = std::string_view(name).find('.') == std::string_view::npos;
+    row.modified = "2026/11/27";
+    row.size = row.directory ? "" : "24 KB";
+    items.push_back({row, "", 0, std::nullopt});
+  }
+  files::Sort(items, files::SortColumn::Name, false);
+  int filters = 0, transfers = 0, cancelled = 0;
+  std::set<std::string> selected[2];
+  const auto apply = [&](bool remote, slint::SharedString query) {
+    auto result = files::Filter(items, false, query, selected[remote]);
+    auto rows = std::make_shared<slint::VectorModel<Row>>(std::move(result.rows));
+    auto status = std::to_string(rows->row_count());
+    if (!query.empty()) status += " / " + std::to_string(result.total);
+    if (remote) {
+      browser->set_remote_entries(rows);
+      browser->set_remote_status(slint::SharedString(status + " 项"));
+    } else {
+      browser->set_local_entries(rows);
+      browser->set_local_status(slint::SharedString(status + " 项"));
+    }
+  };
+  apply(false, browser->get_local_filter());
+  apply(true, browser->get_remote_filter());
+  browser->on_filter([&](bool remote, slint::SharedString text) { ++filters; apply(remote, text); });
+  browser->on_transfer([&](bool) { ++transfers; });
+  browser->on_cancel_drag([&] { ++cancelled; browser->set_drag_active(false); });
+  browser->show();
+  screen.Settle();
+  const auto find = [&] {
+    browser->window().dispatch_key_press_event(keys::Control);
+    screen.Key("f");
+    browser->window().dispatch_key_release_event(keys::Control);
+    screen.Settle();
+  };
+  find();
+  screen.Key("资料");
+  if (!Check(browser->get_local_filter() == "资料" && browser->get_remote_filter() == "报告" && filters > 0,
+             "首次查找定位本机并选中原词，对侧的过滤条件保持不变")) return false;
+  screen.Key(keys::Escape);
+  screen.Settle();
+  if (!Check(browser->get_local_filter().empty() && browser->get_local_entries()->row_count() == 6,
+             "Esc 清除本机筛选并重新显示当前目录") || !SaveWorkspace(screen, "files-filter")) return false;
+  screen.Key(keys::Escape);
+  screen.Key("x");
+  if (!Check(browser->get_local_filter().empty(), "再次 Esc 退出本机查找")) return false;
+  screen.Click(552, 124);
+  screen.Key("z");
+  auto draft = browser->get_remote_path();
+  if (!Check(draft != browser->get_remote_current_path(), "在远端路径框留下尚未提交的路径")) return false;
+  find();
+  screen.Key("素材");
+  if (!Check(browser->get_remote_filter() == "素材" && browser->get_remote_path() == draft &&
+                 browser->get_local_filter().empty() && browser->get_remote_entries()->row_count() == 1,
+             "远端路径框内查找仅改远端筛选，保留未提交路径")) return false;
+  screen.Key(keys::Escape);
+  screen.Click(552, 124);
+  screen.Key(keys::Escape);
+  if (!Check(browser->get_remote_path() == "/home/studio" && browser->get_local_path() == "D:/资料",
+             "路径框内 Esc 只撤销未提交的路径")) return false;
+  screen.Click(481, 160);
+  find();
+  screen.Key("不存在");
+  screen.Settle();
+  if (!Check(browser->get_remote_filter() == "不存在" && browser->get_remote_entries()->row_count() == 0,
+             "远端排序后可直接查找并显示空结果") || !SaveWorkspace(screen, "files-empty")) return false;
+  screen.Key(keys::Escape);
+  screen.Key(keys::Escape);
+  find();
+  screen.Key("报告");
+  if (!Check(browser->get_remote_filter() == "报告", "Esc 离开输入框后仍能再次查找")) return false;
+  screen.Key(keys::Escape);
+  screen.Key(keys::Escape);
+  browser->set_transfer_ready(true);
+  browser->on_drag_data([](bool, slint::SharedString, int) { return slint::DataTransfer{}; });
+  browser->on_drag_state([&](const slint::DataTransfer&, bool active) { browser->set_drag_active(active); });
+  browser->on_can_drop([](bool remote, const slint::DataTransfer&) { return remote; });
+  browser->on_dropped([&](bool, const slint::DataTransfer&) { ++transfers; return true; });
+  screen.Settle();
+  const slint::LogicalPosition from({137, 274}), to({497, 251});
+  browser->window().dispatch_pointer_move_event(from);
+  browser->window().dispatch_pointer_press_event(from, slint::PointerEventButton::Left);
+  browser->window().dispatch_pointer_move_event(to);
+  screen.Settle();
+  if (!Check(browser->get_drag_active(), "移动文件行越过阈值后开始拖放")) return false;
+  find();
+  screen.Key("x");
+  screen.Key(keys::Escape);
+  if (!Check(cancelled == 1 && !browser->get_drag_active(), "Esc 立即取消拖放")) return false;
+  browser->window().dispatch_pointer_release_event(to, slint::PointerEventButton::Left);
+  screen.Settle();
+  if (!Check(cancelled == 1 && browser->get_remote_filter().empty() && browser->get_local_filter().empty() &&
+                 !browser->get_drag_active() && transfers == 0,
+             "拖放时查找不抢焦点，Esc 只能取消拖放且不会触发传输")) return false;
+  browser->set_chinese(false);
+  browser->set_local_status("6 items");
+  browser->set_remote_status("6 items");
+  browser->set_local_role("This PC");
+  browser->set_remote_role("Studio");
+  browser->window().set_size(slint::LogicalSize({900, 620}));
+  screen.Settle();
+  if (!SaveWorkspace(screen, "files-wide")) return false;
+  browser->hide();
+  return true;
+}
+
 bool VerifyWorkspaceDeviceSearch(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -2609,6 +2781,7 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifyFileNames() || !VerifyFileSearch(*backend)) return 20;
   if (!VerifyDeviceCodeEditing(*backend)) return 14;
   if (!VerifyLocalizedSettings(*backend)) return 12;
   if (!VerifyFinishingTransfer(*backend)) return 17;

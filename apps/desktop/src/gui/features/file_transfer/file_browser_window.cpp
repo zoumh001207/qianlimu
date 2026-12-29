@@ -47,10 +47,6 @@ std::string Name(const std::string& path) {
   const auto slash = path.find_last_of(IsWindowsPath(path) ? "/\\" : "/");
   return slash == std::string::npos || slash == path.size() - 1 ? path : path.substr(slash + 1);
 }
-bool Matches(const std::string& text, const std::string& filter) {
-  return std::search(text.begin(), text.end(), filter.begin(), filter.end(),
-      [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); }) != text.end();
-}
 }
 std::string FileBrowserWindow::Tr(const char* chinese, const char* english) const { return chinese_ ? chinese : english; }
 FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string remote,
@@ -76,7 +72,10 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
   window_->on_refresh([this](bool remote) { Navigate(remote, panes_[remote].path); });
   window_->on_up([this](bool remote) { Navigate(remote, panes_[remote].parent); });
   window_->on_filter([this](bool remote, slint::SharedString filter) {
-    auto& pane = panes_[remote]; pane.filter = std::string(filter); pane.selected.clear(); UpdatePane(remote);
+    auto& pane = panes_[remote];
+    if (pane.busy || window_->get_drag_active()) return;
+    pane.filter = std::string(filter);
+    UpdatePane(remote);
   });
   window_->on_sort([this](bool remote, int column) {
     auto& pane = panes_[remote];
@@ -86,12 +85,12 @@ FileBrowserWindow::FileBrowserWindow(FileTransferManager& transfers, std::string
     pane.sort_descending = pane.sort_column == sort_column ? !pane.sort_descending
         : sort_column != SortColumn::Name;
     pane.sort_column = sort_column;
-    SortEntries(pane);
+    file_listing::Sort(pane.entries, pane.sort_column, pane.sort_descending);
     UpdatePane(remote);
   });
   window_->on_toggle_hidden([this](bool remote) {
     auto& pane = panes_[remote]; pane.show_hidden = !pane.show_hidden;
-    pane.selected.clear(); UpdatePane(remote); UpdateTree(remote);
+    UpdatePane(remote); UpdateTree(remote);
   });
   window_->on_select_entry([this](bool remote, int index) {
     auto& pane = panes_[remote];
@@ -310,44 +309,15 @@ void FileBrowserWindow::Navigate(bool remote, const std::string& path, bool tree
     pane.selected.clear(); UpdatePane(remote);
   }
 }
-void FileBrowserWindow::SortEntries(Pane& pane) {
-  std::sort(pane.entries.begin(), pane.entries.end(), [&](const Entry& a, const Entry& b) {
-    // Folder grouping and unknown dates stay consistent in either direction.
-    if (a.row.directory != b.row.directory) return a.row.directory;
-    int order = 0;
-    if (pane.sort_column == SortColumn::Modified) {
-      const bool a_known = a.modified_ms.has_value() || !a.modified.empty();
-      const bool b_known = b.modified_ms.has_value() || !b.modified.empty();
-      if (a_known != b_known) return a_known;
-      if (a.modified_ms && b.modified_ms)
-        order = *a.modified_ms < *b.modified_ms ? -1 : *a.modified_ms > *b.modified_ms ? 1 : 0;
-      else order = a.modified.compare(b.modified);
-    } else if (pane.sort_column == SortColumn::Size && !a.row.directory) {
-      order = a.bytes < b.bytes ? -1 : a.bytes > b.bytes ? 1 : 0;
-    }
-    if (!order) order = a.name_key.compare(b.name_key);
-    if (!order) order = std::string_view(a.row.name).compare(std::string_view(b.row.name));
-    if (!order) order = std::string_view(a.row.path).compare(std::string_view(b.row.path));
-    return pane.sort_descending ? order > 0 : order < 0;
-  });
-}
 void FileBrowserWindow::UpdatePane(bool remote) {
   auto& pane = panes_[remote];
-  std::vector<ui::BrowserEntry> rows;
-  size_t selectable = 0;
-  rows.reserve(pane.entries.size());
-  for (const auto& item : pane.entries) {
-    auto entry = item.row;
-    if (!pane.show_hidden && std::string(entry.name).starts_with('.')) continue;
-    if (!Matches(std::string(entry.name), pane.filter)) continue;
-    entry.selected = pane.selected.count(std::string(entry.path));
-    if (!entry.link) ++selectable;
-    rows.push_back(std::move(entry));
-  }
+  auto [rows, selectable, total] = file_listing::Filter(
+      pane.entries, pane.show_hidden, pane.filter, pane.selected);
   ui::UpdateModelRows(*pane.rows, std::move(rows));
   const auto summary = pane.busy
       ? pane.loading.empty() ? Tr("正在读取目录…", "Loading folder…") : pane.loading
-      : std::to_string(pane.rows->row_count()) + Tr(" 项", " items");
+      : std::to_string(pane.rows->row_count()) +
+            (pane.filter.empty() ? "" : " / " + std::to_string(total)) + Tr(" 项", " items");
   const bool up = pane.loaded && !pane.parent.empty() && pane.path != pane.parent;
   const bool all = selectable > 0 && pane.selected.size() == selectable;
   if (remote) {
@@ -655,9 +625,7 @@ bool FileBrowserWindow::Tick() {
           std::replace(modified.begin(), modified.end(), '-', '/');
           row.modified = S(modified);
           if (!request.tree) {
-            Entry item{row, name, timestamp, bytes, std::nullopt};
-            std::transform(item.name_key.begin(), item.name_key.end(), item.name_key.begin(),
-                [](unsigned char c) { return std::tolower(c); });
+            Entry item{row, timestamp, bytes, std::nullopt};
             if (entry.contains("modified_ms") && entry["modified_ms"].is_number_integer())
               item.modified_ms = entry["modified_ms"].get<int64_t>();
             sortable.push_back(std::move(item));
@@ -672,7 +640,7 @@ bool FileBrowserWindow::Tick() {
           pane.path = path; pane.parent = event.result.at("parent").get<std::string>();
           if (request.path.empty()) pane.home = path;
           pane.entries = std::move(sortable); pane.error.clear(); pane.loaded = true;
-          SortEntries(pane);
+          file_listing::Sort(pane.entries, pane.sort_column, pane.sort_descending);
           pane.expanded.insert(path);
         }
       } catch (...) { pane.error = Error("unknown"); }

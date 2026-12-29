@@ -110,7 +110,12 @@ static void VerifyRecentDeviceView() {
   assert(rows[0].id == 1 && rows[1].id == 2 && rows[2].id == 3 && rows[3].id == 4);
   RecentDeviceView(0, false, 0, false).Order(rows, 2);
   assert(rows[0].id == 2 && rows[1].id == 3 && rows[2].id == 1 && rows[3].id == 4);
-  using crossdesk::gallery::DeviceNameLess;
+  using crossdesk::search::CompareNames;
+  const auto DeviceNameLess = [](auto a, auto b) { return CompareNames(a, b) < 0; };
+  assert(CompareNames("001", "1") == 0);
+  assert(CompareNames("1.10.zip", "1.02.zip") > 0);
+  assert(CompareNames("a-00", "a-0-2") < 0);
+  assert(CompareNames("zero000.txt", "zero0.txt") == 0);
   assert(DeviceNameLess("设备0", "设备1"));
   assert(DeviceNameLess("设备5-2", "设备5-10"));
   assert(DeviceNameLess("设备99999999999999999999", "设备100000000000000000000"));
