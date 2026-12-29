@@ -217,7 +217,8 @@ export component TransferDirectory inherits Rectangle {
                 x: task.inset; y: 61px; width: task.width - self.x - task.task-padding; height: 4px;
                 background: #e9eff6; border-radius: 2px;
                 if item.progress > 0: Rectangle {
-                    width: parent.width * item.progress / 100; height: parent.height;
+                    x: 0px; y: 0px;
+                    width: parent.width * clamp(item.progress, 0, 100) / 100; height: parent.height;
                     background: task.accent; border-radius: 2px;
                 }
             }

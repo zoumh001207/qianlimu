@@ -488,6 +488,13 @@ bool VerifyStopTransfer(RenderTestPlatform& platform) {
   main->show();
   refresh(file);
   if (!SaveWorkspace(screen, "transfer-actions")) return false;
+  // 12% 时只有轨道起点附近应该填色。比较等宽内部像素，避免依赖主题色和圆角边缘。
+  for (const int y : {180, 348}) {
+    const auto start = screen.Region(220, y, 8, 2);
+    const auto middle = screen.Region(435, y, 8, 2);
+    if (!Check(start != middle && middle == screen.Region(617, y, 8, 2),
+               "传输进度必须从左端开始，不能从轨道中间向两边扩张")) return false;
+  }
   screen.Click(652, 322);
   if (!Check(main->get_transfer_stop_key().empty(), "接收行不能触发停止发送")) return false;
   screen.Click(652, 238);
