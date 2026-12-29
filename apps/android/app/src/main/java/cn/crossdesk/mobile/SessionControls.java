@@ -36,7 +36,7 @@ final class SessionControls extends FrameLayout {
     private final FrameLayout orb, orbFace;
     private final LinearLayout waiting;
     private View shield;
-    private LinearLayout menu;
+    private SessionMenuLayout menu;
     private final RemoteKeyboard keyboard;
     private final IntConsumer keyboardInsetChanged;
     private VirtualMouseBar mouseBar;
@@ -414,28 +414,27 @@ final class SessionControls extends FrameLayout {
         shield.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         shield.setOnClickListener(v -> closeMenu());
         addView(shield, new LayoutParams(-1, -1));
-        menu=ui.column();menu.setPadding(ui.dp(12),ui.dp(12),ui.dp(12),ui.dp(12));ui.card(menu,18);menu.setElevation(ui.dp(12));
-        menu.setClickable(true);
-        menu.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout header = ui.row();
-        if (!page.equals("controls")) {
-            header.addView(ui.iconButton("back", L10n.tr("返回控制栏"), () -> openMenu("controls")), ui.size(48, 48));
-        }
+        View back = page.equals("controls") ? null
+                : ui.iconButton("back", L10n.tr("返回控制栏"), () -> openMenu("controls"));
+        var close = ui.iconButton("close", L10n.tr("关闭控制栏"), this::closeMenu);
         String heading = page.equals("controls") ? L10n.tr(viewing() ? "仅观看" : "●  已连接")
                 : page.equals("video") ? L10n.tr("画面设置") : L10n.tr("网络状态");
         var title = ui.text(heading, 15, true);
         MobileUi.wrapLabel(title);
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            menu.setAccessibilityPaneTitle(heading);
-            title.setAccessibilityHeading(true);
-        }
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        header.addView(ui.iconButton("close", L10n.tr("关闭控制栏"), this::closeMenu), ui.size(48, 48));
-        menu.addView(header);
-        ui.gap(menu, 6);
         var scroll = new ScrollView(getContext());
         menuScroll = scroll;
-        menu.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        var disconnect = ui.action(L10n.tr("断开连接"), Color.WHITE, () -> {
+            closeMenu();
+            closeKeyboard();
+            actions.disconnect();
+        });
+        disconnect.setSingleLine(false);
+        disconnect.setEllipsize(null);
+        disconnect.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+        disconnect.setTextSize(14);
+        MobileUi.wrapLabel(disconnect);
+        disconnect.setBackground(ui.background(RED_BG, 8));
+        menu = new SessionMenuLayout(ui, back, title, close, scroll, disconnect);
         LinearLayout body = ui.column();
         scroll.addView(body);
         // 长错误说明要随内容滚动，横屏时也能找到画质选项和断开按钮。
@@ -552,20 +551,11 @@ final class SessionControls extends FrameLayout {
             settingRows.add(new SettingRow(body,1,L10n.tr("画面采集帧率"),new String[]{"30 fps","60 fps","120 fps","144 fps"},new int[]{30,60,120,144}));ui.gap(body,12);
             settingRows.add(new SettingRow(body,2,L10n.tr("画面偏好"),RemoteVideoSettings.preferences(),new int[]{0,1,2}));renderVideoSettings();
         }
-        ui.gap(menu, 8);
-        var disconnect = ui.action(L10n.tr("断开连接"), Color.WHITE, () -> {
-            closeMenu();
-            closeKeyboard();
-            actions.disconnect();
-        });
-        disconnect.setSingleLine(false);
-        disconnect.setEllipsize(null);
-        disconnect.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
-        disconnect.setTextSize(14);
-        MobileUi.wrapLabel(disconnect);
-        disconnect.setBackground(ui.background(RED_BG, 8));
-        menu.addView(disconnect, ui.size(-1, -2));
-        addView(menu,new LayoutParams(panelWidth(getWidth()),panelHeight(getHeight())));orb.bringToFront();orb.setContentDescription(L10n.tr("收起远程控制菜单"));
+        var size = new LayoutParams(panelWidth(getWidth()), LayoutParams.WRAP_CONTENT);
+        size.topMargin = size.bottomMargin = ui.dp(8);
+        addView(menu, size);
+        orb.bringToFront();
+        orb.setContentDescription(L10n.tr("收起远程控制菜单"));
         positionMouse();
         updateOrbIdleTimer();
     }
@@ -663,24 +653,9 @@ final class SessionControls extends FrameLayout {
     }
 
     private int panelWidth(int width) {
-        int target = controlColumns() == 4 ? ui.dp(380)
-                : controlColumns() == 2 ? ui.dp(360)
-                : Math.max(ui.dp(280), Math.min(ui.dp(340), width - ui.dp(160)));
-        return Math.max(1, Math.min(width - ui.dp(16), target));
+        return SessionMenuLayout.width(ui, width, getMeasuredHeight(), controlColumns());
     }
 
-    private int panelHeight(int height){
-        // First measure every row at its natural height, then cap only to the
-        // safe viewport. The weighted ScrollView takes any remaining space.
-        LinearLayout.LayoutParams scrollParams=(LinearLayout.LayoutParams)menuScroll.getLayoutParams();
-        scrollParams.height=LayoutParams.WRAP_CONTENT;scrollParams.weight=0;
-        menu.measure(MeasureSpec.makeMeasureSpec(panelWidth(getMeasuredWidth()),MeasureSpec.EXACTLY),
-                     MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
-        int contentHeight=menu.getMeasuredHeight();
-        scrollParams.height=0;scrollParams.weight=1;
-        menu.forceLayout();menuScroll.forceLayout();
-        return Math.min(contentHeight,Math.max(1,height-ui.dp(16)));
-    }
     private void positionMenu() {
         if (menu == null) return;
         if (orb.getVisibility() != VISIBLE) {
@@ -812,11 +787,13 @@ final class SessionControls extends FrameLayout {
         super.onMeasure(widthSpec,heightSpec);
         boolean resized=false;
         if(menu!=null){
-            // Use this traversal's viewport, including rotation/inset changes, before drawing.
-            ViewGroup.LayoutParams p=menu.getLayoutParams();int width=panelWidth(getMeasuredWidth()),height=panelHeight(getMeasuredHeight());
-            // panelHeight performed an unconstrained measurement; always
-            // measure again with the final cap, even when it did not change.
-            p.width=width;p.height=height;resized=true;
+            // 使用这一帧的安全宽高，旋转时不需要关闭子页重开菜单。
+            ViewGroup.LayoutParams p = menu.getLayoutParams();
+            int width = panelWidth(getMeasuredWidth());
+            if (p.width != width) {
+                p.width = width;
+                resized = true;
+            }
         }
         if(keyboard.isOpen()){
             LayoutParams p=(LayoutParams)keyboard.getLayoutParams();

@@ -741,6 +741,58 @@ public class WorkspaceRenderingTest {
     }
 
     @Test public void portraitToolsUseOnlyLocalCallbacks() throws Exception {
+        exerciseSessionTools(false);
+    }
+
+    @Test public void landscapeMenuFitsShortWindows() throws Exception {
+        exerciseSessionTools(true);
+    }
+
+    private static void checkShortMenu(SessionControls panel) {
+        var menu = (ViewGroup) field(panel, "menu");
+        var scroll = (android.widget.ScrollView) field(panel, "menuScroll");
+        var ui = new MobileUi(panel.getContext());
+        assertTrue("菜单超出横屏", menu.getX() >= 0 && menu.getY() >= 0 &&
+                menu.getX() + menu.getWidth() <= panel.getWidth() + 1 &&
+                menu.getY() + menu.getHeight() <= panel.getHeight() + 1);
+        assertTrue("内容可见高度不足 " + scroll.getHeight() + "/" + ui.dp(56), scroll.getHeight() >= ui.dp(56));
+        var disconnect = find(menu, L10n.tr("断开连接"), false);
+        var rect = new android.graphics.Rect();
+        assertTrue("断开按钮不可见", disconnect.getLocalVisibleRect(rect));
+        assertEquals("断开按钮被裁切", disconnect.getHeight(), rect.height(), 1);
+        assertEquals(disconnect.getWidth(), rect.width(), 1);
+        assertFalse("菜单打开时应拦截触控板滚动", panel.acceptsTouchpadScroll());
+        var body = new android.graphics.Rect();
+        var action = new android.graphics.Rect();
+        assertTrue(scroll.getGlobalVisibleRect(body));
+        for (String label : new String[]{"关闭控制栏", "断开连接"}) {
+            View control = find(menu, L10n.tr(label), true);
+            assertTrue(label, control.getGlobalVisibleRect(action));
+            assertFalse(label + "与滚动内容重叠", android.graphics.Rect.intersects(body, action));
+            assertTrue(label, action.height() >= ui.dp(48) - 1);
+        }
+        if (panel.getWidth() >= ui.dp(540) && panel.getHeight() >= ui.dp(230)) {
+            assertTrue("横屏应把断开按钮放在独立侧栏", action.right <= body.left || action.left >= body.right);
+            assertTrue("横屏正文应使用完整可用高度", body.height() >= panel.getHeight() - ui.dp(42));
+        }
+        checkSessionLabels(menu);
+    }
+
+    private static void tapSessionControl(SessionControls panel, View target) {
+        var parent = (ViewGroup) panel.getParent();
+        int[] outer = new int[2], at = new int[2];
+        parent.getLocationOnScreen(outer);
+        target.getLocationOnScreen(at);
+        long now = SystemClock.uptimeMillis();
+        for (int action : new int[]{android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP}) {
+            var event = android.view.MotionEvent.obtain(now, now, action, at[0] - outer[0] + target.getWidth() / 2f,
+                    at[1] - outer[1] + target.getHeight() / 2f, 0);
+            try { assertTrue(parent.dispatchTouchEvent(event)); }
+            finally { event.recycle(); }
+        }
+    }
+
+    private void exerciseSessionTools(boolean landscape) throws Exception {
         var runner = InstrumentationRegistry.getInstrumentation();
         var context = runner.getTargetContext();
         var prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
@@ -754,6 +806,12 @@ public class WorkspaceRenderingTest {
             scene.onActivity(activity -> {
                 Dialog privacy = (Dialog) field(activity, "privacyDialog");
                 if (privacy != null) click(privacy.getWindow().getDecorView(), "暂不同意");
+                if (landscape) {
+                    // 使用会话的临时横屏方式，保持网络和原生连接关闭。
+                    setField(activity, "page", "session");
+                    setField(activity, "temporaryLandscape", true);
+                    RemoteOrientation.apply(activity, false, true);
+                }
             });
             runner.waitForIdleSync();
             scene.onActivity(activity -> {
@@ -762,9 +820,11 @@ public class WorkspaceRenderingTest {
                 var frame = new android.widget.FrameLayout(activity);
                 content.removeAllViews();
                 content.setBackgroundColor(0xFF111826);
-                content.addView(frame, new android.widget.LinearLayout.LayoutParams(-1, -1));
-                var viewport = new RemoteViewport();
+                // 大屏设备也覆盖窄分屏，给菜单的高度至多相当于常见横屏手机扣除系统栏之后的空间。
                 int width = content.getWidth(), height = content.getHeight();
+                if (landscape) height = Math.min(height, ui.dp(236));
+                content.addView(frame, new android.widget.LinearLayout.LayoutParams(-1, landscape ? height : -1));
+                var viewport = new RemoteViewport();
                 viewport.fit(width, height, 1600, 1000, ui.dp(PortraitSessionPanel.HEADER_DP));
                 var image = new android.widget.ImageView(activity);
                 image.setBackgroundColor(0xFFEAF1FB);
@@ -791,6 +851,76 @@ public class WorkspaceRenderingTest {
                 panel.statistics(new RemoteNetworkStatistics.Snapshot(null, 60, 1600, 1000, 0, 16, "", "", "", ""));
             });
             SessionControls panel = overlay[0];
+            if (landscape) {
+                capture(null, panel);
+                var orb = (View) field(panel, "orb");
+                var direct = sampleNetwork("198.51.100.20:32000");
+                scene.onActivity(activity -> {
+                    assertTrue(panel.getWidth() > panel.getHeight());
+                    assertEquals(View.VISIBLE, orb.getVisibility());
+                    assertEquals(View.GONE, ((View) field(panel, "portrait")).getVisibility());
+                    tapSessionControl(panel, orb);
+                    assertTrue(panel.menuOpen());
+                });
+                capture("landscape-controls", panel);
+                scene.onActivity(activity -> {
+                    checkShortMenu(panel);
+                    click((View) field(panel, "menu"), "网络状态");
+                    panel.statistics(direct);
+                });
+                capture("landscape-network", panel);
+                var networkScroll = (android.widget.ScrollView) field(panel, "menuScroll");
+                scene.onActivity(activity -> {
+                    checkShortMenu(panel);
+                    // 更改分屏宽度时仍应留在网络页，避免重新创建控件丢失滚动位置。
+                    networkScroll.scrollTo(0, new MobileUi(activity).dp(24));
+                    assertTrue(networkScroll.getScrollY() > 0);
+                    var frame = (View) panel.getParent();
+                    var params = frame.getLayoutParams();
+                    // 标准字号的菜单宽度为 280 dp，360 dp 仍可并排显示悬浮球。
+                    params.width = Math.min(panel.getWidth(), new MobileUi(activity).dp(324));
+                    frame.setLayoutParams(params);
+                });
+                capture("landscape-narrow", panel);
+                scene.onActivity(activity -> {
+                    checkShortMenu(panel);
+                    assertSame(networkScroll, field(panel, "menuScroll"));
+                    assertTrue(networkScroll.getScrollY() > 0);
+                    assertEquals(View.INVISIBLE, orb.getVisibility());
+                    var frame = (View) panel.getParent();
+                    var params = frame.getLayoutParams();
+                    params.width = -1;
+                    frame.setLayoutParams(params);
+                });
+                capture(null, panel);
+                scene.onActivity(activity -> {
+                    checkShortMenu(panel);
+                    assertSame(networkScroll, field(panel, "menuScroll"));
+                    assertTrue(networkScroll.getScrollY() > 0);
+                    panel.dismissPanelOnBack();
+                    assertEquals("controls", field(panel, "menuPage"));
+                    click((View) field(panel, "menu"), "画面设置");
+                });
+                capture("landscape-video", panel);
+                scene.onActivity(activity -> {
+                    checkShortMenu(panel);
+                    var scroll = (android.widget.ScrollView) field(panel, "menuScroll");
+                    scroll.scrollTo(0, Integer.MAX_VALUE / 2);
+                    assertTrue(scroll.getScrollY() > 0);
+                    var close = find((View) field(panel, "menu"), L10n.tr("关闭控制栏"), true);
+                    tapSessionControl(panel, close);
+                });
+                // 普通按钮在触摸抬起后异步派发点击，等界面提交下一帧再验证结果。
+                capture("landscape-closed", panel);
+                scene.onActivity(activity -> {
+                    assertFalse("触摸关闭图标后仍显示菜单", panel.menuOpen());
+                    assertTrue(panel.acceptsTouchpadScroll());
+                    assertNull(field(activity, "session"));
+                    assertTrue(events.isEmpty());
+                    assertEquals(0, sent[0]);
+                });
+                return;
+            }
             capture("session", panel);
             var tools = (PortraitSessionPanel) field(panel, "portrait");
             if (panel.getHeight() <= panel.getWidth() ||
