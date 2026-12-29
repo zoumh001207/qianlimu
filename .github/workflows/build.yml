@@ -181,7 +181,7 @@ jobs:
           xmake f -v --CROSSDESK_VERSION=${LEGAL_VERSION} --USE_CUDA=true --USE_WAYLAND=true \
             --cc=gcc-10 --cxx=g++-10 --root -y
           # ARM64 上并行编译多个 Slint 源文件会耗尽运行器内存，限制为两路编译。
-          if [[ "${{ matrix.arch }}" == "arm64" ]]; then
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
             xmake b -vy -j 2 --root qianlimu
           else
             xmake b -vy --root qianlimu
