@@ -33,6 +33,7 @@ import {
   deviceOrders,
   historyMatcher,
   historySnapshot,
+  transferCode,
   transferMatcher,
   isWebsite,
   type Quality,
@@ -493,7 +494,8 @@ export function TransferItem({ t, mini = false }: { t: Transfer; mini?: boolean 
   const running = t.state === 'running'
   const paused = t.state === 'paused'
   const done = t.state === 'done'
-  const direction = receiving ? '来自 ' : '发往 '
+  const peer = (receiving ? '来自 ' : '发往 ') + (d?.name || '远程设备')
+  const deviceCode = transferCode(t.host)
   const detail = running
     ? t.progress + '%'
     : paused
@@ -506,7 +508,11 @@ export function TransferItem({ t, mini = false }: { t: Transfer; mini?: boolean 
     if (done) setModal({ type: 'preview', host: t.host, file: t.file })
   }
   return (
-    <div className={'transfer-item ' + t.state + (mini ? ' mini' : '')}>
+    <div
+      className={'transfer-item ' + t.state + (mini ? ' mini' : '')}
+      role="group"
+      aria-label={[t.file.name, peer, deviceCode, detail].filter(Boolean).join('，')}
+    >
       <FileGlyph file={t.file} />
       <div className="task-copy">
         {done ? (
@@ -518,7 +524,8 @@ export function TransferItem({ t, mini = false }: { t: Transfer; mini?: boolean 
         )}
         <small>
           <Icon size={13} />
-          <span className="ellipsis">{direction + (d?.name || t.host)}</span>
+          <span className="ellipsis">{peer}</span>
+          {deviceCode && <bdi className="task-peer-code">{deviceCode}</bdi>}
           <span className="file-length">{t.file.size}</span>
         </small>
         {(paused || running) && (

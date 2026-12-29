@@ -225,11 +225,15 @@ export function historyMatcher(query: string) {
 export function historySnapshot({ historyCleared, events }: Store) {
   return JSON.stringify([historyCleared, events])
 }
+// 展示和搜索只使用公开的九位设备码，未知设备不展示内部任务标识。
+export function transferCode(host: string) {
+  return /^\d{9}$/.test(host) ? formatID(host) : ''
+}
 export function transferMatcher(query: string) {
   const matches = fieldMatcher(query)
   // 不检索任务标识、内部文件键或会话标识。
   return (transfer: Transfer, peer?: Device) =>
-    matches(/^\d{9}$/.test(transfer.host) ? transfer.host : '', [transfer.file.name, peer?.name ?? ''])
+    matches(transferCode(transfer.host) ? transfer.host : '', [transfer.file.name, peer?.name ?? ''])
 }
 // 传输进度以起始时刻计算，多个标签页同时预览也不会叠加速度。
 export function transferTime(t: Transfer) {

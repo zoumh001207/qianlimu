@@ -758,9 +758,24 @@
   bottom: 4px;
   right: -6px;
 }
+/* 宽度有限时把设备码单独放在名称下面，文件大小仍在第一行末尾。 */
+.mobile-app .task-copy small,
+.transfer-item.mini .task-copy small {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 3px;
+}
+.mobile-app .task-peer-code,
+.transfer-item.mini .task-peer-code {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  margin-left: 0;
+}
 .mobile-app .file-length,
 .transfer-item.mini .file-length {
-  margin-left: auto;
+  grid-column: 3;
+  grid-row: 1;
+  margin-left: 0;
 }
 .phone-glass .modal-layer.embedded {
   position: absolute;

@@ -1142,6 +1142,12 @@
   gap: 4px;
   white-space: nowrap;
 }
+.task-peer-code {
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  margin-left: 4px;
+  color: var(--mid);
+}
 .file-length {
   margin-left: 9px;
   white-space: nowrap;

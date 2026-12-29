@@ -24,6 +24,7 @@ import {
 import {
   cleanID,
   historySnapshot,
+  transferCode,
   formatID,
   type Device,
   type Mode,
@@ -594,7 +595,7 @@ function SleepDevice({
   )
 }
 function TransferDialog({ device: d, select }: { device: Device; select?: string }) {
-  const { state, send } = useOrbit()
+  const { state, send, byID } = useOrbit()
   const [dir, setDir] = useState<'get' | 'put'>('get')
   const [ids, pick] = useState<string[]>(select && select !== 'queue' ? [select] : [])
   const [err, setErr] = useState(false)
@@ -617,7 +618,10 @@ function TransferDialog({ device: d, select }: { device: Device; select?: string
     <div className="transfer-dialog">
       <div className="transfer-head">
         <Monitor size={17} />
-        <b className="ellipsis">{d.name}</b>
+        <span className="transfer-target">
+          <b className="ellipsis">{byID(d.id)?.name || d.name}</b>
+          <bdi>{transferCode(d.id)}</bdi>
+        </span>
         {tasks.length > 0 && (
           <button className="link" onClick={() => setQueue((v) => !v)}>
             {queue ? '选择文件' : '传输记录 (' + tasks.length + ')'}
@@ -877,7 +881,8 @@ function ModalContent({ m }: { m: DialogState }) {
           </>
         )
       }
-      const peer = byID(transfer.host)?.name || transfer.host
+      const code = transferCode(transfer.host)
+      const peer = (byID(transfer.host)?.name || '远程设备') + (code ? '（' + code + '）' : '')
       const direction = transfer.direction === 'get' ? '从“' + peer + '”接收' : '向“' + peer + '”发送'
       return (
         <Confirm

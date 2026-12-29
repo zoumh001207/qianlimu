@@ -526,8 +526,20 @@
   color: var(--mid);
   min-height: 30px;
 }
+.transfer-target {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.transfer-target bdi {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .transfer-head .link {
   margin-left: auto;
+  flex-shrink: 0;
   font-size: 13px;
 }
 .transfer-tabs {
@@ -920,8 +932,20 @@
     bottom: 4px;
     right: -6px;
   }
+  .pc-window .task-copy small {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 3px;
+  }
+  .pc-window .task-peer-code {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    margin-left: 0;
+  }
   .pc-window .file-length {
-    margin-left: auto;
+    grid-column: 3;
+    grid-row: 1;
+    margin-left: 0;
   }
   .embedded .popup {
     padding-bottom: max(24px, env(safe-area-inset-bottom));

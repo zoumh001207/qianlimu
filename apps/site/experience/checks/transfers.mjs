@@ -22,6 +22,11 @@ try {
   const choose = async (host = '家里的电脑') => {
     await btn(app, '新建传输').click()
     await dialog.getByRole('button', { name: '选择' + host }).click()
+    assert.equal(
+      await dialog.locator('.transfer-target bdi').innerText(),
+      host === '家里的电脑' ? '318 472 905' : '526 918 370',
+      '选文件前可核对接收设备',
+    )
     await dialog.getByRole('checkbox').first().click()
   }
   const begin = () => btn(dialog, '开始传输 (1)').click()
@@ -66,6 +71,8 @@ try {
     await query.fill('海岛　ＰＤＦ 工作室 ５２６－９１８')
     assert.equal(await results.count(), 1, '同名文件可按设备名和连续设备码片段区分')
     assert.match(await results.first().innerText(), /工作室的 Mac/)
+    assert.equal(await results.first().locator('.task-peer-code').innerText(), '526 918 370')
+    assert.match(await results.first().getAttribute('aria-label'), /526 918 370/)
     await btn(page, '已完成').click()
     await page.getByText('没有匹配的文件').waitFor()
     assert.equal(await query.inputValue(), '海岛　ＰＤＦ 工作室 ５２６－９１８', '切换分类保留搜索')
@@ -85,7 +92,7 @@ try {
   }
   console.log('通过 手机与 PC 按文件名、对方设备与连续设备码组合筛选，任务状态保持不变')
   await btn(app.locator('.transfer-item.paused'), '取消传输').click()
-  assert.match(await dialog.innerText(), /家里的电脑/)
+  assert.match(await dialog.innerText(), /家里的电脑（318 472 905）/)
   assert.match(await dialog.innerText(), /海岛旅行计划.pdf/)
   await btn(pc.locator('.transfer-item.paused'), '取消传输').click()
   await btn(pc.getByRole('dialog'), '取消传输').click()
@@ -98,6 +105,23 @@ try {
     await btn(page, '需关注').click()
     assert.equal(await page.locator('.transfer-item').count(), 1)
     assert.equal(await page.locator('.transfer-item.canceled').count(), 1)
+    const identity = page.locator('.task-peer-code')
+    assert.equal(await identity.innerText(), '318 472 905')
+    assert.equal(
+      await identity.evaluate((element) => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const area = range.getBoundingClientRect()
+        const container = element.closest('.task-copy').getBoundingClientRect()
+        return (
+          range.getClientRects().length === 1 &&
+          area.left >= container.left - 1 &&
+          area.right <= container.right + 1
+        )
+      }),
+      true,
+      '窄屏保留完整设备码',
+    )
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await field.fill('其他电脑')
     await page.getByText('没有匹配的文件').waitFor()
