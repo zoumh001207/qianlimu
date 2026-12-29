@@ -52,9 +52,12 @@ final class TransferPage {
 
     private void renderTabs() {
         stack.removeAllViews();
-        var bar = views.filterBar(stack, new String[]{
-                L10n.tr("全部"), L10n.tr("传输中"), L10n.tr("已完成")
-        }, tab, next -> {
+        // 查找只筛选列表，不改变分类顺序。最后一项状态改变时仍可从空页切回全部。
+        boolean review = tab == 3 || history.rows.stream().anyMatch(TransferHistory.Entry::needsReview);
+        String[] labels = review
+                ? new String[]{L10n.tr("全部"), L10n.tr("传输中"), L10n.tr("已完成"), L10n.tr("需关注")}
+                : new String[]{L10n.tr("全部"), L10n.tr("传输中"), L10n.tr("已完成")};
+        var bar = views.filterBar(stack, labels, tab, next -> {
             if (tab == next) return;
             remember.accept(next);
             tab = next;
@@ -84,7 +87,7 @@ final class TransferPage {
             panel.addView(row, ui.size(-1, -2));
         }
         if (panel.getChildCount() == 0) {
-            Runnable clear = history.rows.isEmpty() ? null : this::clearFilters;
+            Runnable clear = history.rows.isEmpty() && tab != 3 ? null : this::clearFilters;
             views.transferEmpty(results, tab, !query.isEmpty(), start, clear);
         } else results.addView(panel, ui.size(-1, -2));
     }

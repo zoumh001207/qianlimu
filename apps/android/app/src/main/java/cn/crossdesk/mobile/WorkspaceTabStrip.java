@@ -17,7 +17,7 @@ final class WorkspaceTabStrip extends LinearLayout {
     private final ArrayList<Slot> slots = new ArrayList<>();
     private final float density;
     private int fullWidth, shortWidth;
-    private boolean stackable;
+    private boolean stackable, grid;
 
     WorkspaceTabStrip(Context context) {
         super(context);
@@ -59,6 +59,15 @@ final class WorkspaceTabStrip extends LinearLayout {
                 : MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
         boolean fits = shortWidth <= available;
         boolean stack = stackable && !fits;
+        boolean useGrid = stack && slots.size() == 4 && available >= Math.round(96 * density);
+        if (grid != useGrid) {
+            grid = useGrid;
+            for (Slot slot : slots) slot.caption().setMaxLines(grid ? Integer.MAX_VALUE : 2);
+        }
+        if (grid) {
+            measureGrid(available, widthSpec, heightSpec);
+            return;
+        }
         boolean compact = !stack && fullWidth > available;
         int even = available / Math.max(1, slots.size());
         boolean equal = true;
@@ -75,5 +84,36 @@ final class WorkspaceTabStrip extends LinearLayout {
             params.weight = stack ? 0 : 1;
         }
         super.onMeasure(widthSpec, heightSpec);
+    }
+
+    // 四个筛选项在大字号下分为两行，避免四行筛选和新建按钮挤掉首条记录。
+    private void measureGrid(int available, int widthSpec, int heightSpec) {
+        int column = MeasureSpec.makeMeasureSpec(available / 2, MeasureSpec.EXACTLY);
+        int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        int height = 0;
+        for (Slot slot : slots) {
+            TextView cell = slot.caption();
+            if (!slot.title().contentEquals(cell.getText())) cell.setText(slot.title());
+            cell.measure(column, free);
+            height = Math.max(height, cell.getMeasuredHeight());
+        }
+        int fixed = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+        for (Slot slot : slots) slot.caption().measure(column, fixed);
+        setMeasuredDimension(resolveSize(available + getPaddingLeft() + getPaddingRight(), widthSpec),
+                resolveSize(2 * height + getPaddingTop() + getPaddingBottom(), heightSpec));
+    }
+
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        if (!grid) {
+            super.onLayout(changed, left, top, right, bottom);
+            return;
+        }
+        for (int i = 0; i < slots.size(); ++i) {
+            var cell = slots.get(i).caption();
+            int column = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? 1 - i % 2 : i % 2;
+            int x = getPaddingLeft() + column * cell.getMeasuredWidth();
+            int y = getPaddingTop() + (i / 2) * cell.getMeasuredHeight();
+            cell.layout(x, y, x + cell.getMeasuredWidth(), y + cell.getMeasuredHeight());
+        }
     }
 }

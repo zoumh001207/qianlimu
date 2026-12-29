@@ -28,7 +28,18 @@ final class TransferHistory {
         long recordedAt() { return receivedAt > 0 ? receivedAt : startedAt; }
         boolean completed() { return state == State.SENT || state == State.SAVED; }
         boolean active() { return state == State.ACTIVE || state == State.SAVING; }
-        boolean matches(int tab) { return tab == 0 || (tab == 1 ? active() : completed()); }
+        // 已收齐但未另存、保存结果未知和中断都要能找回，不能把它们显示成已完成。
+        boolean needsReview() { return !active() && !completed(); }
+
+        boolean matches(int tab) {
+            return switch (tab) {
+                case 0 -> true;
+                case 1 -> active();
+                case 2 -> completed();
+                case 3 -> needsReview();
+                default -> false;
+            };
+        }
 
         String status() {
             return switch (state) {

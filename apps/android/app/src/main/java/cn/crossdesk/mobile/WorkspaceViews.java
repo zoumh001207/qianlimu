@@ -786,7 +786,8 @@ final class WorkspaceViews {
         ui.gap(box, 12);
         String heading = searching ? L10n.tr("没有匹配的文件") :
                 tab == 1 ? L10n.tr("目前没有传输任务") :
-                tab == 2 ? L10n.tr("还没有已完成的文件") : L10n.tr("还没有传输记录");
+                tab == 2 ? L10n.tr("还没有已完成的文件") :
+                tab == 3 ? L10n.tr("没有需要关注的传输") : L10n.tr("还没有传输记录");
         TextView title = ui.text(heading, 17, true);
         title.setGravity(Gravity.CENTER);
         box.addView(title, ui.size(-1, -2));

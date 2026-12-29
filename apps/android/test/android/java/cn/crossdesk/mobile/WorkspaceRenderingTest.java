@@ -1742,6 +1742,58 @@ public class WorkspaceRenderingTest {
         }
     }
 
+    @Test public void transferFiltersKeepTheirLabelsAndOrderAcrossWidthsAndDirections() {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        runner.runOnMainSync(() -> {
+            var ui = new MobileUi(runner.getTargetContext());
+            var views = new WorkspaceViews(ui);
+            // 长译名稳定触发两列布局，往返切换时也要恢复单行和原来的选择。
+            var names = new String[]{"All transfers", "In progress", "Completed", "Needs review"};
+            var bar = views.filterBar(ui.column(), names, 3, ignored -> {});
+            var tabs = (WorkspaceTabStrip) bar.getChildAt(0);
+            int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            for (int direction : new int[]{View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+                bar.setLayoutDirection(direction);
+                tabs.setLayoutDirection(direction);
+                for (boolean narrow : new boolean[]{true, false, true}) {
+                    int width = narrow ? ui.dp(210) + 1 : tabs.preferredWidth() + ui.dp(40);
+                    bar.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), free);
+                    bar.layout(0, 0, width, bar.getMeasuredHeight());
+                    int cellHeight = tabs.getChildAt(0).getHeight();
+                    assertTrue(cellHeight >= ui.dp(48));
+                    for (int i = 0; i < names.length; ++i) {
+                        View cell = tabs.getChildAt(i);
+                        assertEquals(i == 3, cell.isSelected());
+                        assertEquals(narrow ? i / 2 * cellHeight : 0, cell.getTop());
+                        assertTrue(cell.getWidth() >= ui.dp(48));
+                        assertTrue(cell.getRight() <= width && cell.getBottom() <= bar.getHeight());
+                        if (i % 2 == 1) {
+                            View previous = tabs.getChildAt(i - 1);
+                            assertTrue("相邻筛选按钮不能互相遮挡", direction == View.LAYOUT_DIRECTION_RTL
+                                    ? cell.getRight() <= previous.getLeft() : previous.getRight() <= cell.getLeft());
+                        }
+                        checkCompleteLabel(cell, names[i]);
+                    }
+                }
+            }
+        });
+    }
+
+    @Test public void everyTransferOutcomeHasExactlyOneCategory() {
+        for (var state : TransferHistory.State.values()) {
+            var item = new TransferHistory.Entry("123456789", "行程.pdf", false);
+            item.state = state;
+            int expected = switch (state) {
+                case ACTIVE, SAVING -> 1;
+                case SENT, SAVED -> 2;
+                case FAILED, INTERRUPTED, RECEIVED, SAVE_FAILED, UNKNOWN, UNSAVED -> 3;
+            };
+            assertTrue(item.matches(0));
+            for (int tab = 1; tab <= 4; tab++)
+                assertEquals(state.name(), expected == tab, item.matches(tab));
+        }
+    }
+
     @Test public void devicesSearchFilterAndNavigationStayLocal() throws Exception {
         var runner = InstrumentationRegistry.getInstrumentation();
         Context context = runner.getTargetContext();
@@ -1918,6 +1970,7 @@ public class WorkspaceRenderingTest {
             scene.onActivity(activity -> {
                 checkTabs(activity, 0, "全部", "传输中", "已完成");
                 checkNavigation(activity, WorkspaceViews.TRANSFERS);
+                assertNull(find(root(activity), L10n.tr("需关注"), true));
                 var files = (TransferHistory) field(field(activity, "workspace"), "files");
                 files.record(numbers[0], "会议纪要.pdf", 1, true, null);
                 files.record(numbers[0], "报告.zip", .56, true, null);
@@ -1941,6 +1994,26 @@ public class WorkspaceRenderingTest {
                 assertNotNull(find(root(activity), L10n.tr("未保存到本机"), false));
             });
             capture("transfer-results");
+            scene.onActivity(activity -> {
+                checkTabs(activity, 0, "全部", "传输中", "已完成", "需关注");
+                click(root(activity), "需关注");
+                assertNull(find(root(activity), "会议纪要.pdf", false));
+                assertNotNull(find(root(activity), "报告.zip", false));
+                assertNotNull(find(root(activity), "行程表.xlsx", false));
+            });
+            capture("transfer-review");
+            scene.onActivity(activity -> {
+                checkTabs(activity, 3, "全部", "传输中", "已完成", "需关注");
+                var first = find(root(activity), L10n.tr("全部"), true);
+                var last = find(root(activity), L10n.tr("需关注"), true);
+                assertTrue("四个分类不能排成四行", last.getTop() <= first.getBottom() + 1);
+                for (String title : new String[]{"全部", "传输中", "已完成", "需关注"}) {
+                    var button = (TextView) find(root(activity), L10n.tr(title), true);
+                    assertEquals(0, button.getLayout().getEllipsisCount(button.getLineCount() - 1));
+                }
+                click(root(activity), "全部");
+            });
+            capture(null);
             scene.onActivity(activity -> {
                 assertEquals(View.VISIBLE, find(root(activity), L10n.tr("搜索文件"), true).getVisibility());
                 assertNotNull(find(root(activity), names[1], false));
@@ -2011,6 +2084,12 @@ public class WorkspaceRenderingTest {
                     search.setText(query);
                     assertNotNull(query, find(root(activity), L10n.tr("没有匹配的文件"), false));
                 }
+                click(root(activity), "需关注");
+                assertNotNull(find(root(activity), L10n.tr("没有匹配的文件"), false));
+                search.setText("行程");
+                assertNotNull(find(root(activity), "行程表.xlsx", false));
+                assertNull(find(root(activity), "报告.zip", false));
+                assertEquals(3, field(state, "transferTab"));
                 click(root(activity), "传输中");
                 click(root(activity), "清除筛选");
                 assertEquals(0, field(state, "transferTab"));
