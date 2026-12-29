@@ -185,6 +185,20 @@ try {
   await p.locator('[data-pc-action="rename-c"]:focus').waitFor()
   assert.deepEqual(writes, [])
   await rename.press('Enter')
+  // 浏览器会异步派发 close。刻意在同一轮操作里关闭并重开，验证旧事件不会消耗新弹窗的焦点恢复。
+  const reopened = await name.evaluate((input) => {
+    const dialog = input.closest('dialog')
+    const openAgain = new Promise((resolve) => {
+      dialog.addEventListener('close', () => resolve(dialog.open), { once: true })
+    })
+    input.form.requestSubmit()
+    if (dialog.open) throw Error('未修改名称时应同步关闭弹窗')
+    const trigger = document.querySelector('[data-pc-action="rename-c"]')
+    trigger.focus()
+    trigger.click()
+    return openAgain
+  })
+  assert.equal(reopened, true, '前一次关闭事件到达时，第二次编辑已打开')
   await name.fill('工作室 3')
   await name.press('Escape')
   await p.getByRole('button', { name: '继续编辑' }).waitFor()

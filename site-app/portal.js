@@ -18,6 +18,7 @@ const state = { config:null, me:null, route:'overview', loginForDevice:location.
 let toastTimer, approvalTimer, reviewTimer, sessionTimer;
 let modalNumber = 0;
 let profileDraft;
+let computerDialogOrigin;
 let profileRequest = 0;
 let pairing = false;
 let signingIn = false;
@@ -184,13 +185,11 @@ function clearModal() {
 }
 function openModal(title) {
   maskPasswords();
-  // 保存后资料会先刷新，浏览器原本要还原焦点的按钮可能已经被替换。
-  const origin = document.activeElement?.dataset.pcAction;
-  if (origin) dialog.addEventListener('close',() => {
-    if (!dialog.open && state.route === 'computers' && state.me && document.activeElement === document.body) {
-      focusComputerAction(origin);
-    }
-  },{once:true});
+  // 保存会重绘电脑列表。记录发起操作的电脑和会话，替换弹窗内的内容时保留原入口。
+  if (!dialog.open) {
+    const action = document.activeElement?.dataset.pcAction;
+    computerDialogOrigin = action ? {action, session:currentSession(state.me)} : undefined;
+  }
   clearTimeout(reviewTimer);
   clearTimeout(computerTimer);
   modalNumber++;
@@ -2618,7 +2617,10 @@ $('login-form').addEventListener('submit',event => {
   });
 });
 dialog.addEventListener('close', () => {
+  // 上一次关闭的事件可能晚于下一次打开，不能提前清理新弹窗或消耗它的焦点恢复。
   if (dialog.open) return;
+  const origin = computerDialogOrigin;
+  computerDialogOrigin = undefined;
   clearTimeout(reviewTimer);
   modalNumber++;
   clearModal();
@@ -2629,6 +2631,10 @@ dialog.addEventListener('close', () => {
   }
   scheduleApprovals();
   scheduleComputerRefresh();
+  if (origin && state.route === 'computers' && state.me && currentSession(state.me) === origin.session &&
+      document.activeElement === document.body) {
+    focusComputerAction(origin.action);
+  }
 });
 $('dismiss').onclick = dismissDialog;
 dialog.addEventListener('cancel',event => {
