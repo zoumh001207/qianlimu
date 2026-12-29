@@ -896,11 +896,12 @@ export component MainWindow inherits Window {
     in-out property <int> history-filter;
     in-out property <string> history-query;
     private property <length> history-offset;
-    changed history-query => {
-        root.history-offset = 0px;
-        root.recent-direction-selected();
-    }
-    changed history-filter => {
+    private property <bool> history-filtered: root.history-query != "" || root.history-filter != 0
+        || (!root.recent-incoming && (root.recent-favorites-only || root.recent-group-index != 0));
+    // 一次操作可能同时清掉平台和搜索词，等两者都更新后再刷新列表。
+    private property <{query: string, platform: int}> history-criteria:
+        {query: root.history-query, platform: root.history-filter};
+    changed history-criteria => {
         root.history-offset = 0px;
         root.recent-direction-selected();
     }
@@ -930,6 +931,20 @@ export component MainWindow inherits Window {
     in-out property <bool> recent-favorites-only: false;
     callback recent-group-selected(int);
     callback recent-favorite(string, bool);
+    function clear-history-filters() {
+        // 被控记录没有分组和收藏，清除时保留主控方向的这两项选择。
+        if !root.recent-incoming {
+            root.recent-favorites-only = false;
+            if root.recent-group-index != 0 {
+                root.recent-group-index = 0;
+                root.recent-group-selected(0);
+            } else if root.history-query == "" && root.history-filter == 0 {
+                root.recent-direction-selected();
+            }
+        }
+        root.history-query = "";
+        root.history-filter = 0;
+    }
     public function reset-history-view() {
         // 切换服务器后，清除上一套历史和设备库里的搜索条件。
         root.library-query = "";
@@ -2197,6 +2212,15 @@ export component MainWindow inherits Window {
                 color: WorkbenchStyle.text; font-size: root.full-workspace ? 25px : root.spacious-workspace ? 21px : 18px; letter-spacing: -0.75px;
                 font-weight: 700; vertical-alignment: center; overflow: elide;
             }
+            // 标题够宽才附上匹配数，不挤占标题、搜索框或窗口拖动区域。
+            if root.work-page == 2 && root.history-filtered && root.recent-connections.length > 0: Text {
+                x: page-title.x + page-title.preferred-width + 8px; y: page-title.y;
+                width: self.preferred-width; height: page-title.height;
+                visible: self.x + self.width <= page-title.x + page-title.width;
+                text: "(" + root.recent-connections.length + ")";
+                font-size: root.full-workspace ? 18px : 14px;
+                color: WorkbenchStyle.muted-text; vertical-alignment: center;
+            }
         }
         // 左侧品牌保留应用菜单，标题空白区域可拖动，双击可切换最大化。
         if root.integrated-title: TouchArea {
@@ -2857,11 +2881,25 @@ export component MainWindow inherits Window {
             }
             private property <bool> history-tools: root.work-page == 2;
             // 窄窗口和长译文分两行放置筛选，切换主控/被控时保持相同的按钮位置。
-            private property <bool> stack-tools: self.width - 2 * root.gutter < (root.compact-language ? 600px : 740px);
+            private property <bool> stack-tools: self.width - 2 * root.gutter < (root.compact-language ? 668px : 824px);
             private property <length> tool-y: self.stack-tools ? 46px : 4px;
+            private property <length> tabs-end: self.stack-tools ? self.width - root.gutter : history-switch.x - 8px;
+            // 不管是否筛选都为重置操作保留相同空间，避免连续切换平台时按钮左右跳动。
+            private property <length> reset-space: max(32px, self.tabs-end - root.gutter - (root.compact-language ? 194px : 304px));
+            clear-history := WorkbenchButton {
+                visible: recent-panel.history-tools && root.history-filtered && root.recent-connections.length > 0;
+                width: self.text == "" ? 32px : min(recent-panel.reset-space, self.content-width);
+                x: recent-panel.tabs-end - self.width; y: 4px; height: 32px;
+                text: recent-panel.reset-space >= (root.compact-language ? 90px : 150px) ? WorkspaceStrings.clear : "";
+                text-size: 13px; label-padding: 8px; tooltip: self.text == "" ? WorkspaceStrings.clear : "";
+                icon-image: @image-url("icons/room-undo.svg"); icon-size: 15px; icon-gap: 5px;
+                icon-color: WorkbenchStyle.accent; text-color: WorkbenchStyle.accent;
+                quiet: true; accessible-label: WorkspaceStrings.clear;
+                clicked => { root.clear-history-filters(); }
+            }
             if recent-panel.history-tools: HorizontalLayout {
                 x: root.gutter - 6px; y: 0px; height: 43px;
-                width: (recent-panel.stack-tools ? parent.width - root.gutter : history-switch.x - 8px) - self.x;
+                width: max(0px, clear-history.x - 8px - self.x);
                 spacing: 10px; alignment: start;
                 for title[index] in [WorkspaceStrings.all-label, WorkspaceStrings.computer-side, WorkspaceStrings.mobile-side]: FilterLink {
                     width: min(self.content-width, max(0px, (parent.width - 20px) / 3));
@@ -2963,8 +3001,7 @@ export component MainWindow inherits Window {
                 if root.recent-connections.length == 0 && root.work-page == 2: WorkspaceEmpty {
                     width: parent.width; height: parent.height;
                     devices: false; picture: @image-url("icons/nav-history.svg");
-                    private property <bool> filtered: root.history-query != "" || root.history-filter != 0
-                        || (!root.recent-incoming && (root.recent-favorites-only || root.recent-group-index != 0));
+                    private property <bool> filtered: root.history-filtered;
                     heading: root.history-query != "" || root.history-filter != 0 ? WorkspaceStrings.no-device-match
                         : root.recent-incoming ? GalleryStrings.texts[246]
                         : root.recent-favorites-only ? WorkspaceStrings.no-favorites
@@ -2973,14 +3010,8 @@ export component MainWindow inherits Window {
                     action: self.filtered ? WorkspaceStrings.clear : root.recent-incoming ? WorkspaceStrings.help : WorkspaceStrings.connect-device;
                     primary: !self.filtered;
                     activated => {
-                        if self.filtered {
-                            root.history-query = ""; root.history-filter = 0;
-                            if !root.recent-incoming {
-                                root.recent-favorites-only = false;
-                                root.recent-group-selected(0);
-                            }
-                            root.recent-direction-selected();
-                        } else if root.recent-incoming { root.account-action("help"); }
+                        if self.filtered { root.clear-history-filters(); }
+                        else if root.recent-incoming { root.account-action("help"); }
                         else { root.work-page = 0; remote-id-editor.focus(); }
                     }
                 }

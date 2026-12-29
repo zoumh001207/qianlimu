@@ -308,7 +308,38 @@ bool VerifyCompactHistory(const slint::ComponentHandle<crossdesk::ui::MainWindow
   if (!Check(main->get_history_query() == "78" && main->get_remote_id_input() == "123 456 789" &&
              !connections && !drags, "最小窗口搜索与回车不能触发连接、拖动或改写首页输入") ||
       !SaveWorkspace(screen, "704-history-search")) return false;
-  main->set_history_query("");
+  // 即使有匹配结果也能一次撤销条件，且不会把搜索词发送到连接框。
+  int cleared_group = -1;
+  main->on_recent_group_selected([&](int index) { cleared_group = index; });
+  main->set_history_filter(1);
+  main->set_recent_group_index(1);
+  main->set_recent_favorites_only(true);
+  screen.Settle();
+  if (!SaveWorkspace(screen, "704-history-combined")) return false;
+  screen.Click(647, 88);
+  if (!Check(main->get_history_query().empty() && !main->get_history_filter() &&
+             !main->get_recent_favorites_only() && !main->get_recent_group_index() &&
+             cleared_group == 0 && !connections && !drags && main->get_remote_id_input() == "123 456 789",
+             "清除有结果的复合筛选，保留首页与连接方向")) return false;
+  main->set_recent_incoming(true);
+  main->set_recent_group_index(1);
+  main->set_recent_favorites_only(true);
+  main->set_history_query("工作");
+  main->set_history_filter(1);
+  screen.Settle();
+  cleared_group = -1;
+  refreshes = 0;
+  main->on_recent_direction_selected([&] { ++refreshes; });
+  screen.Click(647, 88);
+  if (!Check(main->get_history_query().empty() && !main->get_history_filter() &&
+             main->get_recent_incoming() && main->get_recent_favorites_only() &&
+             main->get_recent_group_index() == 1 && cleared_group == -1 && refreshes == 1 && !connections,
+             "被控记录只清除当前可见条件，合并搜索和平台刷新")) return false;
+  main->on_recent_direction_selected([] {});
+  main->on_recent_group_selected([](int) {});
+  main->set_recent_group_index(0);
+  main->set_recent_favorites_only(false);
+  main->set_recent_incoming(false);
   main->set_remote_id_input("");
   main->on_recent_connect([](slint::SharedString) {});
   main->on_connect_requested([](slint::SharedString) {});
