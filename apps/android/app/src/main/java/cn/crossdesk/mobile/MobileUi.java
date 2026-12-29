@@ -230,6 +230,13 @@ final class MobileUi {
         });
     }
 
+    // 长标题和开关在窄屏上按语言断词，避免复合词被拆得只剩一个字母独占一行。
+    static void wrapLabel(TextView label) {
+        if (android.os.Build.VERSION.SDK_INT >= 29)
+            label.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
+        label.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_FULL);
+    }
+
     TextView text(String title,int size,boolean bold) {
         TextView v=new TextView(context);v.setText(title);v.setTextSize(size);v.setTextColor(INK);v.setIncludeFontPadding(false);
         if(bold)v.setTypeface(null,Typeface.BOLD);return v;
@@ -264,7 +271,12 @@ final class MobileUi {
     }
     Icon icon(String name,int color) { return new Icon(context,name,color); }
     void gap(LinearLayout parent,int height){parent.addView(new View(context),new LinearLayout.LayoutParams(1,dp(height)));}
-    void divider(LinearLayout parent){View line=new View(context);line.setBackgroundColor(LINE);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(.5f)));}
+    View divider(LinearLayout parent) {
+        View line = new View(context);
+        line.setBackgroundColor(LINE);
+        parent.addView(line, new LinearLayout.LayoutParams(-1, dp(.5f)));
+        return line;
+    }
     LinearLayout.LayoutParams size(int width,int height){return new LinearLayout.LayoutParams(width<0?width:dp(width),height<0?height:dp(height));}
     /** The iOS connection panel uses black at 5.5%, blur 14, y 5, rather than elevation. */
     static final class CardShadow extends Drawable {

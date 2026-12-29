@@ -30,6 +30,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
+import cn.crossdesk.mobile.SettingsSearch.Target;
+
 import static cn.crossdesk.mobile.MobileUi.*;
 
 public final class MainActivity extends Activity implements NativeSession.Listener {
@@ -214,6 +216,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         if(root!=null)hideKeyboard();page=nextPage;
         navigationTitle = null;
+        activeSettingsSearch = null;
         syncKeyboardCapture();
         // Remote controls own the IME inset. Android 11–14 otherwise also resize
         // the content, unlike Android 15's enforced edge-to-edge layout.
@@ -291,11 +294,28 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private LinearLayout navigation(String title,Runnable back){
-        LinearLayout bar=row();bar.setPadding(dp(12),0,dp(12),0);root.addView(bar,ui.size(-1,56));
-        bar.addView(ui.iconButton("back",L10n.tr("返回"),this::navigateBack),ui.size(48,48));
-        TextView label=text(title,17,true);label.setGravity(Gravity.CENTER);label.setSingleLine();label.setEllipsize(TextUtils.TruncateAt.END);bar.addView(label,new LinearLayout.LayoutParams(0,-1,1));
+        LinearLayout bar = row();
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setMinimumHeight(dp(56));
+        bar.setPaddingRelative(dp(12), dp(4), dp(12), dp(4));
+        root.addView(bar, ui.size(-1, -2));
+        bar.addView(ui.iconButton("back", L10n.tr("返回"), this::navigateBack), ui.size(48, 48));
+        TextView label = text(title, 17, true);
+        label.setGravity(Gravity.CENTER);
+        label.setPaddingRelative(dp(6), 0, dp(6), 0);
+        label.setMaxLines(3);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        MobileUi.wrapLabel(label);
+        if (Build.VERSION.SDK_INT >= 28) label.setAccessibilityHeading(true);
+        bar.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         navigationTitle = label;
-        bar.addView(new View(this),ui.size(48,48));backAction=back;return bar;
+        if ("settings".equals(page) || "session-settings".equals(page)) {
+            bar.addView(ui.iconButton("search", L10n.tr("搜索设置"), this::searchSettings), ui.size(48, 48));
+        } else {
+            bar.addView(new View(this), ui.size(48, 48));
+        }
+        backAction = back;
+        return bar;
     }
     LinearLayout formPage(String name,String title,Runnable back){
         installRoot(name,false);navigation(title,back);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -1762,9 +1782,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
     }
 
-    private void addModeSwitch(LinearLayout section, String label, SharedPreferences defaults, String key, boolean defaultValue) {
-        Switch toggle = new Switch(this);
-        toggle.setText(label);
+    private void addModeSwitch(LinearLayout section, Target target, SharedPreferences defaults, String key, boolean defaultValue) {
+        Switch toggle = setting(target, new Switch(this));
+        toggle.setText(L10n.tr(target.label));
+        MobileUi.wrapLabel(toggle);
         toggle.setChecked(defaults.getBoolean(key, defaultValue));
         toggle.setOnCheckedChangeListener((button, checked) -> defaults.edit().putBoolean(key, checked).apply());
         toggle.setMinHeight(dp(48));
@@ -1772,21 +1793,26 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         section.addView(toggle, ui.size(-1, -2));
     }
 
+    private void addSettingPicker(LinearLayout card, Target option, int gap, SegmentedControl picker) {
+        var title = text(L10n.tr(option.label), 14, false);
+        card.addView(title);
+        if (gap > 0) ui.gap(card, gap);
+        card.addView(picker);
+        // 定位时让名称和选项同时可见，描边避开字号较小的标题。
+        if (requestedSetting == option) SettingsSearch.reveal(ui, title, picker);
+    }
+
     private void sessionSettings(LinearLayout content, SharedPreferences defaults) {
         VirtualMousePreference virtualMousePreference = new VirtualMousePreference(defaults);
         LinearLayout mouse=section(content,L10n.tr("鼠标控制"),MobileUi.SETTINGS_CARD_RADIUS);mouse.setPadding(dp(12),dp(12),dp(12),dp(12));boolean relative=defaults.getBoolean("relativeMouse",true);
-        mouse.addView(text(L10n.tr("控制模式"),14,false));
-        ui.gap(mouse,5);
-        mouse.addView(segments(new String[]{L10n.tr("相对位置"),L10n.tr("绝对位置")},relative?0:1,true,index->defaults.edit().putBoolean("relativeMouse",index==0).apply()));
+        addSettingPicker(mouse, Target.POINTER, 5, segments(new String[]{L10n.tr("相对位置"),L10n.tr("绝对位置")},relative?0:1,true,index->defaults.edit().putBoolean("relativeMouse",index==0).apply()));
         mouse.addView(text(L10n.tr("单指轻点左击，滑动移动光标，长按后拖动。双指轻点右击，滑动滚动，捏合缩放。放大后三指平移画面。"), 12, false));
         ui.gap(mouse,12);
-        mouse.addView(text(L10n.tr("虚拟鼠标"),14,false));
-        ui.gap(mouse,5);
-        mouse.addView(segments(new String[]{L10n.tr("显示"),L10n.tr("隐藏")},virtualMousePreference.visible()?0:1,true,
+        addSettingPicker(mouse, Target.MOUSE, 5, segments(new String[]{L10n.tr("显示"),L10n.tr("隐藏")},virtualMousePreference.visible()?0:1,true,
                 index->virtualMousePreference.setVisible(index==0)));
-        addModeSwitch(mouse, L10n.tr("固定虚拟鼠标指针"), defaults, VirtualMousePreference.FIXED_POINTER_KEY, false);
-        addModeSwitch(mouse, L10n.tr("游戏模式"), defaults, "gameMode", false);
-        addModeSwitch(mouse, L10n.tr("原生触控"), defaults, "nativeTouch", false);
+        addModeSwitch(mouse, Target.FIXED_POINTER, defaults, VirtualMousePreference.FIXED_POINTER_KEY, false);
+        addModeSwitch(mouse, Target.GAME, defaults, "gameMode", false);
+        addModeSwitch(mouse, Target.TOUCH, defaults, "nativeTouch", false);
         LinearLayout panning = section(content, L10n.tr("光标贴边时画面行为"), MobileUi.SETTINGS_CARD_RADIUS,
                 L10n.tr("放大后可用三指拖动画面。"));
         panning.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -1794,29 +1820,27 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 defaults.getBoolean(FIXED_PICTURE, false) ? 1 : 0, true,
                 index -> defaults.edit().putBoolean(FIXED_PICTURE, index == 1).apply());
         edgeMode.enableSliding();
-        panning.addView(edgeMode);
+        panning.addView(setting(Target.EDGE, edgeMode));
         LinearLayout picture=section(content,L10n.tr("画面偏好"),MobileUi.SETTINGS_CARD_RADIUS);picture.setPadding(dp(12),dp(12),dp(12),dp(12));int preference=Math.max(0,Math.min(2,defaults.getInt("videoPreference",1)));
-        picture.addView(text(L10n.tr("偏好模式"),14,false));
-        picture.addView(segments(RemoteVideoSettings.preferences(),preference,true,index->defaults.edit().putInt("videoPreference",index).apply()));
+        addSettingPicker(picture, Target.PREFERENCE, 0, segments(RemoteVideoSettings.preferences(),preference,true,index->defaults.edit().putInt("videoPreference",index).apply()));
         ui.gap(picture, 12);
-        picture.addView(text(L10n.tr("画面质量"), 14, false));
         RemoteVideoSettings videoDefaults = loadVideoDefaults(defaults);
         String[] qualities = {L10n.tr("低"), L10n.tr("中"), L10n.tr("高")};
         int recommended = videoDefaults.recommendedQuality;
         qualities[recommended] = L10n.format("{0}（推荐）", qualities[recommended]);
         SegmentedControl qualityPicker = segments(qualities, videoDefaults.selection.quality, true,
                 index -> defaults.edit().putInt(RemoteVideoSettings.DEFAULT_QUALITY, index).apply());
-        picture.addView(qualityPicker);
+        addSettingPicker(picture, Target.QUALITY, 0, qualityPicker);
         ui.gap(picture, 12);
-        picture.addView(text(L10n.tr("画面采集帧率"), 14, false));
         List<Integer> rates = Arrays.asList(30, 60, 120, 144);
-        picture.addView(segments(new String[]{"30 fps", "60 fps", "120 fps", "144 fps"},
+        addSettingPicker(picture, Target.RATE, 0, segments(new String[]{"30 fps", "60 fps", "120 fps", "144 fps"},
                 rates.indexOf(videoDefaults.selection.frameRate), true,
                 index -> defaults.edit().putInt(RemoteVideoSettings.DEFAULT_FRAME_RATE, rates.get(index)).apply()));
         ui.gap(content, 28);
         LinearLayout direction = section(content, L10n.tr("屏幕方向"), MobileUi.SETTINGS_CARD_RADIUS);
         Switch autoRotate = new Switch(this);
         autoRotate.setText(L10n.tr("自动旋转屏幕"));
+        MobileUi.wrapLabel(autoRotate);
         autoRotate.setPadding(dp(16), dp(8), dp(16), dp(8));
         autoRotate.setTooltipText(L10n.tr("手机全屏会话中，开启后跟随手机方向，关闭后保持横屏。"));
         autoRotate.setChecked(RemoteOrientation.enabled(defaults, preferences));
@@ -1824,7 +1848,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 defaults.edit().putBoolean(RemoteOrientation.AUTO_ROTATE, checked).apply());
         autoRotate.setMinHeight(dp(48));
         autoRotate.setSwitchPadding(dp(12));
-        direction.addView(autoRotate, ui.size(-1, -2));
+        direction.addView(setting(Target.ROTATE, autoRotate), ui.size(-1, -2));
         ui.gap(content, 28);
     }
 
@@ -1833,14 +1857,40 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         showProfileSelector(content, null);
         sessionSettings(content, preferences);
         LinearLayout background = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
-        preferenceSwitch(background, L10n.tr("切换应用时进入画中画"), AUTO_PICTURE_IN_PICTURE, true,
-                checked -> updatePictureInPicture());
+        setting(Target.PIP, preferenceSwitch(background, L10n.tr("切换应用时进入画中画"),
+                AUTO_PICTURE_IN_PICTURE, true, checked -> updatePictureInPicture()));
         ui.gap(content, 28);
-        LinearLayout hardwareKeys = section(content, L10n.tr("实体按键替代"), MobileUi.SETTINGS_CARD_RADIUS);
+        LinearLayout hardwareKeys = setting(Target.KEYS,
+                section(content, L10n.tr("实体按键替代"), MobileUi.SETTINGS_CARD_RADIUS));
         preferenceSwitch(hardwareKeys, L10n.tr("右 Ctrl → 远端 Win"), RIGHT_CTRL_AS_WIN, false, physicalKeyboard::setRightCtrlAsWin);
         ui.divider(hardwareKeys);
         preferenceSwitch(hardwareKeys, L10n.tr("Alt+Caps Lock → 远端 Alt+Tab"), ALT_CAPS_AS_ALT_TAB, false, physicalKeyboard::setAltCapsAsAltTab);
         footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
+    }
+
+    private Target requestedSetting;
+    private SettingsSearch activeSettingsSearch;
+
+    private void searchSettings() {
+        boolean sessionPage = "session-settings".equals(page);
+        installRoot("settings-search", false);
+        backAction = sessionPage ? this::sessionPreferences : this::settings;
+        activeSettingsSearch = new SettingsSearch(ui, root, this::navigateBack, target -> {
+            if (!"settings-search".equals(page)) return;
+            // 定位标记仅在构建目标页面时有效，不保留上一次搜索词和页面引用。
+            requestedSetting = target;
+            try {
+                if (target.session || target == Target.SESSION) sessionPreferences();
+                else settings();
+            } finally {
+                requestedSetting = null;
+            }
+        });
+    }
+
+    private <T extends View> T setting(Target destination, T view) {
+        if (requestedSetting == destination) SettingsSearch.reveal(ui, view);
+        return view;
     }
 
     private MobileUi.ValueRow accountSettingsEntry;
@@ -1849,6 +1899,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout content = formPage("settings", L10n.tr("设置"), this::returnToWorkspace);
         LinearLayout account = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
         accountSettingsEntry = link(account, L10n.tr("账号中心"), accountPage.profileTitle(), accountPage::show);
+        setting(Target.ACCOUNT, accountSettingsEntry.view());
         ui.divider(account);
         link(account, L10n.tr("会话设置"), "", this::sessionPreferences);
         ui.gap(content, 8);
@@ -1857,7 +1908,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ui.divider(network);
         serverSettings(network, refreshTransport);
         ui.divider(network);
-        link(network, L10n.tr("查看指纹"), "", this::showPairingInfo);
+        setting(Target.FINGERPRINT, link(network, L10n.tr("查看指纹"), "", this::showPairingInfo).view());
         identitySummary = text("", 12, false);
         identitySummary.setTextColor(SECONDARY);
         identitySummary.setPaddingRelative(dp(16), dp(10), dp(16), dp(2));
@@ -1865,17 +1916,29 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         content.addView(identitySummary);
         renderSignaling();
         footer(content, L10n.tr("本设备仅作为控制端使用，无访问密码"));
-        LinearLayout privacy=section(content,L10n.tr("隐私"),MobileUi.SETTINGS_CARD_RADIUS);link(privacy,L10n.tr("隐私与授权"),preferences.getBoolean("networkConsent",false)?L10n.tr("已授权"):L10n.tr("未授权"),this::privacyPage);ui.divider(privacy);
+        LinearLayout privacy = section(content, L10n.tr("隐私"), MobileUi.SETTINGS_CARD_RADIUS);
+        var privacyLink = link(privacy, L10n.tr("隐私与授权"),
+                preferences.getBoolean("networkConsent", false) ? L10n.tr("已授权") : L10n.tr("未授权"), this::privacyPage);
+        setting(Target.PRIVACY, privacyLink.view());
+        ui.divider(privacy);
         LinearLayout preview=row();preview.setMinimumHeight(dp(56));preview.setPadding(dp(16),dp(10),dp(16),dp(10));preview.addView(text(L10n.tr("保存远程画面预览"),16,false),new LinearLayout.LayoutParams(0,-2,1));previewSwitch=new Switch(this);previewSwitch.setContentDescription(L10n.tr("保存远程画面预览"));preview.addView(previewSwitch);privacy.addView(preview);
+        setting(Target.PREVIEWS, preview);
         workspace.views.styleToggle(previewSwitch);
         preview.setOnClickListener(v -> previewSwitch.toggle());
         previewSwitch.setOnCheckedChangeListener((button,checked)->{if(updatingPreviewSwitch)return;if(checked){renderPreviews();confirmPreviewSaving();}else previews.setEnabled(false);});
-        ui.divider(privacy);clearPreviewsButton=ui.action(L10n.tr("清除预览图"),RED,this::confirmClearPreviews);clearPreviewsButton.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);clearPreviewsButton.setTypeface(Typeface.DEFAULT);clearPreviewsButton.setPadding(dp(16),0,dp(16),0);privacy.addView(clearPreviewsButton,ui.size(-1,48));
+        ui.divider(privacy);
+        clearPreviewsButton = ui.action(L10n.tr("清除预览图"), RED, this::confirmClearPreviews);
+        clearPreviewsButton.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        clearPreviewsButton.setTypeface(Typeface.DEFAULT);
+        clearPreviewsButton.setSingleLine(false);
+        clearPreviewsButton.setEllipsize(null);
+        clearPreviewsButton.setPadding(dp(16), dp(10), dp(16), dp(10));
+        privacy.addView(setting(Target.CLEAR_PREVIEWS, clearPreviewsButton), ui.size(-1, -2));
         previewCleanupError=text("",12,false);previewCleanupError.setTextColor(RED);previewCleanupError.setPadding(dp(16),dp(8),dp(16),dp(12));privacy.addView(previewCleanupError);renderPreviews();
         ui.gap(content, 18);
         LinearLayout about = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
         var aboutLink = link(about, L10n.tr("关于"), L10n.tr("新版本"), this::about);
-        aboutUpdateRow = aboutLink.view();
+        aboutUpdateRow = setting(Target.ABOUT, aboutLink.view());
         aboutUpdateLabel = aboutLink.detail();
         aboutUpdateLabel.setPaddingRelative(0, 0, dp(8), 0);
         aboutUpdateDot = updateDot();
@@ -1903,8 +1966,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         options.setOrientation(LinearLayout.VERTICAL);
         Runnable refresh = () -> options.setVisibility(NativeSession.canSelectRelayTransport(preferences)
                 ? View.VISIBLE : View.GONE);
-        preferenceSwitch(card, L10n.tr("强制中继连接"), NativeSession.FORCE_RELAY_PREFERENCE,
-                false, enabled -> refresh.run());
+        setting(Target.RELAY, preferenceSwitch(card, L10n.tr("强制中继连接"),
+                NativeSession.FORCE_RELAY_PREFERENCE, false, enabled -> refresh.run()));
         ui.divider(options);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -1937,7 +2000,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean custom = !host.isEmpty();
         String title = L10n.tr("服务器");
         var link = linkRow(card, title, serviceLabel());
-        LinearLayout header = link.view();
+        LinearLayout header = setting(Target.SERVER, link.view());
         TextView detail = link.detail();
         MobileUi.Icon arrow = link.arrow();
 
@@ -1950,6 +2013,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         fields.addView(form);
         Switch toggle = new Switch(this);
         toggle.setText(L10n.tr("启用设备码"));
+        MobileUi.wrapLabel(toggle);
         toggle.setTextSize(16);
         toggle.setTextColor(INK);
         toggle.setSwitchPadding(dp(12));
@@ -2010,7 +2074,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
         Switch sessionProxy = new Switch(this);
         sessionProxy.setText(L10n.tr("远控数据也使用代理"));
-        sessionProxy.setTextColor(INK);sessionProxy.setMinimumHeight(dp(48));
+        sessionProxy.setTextColor(INK);
+        sessionProxy.setMinimumHeight(dp(48));
+        sessionProxy.setSwitchPadding(dp(12));
+        MobileUi.wrapLabel(sessionProxy);
         sessionProxy.setChecked(preferences.getBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false));
         form.addView(sessionProxy);
         Runnable collapse = () -> {
@@ -2041,6 +2108,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             saveAndCollapse.run();
             return true;
         });
+        java.util.function.Supplier<ServerDraft> snapshot = () -> new ServerDraft(serverKey(),
+                toggle.isChecked(), address.getText().toString(), number.getText().toString(),
+                proxy.getText().toString(), sessionProxy.isChecked(), pendingPreset[0]);
+        ServerDraft initial = snapshot.get();
         var draft = serverDraft;
         serverDraft = null;
         if (draft != null && draft.server().equals(serverKey())) {
@@ -2053,16 +2124,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             sessionProxy.setChecked(draft.sessionProxy());
             pendingPreset[0] = draft.pendingPreset();
         }
+        if (requestedSetting == Target.SERVER || requestedSetting == Target.PROXY) {
+            fields.setVisibility(View.VISIBLE);
+            arrow.setName("down");
+            setting(Target.PROXY, proxy);
+        }
         captureServerDraft = () -> {
-            if (fields.getVisibility() == View.VISIBLE)
-                serverDraft = new ServerDraft(serverKey(), toggle.isChecked(), address.getText().toString(),
-                        number.getText().toString(), proxy.getText().toString(), sessionProxy.isChecked(), pendingPreset[0]);
+            if (fields.getVisibility() == View.VISIBLE) serverDraft = snapshot.get();
         };
         ui.divider(fields);
         fields.addView(ui.action(L10n.tr("完成"), accent(), saveAndCollapse));
         header.setOnClickListener(v -> {
             if (fields.getVisibility() == View.VISIBLE) {
-                if (pendingPreset[0]) collapse.run();
+                if (pendingPreset[0] || initial.equals(snapshot.get())) collapse.run();
                 else saveAndCollapse.run();
             } else {
                 fields.setVisibility(View.VISIBLE);
@@ -2070,14 +2144,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             }
         });
         backAction = () -> {
-            if (fields.getVisibility() != View.VISIBLE || pendingPreset[0] ||
+            // 只打开查看或从搜索定位后直接返回，不触发保存和连接。
+            if (fields.getVisibility() != View.VISIBLE || pendingPreset[0] || initial.equals(snapshot.get()) ||
                     saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) {
                 hideKeyboard();
                 returnToWorkspace();
             }
         };
     }
-    private void preferenceSwitch(LinearLayout card, String label, String preference, boolean defaultValue,
+    private LinearLayout preferenceSwitch(LinearLayout card, String label, String preference, boolean defaultValue,
                                   java.util.function.Consumer<Boolean> update) {
         LinearLayout item = row();
         item.setGravity(Gravity.CENTER_VERTICAL);
@@ -2095,6 +2170,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         item.addView(toggle);
         item.setOnClickListener(v -> toggle.toggle());
         card.addView(item);
+        return item;
     }
     private void showPairingInfo(){
         NativeSession.pairingInfo(this,localIdentity,info->{
@@ -2749,8 +2825,26 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return session != null && session.supportsTextInput() && controls != null && !controls.gameModeActive();
     }
 
+    @Override public boolean onKeyShortcut(int keyCode, KeyEvent event) {
+        // 仅处理本地设置页，避免把远控会话收到的查找组合键截走。
+        if (keyCode == KeyEvent.KEYCODE_F && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
+                (activeSettingsSearch != null || "settings".equals(page) || "session-settings".equals(page))) {
+            if (event.getRepeatCount() == 0) {
+                if (activeSettingsSearch != null) activeSettingsSearch.selectQuery();
+                else searchSettings();
+            }
+            return true;
+        }
+        return super.onKeyShortcut(keyCode, event);
+    }
+
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
+        if (activeSettingsSearch != null && keyCode == KeyEvent.KEYCODE_ESCAPE &&
+                event.hasNoModifiers() && event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (event.getRepeatCount() == 0 && !activeSettingsSearch.clearQuery()) navigateBack();
+            return true;
+        }
         if (event.getAction() == KeyEvent.ACTION_UP) {
             // Release the original route even if the modifier state or focused view changed.
             if (keyCode == KeyEvent.KEYCODE_BACK && !RemotePhysicalKeyboard.isEscBack(event) &&

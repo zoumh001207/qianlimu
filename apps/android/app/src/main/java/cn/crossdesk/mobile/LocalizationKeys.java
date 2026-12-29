@@ -746,6 +746,9 @@ final class LocalizationKeys {
         IDS.put("先保存文件", R.string.text_b4a2537cd0c0a277);
         IDS.put("控制", R.string.text_4f51d0285e88c4c9);
         IDS.put("只看", R.string.text_d6ee8e1c6b84ad7b);
+        IDS.put("搜索设置", R.string.text_2874151bd36be9a3);
+        IDS.put("没有匹配的设置", R.string.text_9cb6c68c5f930610);
+        IDS.put("清空搜索", R.string.text_b6f00afa6537489b);
     }
     private LocalizationKeys() {}
 }

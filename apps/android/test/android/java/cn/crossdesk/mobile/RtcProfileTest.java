@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -117,6 +118,175 @@ public class RtcProfileTest {
             }
         }
         return null;
+    }
+
+    private static View described(View view, String key) {
+        if (L10n.tr(key).equals(view.getContentDescription())) return view;
+        if (view instanceof ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View child = described(parent.getChildAt(i), key);
+                if (child != null) return child;
+            }
+        }
+        return null;
+    }
+
+    private static void assertTitleFits(MainActivity activity, String title) {
+        TextView label = (TextView) field(activity, "navigationTitle");
+        assertEquals(L10n.tr(title), label.getText().toString());
+        var layout = label.getLayout();
+        assertNotNull(layout);
+        assertTrue(layout.getLineCount() > 0);
+        assertEquals(label.length(), layout.getLineEnd(layout.getLineCount() - 1));
+        for (int i = 0; i < layout.getLineCount(); i++) assertEquals(0, layout.getEllipsisCount(i));
+        assertTrue(layout.getHeight() <= label.getHeight());
+    }
+
+    private static void captureSearch(String name) throws Exception {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        runner.waitForIdleSync();
+        if (!enabled("qlmRelayProof")) return;
+        assertTrue(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"));
+        SystemClock.sleep(520);
+        var frame = runner.getUiAutomation().takeScreenshot();
+        assertNotNull(frame);
+        try (var output = runner.getTargetContext().openFileOutput("qa-" + name + ".png", Context.MODE_PRIVATE)) {
+            assertTrue(frame.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output));
+        } finally {
+            frame.recycle();
+        }
+    }
+
+    @Test public void searchLocatesSettingsWithoutSavingOrLosingDraft() throws Exception {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                ((android.widget.Switch) find(root, L10n.tr("启用设备码"))).setChecked(true);
+                input(root, "服务器地址").setText("draft.example.invalid");
+                input(root, "服务器端口").setText("23456");
+                input(root, "网络代理").setText("draftproxy.invalid:8123");
+                click(described(root, "搜索设置"));
+                assertEquals("settings-search", field(activity, "page"));
+                root = (View) field(activity, "root");
+                var query = input(root, "搜索设置");
+                query.setText("draftproxy.invalid");
+                assertTrue(find(root, L10n.tr("没有匹配的设置")).isShown());
+                click(described(root, "清空搜索"));
+                assertEquals("", query.getText().toString());
+                assertTrue(described(root, "服务器").isShown());
+                assertTrue(described(root, "实体按键替代").isShown());
+                query.setText("１２０　ＦＰＳ");
+                assertTrue(described(root, "画面采集帧率").isShown());
+                assertFalse(described(root, "网络代理").isShown());
+            });
+            captureSearch("settings-query");
+            scenario.onActivity(activity -> {
+                View root = (View) field(activity, "root");
+                input(root, "搜索设置").onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+                assertEquals("session-settings", field(activity, "page"));
+                offline(activity);
+            });
+            captureSearch("settings-rate");
+            scenario.onActivity(activity -> {
+                View root = (View) field(activity, "root");
+                assertTitleFits(activity, "会话设置");
+                assertTrue(find(root, L10n.tr("画面采集帧率")).getGlobalVisibleRect(new android.graphics.Rect()));
+                click(described(root, "搜索设置"));
+                root = (View) field(activity, "root");
+                var query = input(root, "搜索设置");
+                query.setText("CTRL Win");
+                assertTrue(described(root, "实体按键替代").isShown());
+                query.setText("udp");
+                assertTrue(described(root, "强制中继连接").isShown());
+                query.setText("ｐＲｏｘＹ");
+                click(described(root, "网络代理"));
+                assertEquals("settings", field(activity, "page"));
+            });
+            captureSearch("settings-proxy");
+            scenario.onActivity(activity -> {
+                View root = (View) field(activity, "root");
+                assertTitleFits(activity, "设置");
+                assertTrue(input(root, "网络代理").getGlobalVisibleRect(new android.graphics.Rect()));
+                assertEquals("draft.example.invalid", input(root, "服务器地址").getText().toString());
+                assertEquals("23456", input(root, "服务器端口").getText().toString());
+                assertEquals("draftproxy.invalid:8123", input(root, "网络代理").getText().toString());
+                assertFalse(settings.contains(NativeSession.PROXY_PREFERENCE));
+                assertFalse(settings.contains(NativeSession.FORCE_RELAY_PREFERENCE));
+                offline(activity);
+            });
+        }
+    }
+
+    private static boolean findShortcut(MainActivity activity) {
+        return activity.dispatchKeyShortcutEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_F, 0, KeyEvent.META_CTRL_ON));
+    }
+
+    @Test public void settingsKeyboardSearchReselectsClearsAndReturns() {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                open(activity);
+                assertTrue(findShortcut(activity));
+                assertEquals("settings-search", field(activity, "page"));
+                var search = input((View) field(activity, "root"), "搜索设置");
+                search.setText("udp");
+                assertTrue(findShortcut(activity));
+                assertEquals(0, search.getSelectionStart());
+                assertEquals(search.length(), search.getSelectionEnd());
+                assertTrue(activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+                assertEquals("", search.getText().toString());
+                assertEquals("settings-search", field(activity, "page"));
+                assertTrue(activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+                assertEquals("settings", field(activity, "page"));
+                assertNull(field(activity, "activeSettingsSearch"));
+                offline(activity);
+            });
+        }
+    }
+
+    @Test public void searchServerOpensOnlyTheFormAndLeavesNetworkUnchanged() {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                click(header(root));
+                assertFalse(input(root, "网络代理").isShown());
+                click(described(root, "搜索设置"));
+                root = (View) field(activity, "root");
+                input(root, "搜索设置").setText(L10n.tr("服务器端口"));
+                click(described(root, "服务器"));
+                root = (View) field(activity, "root");
+                var toggle = (android.widget.Switch) find(root, L10n.tr("启用设备码"));
+                assertTrue(toggle.isShown());
+                assertFalse(toggle.isChecked());
+                assertFalse(input(root, "服务器端口").isShown());
+                ((Runnable) field(activity, "backAction")).run();
+                assertEquals("home", field(activity, "page"));
+                assertFalse(settings.contains("port"));
+                assertFalse(settings.contains(NativeSession.PROXY_PREFERENCE));
+                assertFalse(settings.contains(NativeSession.SESSION_PROXY_PREFERENCE));
+                offline(activity);
+            });
+        }
+    }
+
+    @Test public void searchBackRestoresPageAndClearResultDoesNotDelete() {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                click(TestViews.clickableRow(find(root, L10n.tr("会话设置"))));
+                click(described((View) field(activity, "root"), "搜索设置"));
+                click(described((View) field(activity, "root"), "返回"));
+                assertEquals("session-settings", field(activity, "page"));
+                click(described((View) field(activity, "root"), "搜索设置"));
+                root = (View) field(activity, "root");
+                input(root, "搜索设置").setText(L10n.tr("清除预览图"));
+                click(described(root, "清除预览图"));
+                assertEquals("settings", field(activity, "page"));
+                assertNull(field(activity, "previewDialog"));
+                assertTrue(((View) field(activity, "clearPreviewsButton")).isEnabled());
+                offline(activity);
+            });
+        }
     }
 
     @Test public void switchingSettingsKeepsDraftAndRejectsTruncatedPorts() {

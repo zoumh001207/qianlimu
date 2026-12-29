@@ -741,4 +741,7 @@
     <string name="text_b4a2537cd0c0a277" formatted="false">"先に保存"</string>
     <string name="text_4f51d0285e88c4c9" formatted="false">"操作"</string>
     <string name="text_d6ee8e1c6b84ad7b" formatted="false">"閲覧のみ"</string>
+    <string name="text_2874151bd36be9a3" formatted="false">"設定を検索"</string>
+    <string name="text_9cb6c68c5f930610" formatted="false">"一致する設定はありません"</string>
+    <string name="text_b6f00afa6537489b" formatted="false">"検索をクリア"</string>
 </resources>
