@@ -751,4 +751,7 @@
     <string name="text_a96c9a854190874d" formatted="false">"Sort by"</string>
     <string name="text_010d05dc276826dd" formatted="false">"Online first"</string>
     <string name="text_b411b38a6cd188cf" formatted="false">"Pinch to zoom"</string>
+    <string name="text_a1b1820d51168e4c" formatted="false">"Discard changes?"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"Keep editing"</string>
+    <string name="text_9b7824cefa1e8b16" formatted="false">"Discard changes"</string>
 </resources>

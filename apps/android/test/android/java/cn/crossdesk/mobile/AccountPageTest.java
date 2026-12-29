@@ -704,6 +704,98 @@ public class AccountPageTest {
         return new org.json.JSONObject().put("serverTime", now).put("computers", data);
     }
 
+    @Test public void leavingProfileProtectsOnlyUnsavedChangesAndExpiresWithAccount() throws Exception {
+        var writes = new AtomicInteger();
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(AccountPageTest::enter);
+            scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+                if (url.endsWith("/poll")) return accepted(300);
+                assertEquals(ISSUED, token);
+                if (url.endsWith("/profile")) writes.incrementAndGet();
+                return testProfile().put("deviceLabel", "随身平板").put("avatar", "avatar-1");
+            }));
+            await(scenario, "尚未进入个人中心", p -> field(p, "computers") != null && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var page = page(activity);
+                action(root(activity), "编辑资料").performClick();
+                var draft = field(page, "editor");
+                var name = (EditText) field(draft, "nickname");
+                name.setText("临时修改");
+                name.setText(" 一川 ");
+                invoke(activity, "navigateBack");
+                assertNull("和保存时一样忽略首尾空格", field(page, "editor"));
+                action(root(activity), "编辑资料").performClick();
+                var editor = field(page, "editor");
+                ((EditText) field(editor, "nickname")).setText("北辰");
+                ((EditText) field(editor, "label")).setText("测试平板");
+                ((LinearLayout) field(editor, "presets")).getChildAt(3).performClick();
+                invoke(activity, "navigateBack");
+                var dialog = (Dialog) field(editor, "discardDialog");
+                assertTrue(dialog.isShowing());
+                invoke(activity, "navigateBack");
+                assertSame("连续返回不能叠出多个确认框", dialog, field(editor, "discardDialog"));
+                invoke(editor, "submit");
+                assertFalse((boolean) field(editor, "submitting"));
+            });
+            capture("profile-discard");
+            scenario.onActivity(activity -> {
+                var page = page(activity);
+                var editor = field(page, "editor");
+                var dialog = (Dialog) field(editor, "discardDialog");
+                var content = dialog.getWindow().getDecorView();
+                var title = action(content, "放弃修改？");
+                var discard = action(content, "放弃修改");
+                var keep = action(content, "继续编辑");
+                var labels = String.join(" · ", L10n.tr("昵称"), L10n.tr("设备名称"), L10n.tr("更换头像"));
+                assertNotNull(find(content, labels));
+                assertNull(find(content, "测试平板"));
+                for (TextView text : new TextView[]{title, discard, keep}) {
+                    var layout = text.getLayout();
+                    assertNotNull(layout);
+                    assertEquals(text.length(), layout.getLineEnd(layout.getLineCount() - 1));
+                    assertEquals(0, layout.getEllipsisCount(layout.getLineCount() - 1));
+                    assertTrue(layout.getHeight() + text.getPaddingTop() + text.getPaddingBottom() <= text.getHeight() + 1);
+                }
+                var visible = new android.graphics.Rect();
+                assertTrue(keep.getGlobalVisibleRect(visible));
+                assertEquals("始终能看到继续编辑", keep.getHeight(), visible.height());
+                keep.performClick();
+                assertFalse(dialog.isShowing());
+                assertSame(editor, field(page, "editor"));
+                assertEquals("北辰", ((EditText) field(editor, "nickname")).getText().toString());
+                assertEquals("测试平板", ((EditText) field(editor, "label")).getText().toString());
+                assertEquals("avatar-4", field(editor, "avatar"));
+                invoke(activity, "navigateBack");
+                var other = (Dialog) field(editor, "discardDialog");
+                discard.performClick();
+                assertSame("已取消的确认框失效", other, field(editor, "discardDialog"));
+                page.foreground(false);
+                assertFalse(other.isShowing());
+                page.foreground(true);
+                assertSame(editor, field(page, "editor"));
+                invoke(activity, "navigateBack");
+                var current = (Dialog) field(editor, "discardDialog");
+                action(current.getWindow().getDecorView(), "放弃修改").performClick();
+                assertNull(field(page, "editor"));
+                assertEquals("一川", page.profileTitle());
+                assertEquals("随身平板", page.profileDetail());
+                assertEquals("avatar-1", page.profileAvatar());
+                action(root(activity), "编辑资料").performClick();
+                var second = field(page, "editor");
+                ((LinearLayout) field(second, "presets")).getChildAt(5).performClick();
+                invoke(activity, "navigateBack");
+                var last = (Dialog) field(second, "discardDialog");
+                assertNotNull(find(last.getWindow().getDecorView(), L10n.tr("更换头像")));
+                assign(page, "expiresAt", SystemClock.elapsedRealtime() - 1);
+                invoke(page, "tick");
+                assertFalse(last.isShowing());
+                assertNull(field(page, "editor"));
+                assertFalse(page.hasProfile());
+                assertEquals(0, writes.get());
+            });
+        }
+    }
+
     @Test public void passwordAndProfileFormsSubmitOnlyExplicitChanges() throws Exception {
         var changes = new AtomicInteger();
         var profile = new AtomicReference<>(testProfile().put("passwordSet", false)

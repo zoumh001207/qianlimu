@@ -751,4 +751,7 @@
     <string name="text_a96c9a854190874d" formatted="false">"並べ替え"</string>
     <string name="text_010d05dc276826dd" formatted="false">"オンラインを優先"</string>
     <string name="text_b411b38a6cd188cf" formatted="false">"ピンチで拡大・縮小"</string>
+    <string name="text_a1b1820d51168e4c" formatted="false">"変更を破棄しますか？"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"編集を続ける"</string>
+    <string name="text_9b7824cefa1e8b16" formatted="false">"変更を破棄"</string>
 </resources>

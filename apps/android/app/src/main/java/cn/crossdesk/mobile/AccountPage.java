@@ -1,6 +1,7 @@
 package cn.crossdesk.mobile;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -16,11 +17,13 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -1280,6 +1283,10 @@ final class AccountPage {
         busy = false;
     }
 
+    void resizeConfirmation() {
+        if (editor != null) host.sizeConfirmationDialog(editor.discardDialog);
+    }
+
     private void closeEditor() {
         boolean returnHome = editor != null && editor.fromHome;
         endEdit();
@@ -1327,6 +1334,7 @@ final class AccountPage {
         private LinearLayout presets;
         private SegmentedControl method;
         private boolean picking, submitting, sending, fromHome, needsRefresh;
+        private Dialog discardDialog;
 
         void show(boolean security) {
             screen.removeAllViews();
@@ -1412,10 +1420,80 @@ final class AccountPage {
             return input;
         }
 
+        private boolean nameChanged() {
+            return !before.nickname().contentEquals(nickname.getText().toString().trim());
+        }
+
+        private boolean deviceChanged() {
+            return !before.deviceLabel().contentEquals(label.getText().toString().trim());
+        }
+
         boolean profileChanged() {
-            return !before.nickname().contentEquals(nickname.getText().toString().trim())
-                    || !before.deviceLabel().contentEquals(label.getText().toString().trim())
-                    || !before.avatar().equals(avatar);
+            return nameChanged() || deviceChanged() || !before.avatar().equals(avatar);
+        }
+
+        void dismissDiscard() {
+            Dialog current = discardDialog;
+            discardDialog = null;
+            if (current != null) current.dismiss();
+        }
+
+        void requestLeave() {
+            // 密码、验证码不保留草稿。已提交的请求仍按原有回执规则处理。
+            if (nickname == null || submitting || !profileChanged()) {
+                closeEditor();
+                return;
+            }
+            if (discardDialog != null || !foreground || destroyed || expireIfNeeded() || editor != this) return;
+            host.hideKeyboard();
+            var changed = new java.util.ArrayList<String>();
+            if (nameChanged()) changed.add(L10n.tr("昵称"));
+            if (deviceChanged()) changed.add(L10n.tr("设备名称"));
+            if (!before.avatar().equals(avatar)) changed.add(L10n.tr("更换头像"));
+
+            Dialog dialog = new Dialog(host, R.style.DisconnectDialogTheme);
+            discardDialog = dialog;
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            var content = ui.column();
+            content.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(4));
+            var title = ui.text(L10n.tr("放弃修改？"), 19, true);
+            if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+            MobileUi.wrapLabel(title);
+            content.addView(title);
+            var fields = ui.text(String.join(" · ", changed), 15, false);
+            fields.setTextColor(MobileUi.SECONDARY);
+            fields.setPadding(0, ui.dp(10), 0, ui.dp(14));
+            MobileUi.wrapLabel(fields);
+            content.addView(fields);
+            var discard = ui.action(L10n.tr("放弃修改"), MobileUi.RED, () -> {
+                // 弹窗取消、切换账号或会话到期后，旧按钮不能关闭另一份草稿。
+                if (editor == this && discardDialog == dialog && dialog.isShowing()
+                        && foreground && !expireIfNeeded() && session.equals(token)) closeEditor();
+            });
+            var keep = ui.action(L10n.tr("继续编辑"), MobileUi.accent(), () -> {
+                if (discardDialog == dialog) dismissDiscard();
+            });
+            for (var action : new TextView[]{discard, keep}) {
+                action.setSingleLine(false);
+                action.setEllipsize(null);
+                action.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
+                MobileUi.wrapLabel(action);
+            }
+            content.addView(discard, ui.size(-1, -2));
+            var scroll = new ScrollView(host);
+            scroll.addView(content);
+            var panel = ui.column();
+            ui.card(panel, 18);
+            panel.setClipToOutline(true);
+            panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+            ui.divider(panel);
+            panel.addView(keep, ui.size(-1, -2));
+            dialog.setContentView(panel);
+            dialog.setOnDismissListener(ignored -> { if (discardDialog == dialog) discardDialog = null; });
+            dialog.setCanceledOnTouchOutside(true);
+            dialog.show();
+            host.sizeConfirmationDialog(dialog);
+            keep.requestFocus();
         }
 
         void updateSave() {
@@ -1546,13 +1624,14 @@ final class AccountPage {
         }
 
         void clear() {
+            dismissDiscard();
             main.removeCallbacks(countdown);
             for (EditText input : new EditText[]{code, current, next, confirm})
                 if (input != null) input.setText("");
         }
 
         boolean available() {
-            return editor == this && !busy && !submitting && !destroyed && foreground && host.hasNetworkConsent()
+            return editor == this && discardDialog == null && !busy && !submitting && !destroyed && foreground && host.hasNetworkConsent()
                     && !expireIfNeeded() && session.equals(token);
         }
 
@@ -2066,7 +2145,7 @@ final class AccountPage {
             schedule();
             return;
         }
-        if (editor != null) { closeEditor(); return; }
+        if (editor != null) { editor.requestLeave(); return; }
         detach();
         pageBack.run();
     }
@@ -2107,7 +2186,10 @@ final class AccountPage {
         foreground = value;
         if (!value) pendingComputer = null;
         if (expireIfNeeded()) return;
-        if (editor != null) editor.updateCode();
+        if (editor != null) {
+            if (!value) editor.dismissDiscard();
+            editor.updateCode();
+        }
         if (recovery != null) recovery.update();
         if (loginDevices != null) {
             if (!value) loginDevices.dismissConfirmation();

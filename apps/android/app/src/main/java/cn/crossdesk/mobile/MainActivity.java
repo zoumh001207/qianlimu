@@ -1669,12 +1669,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
         disconnectLockChanged();
         disconnectDialog.show();
-        sizeDisconnectDialog();
+        sizeConfirmationDialog(disconnectDialog);
     }
 
-    private void sizeDisconnectDialog() {
-        if (disconnectDialog == null) return;
-        Window window = disconnectDialog.getWindow();
+    void sizeConfirmationDialog(Dialog dialog) {
+        if (dialog == null) return;
+        Window window = dialog.getWindow();
         if (window == null) return;
         window.setBackgroundDrawableResource(android.R.color.transparent);
         int available = getWindow().getDecorView().getWidth();
@@ -2996,7 +2996,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         sizePasswordDialog();
         sizeWorkspaceDialog(quickSheet, 500);
         if(privacyDialog instanceof PrivacyConsentDialog)((PrivacyConsentDialog)privacyDialog).updateSize();
-        if (disconnectDialog != null) getWindow().getDecorView().post(this::sizeDisconnectDialog);
+        if (disconnectDialog != null || accountPage != null && "account".equals(page)) {
+            getWindow().getDecorView().post(() -> {
+                sizeConfirmationDialog(disconnectDialog);
+                if (accountPage != null) accountPage.resizeConfirmation();
+            });
+        }
         if(controls!=null&&!pictureInPictureUi)controls.post(controls::constrainPanels);
         if(video!=null)video.post(this::updatePictureInPicture);
     }

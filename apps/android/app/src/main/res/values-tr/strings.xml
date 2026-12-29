@@ -751,4 +751,7 @@
     <string name="text_a96c9a854190874d" formatted="false">"Sıralama"</string>
     <string name="text_010d05dc276826dd" formatted="false">"Önce çevrimiçi olanlar"</string>
     <string name="text_b411b38a6cd188cf" formatted="false">"İki parmakla yakınlaştırın"</string>
+    <string name="text_a1b1820d51168e4c" formatted="false">"Değişiklikler silinsin mi?"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"Düzenlemeye devam et"</string>
+    <string name="text_9b7824cefa1e8b16" formatted="false">"Değişiklikleri sil"</string>
 </resources>

@@ -756,6 +756,9 @@ final class LocalizationKeys {
         IDS.put("排序", R.string.text_a96c9a854190874d);
         IDS.put("在线优先", R.string.text_010d05dc276826dd);
         IDS.put("双指缩放画面", R.string.text_b411b38a6cd188cf);
+        IDS.put("放弃修改？", R.string.text_a1b1820d51168e4c);
+        IDS.put("继续编辑", R.string.text_fd4b9e3b6c685bae);
+        IDS.put("放弃修改", R.string.text_9b7824cefa1e8b16);
     }
     private LocalizationKeys() {}
 }

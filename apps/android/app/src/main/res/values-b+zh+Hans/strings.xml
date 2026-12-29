@@ -751,4 +751,7 @@
     <string name="text_a96c9a854190874d" formatted="false">"排序"</string>
     <string name="text_010d05dc276826dd" formatted="false">"在线优先"</string>
     <string name="text_b411b38a6cd188cf" formatted="false">"双指缩放画面"</string>
+    <string name="text_a1b1820d51168e4c" formatted="false">"放弃修改？"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"继续编辑"</string>
+    <string name="text_9b7824cefa1e8b16" formatted="false">"放弃修改"</string>
 </resources>

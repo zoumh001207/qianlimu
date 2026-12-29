@@ -751,4 +751,7 @@
     <string name="text_a96c9a854190874d" formatted="false">"Sortieren nach"</string>
     <string name="text_010d05dc276826dd" formatted="false">"Online-Geräte zuerst"</string>
     <string name="text_b411b38a6cd188cf" formatted="false">"Mit zwei Fingern zoomen"</string>
+    <string name="text_a1b1820d51168e4c" formatted="false">"Änderungen verwerfen?"</string>
+    <string name="text_fd4b9e3b6c685bae" formatted="false">"Weiter bearbeiten"</string>
+    <string name="text_9b7824cefa1e8b16" formatted="false">"Verwerfen"</string>
 </resources>
