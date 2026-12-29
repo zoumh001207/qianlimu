@@ -19,7 +19,7 @@ import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
 import { DeviceGroupDialog, DeviceGroupOption } from "device_group_dialog.slint";
 import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } from "gallery_view.slint";
 import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dialog.slint";
-import { SettingsViewport, SettingsSearch, SettingsDialog, SettingsButton, SettingsAction, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
+import { SettingsField, SettingsViewport, SettingsSearch, SettingsDialog, SettingsButton, SettingsAction, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
 import { GallerySettings } from "gallery_settings.slint";
 import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
 import { GroupFilter } from "group_filter.slint";
@@ -1014,7 +1014,39 @@ export component MainWindow inherits Window {
     in-out property <int> codec-index: 0;
     in-out property <int> network-mode-index: 1;
     out property <bool> ip-only-draft: root.network-mode-index == 1;
-    in property <string> settings-save-error;
+    in-out property <string> settings-save-error;
+    in-out property <SettingsField> settings-problem <=> SettingsViewport.problem;
+    // 搜索结果、分类和错误提示会改变行的位置。等布局稳定后再滚动，不能借定位动作打开选择器。
+    public function show-settings-problem(field: SettingsField, message: string) {
+        root.settings-problem = field;
+        root.settings-save-error = message;
+        focus-problem.running = true;
+    }
+    function clear-settings-problem() {
+        if root.settings-problem != SettingsField.unset {
+            root.settings-problem = SettingsField.unset;
+            root.settings-save-error = "";
+        }
+        focus-problem.running = false;
+    }
+    focus-problem := Timer {
+        interval: 1ms; running: false;
+        triggered => {
+            self.running = false;
+            if root.settings-open && !root.settings-child-open && root.settings-problem != SettingsField.unset {
+                SettingsViewport.problem-request += 1;
+            }
+        }
+    }
+    changed file-save-path => {
+        if root.settings-problem == SettingsField.receive-folder { root.clear-settings-problem(); }
+    }
+    changed network-mode-index => {
+        if root.settings-problem == SettingsField.network-mode { root.clear-settings-problem(); }
+    }
+    changed trusted-devices-only => {
+        if root.settings-problem == SettingsField.trusted-only { root.clear-settings-problem(); }
+    }
     in property <bool> host-proxy-save-pending;
     in-out property <bool> force-relay-enabled: false;
     in-out property <int> relay-transport-index: 0;
@@ -1096,7 +1128,14 @@ export component MainWindow inherits Window {
     in property <bool> proxy-check-pending;
     in-out property <string> proxy-check-result;
     callback check-proxy();
-    function clear-proxy-check() { root.proxy-draft-version += 1; root.proxy-check-result = ""; }
+    function clear-proxy-check() {
+        root.proxy-draft-version += 1;
+        root.proxy-check-result = "";
+        if root.settings-problem == SettingsField.proxy-mode || root.settings-problem == SettingsField.proxy-address
+                || root.settings-problem == SettingsField.proxy-user || root.settings-problem == SettingsField.proxy-password {
+            root.clear-settings-problem();
+        }
+    }
     changed proxy-mode-index => { root.clear-proxy-check(); }
     changed proxy-username => { root.clear-proxy-check(); }
     changed proxy-password => { root.clear-proxy-check(); }
@@ -1672,6 +1711,7 @@ export component MainWindow inherits Window {
     changed connection-dialog-open => { if root.connection-dialog-open { root.gallery-action("release", ""); } }
     changed permission-dialog-open => { if root.permission-dialog-open { root.gallery-action("release", ""); } }
     changed settings-open => {
+        root.clear-settings-problem();
         root.settings-search-query = "";
         root.clear-proxy-check();
         root.settings-toggle-hint-visible = false;
@@ -4582,6 +4622,8 @@ export component MainWindow inherits Window {
                             SettingsToggleRow { category: settings-frame.titles[0]; label: UiStrings.save-remote-previews; hint: UiStrings.hint-save-previews; checked <=> root.save-remote-previews; }
                             SettingsRow {
                                 category: settings-frame.titles[0];
+                                field: SettingsField.receive-folder;
+                                focus-control => { path-action.focus(); }
                                 label: UiStrings.file-save-path; hint: UiStrings.hint-file-save-path;
                                 enabled: !root.settings-session-active; label-reserve: path-action.width + 44px;
                                 path-action := SettingsAction {
@@ -4679,6 +4721,8 @@ export component MainWindow inherits Window {
                             title: SettingsSearch.active ? settings-frame.titles[2] : "";
                             SettingsRow {
                                 category: settings-frame.titles[2];
+                                field: SettingsField.network-mode;
+                                focus-control => { mode-select.focus(); }
                                 label: WorkspaceStrings.device-code; hint: WorkspaceStrings.mode-hint; label-reserve: mode-select.width + 44px;
                                 mode-select := SettingsSelect {
                                     x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 180px;
@@ -4691,8 +4735,10 @@ export component MainWindow inherits Window {
                             }
                             SettingsRow {
                                 matches-search: settings-frame.proxy-match;
+                                field: SettingsField.proxy-mode;
+                                focus-control => { proxy-selector.focus(); }
                                 label: UiStrings.network-proxy; hint: UiStrings.hint-proxy; label-reserve: 224px; enabled: root.proxy-editable;
-                                SettingsSelect {
+                                proxy-selector := SettingsSelect {
                                     x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 180px;
                                     enabled: root.proxy-editable; accessible-label: UiStrings.network-proxy;
                                     model: root.legacy-proxy-available ? [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual, UiStrings.proxy-legacy] : [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual];
@@ -4704,6 +4750,8 @@ export component MainWindow inherits Window {
                             }
                             if root.proxy-mode-index == 2 || root.proxy-mode-index == 3: SettingsRow {
                                 matches-search: settings-frame.proxy-match;
+                                field: SettingsField.proxy-address;
+                                focus-control => { proxy-address-field.focus-and-select(); }
                                 label: UiStrings.proxy-address;
                                 hint: root.proxy-mode-index == 3 ? "HTTP" : "HTTP / SOCKS5";
                                 label-reserve: proxy-address-field.width + 44px; enabled: root.proxy-editable;
@@ -4726,6 +4774,8 @@ export component MainWindow inherits Window {
                             }
                             if root.proxy-mode-index == 2: SettingsRow {
                                 matches-search: settings-frame.proxy-match;
+                                field: SettingsField.proxy-user;
+                                focus-control => { proxy-user-field.focus-and-select(); }
                                 label: UiStrings.proxy-user; hint: UiStrings.hint-proxy-user;
                                 label-reserve: proxy-user-field.width + 44px; enabled: root.proxy-editable;
                                 proxy-user-field := RoundedLineEdit {
@@ -4741,6 +4791,8 @@ export component MainWindow inherits Window {
                             }
                             if root.proxy-mode-index == 2: SettingsRow {
                                 matches-search: settings-frame.proxy-match;
+                                field: SettingsField.proxy-password;
+                                focus-control => { proxy-password-field.focus(); }
                                 label: UiStrings.proxy-password; hint: UiStrings.hint-proxy-password;
                                 label-reserve: proxy-password-field.width + 44px; enabled: root.proxy-editable;
                                 proxy-password-field := RoundedLineEdit {
@@ -4766,7 +4818,7 @@ export component MainWindow inherits Window {
                                     x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; height: 32px;
                                     width: self.content-width + 16px; text: UiStrings.proxy-check;
                                     enabled: !root.proxy-check-pending && !root.ip-only-draft;
-                                    clicked => { root.check-proxy(); }
+                                    clicked => { root.clear-settings-problem(); root.check-proxy(); }
                                 }
                             }
                             if settings-frame.proxy-match && root.proxy-mode-index != 0 && root.proxy-check-result != "": Rectangle {
@@ -4865,7 +4917,7 @@ export component MainWindow inherits Window {
                                 label: WorkspaceStrings.require-full-srtp; hint: WorkspaceStrings.require-full-srtp-hint;
                                 checked <=> root.require-full-srtp;
                             }
-                            SettingsToggleRow { category: settings-frame.titles[3]; label: TrustStrings.only; hint: UiStrings.hint-trusted-only; checked <=> root.trusted-devices-only; }
+                            SettingsToggleRow { field: SettingsField.trusted-only; category: settings-frame.titles[3]; label: TrustStrings.only; hint: UiStrings.hint-trusted-only; checked <=> root.trusted-devices-only; }
                             SettingsRow {
                                 category: settings-frame.titles[3];
                                 label: TrustStrings.title; hint: UiStrings.hint-trusted-devices; divider: root.mac-permission-settings-visible || root.portable-service-settings-visible;
@@ -4986,6 +5038,7 @@ export component MainWindow inherits Window {
                     text: GalleryStrings.texts[34];
                     enabled: !root.settings-busy;
                     clicked => {
+                        root.clear-settings-problem();
                         if root.save-settings() { root.settings-open = false; focus-sink.focus(); }
                         else if !root.host-proxy-save-pending { root.settings-search-query = ""; }
                     }

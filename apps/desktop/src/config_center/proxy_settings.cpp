@@ -77,31 +77,40 @@ bool ValidProxySettings(const ProxySettings& p) {
 
 std::optional<ProxyDraft> PrepareProxyDraft(ProxyMode mode, const std::string& address,
                                             const std::string& username, std::string password,
-                                            const ProxySettings& previous) {
+                                            const ProxySettings& previous,
+                                            ProxyDraftIssue* issue) {
+  if (issue) *issue = ProxyDraftIssue::None;
+  const auto invalid = [issue](ProxyDraftIssue field) -> std::optional<ProxyDraft> {
+    if (issue) *issue = field;
+    return {};
+  };
   ProxyDraft draft;
   auto& p = draft.settings;
   p.mode = mode;
   if (mode == ProxyMode::Off) return draft;
   if (mode == ProxyMode::System) {
     const auto system = FixedSystemProxy();
-    if (!system || system->empty()) return {};
+    if (!system || system->empty()) return invalid(ProxyDraftIssue::Mode);
     p.url = *system;
     return draft;
   }
-  if (mode != ProxyMode::Manual && mode != ProxyMode::SignalingOnly) return {};
+  if (mode != ProxyMode::Manual && mode != ProxyMode::SignalingOnly)
+    return invalid(ProxyDraftIssue::Mode);
   char url[MiniRtcSignalingProxyCapacity]{};
   const auto normalize = p.Full() ? MiniRtcNormalizeNetworkProxy : MiniRtcNormalizeSignalingProxy;
-  if (normalize(address.data(), address.size(), url, sizeof(url)) != 0 || !url[0]) return {};
+  if (normalize(address.data(), address.size(), url, sizeof(url)) != 0 || !url[0])
+    return invalid(ProxyDraftIssue::Address);
   p.url = url;
   if (mode == ProxyMode::SignalingOnly) return draft;
   p.username = username;
-  if (!ValidUsername(p) || (username.empty() && !password.empty())) return {};
+  if (!ValidUsername(p) || (username.empty() && !password.empty()))
+    return invalid(ProxyDraftIssue::Username);
   if (username.empty()) return draft;
   if (password.empty() && previous.mode == mode && previous.url == p.url &&
       previous.username == username && ValidRef(previous.credential)) {
     p.credential = previous.credential;
   } else {
-    if (!ValidPassword(p, password)) return {};
+    if (!ValidPassword(p, password)) return invalid(ProxyDraftIssue::Password);
     draft.password = std::move(password);
   }
   return draft;

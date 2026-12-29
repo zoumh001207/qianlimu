@@ -132,8 +132,12 @@ export component SettingsDialog inherits DialogSurface {
     @children
 }
 
-// 按 Tab 时仅移动当前设置页的可视区域，已在可视范围内的选项不滚动。
+export enum SettingsField { unset, receive-folder, network-mode, proxy-mode, proxy-address, proxy-user, proxy-password, trusted-only }
+
+// 按 Tab 或处理校验错误时，仅移动当前设置页面的可视区域。
 export global SettingsViewport {
+    in-out property <SettingsField> problem;
+    in-out property <int> problem-request;
     out property <length> target-top;
     out property <length> target-bottom;
     out property <int> revision;
@@ -186,6 +190,20 @@ export component SettingsGroup inherits Rectangle {
 
 // 标题和说明按当前列宽自然换行，长译文不与右侧控件重叠。
 export component SettingsRow inherits Rectangle {
+    in property <SettingsField> field;
+    private property <bool> invalid: root.field != SettingsField.unset && root.field == SettingsViewport.problem;
+    private property <int> problem-request: SettingsViewport.problem-request;
+    callback focus-control;
+    changed problem-request => {
+        if root.invalid && root.matches-search && root.height > 0px {
+            if root.enabled { root.focus-control(); }
+            SettingsViewport.reveal(root.absolute-position.y, root.height);
+        }
+    }
+    if root.invalid: Rectangle {
+        x: 1px; y: 9px; height: max(0px, parent.height - 18px); width: 3px;
+        border-radius: 1.5px; background: #bc362c;
+    }
     in property <string> label;
     in property <string> hint;
     in property <bool> enabled: true;
@@ -202,7 +220,7 @@ export component SettingsRow inherits Rectangle {
         x: 14px; y: root.hint == "" ? (parent.height - self.height) / 2 : 10px;
         width: max(1px, parent.width - root.label-reserve);
         height: max(22px, self.preferred-height);
-        text: root.label; color: root.enabled ? WorkbenchStyle.text : #9ba5b3;
+        text: root.label; color: root.invalid ? #ad2e2a : root.enabled ? WorkbenchStyle.text : #9ba5b3;
         font-size: 15px; font-weight: 500; wrap: word-wrap;
         vertical-alignment: root.hint == "" ? center : top;
     }
@@ -221,6 +239,7 @@ export component SettingsRow inherits Rectangle {
 }
 
 export component SettingsToggleRow inherits SettingsRow {
+    focus-control => { toggle-focus.focus(); }
     in-out property <bool> checked;
     in property <bool> toggle-on-click: true;
     callback clicked();

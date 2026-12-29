@@ -26,6 +26,9 @@ struct ProxySettings {
   bool operator!=(const ProxySettings& other) const { return !(*this == other); }
 };
 
+// 预检只返回出错字段，界面提示不回显输入值或凭据。
+enum class ProxyDraftIssue { None, Mode, Address, Username, Password };
+
 struct ProxyDraft {
   ProxySettings settings;
   // 有值时需要保存新凭据。HTTP 允许有用户名而密码为空。
@@ -35,7 +38,8 @@ struct ProxyDraft {
 // 检测和保存共用预检。仅在手动代理的地址和用户名都没变时复用已有凭据。
 std::optional<ProxyDraft> PrepareProxyDraft(ProxyMode mode, const std::string& address,
                                             const std::string& username, std::string password,
-                                            const ProxySettings& previous);
+                                            const ProxySettings& previous,
+                                            ProxyDraftIssue* issue = nullptr);
 std::optional<std::string> FixedSystemProxy();
 bool ValidProxySettings(const ProxySettings& proxy);
 bool LoadProxyPassword(const ProxySettings& proxy, const std::filesystem::path& directory,

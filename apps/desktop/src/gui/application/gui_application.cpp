@@ -465,6 +465,30 @@ slint::SharedString UiText(std::string_view value) {
   return slint::SharedString(value);
 }
 
+// 保存和检测都指向同一个出错字段，只把本地化的说明传给界面。
+void ShowProxyDraftIssue(const ui::MainWindow* window, ProxyDraftIssue issue, int language) {
+  using Field = ui::SettingsField;
+  switch (issue) {
+    case ProxyDraftIssue::Address:
+      window->invoke_show_settings_problem(Field::ProxyAddress, UiText(localization::Literal(
+          "请输入有效的代理地址，如 proxy.example:8080。", language)));
+      return;
+    case ProxyDraftIssue::Username:
+      window->invoke_show_settings_problem(Field::ProxyUser, UiText(localization::Literal(
+          "使用密码时请填写代理用户名。HTTP 用户名不能含冒号。", language)));
+      return;
+    case ProxyDraftIssue::Password:
+      window->invoke_show_settings_problem(Field::ProxyPassword, UiText(localization::Literal(
+          "请检查代理密码。使用 SOCKS5 用户名时密码不能为空。", language)));
+      return;
+    case ProxyDraftIssue::Mode:
+      window->invoke_show_settings_problem(Field::ProxyMode, UiText(localization::proxy_system_missing[language]));
+      return;
+    case ProxyDraftIssue::None:
+      return;
+  }
+}
+
 slint::SharedString LocalDateTime(int64_t seconds) {
   const auto timestamp = static_cast<std::time_t>(seconds);
   std::tm local{};
@@ -3064,13 +3088,14 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     if (ui_->proxy_check.valid()) return;
     const auto mode = static_cast<ProxyMode>(main->get_proxy_mode_index());
     if (mode == ProxyMode::Off) return;
+    ProxyDraftIssue issue{};
     auto draft = PrepareProxyDraft(mode, std::string(main->get_signaling_proxy()),
                                    std::string(main->get_proxy_username()), std::string(main->get_proxy_password()),
-                                   config_center_->GetProxySettings());
+                                   config_center_->GetProxySettings(), &issue);
     if (!draft) {
       if (mode == ProxyMode::System) main->set_system_proxy_display("");
-      main->set_proxy_check_result(UiText((mode == ProxyMode::System ? localization::proxy_system_missing :
-          localization::network_proxy_invalid)[localization_language_index_]));
+      main->set_proxy_check_result("");
+      ShowProxyDraftIssue(main, issue, localization_language_index_);
       return;
     }
     std::string password;
@@ -3078,7 +3103,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       password = std::move(*draft->password);
     } else if (!draft->settings.credential.empty() &&
                !config_center_->GetProxyPassword(draft->settings, password)) {
-      main->set_proxy_check_result(UiText(localization::network_proxy_invalid[localization_language_index_]));
+      main->set_proxy_check_result("");
+      ShowProxyDraftIssue(main, ProxyDraftIssue::Password, localization_language_index_);
       return;
     }
     const bool self_hosted = main->get_self_hosted_enabled();
@@ -7842,7 +7868,8 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   const std::string path(main->get_file_save_path());
   if (!ConfigCenter::ValidFileTransferSavePath(path)) {
     main->set_settings_tab(0);
-    main->set_settings_save_error(UiText(std::string(localization::file_transfer_save_path[localization_language_index_])
+    main->invoke_show_settings_problem(ui::SettingsField::ReceiveFolder,
+        UiText(std::string(localization::file_transfer_save_path[localization_language_index_])
         + " · " + localization::Literal("保存失败，请重试", localization_language_index_)));
     return false;
   }
@@ -7851,30 +7878,32 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   const bool change_ip_only = ip_only != saved_ip_only;
   if (!ip_only && !main->get_self_hosted_enabled()) {
     main->set_settings_tab(2);
-    main->set_settings_save_error(UiText(localization::self_hosted_required[localization_language_index_]));
+    main->invoke_show_settings_problem(ui::SettingsField::NetworkMode,
+        UiText(localization::self_hosted_required[localization_language_index_]));
     return false;
   }
   if (change_ip_only && !CanChangeIpOnlyPolicy()) {
     main->set_settings_tab(2);
-    main->set_settings_save_error(UiText(localization::ip_only_unavailable[localization_language_index_]));
+    main->invoke_show_settings_problem(ui::SettingsField::NetworkMode,
+        UiText(localization::ip_only_unavailable[localization_language_index_]));
     return false;
   }
   if (main->get_trusted_devices_only() && !trusted_devices_) {
     main->set_settings_tab(3);
-    main->set_settings_save_error(UiText(localization::Literal(
+    main->invoke_show_settings_problem(ui::SettingsField::TrustedOnly, UiText(localization::Literal(
         "无法读取设备身份或可信列表，请修复后再启用。", localization_language_index_)));
     return false;
   }
   const auto previous_proxy = config_center_->GetProxySettings();
   const auto proxy_mode = static_cast<ProxyMode>(main->get_proxy_mode_index());
+  ProxyDraftIssue issue{};
   const auto draft = PrepareProxyDraft(proxy_mode, std::string(main->get_signaling_proxy()),
                                        std::string(main->get_proxy_username()), std::string(main->get_proxy_password()),
-                                       previous_proxy);
+                                       previous_proxy, &issue);
   if (!draft) {
     if (proxy_mode == ProxyMode::System) main->set_system_proxy_display("");
     main->set_settings_tab(2);
-    main->set_settings_save_error(UiText((proxy_mode == ProxyMode::System ? localization::proxy_system_missing :
-        localization::network_proxy_invalid)[localization_language_index_]));
+    ShowProxyDraftIssue(main.operator->(), issue, localization_language_index_);
     return false;
   }
   const auto& proxy = draft->settings;
@@ -7908,7 +7937,8 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
                         *ParsePort(main->get_server_port()) != config_center_->GetSignalServerPort()));
   if (change_ip_only && (proxy_changed || endpoint_changed)) {
     main->set_settings_tab(2);
-    main->set_settings_save_error(UiText(localization::ip_only_save_separately[localization_language_index_]));
+    main->invoke_show_settings_problem(ui::SettingsField::NetworkMode,
+        UiText(localization::ip_only_save_separately[localization_language_index_]));
     return false;
   }
   const bool previous_lock = config_center_->IsLockOnDisconnect();

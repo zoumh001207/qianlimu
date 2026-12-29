@@ -409,6 +409,82 @@ bool VerifyLocalizedSettings(RenderTestPlatform& platform) {
   return true;
 }
 
+bool VerifySettingsValidation(RenderTestPlatform& platform) {
+  using Field = crossdesk::ui::SettingsField;
+  namespace keys = slint::platform::key_codes;
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  main->set_workspace_chrome(true);
+  main->set_display_width(800);
+  main->set_display_height(600);
+  main->set_usable_width(800);
+  main->set_usable_height(552);
+  main->window().set_size(slint::LogicalSize({776, 600}));
+  main->set_can_change_ip_only(true);
+  main->set_network_mode_index(0);
+  main->set_proxy_mode_index(2);
+  main->set_signaling_proxy("bad-address");
+  main->set_proxy_username("tester");
+  main->set_daemon_enabled(true);
+  main->show();
+  screen.Settle();
+  main->set_settings_open(true);
+  screen.Settle();
+  int saves = 0, picks = 0;
+  main->on_browse_save_path([&] { ++picks; });
+  main->on_save_settings([&] {
+    ++saves;
+    main->set_settings_tab(2);
+    main->invoke_show_settings_problem(Field::ProxyAddress, "请输入有效的代理地址，如 proxy.example:8080。");
+    return false;
+  });
+  main->set_settings_search_query("SRTP");
+  screen.Settle();
+  screen.Click(700, 567);
+  screen.Settle(5);
+  if (!Check(saves == 1 && main->get_settings_open() && main->get_settings_tab() == 2 &&
+             main->get_settings_search_query().empty() && main->get_settings_problem() == Field::ProxyAddress &&
+             main->get_daemon_enabled(), "保存失败应离开不匹配的搜索并保留其他分类草稿") ||
+      !SaveWorkspace(screen, "settings-validation-address")) return false;
+  screen.Key("proxy.example:8080");
+  screen.Settle();
+  if (!Check(main->get_signaling_proxy() == "proxy.example:8080" &&
+             main->get_settings_problem() == Field::Unset && main->get_settings_save_error().empty(),
+             "输入直接修正地址，撤下旧的错误提示")) return false;
+  main->invoke_show_settings_problem(Field::ProxyUser, "请检查代理用户名。");
+  screen.Settle(5);
+  screen.Key("new-name");
+  if (!Check(main->get_proxy_username() == "new-name" && main->get_signaling_proxy() == "proxy.example:8080",
+             "用户名错误应定位用户名，不能覆盖地址")) return false;
+  main->invoke_show_settings_problem(Field::ProxyPassword, "请检查代理密码。使用 SOCKS5 用户名时密码不能为空。");
+  screen.Settle(5);
+  screen.Key("test-only");
+  if (!Check(main->get_proxy_password() == "test-only" && main->get_settings_save_error().empty(),
+             "密码纠错只写入密码框，不回显明文")) return false;
+  main->set_settings_tab(0);
+  main->invoke_show_settings_problem(Field::ReceiveFolder, "文件接收保存路径 · 保存失败，请重试");
+  screen.Settle(5);
+  if (!Check(!picks && saves == 1, "定位接收目录不能自行打开系统选择器或提交保存") ||
+      !SaveWorkspace(screen, "settings-validation-folder")) return false;
+  screen.Key(keys::Return);
+  if (!Check(picks == 1 && saves == 1, "定位接收目录后按回车才选择路径")) return false;
+  main->set_file_save_path("D:/接收文件");
+  screen.Settle();
+  if (!Check(main->get_settings_problem() == Field::Unset, "更新路径后移除错误标记")) return false;
+  main->set_settings_tab(3);
+  const bool trusted = main->get_trusted_devices_only();
+  main->invoke_show_settings_problem(Field::TrustedOnly, "无法读取设备身份或可信列表，请修复后再启用。");
+  screen.Settle(5);
+  if (!Check(main->get_trusted_devices_only() == trusted && saves == 1,
+             "定位可信设备选项不能擅自改变访问策略")) return false;
+  main->set_settings_open(false);
+  screen.Settle();
+  if (!Check(main->get_settings_problem() == Field::Unset && main->get_settings_save_error().empty(),
+             "退出后下次打开不应残留上次错误")) return false;
+  main->hide();
+  return true;
+}
+
 bool VerifySettingsNavigation(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -2275,6 +2351,7 @@ int main() {
   slint::platform::set_platform(std::move(platform));
   if (!VerifyDeviceCodeEditing(*backend)) return 14;
   if (!VerifyLocalizedSettings(*backend)) return 12;
+  if (!VerifySettingsValidation(*backend)) return 16;
   if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;
   if (!VerifyLoginDeviceSearch(*backend)) return 15;
