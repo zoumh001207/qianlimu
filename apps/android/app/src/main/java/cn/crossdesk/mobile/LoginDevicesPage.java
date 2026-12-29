@@ -26,7 +26,9 @@ final class LoginDevicesPage {
     private List<LoginDevice> devices = Collections.emptyList();
     private LoginDevice pending;
     private AlertDialog dialog;
-    private TextView refresh;
+    private final TextView refresh, message;
+    private final AccountDeviceFilter filter;
+    private final LinearLayout rows;
     private String currentId = "", warning = "";
     private boolean loading, closed;
     private long retryAt;
@@ -35,14 +37,37 @@ final class LoginDevicesPage {
         this.ui = ui;
         this.screen = screen;
         this.request = request;
+        screen.removeAllViews();
+        message = ui.text("", 14, false);
+        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        message.setLineSpacing(ui.dp(3), 1f);
+        message.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(14));
+        message.setVisibility(View.GONE);
+        screen.addView(message, ui.size(-1, -2));
+        filter = new AccountDeviceFilter(ui, false, () -> {
+            if (closed || loading) return;
+            dismissConfirmation();
+            renderRows();
+        });
+        var bar = ui.size(-1, -2);
+        bar.bottomMargin = ui.dp(10);
+        screen.addView(filter.view, bar);
+        rows = ui.column();
+        screen.addView(rows, ui.size(-1, -2));
+        refresh = ui.action(L10n.tr("刷新"), MobileUi.accent(), this::refresh);
+        refresh.setTextSize(15);
+        screen.addView(refresh, ui.size(-1, -2));
+        screen.post(() -> {
+            if (!closed && screen.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, 0);
+        });
     }
 
     void refresh() { start(null); }
 
     private void start(LoginDevice target) {
         if (closed || loading || SystemClock.elapsedRealtime() < retryAt) return;
-        if (target != null && (target.current() || target.id().equals(currentId) || !devices.contains(target)))
-            return;
+        if (target != null && (target.current() || target.id().equals(currentId) || !devices.contains(target)
+                || !filter.matches(target.label(), platform(target)))) return;
         if (!request.start(this, target)) return;
         loading = true;
         pending = target;
@@ -90,7 +115,7 @@ final class LoginDevicesPage {
 
     private void updateRefresh() {
         screen.removeCallbacks(retryTimer);
-        if (closed || refresh == null) return;
+        if (closed) return;
         long seconds = Math.max(0, (retryAt - SystemClock.elapsedRealtime() + 999) / 1000);
         refresh.setEnabled(seconds == 0 && !loading);
         refresh.setAlpha(refresh.isEnabled() ? 1f : .6f);
@@ -99,25 +124,28 @@ final class LoginDevicesPage {
     }
 
     private void render(String status, int color) {
-        screen.removeAllViews();
-        if (!status.isEmpty()) {
-            var message = ui.text(status, 14, false);
-            message.setTextColor(color);
-            message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            message.setLineSpacing(ui.dp(3), 1f);
-            message.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(14));
-            screen.addView(message, ui.size(-1, -2));
-        }
-        if (!loading) {
-            for (var device : devices) addDevice(device);
-        }
-        refresh = ui.action(L10n.tr("刷新"), MobileUi.accent(), this::refresh);
-        refresh.setTextSize(15);
-        screen.addView(refresh, ui.size(-1, -2));
+        message.setTextColor(color);
+        message.setText(status);
+        message.setVisibility(status.isEmpty() ? View.GONE : View.VISIBLE);
+        filter.showFor(devices.size());
+        renderRows();
         updateRefresh();
-        screen.post(() -> {
-            if (!closed && screen.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, 0);
-        });
+    }
+
+    private void renderRows() {
+        rows.removeAllViews();
+        if (loading || devices.isEmpty()) return;
+        // 筛选不改变服务器返回的当前设备标识，也不把会话编号交给搜索框。
+        for (var device : devices) {
+            if (filter.matches(device.label(), platform(device))) addDevice(device);
+        }
+        if (rows.getChildCount() != 0) return;
+        var info = ui.text(L10n.tr("没有匹配的设备"), 14, false);
+        info.setTextColor(MobileUi.SECONDARY);
+        info.setPadding(0, ui.dp(14), 0, 0);
+        info.setGravity(Gravity.CENTER);
+        rows.addView(info, ui.size(-1, -2));
+        rows.addView(ui.action(L10n.tr("清除筛选"), MobileUi.accent(), filter::reset), ui.size(-1, -2));
     }
 
     private String platform(LoginDevice device) {
@@ -186,12 +214,13 @@ final class LoginDevicesPage {
         lastSeen.setTextColor(MobileUi.SECONDARY);
         lastSeen.setPaddingRelative(ui.dp(37), ui.dp(8), 0, 0);
         card.addView(lastSeen);
-        screen.addView(card, ui.size(-1, -2));
-        ui.gap(screen, 10);
+        rows.addView(card, ui.size(-1, -2));
+        ui.gap(rows, 10);
     }
 
     private void confirm(LoginDevice selected) {
-        if (closed || loading || dialog != null || selected.current() || !devices.contains(selected)) return;
+        if (closed || loading || dialog != null || selected.current() || !devices.contains(selected)
+                || !filter.matches(selected.label(), platform(selected))) return;
         String message = selected.label() + "  ·  " + platform(selected) + "\n" + activity(selected)
                 + "\n\n" + L10n.tr("仅退出这台设备的账号，保留设备登记和正在进行的远控。");
         dialog = new AlertDialog.Builder(ui.context)
@@ -215,6 +244,8 @@ final class LoginDevicesPage {
         closed = true;
         dismissConfirmation();
         screen.removeCallbacks(retryTimer);
+        filter.reset();
+        rows.removeAllViews();
         devices = Collections.emptyList();
         pending = null;
     }

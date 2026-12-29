@@ -855,6 +855,62 @@ public class AccountPageTest {
         });
     }
 
+    @Test public void sessionSearchPreservesCurrentDeviceAndInvalidatesHiddenConfirmation() throws Exception {
+        var reads = new AtomicInteger();
+        var writes = new AtomicInteger();
+        var input = new AtomicReference<EditText>();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openLoginDevices(scenario, (url, body, token) -> {
+                if (!url.endsWith("/sessions")) writes.incrementAndGet();
+                else reads.incrementAndGet();
+                var result = sessions("书房电脑");
+                result.getJSONArray("sessions").put(new org.json.JSONObject()
+                        .put("id", "c084edc1-1234-4111-8222-cc9362cd5031").put("label", "书房电脑")
+                        .put("platform", "linux").put("current", false)
+                        .put("seenAt", result.getLong("serverTime") - 4200000L));
+                return result;
+            });
+            await(scenario, "未读到登录设备", p -> reads.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                Object sessions = field(page(activity), "loginDevices");
+                var filter = (AccountDeviceFilter) field(sessions, "filter");
+                var search = (EditText) field(filter, "search");
+                input.set(search);
+                assertEquals(View.VISIBLE, filter.view.getVisibility());
+                search.setShowSoftInputOnFocus(false);
+                assertTrue(search.requestFocus());
+                search.setText("书房 WINDOWS");
+                assertNull(find(root(activity), "Linux"));
+                assertTrue(action(root(activity), "退出登录").performClick());
+                var obsolete = deviceDialog(activity);
+                assertTrue(obsolete.isShowing());
+                search.setText("书房 Ｌｉｎｕｘ");
+                assertFalse(obsolete.isShowing());
+                obsolete.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+                assertNull(find(root(activity), "Windows"));
+                assertNotNull(find(root(activity), "Linux"));
+                assertTrue(action(root(activity), "刷新").performClick());
+            });
+            await(scenario, "登录设备刷新未完成", p -> reads.get() == 2 && !(boolean) field(p, "busy"));
+            capture("sessions-search");
+            scenario.onActivity(activity -> {
+                assertEquals(0, writes.get());
+                assertTrue(input.get().hasFocus());
+                assertNotNull(find(root(activity), "Linux"));
+                assertNull(find(root(activity), "Windows"));
+                input.get().setText(THIS_SESSION);
+                assertNull(find(root(activity), L10n.tr("退出登录")));
+                assertTrue(action(root(activity), "清除筛选").performClick());
+                assertNotNull(action(root(activity), "当前设备"));
+                assertNull(command(root(activity), "退出登录 随身平板 Android"));
+                input.get().setText("书房");
+                invoke(activity, "navigateBack");
+                assertEquals(0, input.get().length());
+                assertEquals(0, writes.get());
+            });
+        }
+    }
+
     @Test public void loginDevicesOnlyRevokeTheConfirmedOtherSession() throws Exception {
         var reads = new AtomicInteger();
         var writes = new AtomicInteger();
@@ -1252,6 +1308,136 @@ public class AccountPageTest {
                 assign(activity, "localIdentity", "");
             });
         }
+    }
+
+    private void openTestDirectory(ActivityScenario<MainActivity> scenario) {
+        scenario.onActivity(AccountPageTest::enter);
+        scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+            if (url.endsWith("/poll")) return accepted(300);
+            assertTrue(url.endsWith("/me"));
+            return testProfile();
+        }));
+        await(scenario, "账号与目录未就绪", p -> field(p, "computers") != null && !(boolean) field(p, "busy"));
+    }
+
+    @Test public void accountFiltersSurviveSyncAndDisappearWithTheSession() throws Exception {
+        var reads = new AtomicInteger();
+        var input = new AtomicReference<EditText>();
+        var button = new AtomicReference<TextView>();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openTestDirectory(scenario);
+            scenario.onActivity(activity -> {
+                var page = page(activity);
+                assign(page, "api", new MobileAccountClient("https://example.test", (url, body, token) -> {
+                    if (url.endsWith("/logout")) return new org.json.JSONObject();
+                    assertTrue(url.endsWith("/computers"));
+                    assertEquals(ISSUED, token);
+                    int count = reads.incrementAndGet() == 1 ? 4 : 2;
+                    String[] labels = {"书房主机", "书房备用", "工作室", "客厅小主机"};
+                    String[] systems = {"windows", "windows", "macos", "linux"};
+                    String[] states = {"online", "unverified", "online", "paused"};
+                    long now = System.currentTimeMillis();
+                    var data = new org.json.JSONArray();
+                    for (int i = 0; i < count; ++i) {
+                        data.put(new org.json.JSONObject().put("id", "12345678-1234-1234-1234-123456789ab" + i)
+                                .put("platform", systems[i]).put("label", labels[i]).put("state", states[i])
+                                .put("self", false).put("reportedAt", now - 1000L).put("validUntil", now + 60000L));
+                    }
+                    return new org.json.JSONObject().put("serverTime", now).put("computers", data);
+                }));
+                invoke(page, "refreshComputers");
+            });
+            await(scenario, "首次同步失败", p -> reads.get() == 1 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var directory = (AccountComputerList) field(page(activity), "directory");
+                var filter = (AccountDeviceFilter) field(directory, "filter");
+                var search = (EditText) field(filter, "search");
+                input.set(search);
+                assertEquals(View.VISIBLE, filter.view.getVisibility());
+                assertFalse(search.isSaveEnabled());
+                assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO, search.getImportantForAutofill());
+                assertNotNull(find(directory.view, "工作室"));
+                search.setShowSoftInputOnFocus(false);
+                assertTrue(search.requestFocus());
+                search.setText("书房 Ｗｉｎ");
+                search.setSelection(2);
+                assertNotNull(find(directory.view, "书房备用"));
+                assertNull(find(directory.view, "工作室"));
+                action(directory.view, "只看在线").performClick();
+                assertTrue(filter.onlyOnline());
+                assertNull(find(directory.view, "书房备用"));
+                button.set(action(directory.view, "连接"));
+                assertTrue(action(directory.view, "刷新").performClick());
+            });
+            await(scenario, "查询期间未完成同步", p -> reads.get() == 2 && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> {
+                var directory = (AccountComputerList) field(page(activity), "directory");
+                var filter = (AccountDeviceFilter) field(directory, "filter");
+                assertSame(input.get(), field(filter, "search"));
+                assertTrue(input.get().hasFocus());
+                assertEquals(2, input.get().getSelectionStart());
+                assertTrue(filter.onlyOnline());
+                assertSame(button.get(), action(directory.view, "连接"));
+                assertNull(find(directory.view, "书房备用"));
+                assertNotNull(find(directory.view, "书房主机"));
+                if (directory.view.getParent() instanceof View screen
+                        && screen.getParent() instanceof android.widget.ScrollView scroll)
+                    scroll.scrollTo(0, directory.view.getTop());
+            });
+            capture("computers");
+            scenario.onActivity(activity -> {
+                input.get().setText("12345678-1234");
+                assertNull(find(root(activity), L10n.tr("连接")));
+                assertTrue(action(root(activity), "清除筛选").performClick());
+                assertNotNull(find(root(activity), "书房备用"));
+                input.get().setText("书房");
+                assertEquals(2, reads.get());
+                confirmSignOut(activity);
+            });
+            await(scenario, "账号未退出", p -> !p.hasProfile());
+            scenario.onActivity(activity -> {
+                assertNull(field(page(activity), "directory"));
+                assertEquals(0, input.get().length());
+                assertNull(find(root(activity), "书房主机"));
+            });
+        }
+    }
+
+    @Test public void expiringComputerLosesConnectWhileDirectoryIsStillLoading() throws Exception {
+        var release = new CountDownLatch(1);
+        var reads = new AtomicInteger();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            openTestDirectory(scenario);
+            scenario.onActivity(activity -> {
+                var page = page(activity);
+                assign(page, "api", new MobileAccountClient("https://example.test", (url, body, token) -> {
+                    assertTrue(url.endsWith("/computers"));
+                    reads.incrementAndGet();
+                    try { assertTrue(release.await(12, TimeUnit.SECONDS)); }
+                    catch (InterruptedException e) { throw new java.io.IOException(e); }
+                    return new org.json.JSONObject().put("serverTime", 10000L)
+                            .put("computers", new org.json.JSONArray());
+                }));
+                assign(page, "computers", java.util.Collections.singletonList(
+                        new MobileAccountClient.Computer("a", "短期在线", "windows", "online", 1200L, 0L)));
+                assign(page, "directoryReadAt", SystemClock.elapsedRealtime());
+                invoke(page, "render");
+                assertNotNull(action(root(activity), "连接"));
+                invoke(page, "refreshComputers");
+            });
+            try {
+                await(scenario, "在途期间未撤下过期按钮", p -> reads.get() == 1 && (boolean) field(p, "busy")
+                        && ((AccountComputerList) field(p, "directory")).nextExpiry() == Long.MAX_VALUE);
+                scenario.onActivity(activity -> {
+                    assertNull(find(root(activity), L10n.tr("连接")));
+                    assertNotNull(find(root(activity), "Windows  ·  " + L10n.tr("等待刷新")));
+                    assertFalse(action(root(activity), "刷新").isEnabled());
+                    assertEquals(1, reads.get());
+                });
+            } finally { release.countDown(); }
+            await(scenario, "刷新未完成", p -> !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> assertTrue(action(root(activity), "刷新").isEnabled()));
+        } finally { release.countDown(); }
     }
 
     @Test public void directoryOnlyOffersVerifiedComputersAndDropsResultsOnSignOut() {

@@ -86,6 +86,7 @@ final class AccountPage {
     private MobileAccountClient.MailChallenge mailChallenge;
     private long resendAfter, codeUntil, directoryAt, directoryReadAt;
     private List<MobileAccountClient.Computer> computers;
+    private AccountComputerList directory;
     private boolean directoryRequest, emailRequest, resolving;
     private MobileAccountClient.Computer pendingComputer;
     private final Runnable sendTimer = this::updateSendButton;
@@ -129,6 +130,7 @@ final class AccountPage {
         pageBack = returnTo;
         screen = host.formPage("account", L10n.tr("账号中心"), this::leave);
         directoryAt = 0;
+        clearDirectory();
         computers = null;
         if (expireIfNeeded()) return;
         nextCheck = retryAt;
@@ -1205,6 +1207,7 @@ final class AccountPage {
         busy = resolving = false;
         pendingComputer = null;
         note = "";
+        host.hideKeyboard();
         host.setFormTitle(L10n.tr("登录设备"));
         loginDevices = new LoginDevicesPage(ui, screen, this::requestSessions);
         loginDevices.refresh();
@@ -1223,6 +1226,7 @@ final class AccountPage {
 
     private void closeLoginDevices() {
         if (loginDevices == null) return;
+        host.hideKeyboard();
         loginDevices.close();
         loginDevices = null;
         generation++;
@@ -1657,78 +1661,20 @@ final class AccountPage {
         }
     }
 
+    private void clearDirectory() {
+        if (directory != null) directory.clear();
+        directory = null;
+    }
+
     private void renderComputers() {
-        var row = ui.row();
-        row.addView(ui.text(L10n.tr("我的电脑"), 18, true), new LinearLayout.LayoutParams(0, -2, 1));
-        var refresh = ui.action(L10n.tr("刷新"), MobileUi.accent(), this::refreshComputers);
-        refresh.setTextSize(14);
-        row.addView(refresh, ui.size(66, 48));
-        screen.addView(row, ui.size(-1, -2));
-        if (computers == null || computers.isEmpty()) {
-            String info = computers == null ? (note.isEmpty() ? "正在同步电脑…" : "暂时无法查看电脑，请刷新重试。")
-                    : "在电脑端用同一邮箱登录，选择「加入我的电脑」。手机仅作控制端。";
-            var empty = ui.text(L10n.tr(info), 14, false);
-            empty.setTextColor(MobileUi.SECONDARY);
-            empty.setPadding(ui.dp(16),ui.dp(18),ui.dp(16),ui.dp(18));
-            empty.setLineSpacing(ui.dp(4),1);
-            ui.card(empty, 12);
-            screen.addView(empty, ui.size(-1, -2));
-            return;
-        }
-        for (var computer : computers) {
-            var item = ui.row();
-            ui.card(item, 14);
-            item.setPadding(ui.dp(14),ui.dp(10),ui.dp(8),ui.dp(10));
-            boolean online = fresh(computer);
-            item.addView(ui.icon("display", online ? MobileUi.accent() : MobileUi.SECONDARY), ui.size(24, 24));
-            var names = ui.column();
-            names.setPadding(ui.dp(12),0,ui.dp(6),0);
-            var name = ui.text(computer.label(),16,true);
-            name.setSingleLine();
-            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            name.setSaveEnabled(false);
-            names.addView(name, ui.size(-1,-2));
-            String state = switch (computer.state()) {
-                case "online" -> online ? "在线" : "等待刷新";
-                case "lan" -> "未启用设备码";
-                case "paused" -> "已暂停协助";
-                case "connecting" -> "正在连接";
-                case "unverified" -> "在线状态待核验";
-                default -> "离线";
-            };
-            String platform = switch (computer.platform()) {
-                case "windows" -> "Windows";
-                case "macos" -> "macOS";
-                default -> "Linux";
-            };
-            var status = ui.text(platform + "  ·  " + L10n.tr(state),13,false);
-            status.setTextColor(online ? MobileUi.GREEN : MobileUi.SECONDARY);
-            status.setPadding(0,ui.dp(5),0,0);
-            names.addView(status);
-            if (computer.reportedAt() > 0) {
-                var date = new java.util.Date(computer.reportedAt());
-                var update = ui.text(L10n.tr("上次更新") + "  "
-                        + android.text.format.DateFormat.getDateFormat(host).format(date) + " "
-                        + android.text.format.DateFormat.getTimeFormat(host).format(date), 12, false);
-                update.setPadding(0,ui.dp(3),0,0);
-                update.setTextColor(MobileUi.SECONDARY);
-                update.setSaveEnabled(false);
-                names.addView(update, ui.size(-1,-2));
-            }
-            item.addView(names, new LinearLayout.LayoutParams(0,-2,1));
-            if (online) {
-                var connect = ui.primary(L10n.tr("连接"), () -> resolve(computer));
-                connect.setContentDescription(L10n.tr("连接") + " " + computer.label());
-                item.addView(connect, ui.size(76,48));
-            }
-            screen.addView(item, ui.size(-1,-2));
-            ui.gap(screen,8);
-        }
+        if (directory == null) directory = new AccountComputerList(ui, this::refreshComputers, this::resolve);
+        directory.update(computers, directoryReadAt, !note.isEmpty());
+        screen.addView(directory.view, ui.size(-1, -2));
     }
 
     private void refreshComputers() {
         if (busy || token == null || profile == null || screen == null || loginDevices != null
-                || !foreground || !host.hasNetworkConsent()
+                || editor != null || !foreground || !host.hasNetworkConsent()
                 || expireIfNeeded() || SystemClock.elapsedRealtime() < retryAt) return;
         String current = token;
         var client = api;
@@ -1739,15 +1685,20 @@ final class AccountPage {
             directoryAt = start + 15000;
             for (var computer : list)
                 if (computer.available()) directoryAt = Math.min(directoryAt, start + computer.validForMs());
+            // 慢请求可能在凭据过期后才返回。状态按请求起点计算，避免立即反复重试。
+            if (directoryAt <= SystemClock.elapsedRealtime()) directoryAt = SystemClock.elapsedRealtime() + 3000;
             computers = list;
+            boolean clearAlert = !note.isEmpty();
             note = "";
-            render();
+            if (clearAlert || directory == null) render();
+            else directory.update(computers, directoryReadAt, false);
             resumeConnection();
         }, ignored -> {});
+        schedule();
     }
 
     private boolean fresh(MobileAccountClient.Computer computer) {
-        return computer.available() && SystemClock.elapsedRealtime() - directoryReadAt < computer.validForMs();
+        return AccountComputerList.fresh(computer, directoryReadAt, SystemClock.elapsedRealtime());
     }
 
     // 定时刷新与点击可能重叠。只在当前会话重新核对设备标识、名称、平台和有效期后继续。
@@ -1806,10 +1757,15 @@ final class AccountPage {
         if (destroyed || (challenge == null && token == null)) return;
         long now = SystemClock.elapsedRealtime();
         long delay = Math.max(0, expiresAt - now);
-        // 后台、离开账号页或请求在途时只保留本地到期清理，不继续发起网络请求。
+        // 后台或离页只做会话到期清理。请求在途时仍需及时撤下已过期的连接入口。
         if (foreground && screen != null && editor == null && loginDevices == null) {
             if (challenge != null || confirmedExpiresAt != 0) delay = Math.min(delay, 500);
-            if (!busy) delay = Math.min(delay, Math.max(200, nextCheck - now));
+            if (profile != null && directory != null) {
+                delay = Math.min(delay, Math.max(0L, directory.nextExpiry() - now));
+                directory.showRefreshState(busy, retryAt, now);
+                if (!busy && retryAt > now) delay = Math.min(delay, Math.min(1000, retryAt - now));
+            }
+            if (!busy) delay = Math.min(delay, Math.max(200, Math.max(nextCheck, retryAt) - now));
             if (!busy && profile != null) delay = Math.min(delay, Math.max(200, Math.max(directoryAt, retryAt) - now));
         }
         main.postDelayed(timer, delay);
@@ -1820,12 +1776,14 @@ final class AccountPage {
                 || loginDevices != null || !host.hasNetworkConsent()) return;
         long now = SystemClock.elapsedRealtime();
         if (challenge != null || confirmedExpiresAt != 0) showTime();
+        if (profile != null && directory != null && directory.nextExpiry() <= now)
+            directory.update(computers, directoryReadAt, !note.isEmpty());
         if (!busy && profile != null && now >= Math.max(directoryAt, retryAt) && now < nextCheck) {
             refreshComputers();
             return;
         }
         // 网络请求尚在途中也要更新倒计时，但不能同时发起第二次领取。
-        if (busy || now < nextCheck) {
+        if (busy || now < Math.max(nextCheck, retryAt)) {
             schedule();
             return;
         }
@@ -2014,6 +1972,7 @@ final class AccountPage {
         profile = null;
         host.refreshAccountEntry();
         computers = null;
+        clearDirectory();
         directoryAt = directoryReadAt = 0;
         clearMail();
         mode = LoginMode.PASSWORD;
@@ -2104,6 +2063,7 @@ final class AccountPage {
         agreed = null;
         sendCode = loginAction = mailFeedback = forgot = register = null;
         computers = null;
+        clearDirectory();
         mode = LoginMode.PASSWORD;
         deviceName = null;
         deviceDraft = "";
