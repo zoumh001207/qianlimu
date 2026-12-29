@@ -316,6 +316,75 @@ bool VerifyComputerDirectory(const slint::ComponentHandle<crossdesk::ui::MainWin
   return true;
 }
 
+bool VerifySettingsNavigation(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  namespace keys = slint::platform::key_codes;
+  main->set_workspace_chrome(true);
+  main->set_display_width(800);
+  main->set_display_height(600);
+  main->set_usable_width(800);
+  main->set_usable_height(552);
+  main->set_immersive_fullscreen_available(true);
+  main->set_autostart_available(false);
+  main->set_can_change_ip_only(true);
+  main->set_file_save_path("D:/临时文件/接收的资料/跨平台共享目录/今天收到的文件/工作资料/截图");
+  main->window().set_size(slint::LogicalSize({776, 600}));
+  main->show();
+  screen.Settle();
+  main->set_settings_open(true);
+  screen.Settle();
+  screen.Key(keys::Tab);
+  screen.Key("SRTP");
+  if (!Check(main->get_settings_search_query() == "SRTP", "设置打开后首次 Tab 进入搜索")) return false;
+  const bool original = main->get_require_full_srtp();
+  screen.Key(keys::Tab);
+  if (!SaveWorkspace(screen, "keyboard-switch")) return false;
+  screen.Key(" ");
+  if (!Check(main->get_require_full_srtp() != original && main->get_settings_search_query() == "SRTP",
+             "筛选后 Tab 跳过所有隐藏行，空格只切换当前选项")) return false;
+  screen.Key(keys::Escape);
+  screen.Key(keys::Tab);
+  screen.Key(keys::DownArrow);
+  if (!SaveWorkspace(screen, "keyboard-dropdown") ||
+      !Check(main->get_language_index() == 0, "方向键仅预览语言，不直接改变已选项")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(main->get_settings_open() && main->get_language_index() == 0, "Esc 先收起下拉框并保留语言")) return false;
+  screen.Key(keys::DownArrow);
+  screen.Key(keys::Return);
+  if (!Check(main->get_language_index() == 1 && main->get_settings_open(), "回车确认键盘选择的语言")) return false;
+  const bool daemon = main->get_daemon_enabled();
+  screen.Key(keys::Tab);
+  screen.Key(" ");
+  if (!Check(main->get_daemon_enabled() != daemon && !main->get_autostart_enabled(),
+             "Tab 跳过禁用的开机启动选项")) return false;
+  int browse = 0;
+  main->on_browse_save_path([&] { ++browse; });
+  screen.Key(keys::Tab);
+  screen.Key(keys::Tab);
+  if (!SaveWorkspace(screen, "keyboard-folder")) return false;
+  screen.Key(keys::Return);
+  if (!Check(browse == 1, "键盘可以打开文件接收路径选择")) return false;
+  screen.Key(keys::Tab);
+  screen.Key(keys::Tab);
+  const bool immersive = main->get_immersive_fullscreen();
+  if (!SaveWorkspace(screen, "keyboard-scroll")) return false;
+  screen.Key(" ");
+  if (!Check(main->get_immersive_fullscreen() != immersive, "滚动区域尾部的选项可以聚焦并操作")) return false;
+  screen.Click(82, 212);
+  screen.Key(keys::Tab);
+  screen.Key(keys::Tab);
+  screen.Key(keys::Home);
+  screen.Key(keys::Return);
+  if (!Check(main->get_network_mode_index() == 1, "没有自托管地址时键盘不能选中已禁用的联网选项")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(main->get_settings_open(), "拒绝已禁用选项后 Esc 仅关闭弹层")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(!main->get_settings_open(), "再次 Esc 离开设置")) return false;
+  main->hide();
+  return true;
+}
+
 bool VerifySettingsSearch(const slint::ComponentHandle<crossdesk::ui::MainWindow>& main,
                           RenderTestWindow& screen, const std::string& key, int width, int height) {
   auto& search = main->global<crossdesk::ui::SettingsSearch>();
@@ -1571,7 +1640,7 @@ bool VerifyWorkbenchPopups(RenderTestPlatform& platform) {
   if (!Check(main->get_settings_tab() == 4, "Settings tabs must switch without pointer movement")) return false;
   screen.Click(82, 108, 4);
   if (!Check(main->get_settings_tab() == 0, "Settings tabs must switch back immediately")) return false;
-  // The first row uses the same CompactComboBox as codec/capture settings.
+  // 语言和编码器使用相同的可键盘操作的下拉选择器。
   const int combo_x = int(width - 96);
   const int combo_y = 86 + 6 + 36;
   const int popup_y = combo_y + 17 + 4;
@@ -1835,6 +1904,7 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyLocalDevices(*backend)) return 10;
   if (!VerifySessionTools(*backend)) return 9;
   if (!VerifyWorkspace(*backend)) return 8;

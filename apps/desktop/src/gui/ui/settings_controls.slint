@@ -1,7 +1,8 @@
 import { SurfaceSeparator, FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
-import { CompactComboBox, ToggleSwitch, DialogSurface, IconButton, FontAwesomeIcons, ControlStyle, ButtonStyle } from "common.slint";
-import { WorkbenchStyle } from "workbench_controls.slint";
+import { GroupFilter } from "group_filter.slint";
+import { ToggleSwitch, DialogSurface, IconButton, FontAwesomeIcons, ControlStyle, ButtonStyle } from "common.slint";
+import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
 
 // 搜索在每个窗口内独立运行。只匹配控件的标签、说明和静态关键词，不读取用户配置。
 export global SettingsSearch {
@@ -131,12 +132,29 @@ export component SettingsDialog inherits DialogSurface {
     @children
 }
 
-export component SettingsSelect inherits CompactComboBox {
-    subtle: true;
-    show-arrow: true;
-    normal-outline-color: UiSurface.edge;
-    hover-outline-color: UiSurface.hover;
-    height: 34px;
+// 按 Tab 时仅移动当前设置页的可视区域，已在可视范围内的选项不滚动。
+export global SettingsViewport {
+    out property <length> target-top;
+    out property <length> target-bottom;
+    out property <int> revision;
+    public function reveal(top: length, height: length) {
+        self.target-top = top - max(4px, (72px - height) / 2);
+        self.target-bottom = top + height + max(4px, (72px - height) / 2);
+        self.revision += 1;
+    }
+}
+
+export component SettingsAction inherits WorkbenchButton {
+    text-size: 14px; label-weight: 400; label-padding: 12px;
+    text-color: #3c4d63;
+    changed has-focus => { if self.has-focus { SettingsViewport.reveal(self.absolute-position.y, self.height); } }
+}
+
+export component SettingsSelect inherits GroupFilter {
+    system-count: 0; text-size: 14px; height: 34px;
+    confirm-navigation: true; open-on-navigation: true;
+    normal-background: white;
+    changed has-focus => { if self.has-focus { SettingsViewport.reveal(self.absolute-position.y, self.height); } }
 }
 
 export component SettingsGroup inherits Rectangle {
@@ -205,15 +223,37 @@ export component SettingsToggleRow inherits SettingsRow {
     in property <bool> toggle-on-click: true;
     callback clicked();
     label-reserve: 80px;
+    function activate() {
+        if !root.enabled || !root.matches-search { return; }
+        if root.toggle-on-click { root.checked = !root.checked; }
+        root.clicked();
+    }
+    toggle-focus := FocusScope {
+        x: parent.width - 54px; y: (parent.height - self.height) / 2;
+        width: 44px; height: 28px;
+        enabled: root.enabled && root.matches-search;
+        focus-gained(reason) => {
+            if reason == FocusReason.tab-navigation {
+                SettingsViewport.reveal(root.absolute-position.y, root.height);
+            }
+        }
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.activate();
+                return accept;
+            }
+            return reject;
+        }
+        if self.has-focus: Rectangle {
+            border-radius: 14px; border-width: 2px; border-color: WorkbenchStyle.accent;
+        }
+    }
     // 开关本身只有 36x20，把右侧整列都做成点击区，免得要点准小开关。
     // 左界停在自托管行的「编辑」按钮右侧之外，不抢它的点击。
     TouchArea {
         x: parent.width - 58px; width: 58px; height: parent.height;
         enabled: root.enabled; mouse-cursor: pointer;
-        clicked => {
-            if root.toggle-on-click { root.checked = !root.checked; }
-            root.clicked();
-        }
+        clicked => { root.activate(); }
     }
     ToggleSwitch {
         x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;
@@ -224,12 +264,7 @@ export component SettingsToggleRow inherits SettingsRow {
         accessible-description: root.hint;
         accessible-checked: root.checked;
         accessible-enabled: root.enabled;
-        accessible-action-default => {
-            if root.enabled {
-                if root.toggle-on-click { root.checked = !root.checked; }
-                root.clicked();
-            }
-        }
+        accessible-action-default => { root.activate(); }
         clicked => { root.clicked(); }
     }
 }

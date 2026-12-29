@@ -1,4 +1,5 @@
 import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
+import { SettingsViewport } from "settings_controls.slint";
 import { WorkspaceStrings } from "computer_directory.slint";
 
 // 自动档的存储值是 -1。选择只改本次草稿，切换分类不触发写盘。
@@ -19,6 +20,7 @@ export component SettingsQuality inherits Rectangle {
         normal-background: self.accessible-checked ? white : transparent;
         text-color: self.accessible-checked ? WorkbenchStyle.accent-deep : WorkbenchStyle.muted-text;
         label-weight: self.accessible-checked ? 700 : 500;
+        changed has-focus => { if self.has-focus { SettingsViewport.reveal(self.absolute-position.y, self.height); } }
         clicked => { root.quality = index - 1; }
     }
 }

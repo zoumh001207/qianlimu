@@ -5,10 +5,9 @@ import { UiRadius } from "ui_radius.slint";
 import { RoundedLineEdit } from "rounded_line_edit.slint";
 import { ScrollView, Slider, CheckBox } from "std-widgets.slint";
 import { WorkbenchButton } from "workbench_controls.slint";
-import { SettingsSelect } from "settings_controls.slint";
 import { RemoteCursor, AdjustedPointer, StreamCursorSprite, HostCursorPosition } from "remote_cursor.slint";
 import { DetailPopup, DetailPopupRow, EndpointPopup } from "detail_popup.slint";
-import { FontAwesomeIcons, IconButton, PrimaryButton, SecondaryButton, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle, ScrollingText, HoverTooltip, ToggleSwitch } from "common.slint";
+import { FontAwesomeIcons, IconButton, PrimaryButton, SecondaryButton, DialogSurface, ImGuiFontStyle, ControlStyle, ButtonStyle, ScrollingText, HoverTooltip, ToggleSwitch, CompactComboBox } from "common.slint";
 
 export struct FileTransferEntry {
     name: string,
@@ -2703,7 +2702,10 @@ export component StreamWindow inherits Window {
                         if root.remote-resolution-visible: VerticalLayout {
                             spacing: 4px;
                             Text { text: StreamStrings.remote-resolution; color: #5c626c; font-size: 12px; height: 18px; }
-                            SettingsSelect {
+                            // 会话内的分辨率下拉框不参与主窗口的键盘导航，保留原有输入路由。
+                            CompactComboBox {
+                                subtle: true; show-arrow: true;
+                                normal-outline-color: UiSurface.edge; hover-outline-color: UiSurface.hover;
                                 height: 27px;
                                 width: parent.width;
                                 maximum-popup-height: 240px;

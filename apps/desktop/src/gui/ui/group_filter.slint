@@ -6,6 +6,13 @@ import { FontAwesomeIcons, ControlStyle, IconButton } from "common.slint";
 // Shared by history and DeskHub; system choices precede the named groups.
 export component GroupFilter inherits FlatSurface {
     in property <[string]> model;
+    in property <[bool]> enabled-options;
+    in property <length> maximum-popup-height: 170px;
+    in property <bool> open-on-navigation;
+    pure function option-enabled(index: int) -> bool {
+        return index >= 0 && index < root.model.length && (root.enabled-options.length == 0
+            || (index < root.enabled-options.length && root.enabled-options[index]));
+    }
     in property <int> system-count: 2;
     in property <bool> enabled: true;
     // An embedded picker shares its enclosing field's outline and focus state.
@@ -33,7 +40,7 @@ export component GroupFilter inherits FlatSurface {
     callback delete-requested(string);
     private property <bool> has-divider: root.system-count > 0 && root.model.length > root.system-count;
     private property <length> list-height: root.model.length * 26px + (root.has-divider ? 6px : 0px);
-    private property <length> visible-height: min(root.list-height, 162px);
+    private property <length> visible-height: min(root.list-height, max(26px, root.maximum-popup-height - 8px));
     // Fluent's scrollbar expands to 14px over the viewport on hover.
     // Leave a 4px gap between its full track and the option rows.
     private property <length> scrollbar-gutter: root.list-height > root.visible-height ? 18px : 0px;
@@ -77,6 +84,7 @@ export component GroupFilter inherits FlatSurface {
     function choose(index: int) {
         if !root.enabled || root.model.length == 0 { return; }
         let choice = clamp(index, 0, root.model.length - 1);
+        if !root.option-enabled(choice) { return; }
         if root.auto-select { root.current-index = choice; }
         root.reveal(choice);
         root.selected(choice);
@@ -86,8 +94,8 @@ export component GroupFilter inherits FlatSurface {
             popup-open-timer.running = false;
             root.popup-animation-enabled = false;
             root.popup-progress = 0;
-            root.highlighted-index = root.current-index;
-            root.reveal(root.current-index);
+            root.highlighted-index = clamp(root.current-index, 0, root.model.length - 1);
+            root.reveal(root.highlighted-index);
             trigger-focus.focus();
             popup.show();
             popup-open-timer.running = true;
@@ -109,10 +117,18 @@ export component GroupFilter inherits FlatSurface {
         }
     }
     function handle-key(event: KeyEvent) -> EventResult {
-        if !root.enabled { return reject; }
+        if !root.enabled || root.model.length == 0 { return reject; }
+        if root.open-on-navigation && (event.text == Key.Home || event.text == Key.End) {
+            if !popup.is-open { root.open-menu(); }
+            root.highlighted-index = event.text == Key.Home ? 0 : root.model.length - 1;
+            root.reveal(root.highlighted-index);
+            return accept;
+        }
         if event.text == Key.UpArrow || event.text == Key.DownArrow {
+            // 设置中的方向键只浏览，按回车或空格才会更新草稿。
+            if root.open-on-navigation && !popup.is-open { root.open-menu(); }
             let delta = event.text == Key.UpArrow ? -1 : 1;
-            if root.confirm-navigation && popup.is-open {
+            if root.confirm-navigation && (popup.is-open || root.open-on-navigation) {
                 root.highlighted-index = clamp(root.highlighted-index + delta, 0, root.model.length - 1);
                 root.reveal(root.highlighted-index);
             } else { root.choose(root.current-index + delta); }
@@ -120,12 +136,19 @@ export component GroupFilter inherits FlatSurface {
         }
         if event.text == Key.Return || event.text == " " {
             if popup.is-open {
-                if root.confirm-navigation { root.choose(root.highlighted-index); }
+                if root.confirm-navigation {
+                    if !root.option-enabled(root.highlighted-index) { return accept; }
+                    root.choose(root.highlighted-index);
+                }
                 popup.close();
             } else { root.open-menu(); }
             return accept;
         }
         if event.text == Key.Escape && popup.is-open { popup.close(); return accept; }
+        if event.text == Key.Tab && popup.is-open && root.open-on-navigation {
+            popup.close();
+            return reject;
+        }
         if event.text == Key.F2 && popup.is-open && root.rename-label != ""
             && root.current-index >= root.system-count && root.current-index < root.model.length {
             let current = root.model[root.current-index];
@@ -144,7 +167,7 @@ export component GroupFilter inherits FlatSurface {
             ? (root.embedded ? 26px : 36px) : (root.embedded ? 16px : 20px));
         height: parent.height;
         text: root.model[root.current-index];
-        color: root.inverted ? white : root.enabled ? root.text-color : #92979f;
+        color: root.inverted ? white : root.enabled && root.option-enabled(root.current-index) ? root.text-color : #74839b;
         font-size: root.text-size; font-weight: root.text-weight;
         overflow: elide; vertical-alignment: center;
         accessible-role: none;
@@ -207,14 +230,17 @@ export component GroupFilter inherits FlatSurface {
                             animate background { duration: 100ms; easing: ease-out; }
                             accessible-role: list-item;
                             accessible-label: choice;
-                            accessible-item-selectable: true;
+                            accessible-enabled: root.option-enabled(index);
+                            accessible-item-selectable: root.option-enabled(index);
                             accessible-item-selected: index == root.current-index;
                             accessible-action-default => { option-touch.clicked(); }
                             Text {
                                 x: 8px;
                                 width: max(0px, parent.width - (index == root.current-index ? 30px : 12px) - parent.actions-width);
                                 height: parent.height;
-                                text: choice; color: index == root.current-index ? ControlStyle.selected-text : #30343b; font-size: 14px;
+                                text: choice; font-size: 14px;
+                                color: !root.option-enabled(index) ? #74839b
+                                    : index == root.current-index ? ControlStyle.selected-text : #30343b;
                                 font-weight: index == root.current-index ? 600 : 400;
                                 overflow: elide; vertical-alignment: center;
                                 accessible-role: none;
@@ -226,9 +252,17 @@ export component GroupFilter inherits FlatSurface {
                                 horizontal-alignment: center; vertical-alignment: center;
                                 accessible-role: none;
                             }
+                            if root.open-on-navigation && index == root.highlighted-index: Rectangle {
+                                border-color: UiSurface.focus; border-radius: UiRadius.control; border-width: 1px;
+                            }
                             option-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.choose(index); popup.close(); }
+                                enabled: root.enabled && root.option-enabled(index);
+                                mouse-cursor: self.enabled ? pointer : default;
+                                clicked => {
+                                    if !self.enabled { return; }
+                                    root.choose(index);
+                                    popup.close();
+                                }
                             }
                             if self.renamable: IconButton {
                                 x: parent.width - (parent.deletable ? 48px : 24px);

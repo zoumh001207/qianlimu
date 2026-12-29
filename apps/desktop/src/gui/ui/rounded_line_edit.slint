@@ -15,6 +15,7 @@ export component RoundedLineEdit inherits Rectangle {
     in property <color> normal-outline-color: UiSurface.edge;
     in property <float> tint-opacity: 1;
     in property <bool> search-icon;
+    out property <bool> has-focus: editor.has-focus;
     in property <brush> surrounding-background: white;
     callback accepted();
     callback edited();
