@@ -739,4 +739,6 @@
     <string name="text_d99c59e5f9825bdc" formatted="false">"Всё равно отключиться"</string>
     <string name="text_38080daaf773645f" formatted="false">"Отключиться?"</string>
     <string name="text_b4a2537cd0c0a277" formatted="false">"Сначала сохранить"</string>
+    <string name="text_4f51d0285e88c4c9" formatted="false">"Управлять"</string>
+    <string name="text_d6ee8e1c6b84ad7b" formatted="false">"Просмотр"</string>
 </resources>

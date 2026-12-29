@@ -744,6 +744,8 @@ final class LocalizationKeys {
         IDS.put("仍然断开", R.string.text_d99c59e5f9825bdc);
         IDS.put("断开会话？", R.string.text_38080daaf773645f);
         IDS.put("先保存文件", R.string.text_b4a2537cd0c0a277);
+        IDS.put("控制", R.string.text_4f51d0285e88c4c9);
+        IDS.put("只看", R.string.text_d6ee8e1c6b84ad7b);
     }
     private LocalizationKeys() {}
 }

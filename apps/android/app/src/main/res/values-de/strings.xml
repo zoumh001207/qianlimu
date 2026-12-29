@@ -468,7 +468,7 @@
     <string name="text_cce28dd1fcdf0c1e" formatted="false">"In die Zwischenablage kopiert"</string>
     <string name="text_86ee28991b99141f" formatted="false">"Kopieren nicht möglich. Versuchen Sie es erneut"</string>
     <string name="text_4ea3d61fff6e2cb9" formatted="false">"Letzte Fehlerdetails kopieren"</string>
-    <string name="text_665a97a8464abeb9" formatted="false">"Utiliser le proxy pour les sessions distantes"</string>
+    <string name="text_665a97a8464abeb9" formatted="false">"Proxy für Remotesitzungen verwenden"</string>
     <string name="text_ef7c68a91bd4bc86" formatted="false">"Netzwerkproxy"</string>
     <string name="text_22a891b6471e965c" formatted="false">"Proxy-Adresse und Zugangsdaten prüfen."</string>
     <string name="text_b8d7c9534d54bf8d" formatted="false">"Über den Proxy konnte keine Relay-Adresse bezogen werden"</string>
@@ -739,4 +739,6 @@
     <string name="text_d99c59e5f9825bdc" formatted="false">"Trotzdem trennen"</string>
     <string name="text_38080daaf773645f" formatted="false">"Verbindung trennen?"</string>
     <string name="text_b4a2537cd0c0a277" formatted="false">"Erst speichern"</string>
+    <string name="text_4f51d0285e88c4c9" formatted="false">"Steuern"</string>
+    <string name="text_d6ee8e1c6b84ad7b" formatted="false">"Ansehen"</string>
 </resources>

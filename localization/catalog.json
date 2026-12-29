@@ -2246,9 +2246,9 @@
       "ru": "Подключиться",
       "zh-Hant": "發起連線",
       "ja": "接続する",
-      "ko": "연결하다",
+      "ko": "연결",
       "de": "Verbinden",
-      "fr": "Connectez-vous",
+      "fr": "Connecter",
       "es": "Conectar",
       "pt-BR": "Conectar",
       "tr": "Bağlan",
@@ -16681,8 +16681,8 @@
       "zh-Hant": "遠端工作階段也使用代理",
       "ja": "リモートセッションにもプロキシを使う",
       "ko": "원격 세션에도 프록시 사용",
-      "de": "Utiliser le proxy pour les sessions distantes",
-      "fr": "Proxy für Remotesitzungen verwenden",
+      "de": "Proxy für Remotesitzungen verwenden",
+      "fr": "Utiliser le proxy pour les sessions distantes",
       "es": "Usar el proxy para sesiones remotas",
       "pt-BR": "Usar proxy nas sessões remotas",
       "tr": "Uzak oturumlarda proxy kullan",
@@ -16695,8 +16695,8 @@
       "zh-Hant": "正在等待背景服務確認設定",
       "ja": "バックグラウンドサービスによる設定の確認を待っています",
       "ko": "백그라운드 서비스의 설정 확인을 기다리는 중",
-      "de": "En attente de la confirmation des réglages par le service",
-      "fr": "Warten auf die Bestätigung der Einstellungen durch den Hintergrunddienst",
+      "de": "Warten auf die Bestätigung der Einstellungen durch den Hintergrunddienst",
+      "fr": "En attente de la confirmation des réglages par le service",
       "es": "Esperando que el servicio en segundo plano confirme los ajustes",
       "pt-BR": "Aguardando confirmação das configurações pelo serviço",
       "tr": "Arka plan hizmetinin ayarları onaylaması bekleniyor",
@@ -20750,17 +20750,17 @@
     },
     "设备码在对方千里目首页的蓝色卡片上": {
       "zh-Hans": "设备码在对方千里目首页的蓝色卡片上",
-      "en": "The code is on the blue card on their home screen",
-      "ru": "Код указан на синей карточке на главном экране QianLiMu другого устройства",
+      "en": "Code on the other device’s blue card",
+      "ru": "Код на синей карточке у партнёра",
       "zh-Hant": "裝置碼在對方千里目首頁的藍色卡片上",
-      "ja": "接続先の QianLiMu のホーム画面で、青いカードにあるコードを確認してください",
-      "ko": "상대 기기 QianLiMu 홈 화면의 파란색 카드에서 코드를 확인하세요",
-      "de": "Der Code steht auf der blauen Karte auf der QianLiMu-Startseite des anderen Geräts",
-      "fr": "Le code figure sur la carte bleue de l’accueil de QianLiMu sur l’autre appareil",
-      "es": "El código está en la tarjeta azul del inicio de QianLiMu del otro dispositivo",
-      "pt-BR": "O código está no cartão azul da tela inicial do QianLiMu no outro dispositivo",
-      "tr": "Kod, diğer cihazdaki QianLiMu ana ekranında mavi kartta yer alır",
-      "he": "הקוד מופיע בכרטיס הכחול במסך הבית של QianLiMu במכשיר השני"
+      "ja": "相手の青いカードでコードを確認",
+      "ko": "상대방의 파란 카드에서 코드를 확인하세요",
+      "de": "Code auf der blauen Karte der Gegenseite",
+      "fr": "Code sur la carte bleue du partenaire",
+      "es": "Código de la tarjeta azul del otro equipo",
+      "pt-BR": "Código no cartão azul do outro aparelho",
+      "tr": "Kod karşı cihazdaki mavi kartta",
+      "he": "הקוד בכרטיס הכחול במכשיר השני"
     },
     "地址在对方千里目首页的蓝色卡片上": {
       "zh-Hans": "地址在对方千里目首页的蓝色卡片上",
@@ -22609,6 +22609,34 @@
       "pt-BR": "Salvar primeiro",
       "tr": "Önce kaydet",
       "he": "שמירה לפני הניתוק"
+    },
+    "控制": {
+      "zh-Hans": "控制",
+      "en": "Control",
+      "ru": "Управлять",
+      "zh-Hant": "控制",
+      "ja": "操作",
+      "ko": "제어",
+      "de": "Steuern",
+      "fr": "Contrôler",
+      "es": "Control",
+      "pt-BR": "Controlar",
+      "tr": "Kontrol",
+      "he": "שליטה"
+    },
+    "只看": {
+      "zh-Hans": "只看",
+      "en": "View only",
+      "ru": "Просмотр",
+      "zh-Hant": "只看",
+      "ja": "閲覧のみ",
+      "ko": "보기 전용",
+      "de": "Ansehen",
+      "fr": "Observer",
+      "es": "Solo ver",
+      "pt-BR": "Só ver",
+      "tr": "İzle",
+      "he": "צפייה בלבד"
     }
   },
   "desktop": {
@@ -24422,7 +24450,9 @@
       "搜索结果",
       "没有匹配的设置",
       "清空搜索",
-      "断开将中止正在传输的文件。"
+      "断开将中止正在传输的文件。",
+      "控制",
+      "只看"
     ],
     "android": [
       "全部",
@@ -25161,7 +25191,9 @@
       "断开将中止正在传输的文件。",
       "仍然断开",
       "断开会话？",
-      "先保存文件"
+      "先保存文件",
+      "控制",
+      "只看"
     ],
     "ios": [
       "全部",

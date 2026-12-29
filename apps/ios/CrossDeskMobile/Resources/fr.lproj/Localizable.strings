@@ -436,7 +436,7 @@
 "已复制到剪贴板" = "Copié dans le presse-papiers";
 "复制失败，请重试" = "Impossible de copier. Réessayez";
 "复制最近故障信息" = "Copier les détails de la dernière erreur";
-"远控数据也使用代理" = "Proxy für Remotesitzungen verwenden";
+"远控数据也使用代理" = "Utiliser le proxy pour les sessions distantes";
 "网络代理" = "Proxy réseau";
 "请检查代理地址和账号设置。" = "Vérifiez le proxy et les identifiants.";
 "无法通过代理取得中继地址" = "Impossible d’obtenir une adresse de relais via le proxy";
@@ -477,7 +477,7 @@
 "连接远程设备" = "Connecter un appareil";
 "新建传输" = "Nouveau transfert";
 "连接设备并通过验证后，即可传输文件。" = "Connectez un appareil et vérifiez l’accès pour transférer des fichiers.";
-"发起连接" = "Connectez-vous";
+"发起连接" = "Connecter";
 "暂无近期连接" = "Aucune connexion récente";
 "传输" = "Transfert";
 "记录" = "Historique";

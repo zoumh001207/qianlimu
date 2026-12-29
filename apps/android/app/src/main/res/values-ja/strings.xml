@@ -739,4 +739,6 @@
     <string name="text_d99c59e5f9825bdc" formatted="false">"このまま切断"</string>
     <string name="text_38080daaf773645f" formatted="false">"切断しますか？"</string>
     <string name="text_b4a2537cd0c0a277" formatted="false">"先に保存"</string>
+    <string name="text_4f51d0285e88c4c9" formatted="false">"操作"</string>
+    <string name="text_d6ee8e1c6b84ad7b" formatted="false">"閲覧のみ"</string>
 </resources>
