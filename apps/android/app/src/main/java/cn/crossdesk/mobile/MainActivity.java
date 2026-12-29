@@ -2083,7 +2083,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         java.util.function.Supplier<ServerDraft> snapshot = () -> new ServerDraft(serverKey(),
                 toggle.isChecked(), address.getText().toString(), number.getText().toString(),
                 proxy.getText().toString(), sessionProxy.isChecked(), pendingPreset[0]);
-        ServerDraft initial = snapshot.get();
+        // 同一页可以多次点完成。每次与当前已保存值比较，尤其要识别保存代理后再清空的情况。
+        java.util.function.BooleanSupplier unchanged = () -> {
+            boolean enabled = !host.isEmpty();
+            String url = proxy.getText().toString();
+            return toggle.isChecked() == enabled && (!enabled ||
+                    (host.equals(address.getText().toString().trim()) &&
+                     String.valueOf(port).equals(number.getText().toString().trim()))) &&
+                    savedProxyMatches(url, sessionProxy.isChecked());
+        };
         var draft = serverDraft;
         serverDraft = null;
         if (draft != null && draft.server().equals(serverKey())) {
@@ -2108,7 +2116,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         fields.addView(ui.action(L10n.tr("完成"), accent(), saveAndCollapse));
         header.setOnClickListener(v -> {
             if (fields.getVisibility() == View.VISIBLE) {
-                if (pendingPreset[0] || initial.equals(snapshot.get())) collapse.run();
+                if (pendingPreset[0] || unchanged.getAsBoolean()) collapse.run();
                 else saveAndCollapse.run();
             } else {
                 fields.setVisibility(View.VISIBLE);
@@ -2117,7 +2125,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
         backAction = () -> {
             // 只打开查看或从搜索定位后直接返回，不触发保存和连接。
-            if (fields.getVisibility() != View.VISIBLE || pendingPreset[0] || initial.equals(snapshot.get()) ||
+            if (fields.getVisibility() != View.VISIBLE || pendingPreset[0] || unchanged.getAsBoolean() ||
                     saveNetworkSettings(toggle.isChecked(), address, number, proxy, sessionProxy.isChecked())) {
                 hideKeyboard();
                 returnToWorkspace();
@@ -2199,6 +2207,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return serverKey().equalsIgnoreCase(NativeSession.publicServerPreset()) ? L10n.tr("千里目") : L10n.tr("自定义");
     }
 
+    private boolean savedProxyMatches(String url, boolean full) {
+        return url.equals(preferences.getString(NativeSession.PROXY_PREFERENCE, "")) &&
+                (full && !url.isEmpty()) == preferences.getBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false);
+    }
+
     private boolean saveNetworkSettings(boolean custom, EditText address, EditText number, EditText proxy, boolean full) {
         String name = "";
         int value = 9099;
@@ -2228,6 +2241,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             proxy.setError(L10n.tr("请检查代理地址和账号设置。"));
             return false;
         }
+        // 去空格、补协议等规范化不应导致重新登记或重置离线状态。
+        if (host.equals(name) && (!custom || port == value) && savedProxyMatches(normalized, full)) return true;
         host = name;
         port = value;
         preferences.edit().putString("host", host).putInt("port", port)

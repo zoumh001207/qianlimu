@@ -326,6 +326,55 @@ public class RtcProfileTest {
         }
     }
 
+    @Test public void reopenedNetworkFormComparesWithLastSaveAndCanReturnToDirectMode() {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                var proxy = input(root, "网络代理");
+                // 反复启用再清空代理。第二次修改恰好等于刚进入设置页时的值。
+                for (boolean back : new boolean[]{false, true}) {
+                    proxy.setText("proxy.example.test:8080");
+                    proxy.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+                    assertFalse(proxy.isShown());
+                    assertFalse(settings.getString(NativeSession.PROXY_PREFERENCE, "").isEmpty());
+                    click(header(root));
+                    assertTrue(proxy.isShown());
+                    assertFalse(proxy.getText().toString().isEmpty());
+                    proxy.setText("");
+                    if (back) ((Runnable) field(activity, "backAction")).run();
+                    else click(header(root));
+                    assertEquals("", settings.getString(NativeSession.PROXY_PREFERENCE, ""));
+                    assertFalse(settings.getBoolean(NativeSession.SESSION_PROXY_PREFERENCE, false));
+                    offline(activity);
+                    if (!back) click(header(root));
+                }
+                assertEquals("home", field(activity, "page"));
+            });
+        }
+    }
+
+    @Test public void disabledServerIgnoresHiddenFieldsWhenCheckingForEdits() {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                View root = open(activity);
+                var toggle = (android.widget.Switch) find(root, L10n.tr("启用设备码"));
+                toggle.setChecked(true);
+                input(root, "服务器地址").setText("unused.example.test");
+                input(root, "服务器端口").setText("123456");
+                toggle.setChecked(false);
+                click(header(root));
+                assertFalse(input(root, "网络代理").isShown());
+                assertFalse(settings.contains("port"));
+                assertFalse(settings.contains(NativeSession.PROXY_PREFERENCE));
+                click(header(root));
+                input(root, "网络代理").onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+                assertFalse(settings.contains("port"));
+                assertFalse(settings.contains(NativeSession.PROXY_PREFERENCE));
+                offline(activity);
+            });
+        }
+    }
+
     @Test public void previewDoesNotConnectOrSaveUntilConfirmed() {
         String preset = NativeSession.publicServerPreset();
         if (enabled("qlmExpectPublic")) assertTrue(DeviceCode.hasPreset(preset) && preset.endsWith(":19099"));
