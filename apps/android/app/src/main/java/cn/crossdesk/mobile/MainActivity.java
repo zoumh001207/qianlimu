@@ -815,7 +815,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setDimAmount(0.32f);
-        window.setGravity(isTablet() ? Gravity.CENTER : Gravity.BOTTOM);
         frame.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 35) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -824,7 +823,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             return insets;
         });
         sheet.show();
-        window.setLayout(isTablet() ? Math.min(dp(500), root.getWidth()) : -1, -2);
+        sizeWorkspaceDialog(sheet, 500);
+    }
+
+    private void sizeWorkspaceDialog(Dialog dialog, int maxDp) {
+        if (dialog == null || dialog.getWindow() == null) return;
+        // 切换页签后可能还没有完成首次测量。按当前窗口宽度排版，避免弹层宽度被设成零。
+        int width = getResources().getConfiguration().screenWidthDp;
+        boolean wide = width >= 600;
+        Window window = dialog.getWindow();
+        window.setGravity(wide ? Gravity.CENTER : Gravity.BOTTOM);
+        window.setLayout(wide ? dp(Math.min(maxDp, width - 48)) : -1, -2);
     }
 
     void clearAccountTransfers() {
@@ -1488,11 +1497,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         dialog.setContentView(scroll);Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent);window.setSoftInputMode(resizeMode);window.setDimAmount(.22f);}dialog.show();sizePasswordDialog();password.requestFocus();if(!error.isEmpty())password.setError(error);
         dialog.setOnDismissListener(d->{password.setText("");if(passwordDialog==dialog)passwordDialog=null;});
     }
-    private void sizePasswordDialog(){
-        if(passwordDialog==null||passwordDialog.getWindow()==null)return;
-        int width=getResources().getConfiguration().screenWidthDp;
-        Window window=passwordDialog.getWindow();window.setLayout(width>=600?dp(Math.min(520,width-48)):-1,-2);
-        window.setGravity(width>=600?Gravity.CENTER:Gravity.BOTTOM);
+    private void sizePasswordDialog() {
+        sizeWorkspaceDialog(passwordDialog, 520);
     }
     private void begin(String id,String secret,boolean viewOnly){
         if (session != null || !foreground || !hasNetworkConsent() || host.isEmpty() || !DeviceCode.valid(id)) return;
@@ -2986,6 +2992,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(!page.equals("session"))updateHomeOrientation();
         else if(!isInPictureInPictureMode())applySessionOrientation();
         sizePasswordDialog();
+        sizeWorkspaceDialog(quickSheet, 500);
         if(privacyDialog instanceof PrivacyConsentDialog)((PrivacyConsentDialog)privacyDialog).updateSize();
         if (disconnectDialog != null) getWindow().getDecorView().post(this::sizeDisconnectDialog);
         if(controls!=null&&!pictureInPictureUi)controls.post(controls::constrainPanels);

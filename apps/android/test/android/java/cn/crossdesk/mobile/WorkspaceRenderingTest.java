@@ -1405,6 +1405,11 @@ public class WorkspaceRenderingTest {
                 Dialog dialog = (Dialog) field(activity, "quickSheet");
                 assertNotNull(dialog);
                 View sheet = dialog.getWindow().getDecorView();
+                assertTrue("切换页签后立即添加设备，弹层也必须可见", sheet.getWidth() > 0 && sheet.getHeight() > 0);
+                if (activity.getResources().getConfiguration().screenWidthDp >= 600) {
+                    assertTrue("平板弹层应居中限宽", sheet.getWidth() <= new MobileUi(activity).dp(500));
+                    assertEquals(android.view.Gravity.CENTER, dialog.getWindow().getAttributes().gravity);
+                }
                 var viewOnly = (android.widget.RadioButton) find(sheet, L10n.tr("仅观看"), true);
                 assertNotNull(viewOnly);
                 checkCompleteLabel(sheet, L10n.tr("远程控制"));
