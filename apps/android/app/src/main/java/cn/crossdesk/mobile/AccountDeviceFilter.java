@@ -41,8 +41,10 @@ final class AccountDeviceFilter {
         search.setFilters(new InputFilter[]{new InputFilter.LengthFilter(128)});
         search.setSaveEnabled(false);
         search.setSingleLine();
-        search.setHint(L10n.tr("搜索设备"));
-        search.setContentDescription(search.getHint());
+        String hint = L10n.tr("搜索设备");
+        search.setHint(hint);
+        search.setContentDescription(hint);
+        ui.compactHint(search, L10n.tr("搜索"));
         search.setTextColor(MobileUi.INK);
         search.setHintTextColor(MobileUi.SECONDARY);
         search.setTextSize(15);
@@ -80,8 +82,9 @@ final class AccountDeviceFilter {
                 button.setTextColor(checked ? MobileUi.accent() : MobileUi.SECONDARY);
                 if (!clearing) changed.run();
             });
+            // 始终用完整提示计算分行，避免缩短提示后勾选框来回换行。
             view = ui.actionRow(box, online, () -> Math.max(ui.dp(146), ui.dp(50) +
-                    (int) Math.ceil(android.text.Layout.getDesiredWidth(search.getHint(), search.getPaint()))), false, 6);
+                    (int) Math.ceil(android.text.Layout.getDesiredWidth(hint, search.getPaint()))), false, 6);
         } else {
             online = null;
             view = box;

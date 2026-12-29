@@ -661,6 +661,35 @@ public class AccountPageTest {
         }
     }
 
+    @Test public void deviceSearchHintsAdaptToAccountWidthWithoutChangingSpokenLabel() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            var ui = new MobileUi(context);
+            for (boolean computers : new boolean[]{false, true}) {
+                var filter = new AccountDeviceFilter(ui, computers, () -> {});
+                filter.showFor(4);
+                var input = (EditText) field(filter, "search");
+                for (int width : new int[]{260, 720, 280}) {
+                    filter.view.measure(View.MeasureSpec.makeMeasureSpec(ui.dp(width), View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    filter.view.layout(0, 0, filter.view.getMeasuredWidth(), filter.view.getMeasuredHeight());
+                    checkDeviceSearchHint(input);
+                    assertTrue(input.getHeight() >= ui.dp(48));
+                }
+            }
+        });
+    }
+
+    private static void checkDeviceSearchHint(EditText input) {
+        String full = L10n.tr("搜索设备");
+        assertEquals(full, input.getContentDescription().toString());
+        int width = input.getWidth() - input.getCompoundPaddingLeft() - input.getCompoundPaddingRight();
+        assertTrue(width > 0);
+        String expected = android.text.Layout.getDesiredWidth(full, input.getPaint()) <= width
+                ? full : L10n.tr("搜索");
+        assertEquals(expected, input.getHint().toString());
+        assertTrue("当前提示要能整行读完", android.text.Layout.getDesiredWidth(expected, input.getPaint()) <= width);
+    }
+
     private static org.json.JSONObject sampleDirectory(int count) throws org.json.JSONException {
         String[] labels = {"书房主机", "书房备用", "工作室", "客厅小主机"};
         String[] systems = {"windows", "windows", "macos", "linux"};
