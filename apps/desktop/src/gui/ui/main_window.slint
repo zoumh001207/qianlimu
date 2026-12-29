@@ -19,7 +19,7 @@ import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
 import { DeviceGroupDialog, DeviceGroupOption } from "device_group_dialog.slint";
 import { GalleryView, GalleryTile, GalleryRecentDevice, GalleryActionDevice } from "gallery_view.slint";
 import { GalleryNetworkDialog, GalleryNetworkDevice } from "gallery_network_dialog.slint";
-import { SettingsField, SettingsViewport, SettingsSearch, SettingsDialog, SettingsButton, SettingsAction, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
+import { SettingsBaseline, SettingsField, SettingsViewport, SettingsSearch, SettingsDialog, SettingsButton, SettingsAction, SettingsSelect, SettingsGroup, SettingsRow, SettingsToggleRow, SettingsHintArea, SettingsHintToggleRow } from "settings_controls.slint";
 import { GallerySettings } from "gallery_settings.slint";
 import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
 import { GroupFilter } from "group_filter.slint";
@@ -1484,8 +1484,121 @@ export component MainWindow inherits Window {
         root.settings-toggle-hint-visible = false;
         root.settings-scroll-y = 0px;
     }
+    in-out property <SettingsBaseline> settings-baseline;
+    // 打开窗口时初始化各分类，主机回执和另一窗口的保存由客户端逐项更新。
+    function capture-settings-baseline() {
+        root.settings-baseline = {
+            language: root.language-index,
+            autostart: root.autostart-enabled,
+            daemon: root.daemon-enabled,
+            previews: root.save-remote-previews,
+            path: root.file-save-path,
+            immersive: root.immersive-fullscreen,
+            backend: root.slint-backend-index,
+            codec: root.codec-index,
+            rate-control: root.desktop-realtime-rate-control,
+            remote-cursor: root.use-remote-cursor,
+            pause-video: root.pause-video-when-minimized,
+            mute-local: root.mute-local-audio,
+            virtual-display: root.auto-virtual-display,
+            force-relay: root.force-relay-enabled,
+            relay-transport: root.relay-transport-index,
+            self-hosted: root.self-hosted-enabled,
+            host: root.server-host,
+            port: root.server-port,
+            proxy-mode: root.proxy-mode-index,
+            proxy-url: root.signaling-proxy,
+            proxy-user: root.proxy-username,
+            clipboard: root.clipboard-sync-enabled,
+            privacy: root.privacy-on-connect-enabled,
+            privacy-mode: root.privacy-mode-index,
+            privacy-unlock: root.privacy-local-unlock-allowed,
+            trusted-only: root.trusted-devices-only,
+        };
+    }
+    out property <bool> general-settings-edited: root.settings-open && (
+        root.language-index != root.settings-baseline.language
+        || root.autostart-enabled != root.settings-baseline.autostart
+        || root.daemon-enabled != root.settings-baseline.daemon
+        || root.save-remote-previews != root.settings-baseline.previews
+        || root.file-save-path != root.settings-baseline.path
+        || root.immersive-fullscreen != root.settings-baseline.immersive
+        || root.slint-backend-index != root.settings-baseline.backend
+        || root.swap-macos-ctrl-cmd-edited);
+    out property <bool> media-settings-edited: root.settings-open && (
+        root.codec-index != root.settings-baseline.codec
+        || root.desktop-realtime-rate-control != root.settings-baseline.rate-control
+        || root.use-remote-cursor != root.settings-baseline.remote-cursor
+        || root.pause-video-when-minimized != root.settings-baseline.pause-video
+        || root.mute-local-audio != root.settings-baseline.mute-local
+        || root.auto-virtual-display != root.settings-baseline.virtual-display
+        || root.workspace-quality-edited
+        || root.play-remote-audio-edited);
+    out property <bool> network-settings-edited: root.settings-open && (
+        root.force-relay-enabled != root.settings-baseline.force-relay
+        || root.relay-transport-index != root.settings-baseline.relay-transport
+        || root.self-hosted-enabled != root.settings-baseline.self-hosted
+        || root.server-host != root.settings-baseline.host
+        || root.server-port != root.settings-baseline.port
+        || root.proxy-mode-index != root.settings-baseline.proxy-mode
+        || root.signaling-proxy != root.settings-baseline.proxy-url
+        || root.proxy-username != root.settings-baseline.proxy-user
+        || root.network-mode-index != root.network-mode-saved
+        || root.proxy-password != "");
+    out property <bool> access-settings-edited: root.settings-open && (
+        root.clipboard-sync-enabled != root.settings-baseline.clipboard
+        || root.privacy-on-connect-enabled != root.settings-baseline.privacy
+        || root.privacy-mode-index != root.settings-baseline.privacy-mode
+        || root.privacy-local-unlock-allowed != root.settings-baseline.privacy-unlock
+        || root.trusted-devices-only != root.settings-baseline.trusted-only
+        || root.require-full-srtp-edited
+        || root.lock-on-disconnect-edited);
+    out property <bool> wall-settings-edited: root.settings-open && (
+        root.gallery-resolution-draft != root.gallery-resolution-index
+        || root.gallery-frame-rate-draft != root.gallery-frame-rate-index
+        || root.gallery-bandwidth-draft != root.gallery-bandwidth-index);
+    out property <bool> settings-edited: root.general-settings-edited || root.media-settings-edited
+        || root.network-settings-edited || root.access-settings-edited || root.wall-settings-edited;
+    pure function settings-category-edited(index: int) -> bool {
+        return index == 0 ? root.general-settings-edited : index == 1 ? root.media-settings-edited
+            : index == 2 ? root.network-settings-edited : index == 3 ? root.access-settings-edited
+            : root.wall-settings-edited;
+    }
+    public function sync-clipboard-preference(enabled: bool) {
+        if !root.settings-open || root.clipboard-sync-enabled == root.settings-baseline.clipboard {
+            root.clipboard-sync-enabled = enabled;
+        }
+        root.settings-baseline.clipboard = enabled;
+    }
+    public function sync-immersive-preference(enabled: bool) {
+        if !root.settings-open || root.immersive-fullscreen == root.settings-baseline.immersive {
+            root.immersive-fullscreen = enabled;
+        }
+        root.settings-baseline.immersive = enabled;
+    }
+    public function sync-backend-preference(index: int) {
+        if !root.settings-open || root.slint-backend-index == root.settings-baseline.backend {
+            root.slint-backend-index = index;
+        }
+        root.settings-baseline.backend = index;
+    }
+    out property <bool> settings-discard-open;
+    changed settings-edited => {
+        if !root.settings-edited { root.settings-discard-open = false; }
+    }
+    function submit-settings() {
+        if !root.settings-open || root.settings-busy || root.settings-child-open { return; }
+        root.clear-settings-problem();
+        if root.save-settings() { root.settings-open = false; focus-sink.focus(); }
+        else if !root.host-proxy-save-pending { root.settings-search-query = ""; }
+    }
     function handle-settings-key(event: KeyEvent) -> EventResult {
         if root.settings-child-open || root.settings-busy { return reject; }
+        if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt && !event.modifiers.shift
+                && event.text.to-lowercase() == "s" {
+            root.submit-settings();
+            return accept;
+        }
         if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
                 && event.text.to-lowercase() == "f" {
             root.settings-find-request += 1;
@@ -1496,13 +1609,16 @@ export component MainWindow inherits Window {
             if root.settings-search-query != "" {
                 root.settings-search-query = "";
                 root.settings-find-request += 1;
+            } else if root.settings-edited {
+                // 返回键先保护跨分类草稿，点击明确的放弃按钮才丢弃修改。
+                root.settings-discard-open = true;
             } else { root.discard-settings(); }
             return accept;
         }
         return reject;
     }
     private property <bool> settings-busy: root.receive-folder-pending || root.host-proxy-save-pending;
-    private property <bool> settings-child-open: root.autostart-guide-open || root.self-host-settings-open
+    private property <bool> settings-child-open: root.settings-discard-open || root.autostart-guide-open || root.self-host-settings-open
         || root.trusted-devices-open || root.account-open || root.about-open || root.feedback-open
         || root.update-dialog-visible || root.messages-open || root.portable-service-dialog-open
         || root.portable-service-suppressed-notice-open || root.connection-dialog-open || root.permission-dialog-open;
@@ -1724,6 +1840,7 @@ export component MainWindow inherits Window {
     changed connection-dialog-open => { if root.connection-dialog-open { root.gallery-action("release", ""); } }
     changed permission-dialog-open => { if root.permission-dialog-open { root.gallery-action("release", ""); } }
     changed settings-open => {
+        root.settings-discard-open = false;
         root.clear-settings-problem();
         root.settings-search-query = "";
         root.clear-proxy-check();
@@ -1736,6 +1853,7 @@ export component MainWindow inherits Window {
             root.gallery-resolution-draft = root.gallery-resolution-index;
             root.gallery-frame-rate-draft = root.gallery-frame-rate-index;
             root.gallery-bandwidth-draft = root.gallery-bandwidth-index;
+            root.capture-settings-baseline();
             root.gallery-action("settings-open", "");
             if root.autostart-system-managed { root.refresh-autostart-status(); }
             root.dialog-focus-pending = true;
@@ -4466,6 +4584,17 @@ export component MainWindow inherits Window {
             UiStrings.group-network, WorkspaceStrings.local-access, GalleryStrings.texts[54]];
         private property <[string]> details: [UiStrings.group-general-desc, UiStrings.group-display-sound-desc,
             UiStrings.group-network-desc, UiStrings.group-access-desc, GalleryStrings.texts[145]];
+        pure function add-modified(names: string, index: int) -> string {
+            if !root.settings-category-edited(index) { return names; }
+            return names == "" ? self.titles[index] : names + " · " + self.titles[index];
+        }
+        pure function modified-categories() -> string {
+            let general = self.add-modified("", 0);
+            let media = self.add-modified(general, 1);
+            let network = self.add-modified(media, 2);
+            let access = self.add-modified(network, 3);
+            return self.add-modified(access, 4);
+        }
         private property <int> find-request: root.settings-find-request;
         focus-on-tab-navigation: false;
         // 避开无障碍树更新期间的焦点重入，等下一帧再聚焦搜索框。
@@ -4522,6 +4651,7 @@ export component MainWindow inherits Window {
                     : index == 2 ? @image-url("icons/home-network.svg")
                     : index == 3 ? @image-url("icons/nav-control.svg") : @image-url("icons/home-grid.svg");
                 nav-title: label; chosen: !SettingsSearch.active && root.settings-tab == index;
+                modified: root.settings-category-edited(index);
                 accessible-checkable: true; accessible-checked: self.chosen;
                 clicked => {
                     root.settings-search-query = "";
@@ -5043,9 +5173,18 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 x: settings-dialog.content-inset; y: parent.height - 50px;
                 width: parent.width - 2 * settings-dialog.content-inset; height: 36px; spacing: 10px;
-                Rectangle { horizontal-stretch: 1; }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    if root.settings-edited && !root.settings-busy: Text {
+                        width: parent.width; height: parent.height; vertical-alignment: center;
+                        font-size: 13px; color: WorkbenchStyle.muted-text; overflow: elide;
+                        text: WorkspaceStrings.unsaved-changes;
+                    }
+                }
                 WorkbenchButton {
-                    width: max(84px, self.content-width + 12px); height: 36px; text-size: 14px; text: UiStrings.cancel;
+                    width: clamp(self.content-width + 12px, 84px, parent.width * 0.39);
+                    height: 36px; text-size: 14px; wrap-label: true;
+                    text: root.settings-edited ? WorkspaceStrings.discard-changes : UiStrings.cancel;
                     enabled: !root.settings-busy;
                     clicked => { root.discard-settings(); }
                 }
@@ -5053,11 +5192,7 @@ export component MainWindow inherits Window {
                     width: max(96px, self.content-width + 12px); height: 36px; text-size: 14px; primary: true;
                     text: GalleryStrings.texts[34];
                     enabled: !root.settings-busy;
-                    clicked => {
-                        root.clear-settings-problem();
-                        if root.save-settings() { root.settings-open = false; focus-sink.focus(); }
-                        else if !root.host-proxy-save-pending { root.settings-search-query = ""; }
-                    }
+                    clicked => { root.submit-settings(); }
                 }
             }
             if root.window-active && (root.settings-tab != 4 || SettingsSearch.active) && root.settings-toggle-hint-visible: Rectangle {
@@ -5098,6 +5233,53 @@ export component MainWindow inherits Window {
             WorkspaceCaptionButton { x: 0px; action: 0; clicked => { root.minimize-main-window(); } }
             WorkspaceCaptionButton { x: 37px; action: 1; restore: root.maximized; clicked => { root.toggle-main-maximize(); } }
             WorkspaceCaptionButton { x: 74px; action: 2; clicked => { root.close-main-window(); } }
+        }
+        if root.settings-discard-open: FocusScope {
+            width: parent.width; height: parent.height; z: 65;
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.settings-discard-open = false;
+                    focus-sink.focus();
+                } else if event.text == Key.Tab {
+                    if keep-editing.has-focus { discard-edits.focus(); }
+                    else { keep-editing.focus(); }
+                }
+                return accept;
+            }
+            Timer {
+                interval: 1ms; running: true;
+                triggered => { self.running = false; keep-editing.focus(); }
+            }
+            Rectangle { background: #15223842; }
+            TouchArea { scroll-event(event) => { accept } }
+            DialogSurface {
+                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                width: min(448px, parent.width - 32px);
+                height: 133px + group-list.preferred-height;
+                Text {
+                    x: 22px; y: 18px; width: parent.width - 44px; height: 28px;
+                    text: WorkspaceStrings.discard-changes-question; color: WorkbenchStyle.text;
+                    font-weight: 700; font-size: 18px; vertical-alignment: center;
+                }
+                group-list := Text {
+                    x: 22px; y: 53px; width: parent.width - 44px;
+                    text: settings-frame.modified-categories();
+                    color: WorkbenchStyle.muted-text; font-size: 14px; wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    x: 22px; y: parent.height - 60px; width: parent.width - 44px; height: 40px; spacing: 10px;
+                    discard-edits := WorkbenchButton {
+                        width: (parent.width - 10px) / 2; wrap-label: true;
+                        text: WorkspaceStrings.discard-changes; text-color: #b3261e;
+                        clicked => { root.settings-discard-open = false; root.discard-settings(); }
+                    }
+                    keep-editing := WorkbenchButton {
+                        width: (parent.width - 10px) / 2; primary: true; wrap-label: true;
+                        text: WorkspaceStrings.keep-editing;
+                        clicked => { root.settings-discard-open = false; focus-sink.focus(); }
+                    }
+                }
+            }
         }
     }
 

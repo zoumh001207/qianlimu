@@ -237,6 +237,10 @@ inline int ApplyMainWindowStrings(
   workspace.set_new_transfer(Text(localization::Literal("新建传输", language)));
   workspace.set_stop_send(Text(localization::Literal("停止发送", language)));
   workspace.set_keep_sending(Text(localization::Literal("继续发送", language)));
+  workspace.set_unsaved_changes(Text(localization::Literal("尚未保存", language)));
+  workspace.set_discard_changes_question(Text(localization::Literal("放弃修改？", language)));
+  workspace.set_keep_editing(Text(localization::Literal("继续编辑", language)));
+  workspace.set_discard_changes(Text(localization::Literal("放弃修改", language)));
   workspace.set_transfer_hint(Text(localization::Literal("连接设备并通过验证后，即可传输文件。", language)));
   workspace.set_file_manager(Text(localization::Literal("打开文件管理器", language)));
   workspace.set_start_link(Text(localization::Literal("发起连接", language)));

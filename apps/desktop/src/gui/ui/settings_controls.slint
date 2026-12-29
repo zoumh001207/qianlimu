@@ -132,6 +132,36 @@ export component SettingsDialog inherits DialogSurface {
     @children
 }
 
+// 每个窗口保留一份已保存值。密码只检查输入框是否有新内容，不复制到基线。
+export struct SettingsBaseline {
+    language: int,
+    autostart: bool,
+    daemon: bool,
+    previews: bool,
+    path: string,
+    immersive: bool,
+    backend: int,
+    codec: int,
+    rate-control: bool,
+    remote-cursor: bool,
+    pause-video: bool,
+    mute-local: bool,
+    virtual-display: bool,
+    force-relay: bool,
+    relay-transport: int,
+    self-hosted: bool,
+    host: string,
+    port: string,
+    proxy-mode: int,
+    proxy-url: string,
+    proxy-user: string,
+    clipboard: bool,
+    privacy: bool,
+    privacy-mode: int,
+    privacy-unlock: bool,
+    trusted-only: bool,
+}
+
 export enum SettingsField { unset, receive-folder, network-mode, proxy-mode, proxy-address, proxy-user, proxy-password, trusted-only }
 
 // 按 Tab 或处理校验错误时，仅移动当前设置页面的可视区域。

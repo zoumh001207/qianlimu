@@ -536,6 +536,76 @@ bool VerifyStopTransfer(RenderTestPlatform& platform) {
                "刷新进度仍应只停止原来选择的那一个文件");
 }
 
+bool VerifySettingsChanges(RenderTestPlatform& platform) {
+  namespace keys = slint::platform::key_codes;
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  main->set_workspace_chrome(true);
+  main->set_display_width(800);
+  main->set_display_height(600);
+  main->set_usable_width(800);
+  main->set_usable_height(552);
+  main->window().set_size(slint::LogicalSize({776, 600}));
+  main->set_slint_backend_index(0);
+  main->show();
+  screen.Settle();
+  main->set_settings_open(true);
+  screen.Settle();
+  if (!Check(!main->get_settings_edited(), "刚打开的设置不应显示未保存")) return false;
+  main->set_slint_backend_index(1);
+  main->invoke_sync_backend_preference(2);
+  if (!Check(main->get_slint_backend_index() == 1 && main->get_general_settings_edited(),
+             "另一窗口保存新后端时保留当前窗口已编辑的选项")) return false;
+  main->set_slint_backend_index(2);
+  main->invoke_sync_clipboard_preference(false);
+  if (!Check(!main->get_clipboard_sync_enabled() && !main->get_settings_edited(),
+             "未修改的选项自动同步，恢复到最新值后标记消失")) return false;
+  main->set_proxy_password("sample");
+  if (!Check(main->get_network_settings_edited(), "新代理密码应标记对应分类")) return false;
+  main->set_proxy_password("");
+  if (!Check(!main->get_settings_edited(), "清空新输入后不应保留编辑标记")) return false;
+  main->set_daemon_enabled(!main->get_daemon_enabled());
+  main->set_play_remote_audio(!main->get_play_remote_audio());
+  main->set_force_relay_enabled(!main->get_force_relay_enabled());
+  main->set_clipboard_sync_enabled(true);
+  main->set_gallery_resolution_draft(main->get_gallery_resolution_index() + 1);
+  screen.Settle();
+  if (!Check(main->get_general_settings_edited() && main->get_media_settings_edited() &&
+             main->get_network_settings_edited() && main->get_access_settings_edited() &&
+             main->get_wall_settings_edited(), "五个分类分别提示未保存的编辑") ||
+      !SaveWorkspace(screen, "settings-changed")) return false;
+  int submissions = 0;
+  main->on_save_settings([&] { ++submissions; return submissions == 2; });
+  const auto save = [&] {
+    main->window().dispatch_key_press_event(keys::Control);
+    screen.Key("s");
+    main->window().dispatch_key_release_event(keys::Control);
+    screen.Settle();
+  };
+  screen.Key(keys::Escape);
+  if (!Check(main->get_settings_discard_open(), "按 Esc 显示待放弃的分类") ||
+      !SaveWorkspace(screen, "settings-discard")) return false;
+  save();
+  if (!Check(!submissions, "确认放弃时不能穿透到设置保存")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(main->get_settings_open() && !main->get_settings_discard_open() && main->get_settings_edited(),
+             "连续按 Esc 不会误丢修改")) return false;
+  main->set_receive_folder_pending(true);
+  screen.Settle();
+  save();
+  main->set_receive_folder_pending(false);
+  if (!Check(!submissions, "目录选择中不能重复保存")) return false;
+  main->set_settings_search_query("SRTP");
+  screen.Settle();
+  save();
+  if (!Check(submissions == 1 && main->get_settings_open() && main->get_settings_edited() &&
+             main->get_settings_search_query().empty(), "快捷键保存失败后清除搜索并保留全部修改")) return false;
+  save();
+  main->hide();
+  return Check(submissions == 2 && !main->get_settings_open() && !main->get_settings_edited(),
+               "再次保存成功后应退出设置并清除标记");
+}
+
 bool VerifySettingsValidation(RenderTestPlatform& platform) {
   using Field = crossdesk::ui::SettingsField;
   namespace keys = slint::platform::key_codes;
@@ -676,7 +746,14 @@ bool VerifySettingsNavigation(RenderTestPlatform& platform) {
   screen.Key(keys::Escape);
   if (!Check(main->get_settings_open(), "拒绝已禁用选项后 Esc 仅关闭弹层")) return false;
   screen.Key(keys::Escape);
-  if (!Check(!main->get_settings_open(), "再次 Esc 离开设置")) return false;
+  if (!Check(main->get_settings_discard_open() && main->get_settings_open(),
+             "变更多项后按 Esc 需要先确认")) return false;
+  screen.Key(keys::Return);
+  if (!Check(!main->get_settings_discard_open() && main->get_settings_open() && main->get_settings_edited(),
+             "确认框默认聚焦继续编辑，回车不会丢失修改")) return false;
+  screen.Key(keys::Escape);
+  screen.Click(289, 336);
+  if (!Check(!main->get_settings_open(), "明确放弃后离开设置")) return false;
   main->hide();
   return true;
 }
@@ -1256,6 +1333,9 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
                  main->get_settings_search_query().empty(),
                  "保存失败时退出搜索并显示出错分类，保留所有修改")) return false;
       screen.Key(slint::platform::key_codes::Escape);
+      if (!Check(main->get_settings_discard_open() && !cancelled && draft(),
+                 "保存失败时按 Esc 应先保留修改，确认后才丢弃")) return false;
+      screen.Click(start.client_width / 2 - 96, start.client_height / 2 + 36);
       if (!Check(cancelled == 1 && !main->get_settings_open() && main->get_work_page() == source_page && clean() &&
                  main->get_workspace_quality() == 0 && main->get_play_remote_audio() &&
                  !main->get_lock_on_disconnect_enabled() && !main->get_require_full_srtp(),
@@ -2479,6 +2559,7 @@ int main() {
   if (!VerifyLocalizedSettings(*backend)) return 12;
   if (!VerifyFinishingTransfer(*backend)) return 17;
   if (!VerifyStopTransfer(*backend)) return 18;
+  if (!VerifySettingsChanges(*backend)) return 19;
   if (!VerifySettingsValidation(*backend)) return 16;
   if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;

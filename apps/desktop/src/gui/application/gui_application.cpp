@@ -1662,13 +1662,6 @@ struct GuiApplication::SlintUi {
   slint::ComponentHandle<ui::MainWindow> main = ui::MainWindow::create();
   slint::ComponentHandle<ui::MainWindow> wall = ui::MainWindow::create();
   auto& Window(bool gallery) { return gallery ? wall : main; }
-  // 每个编辑器独立记住上一次看到的已保存值。代理密码只留在输入框中。
-  struct SettingsBaseline {
-    int language{}, codec{}, privacy_mode{}, relay_transport{}, proxy_mode{};
-    bool autostart{}, daemon{}, previews{}, rate_control{}, remote_cursor{}, pause_video{}, mute_local{};
-    bool privacy{}, privacy_unlock{}, trusted_only{}, virtual_display{}, force_relay{}, self_hosted{};
-    std::string path, host, port, proxy_url, proxy_user;
-  } settings_baselines[2];
   void SyncSettingsDraft(GuiApplication& app, bool gallery_window, bool reset);
   std::shared_ptr<slint::VectorModel<ui::ReleaseNoteBlock>>
       release_note_blocks_model =
@@ -2412,13 +2405,17 @@ bool GuiApplication::MinimizeMainWindowToTray() {
 void GuiApplication::SlintUi::SyncSettingsDraft(GuiApplication& app, bool gallery_window, bool reset) {
   const auto& window = Window(gallery_window);
   const auto& config = *app.config_center_;
-  auto& saved = settings_baselines[gallery_window];
+  auto saved = window->get_settings_baseline();
   // 草稿仍等于旧值时才跟随外部保存。无论是否跟随，都要推进基线，避免下次刷新误判。
   const auto merge = [reset](auto& previous, auto draft, auto latest) {
     const bool replace = reset || draft == previous;
     previous = latest;
     return replace ? latest : draft;
   };
+  window->set_slint_backend_index(merge(saved.backend, window->get_slint_backend_index(),
+                                          static_cast<int>(config.GetSlintBackend())));
+  window->set_clipboard_sync_enabled(merge(saved.clipboard, window->get_clipboard_sync_enabled(),
+                                           config.IsClipboardSyncEnabled()));
   window->set_language_index(merge(saved.language, window->get_language_index(), static_cast<int>(config.GetLanguage())));
   window->set_codec_index(merge(saved.codec, window->get_codec_index(), config.GetVideoEncodeFormatIndex()));
   window->set_autostart_enabled(merge(saved.autostart, window->get_autostart_enabled(), app.enable_autostart_));
@@ -2436,6 +2433,8 @@ void GuiApplication::SlintUi::SyncSettingsDraft(GuiApplication& app, bool galler
                                                  config.IsPrivacyLocalUnlockAllowed()));
   window->set_trusted_devices_only(merge(saved.trusted_only, window->get_trusted_devices_only(), config.IsTrustedDevicesOnly()));
 #ifdef __APPLE__
+  window->set_immersive_fullscreen(merge(saved.immersive, window->get_immersive_fullscreen(),
+                                         config.IsMacosImmersiveFullscreenEnabled()));
   window->set_auto_virtual_display(merge(saved.virtual_display, window->get_auto_virtual_display(), config.IsAutoVirtualDisplay()));
 #endif
 #if defined(_WIN32) || defined(__APPLE__)
@@ -2450,9 +2449,9 @@ void GuiApplication::SlintUi::SyncSettingsDraft(GuiApplication& app, bool galler
     // 沙箱默认路径不是系统桌面，未选择公共目录时显示实际接收位置。
     if (path.empty()) path = FileReceiver().OutputDir().string();
 #endif
-    if (reset || std::string(window->get_file_save_path()) == saved.path)
+    if (reset || window->get_file_save_path() == saved.path)
       window->set_file_save_path(UiText(path));
-    saved.path = std::move(path);
+    saved.path = UiText(path);
   }
 
   // 网络模式必须跟随已确认的主机策略，不能让旧草稿重新开启设备码联网。
@@ -2472,20 +2471,19 @@ void GuiApplication::SlintUi::SyncSettingsDraft(GuiApplication& app, bool galler
   // 子弹窗取消会恢复打开时的地址，等它关闭再核对整组地址和端口。
   if (reset || !window->get_self_host_settings_open()) {
     window->set_self_hosted_enabled(merge(saved.self_hosted, window->get_self_hosted_enabled(), config.IsSelfHosted()));
-    const bool untouched = std::string(window->get_server_host()) == saved.host &&
-                           std::string(window->get_server_port()) == saved.port;
-    saved.host = config.GetSignalServerHost();
+    const bool untouched = window->get_server_host() == saved.host && window->get_server_port() == saved.port;
+    saved.host = UiText(config.GetSignalServerHost());
     const int port = config.GetSignalServerPort();
-    saved.port = port > 0 ? std::to_string(port) : std::string{};
+    saved.port = UiText(port > 0 ? std::to_string(port) : std::string{});
     if (reset || untouched) {
-      window->set_server_host(UiText(saved.host));
-      window->set_server_port(UiText(saved.port));
+      window->set_server_host(saved.host);
+      window->set_server_port(saved.port);
     }
   }
   const auto proxy = config.GetProxySettings();
   if (reset || (window->get_proxy_mode_index() == saved.proxy_mode &&
-                std::string(window->get_signaling_proxy()) == saved.proxy_url &&
-                std::string(window->get_proxy_username()) == saved.proxy_user && window->get_proxy_password().empty())) {
+                window->get_signaling_proxy() == saved.proxy_url &&
+                window->get_proxy_username() == saved.proxy_user && window->get_proxy_password().empty())) {
     window->set_proxy_mode_index(static_cast<int>(proxy.mode));
     window->set_system_proxy_display(UiText(proxy.mode == ProxyMode::System ? proxy.url : ""));
     window->set_legacy_proxy_available(proxy.mode == ProxyMode::SignalingOnly);
@@ -2496,8 +2494,9 @@ void GuiApplication::SlintUi::SyncSettingsDraft(GuiApplication& app, bool galler
   window->set_saved_proxy_address(UiText(proxy.credential.empty() ? "" : proxy.url));
   window->set_saved_proxy_username(UiText(proxy.credential.empty() ? "" : proxy.username));
   saved.proxy_mode = static_cast<int>(proxy.mode);
-  saved.proxy_url = proxy.url;
-  saved.proxy_user = proxy.username;
+  saved.proxy_url = UiText(proxy.url);
+  saved.proxy_user = UiText(proxy.username);
+  window->set_settings_baseline(saved);
 
   // 桌面墙的三个已保存索引就是各自的基线，允许两窗分别调节不同参数。
   const auto& stream = gallery.stream_settings;
@@ -2522,7 +2521,6 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #endif
   ui_->SyncSettingsDraft(*this, gallery_window, true);
   auto& main = ui_->Window(gallery_window);
-  main->set_slint_backend_index(static_cast<int>(config_center_->GetSlintBackend()));
   main->set_can_change_ip_only(CanChangeIpOnlyPolicy());
   main->set_settings_save_error("");
 #ifdef _WIN32
@@ -2532,7 +2530,6 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #if defined(__OHOS__)
   main->set_autostart_system_managed(true);
 #endif
-  main->set_clipboard_sync_enabled(config_center_->IsClipboardSyncEnabled());
   main->set_workspace_quality(config_center_->DefaultVideoQuality());
   main->invoke_sync_workspace_quality(main->get_workspace_quality());
   main->set_play_remote_audio(config_center_->PlayRemoteAudio());
@@ -2541,7 +2538,6 @@ void GuiApplication::ResetSettingsUi(bool gallery_window) {
 #ifdef __APPLE__
   main->set_auto_virtual_display_available(true);
   main->set_immersive_fullscreen_available(true);
-  main->set_immersive_fullscreen(config_center_->IsMacosImmersiveFullscreenEnabled());
 #endif
   main->set_swap_macos_ctrl_cmd_available(MacosModifierSwap::kSupported);
   main->set_swap_macos_ctrl_cmd(config_center_->IsSwapMacosCtrlCmd());
@@ -3386,7 +3382,7 @@ bool GuiApplication::SaveClipboardSyncSetting(bool enabled) {
   if (config_center_->SetClipboardSyncEnabled(enabled) != 0) return false;
   clipboard_.SetSyncEnabled(enabled);
   for (const auto& window : {ui_->main, ui_->wall})
-    window->set_clipboard_sync_enabled(enabled);
+    window->invoke_sync_clipboard_preference(enabled);
   for (auto& [_, view] : ui_->streams) {
     view.window->set_clipboard_globally_enabled(enabled);
     view.window->set_clipboard_save_error("");
@@ -8080,7 +8076,7 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
       return save_error(0);
     }
     SetMacStreamImmersiveFullscreen(immersive);
-    ui_->Window(!gallery_window)->set_immersive_fullscreen(immersive);
+    ui_->Window(!gallery_window)->invoke_sync_immersive_preference(immersive);
   }
 #endif
   if (!SaveClipboardSyncSetting(main->get_clipboard_sync_enabled())) {
@@ -8188,14 +8184,12 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
   if (config_center_->SetUseRemoteCursor(main->get_use_remote_cursor()) != 0) {
     return save_error(1);
   }
-  const auto previous_backend = config_center_->GetSlintBackend();
   const auto backend = static_cast<SlintBackendPreference>(main->get_slint_backend_index());
   if (config_center_->SetSlintBackend(backend) != 0) {
     return save_error(0);
   }
   auto& other_window = ui_->Window(!gallery_window);
-  if (other_window->get_slint_backend_index() == static_cast<int>(previous_backend))
-    other_window->set_slint_backend_index(static_cast<int>(backend));
+  other_window->invoke_sync_backend_preference(static_cast<int>(backend));
 
   // 放在其他校验和写入之后，避免无关选项保存失败时提前应用这些偏好。
   const int previous_quality = config_center_->DefaultVideoQuality();

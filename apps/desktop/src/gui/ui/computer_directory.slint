@@ -26,6 +26,10 @@ export global WorkspaceStrings {
     in-out property <string> new-transfer: "新建传输";
     in-out property <string> stop-send: "停止发送";
     in-out property <string> keep-sending: "继续发送";
+    in-out property <string> unsaved-changes: "尚未保存";
+    in-out property <string> discard-changes-question: "放弃修改？";
+    in-out property <string> keep-editing: "继续编辑";
+    in-out property <string> discard-changes: "放弃修改";
     in-out property <string> transfer-hint: "连接设备并通过验证后，即可传输文件。";
     in-out property <string> file-manager: "打开文件管理器";
     in-out property <string> start-link: "发起连接";
@@ -167,10 +171,17 @@ export struct ComputerRow {
 export component NavEntry inherits WorkbenchButton {
     in property <bool> chosen;
     in property <string> nav-title;
+    in property <bool> modified;
+    if root.modified: Rectangle {
+        x: root.width - 10px; y: (root.height - self.height) / 2;
+        width: 6px; height: 6px; border-radius: 3px; background: WorkbenchStyle.accent;
+        accessible-role: none;
+    }
     private property <bool> collapsed: self.width < 75px;
     align-start: !self.collapsed;
     text: self.collapsed ? "" : self.nav-title;
-    tooltip: self.collapsed ? self.nav-title : "";
+    tooltip: self.modified ? self.nav-title + " · " + WorkspaceStrings.unsaved-changes
+        : self.collapsed ? self.nav-title : "";
     icon-size: self.collapsed || self.width > 110px ? 20px : 16px;
     height: 49px;
     border-radius: 9px;
