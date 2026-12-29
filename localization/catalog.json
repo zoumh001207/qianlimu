@@ -22736,6 +22736,20 @@
       "tr": "Devam et",
       "he": "המשך שליחה"
     },
+    "查看修改": {
+      "zh-Hans": "查看修改",
+      "en": "Review changes",
+      "ru": "Проверить изменения",
+      "zh-Hant": "檢視修改",
+      "ja": "変更を確認",
+      "ko": "변경 사항 검토",
+      "de": "Änderungen prüfen",
+      "fr": "Voir les modifications",
+      "es": "Revisar cambios",
+      "pt-BR": "Revisar alterações",
+      "tr": "Değişiklikleri incele",
+      "he": "סקירת שינויים"
+    },
     "尚未保存": {
       "zh-Hans": "尚未保存",
       "en": "Unsaved changes",
@@ -24712,6 +24726,7 @@
       "正在完成",
       "停止发送",
       "继续发送",
+      "查看修改",
       "尚未保存",
       "放弃修改？",
       "继续编辑",

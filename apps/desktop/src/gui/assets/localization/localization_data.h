@@ -1107,6 +1107,7 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"正在完成", {"正在完成", "Finishing", "Завершение", "正在完成", "完了処理中", "마무리 중", "Abschluss läuft", "Finalisation", "Finalizando", "Finalizando", "Tamamlanıyor", "בתהליך סיום"}},
   {"停止发送", {"停止发送", "Stop sending", "Остановить", "停止傳送", "送信を停止", "전송 중지", "Stoppen", "Arrêter", "Detener", "Parar envio", "Durdur", "הפסקת שליחה"}},
   {"继续发送", {"继续发送", "Continue", "Продолжить", "繼續傳送", "送信を続ける", "계속 전송", "Fortsetzen", "Continuer", "Continuar", "Continuar", "Devam et", "המשך שליחה"}},
+  {"查看修改", {"查看修改", "Review changes", "Проверить изменения", "檢視修改", "変更を確認", "변경 사항 검토", "Änderungen prüfen", "Voir les modifications", "Revisar cambios", "Revisar alterações", "Değişiklikleri incele", "סקירת שינויים"}},
   {"尚未保存", {"尚未保存", "Unsaved changes", "Есть изменения", "尚未儲存", "未保存の変更", "저장되지 않은 변경 사항", "Nicht gespeichert", "Modifications non enregistrées", "Cambios sin guardar", "Alterações não salvas", "Kaydedilmedi", "שינויים שלא נשמרו"}},
   {"放弃修改？", {"放弃修改？", "Discard changes?", "Отменить изменения?", "捨棄修改？", "変更を破棄しますか？", "변경 사항을 버릴까요?", "Änderungen verwerfen?", "Abandonner les modifications ?", "¿Descartar cambios?", "Descartar alterações?", "Değişiklikler silinsin mi?", "לבטל את השינויים?"}},
   {"继续编辑", {"继续编辑", "Keep editing", "Продолжить", "繼續編輯", "編集を続ける", "계속 편집", "Weiter bearbeiten", "Continuer", "Seguir editando", "Continuar editando", "Düzenlemeye devam et", "המשך עריכה"}},

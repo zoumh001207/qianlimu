@@ -218,6 +218,25 @@ export component SettingsGroup inherits Rectangle {
     }
 }
 
+// 修改清单只展示选项名称，定位时复用设置页已有的分类与搜索规则。
+export component SettingsReviewGroup inherits SettingsGroup {
+    in property <[string]> labels;
+    callback selected(string);
+    callback reveal(length, length);
+    for entry in root.labels: WorkbenchButton {
+        visible: entry != ""; enabled: entry != "";
+        // 让文字和点击区域铺满分组内宽，包括标题右侧的空白。
+        width: max(0px, root.width - 12px);
+        height: self.visible ? 40px : 0px;
+        text: entry; text-size: 14px; align-start: true; wrap-label: true;
+        text-color: WorkbenchStyle.text; quiet: true;
+        icon-image: @image-url("icons/arrow-right.svg"); icon-color: WorkbenchStyle.accent;
+        accessible-label: root.title + " · " + entry;
+        changed has-focus => { if self.has-focus { root.reveal(self.absolute-position.y, self.height); } }
+        clicked => { if self.enabled { root.selected(entry); } }
+    }
+}
+
 // 标题和说明按当前列宽自然换行，长译文不与右侧控件重叠。
 export component SettingsRow inherits Rectangle {
     in property <SettingsField> field;

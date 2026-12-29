@@ -380,6 +380,9 @@ bool VerifyLocalizedSettings(RenderTestPlatform& platform) {
     main->set_settings_open(true);
     screen.Settle();
     const std::string prefix = locale == 6 ? "settings-de" : "settings-ru";
+    if (!Check(main->global<crossdesk::ui::WorkspaceStrings>().get_review_changes() ==
+                   (locale == 6 ? "Änderungen prüfen" : "Проверить изменения"),
+               "修改清单入口应跟随设置界面语言")) return false;
     if (!SaveWorkspace(screen, prefix + "-general")) return false;
     screen.Click(82, 160);
     if (!Check(main->get_settings_tab() == 1, "长标题仍可点击进入画面与声音") ||
@@ -590,9 +593,24 @@ bool VerifySettingsChanges(RenderTestPlatform& platform) {
   main->invoke_sync_clipboard_preference(false);
   if (!Check(!main->get_clipboard_sync_enabled() && !main->get_settings_edited(),
              "未修改的选项自动同步，恢复到最新值后标记消失")) return false;
+  const auto review = [&] {
+    main->window().dispatch_key_press_event(keys::Control);
+    main->window().dispatch_key_press_event(keys::Shift);
+    screen.Key("M");
+    main->window().dispatch_key_release_event(keys::Shift);
+    main->window().dispatch_key_release_event(keys::Control);
+    screen.Settle();
+  };
+  review();
+  if (!Check(!main->get_settings_review_open(), "无修改时不打开空清单")) return false;
   main->set_proxy_password("sample");
   if (!Check(main->get_network_settings_edited(), "新代理密码应标记对应分类")) return false;
+  review();
+  if (!Check(main->get_settings_review_open(), "快捷键显示代理密码选项，不展示输入值") ||
+      !SaveWorkspace(screen, "settings-review-password")) return false;
   main->set_proxy_password("");
+  screen.Settle();
+  if (!Check(!main->get_settings_review_open(), "清空最后一处修改后自动返回设置")) return false;
   if (!Check(!main->get_settings_edited(), "清空新输入后不应保留编辑标记")) return false;
   main->set_daemon_enabled(!main->get_daemon_enabled());
   main->set_play_remote_audio(!main->get_play_remote_audio());
@@ -604,6 +622,25 @@ bool VerifySettingsChanges(RenderTestPlatform& platform) {
              main->get_network_settings_edited() && main->get_access_settings_edited() &&
              main->get_wall_settings_edited(), "五个分类分别提示未保存的编辑") ||
       !SaveWorkspace(screen, "settings-changed")) return false;
+  screen.Click(240, 569);
+  if (!Check(main->get_settings_review_open(), "页脚打开跨分类修改清单") ||
+      !SaveWorkspace(screen, "settings-review")) return false;
+  // 从行尾点选，确保操作区域没有缩回按钮的默认宽度。
+  screen.Click(699, 142);
+  if (!Check(!main->get_settings_review_open() && main->get_settings_tab() == 0 &&
+             main->get_settings_search_query() == main->global<crossdesk::ui::UiStrings>().get_daemon(),
+             "点击清单条目只定位对应选项") || !SaveWorkspace(screen, "settings-review-target")) return false;
+  main->set_settings_search_query("SRTP");
+  review();
+  screen.Key(keys::Escape);
+  screen.Settle();
+  if (!Check(!main->get_settings_review_open() && !main->get_settings_discard_open() &&
+             main->get_settings_search_query() == "SRTP" && main->get_general_settings_edited() &&
+             main->get_access_settings_edited(), "离开清单时保留原来的筛选和修改")) return false;
+  review();
+  screen.Click(75, 212);
+  if (!Check(!main->get_settings_review_open() && main->get_settings_tab() == 2 &&
+             main->get_settings_search_query().empty(), "直接切换分类退出清单并清空搜索")) return false;
   int submissions = 0;
   main->on_save_settings([&] { ++submissions; return submissions == 2; });
   const auto save = [&] {
@@ -627,8 +664,9 @@ bool VerifySettingsChanges(RenderTestPlatform& platform) {
   if (!Check(!submissions, "目录选择中不能重复保存")) return false;
   main->set_settings_search_query("SRTP");
   screen.Settle();
+  review();
   save();
-  if (!Check(submissions == 1 && main->get_settings_open() && main->get_settings_edited() &&
+  if (!Check(!main->get_settings_review_open() && submissions == 1 && main->get_settings_open() && main->get_settings_edited() &&
              main->get_settings_search_query().empty(), "快捷键保存失败后清除搜索并保留全部修改")) return false;
   save();
   main->hide();
@@ -2900,13 +2938,13 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifySettingsChanges(*backend)) return 19;
   if (!VerifyProfileExit(*backend)) return 21;
   if (!VerifyFileNames() || !VerifyFileSearch(*backend)) return 20;
   if (!VerifyDeviceCodeEditing(*backend)) return 14;
   if (!VerifyLocalizedSettings(*backend)) return 12;
   if (!VerifyFinishingTransfer(*backend)) return 17;
   if (!VerifyStopTransfer(*backend)) return 18;
-  if (!VerifySettingsChanges(*backend)) return 19;
   if (!VerifySettingsValidation(*backend)) return 16;
   if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;

@@ -233,6 +233,7 @@ inline int ApplyMainWindowStrings(
   workspace.set_stop_send(Text(localization::Literal("停止发送", language)));
   workspace.set_keep_sending(Text(localization::Literal("继续发送", language)));
   workspace.set_unsaved_changes(Text(localization::Literal("尚未保存", language)));
+  workspace.set_review_changes(Text(localization::Literal("查看修改", language)));
   workspace.set_discard_changes_question(Text(localization::Literal("放弃修改？", language)));
   workspace.set_keep_editing(Text(localization::Literal("继续编辑", language)));
   workspace.set_discard_changes(Text(localization::Literal("放弃修改", language)));
