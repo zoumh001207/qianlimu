@@ -462,6 +462,7 @@ bool VerifyStopTransfer(RenderTestPlatform& platform) {
   file.active = true;
   file.progress = 12;
   file.stop_key = "transfer-a";
+  main->set_transfer_has_records(true);
   auto queued = file;
   queued.peer = "家里的电脑";
   queued.running = false;
@@ -511,6 +512,26 @@ bool VerifyStopTransfer(RenderTestPlatform& platform) {
   screen.Settle();
   if (!Check(main->get_transfer_stop_key().empty(), "切换传输筛选应撤销确认")) return false;
   screen.Click(652, 154);
+  main->set_transfer_query("交付");
+  screen.Settle();
+  if (!Check(main->get_transfer_stop_key().empty() && stops == 0, "改查找词不能保留上一行的确认")) return false;
+  main->window().dispatch_key_press_event(keys::Control);
+  screen.Key("f");
+  main->window().dispatch_key_release_event(keys::Control);
+  screen.Settle();
+  screen.Key("zip");
+  if (!Check(main->get_transfer_query() == "zip" && main->get_transfer_filter() == 1,
+             "查找传输文件全选旧词并保留传输中的筛选") ||
+      !SaveWorkspace(screen, "transfer-search")) return false;
+  main->set_transfer_records(std::make_shared<slint::VectorModel<TransferRecord>>());
+  main->set_transfer_query("没有这个文件");
+  screen.Settle();
+  if (!SaveWorkspace(screen, "transfer-search-empty")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(main->get_transfer_query().empty() && main->get_transfer_filter() == 1,
+             "搜索无结果时仍可按 Esc 清空，保留传输分类")) return false;
+  refresh(file);
+  screen.Click(652, 154);
   main->set_settings_open(true);
   screen.Settle();
   if (!Check(main->get_transfer_stop_key().empty(), "打开设置后不能保留被遮挡的确认")) return false;
@@ -529,7 +550,8 @@ bool VerifyStopTransfer(RenderTestPlatform& platform) {
   screen.Click(652, 154);
   main->set_work_page(0);
   screen.Settle();
-  if (!Check(main->get_transfer_stop_key().empty(), "离开传输页应撤销确认")) return false;
+  if (!Check(main->get_transfer_stop_key().empty() && main->get_transfer_query().empty(),
+             "离开传输页应撤销确认和查询")) return false;
   main->set_work_page(3);
   refresh(file);
   screen.Click(652, 154);
@@ -1790,6 +1812,16 @@ bool VerifyWorkspaceDeviceSearch(RenderTestPlatform& platform) {
   if (!Check(main->get_history_query().empty() && main->get_history_filter() == 1
              && main->get_recent_favorites_only() && main->get_library_query() == "保留",
              "关闭对话框后查找恢复，保留记录类型和收藏条件")) return false;
+  main->set_work_page(3);
+  main->set_transfer_has_records(true);
+  screen.Settle();
+  find();
+  screen.Key("xlsx");
+  if (!Check(main->get_transfer_query() == "xlsx", "传输页响应独立查找")) return false;
+  main->set_work_page(2);
+  screen.Settle();
+  if (!Check(main->get_transfer_query().empty() && main->get_history_query().empty(),
+             "离开传输页清理文件关键词，不与记录页串用")) return false;
   main->hide();
   return true;
 }

@@ -2957,7 +2957,10 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       if (notification.stop_key != std::string_view(key)) continue;
       const auto& info = notification.info;
       const auto alias = SessionDisplayName(info.remote_id);
-      if (info.file_name == std::string_view(name) && (alias.empty() ? info.remote_id : alias) == std::string_view(peer))
+      // 两次刷新之间也要核对当前检索词，避免对刚被过滤掉的行执行旧确认。
+      const search::DeviceQuery query(std::string(main->get_transfer_query()), ui_localization::SearchWords);
+      if (info.file_name == std::string_view(name) && (alias.empty() ? info.remote_id : alias) == std::string_view(peer)
+          && query.MatchesTransfer(info.file_name, alias, info.remote_id))
         CancelFileTransfer(id);
       return;
     }
@@ -7441,6 +7444,9 @@ void GuiApplication::SyncFileTransferNotifications() {
   if (ui_->main->get_work_page() == 3) {
     std::vector<ui::TransferRecord> rows;
     const int filter = ui_->main->get_transfer_filter();
+    const search::DeviceQuery query(std::string(ui_->main->get_transfer_query()), ui_localization::SearchWords);
+    // 用筛选前的任务数控制入口，当前没有命中时仍可修改和清空关键词。
+    ui_->main->set_transfer_has_records(!ui_->transfer_notifications.empty());
     // 分发任务等待并发名额时还不在传输管理器中，按文件编号合并后再生成列表。
     const auto requested_stop = ui_->main->get_transfer_stop_key();
     bool confirmation_visible = false;
@@ -7449,9 +7455,10 @@ void GuiApplication::SyncFileTransferNotifications() {
       const bool done = info.status == Status::Completed;
       const bool active = !done && info.status != Status::Failed && info.status != Status::Cancelled;
       if ((filter == 1 && !active) || (filter == 2 && !done)) continue;
+      const auto peer_name = SessionDisplayName(info.remote_id);
+      if (!query.MatchesTransfer(info.file_name, peer_name, info.remote_id)) continue;
       ui::TransferRecord row;
       row.name = UiText(info.file_name);
-      const auto peer_name = SessionDisplayName(info.remote_id);
       const auto& display_name = peer_name.empty() ? info.remote_id : peer_name;
       row.peer = UiText(display_name);
       // 只向前端传本次操作的短编号，不把本地文件路径或设备凭据放进确认框。
@@ -7521,6 +7528,7 @@ void GuiApplication::SyncFileTransferNotifications() {
       }
     }
   } else {
+    ui_->main->set_transfer_has_records(false);
     if (ui_->transfer_peers->row_count()) ui_->transfer_peers->set_vector({});
     if (ui_->transfer_records->row_count()) ui_->transfer_records->set_vector({});
   }

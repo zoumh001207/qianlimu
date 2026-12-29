@@ -1203,6 +1203,10 @@ export component MainWindow inherits Window {
     changed library-query => { root.recent-direction-selected(); }
     in property <[TransferPeer]> transfer-peers;
     in property <[TransferRecord]> transfer-records;
+    in property <bool> transfer-has-records;
+    in-out property <string> transfer-query;
+    private property <bool> show-transfer-search: !root.gallery-mode && root.work-page == 3
+            && (root.transfer-has-records || root.transfer-query != "");
     in-out property <int> transfer-filter;
     in-out property <string> transfer-stop-key;
     callback stop-transfer(string, string, string);
@@ -1211,6 +1215,7 @@ export component MainWindow inherits Window {
         if !root.transfer-action-available { root.transfer-stop-key = ""; }
     }
     changed transfer-filter => { root.transfer-stop-key = ""; }
+    changed transfer-query => { root.transfer-stop-key = ""; }
     callback open-transfer(string);
     in-out property <int> workspace-quality: -1;
     in-out property <bool> play-remote-audio: true;
@@ -1358,6 +1363,7 @@ export component MainWindow inherits Window {
     changed work-page => {
         root.add-device-open = false;
         root.transfer-filter = 0;
+        root.transfer-query = "";
         root.transfer-stop-key = "";
         root.history-offset = 0px;
         recent-group-filter.close-menu();
@@ -1374,6 +1380,7 @@ export component MainWindow inherits Window {
     private property <int> workspace-find-request;
     private property <int> workspace-search-target:
         !root.can-show-release-welcome || root.autostart-guide-open ? 0
+        : root.show-transfer-search ? 4
         : root.work-page == 2 ? 3
         : root.work-page != 1 ? 0
         : root.directory-account ? (root.account-stage == 3 || root.account-stage == 9 ? 2 : 0)
@@ -1388,6 +1395,7 @@ export component MainWindow inherits Window {
         if root.workspace-search-target == 0 { return reject; }
         if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
                 && !event.modifiers.shift && event.text.to-lowercase() == "f" {
+            if root.workspace-search-target == 4 { root.transfer-stop-key = ""; }
             root.workspace-find-request += 1;
             return accept;
         }
@@ -1396,6 +1404,7 @@ export component MainWindow inherits Window {
         if root.workspace-search-target == 1 && root.library-query != "" { root.library-query = ""; }
         else if root.workspace-search-target == 2 && root.computer-query != "" { root.computer-query = ""; }
         else if root.workspace-search-target == 3 && root.history-query != "" { root.history-query = ""; }
+        else if root.workspace-search-target == 4 && root.transfer-query != "" { root.transfer-query = ""; }
         else {
             root.workspace-find-request = 0;
             focus-sink.focus();
@@ -2048,7 +2057,7 @@ export component MainWindow inherits Window {
             page-title := Text {
                 x: root.rail-width + root.gutter; y: root.full-workspace ? 11px : root.spacious-workspace ? 4px : 0px;
                 height: parent.height;
-                width: max(0px, (history-search.visible ? history-search.x - 14px : home-header.content-edge) - self.x);
+                width: max(0px, (history-search.visible || root.show-transfer-search ? history-search.x - 14px : home-header.content-edge) - self.x);
                 text: root.work-page == 1 ? WorkspaceStrings.my-pcs : root.work-page == 2 ? WorkspaceStrings.recent
                     : root.work-page == 3 ? WorkspaceStrings.files : WorkspaceStrings.assist;
                 color: WorkbenchStyle.text; font-size: root.full-workspace ? 25px : root.spacious-workspace ? 21px : 18px; letter-spacing: -0.75px;
@@ -2084,6 +2093,16 @@ export component MainWindow inherits Window {
             x: home-header.content-edge - self.width; y: page-title.y + (home-header.height - self.height) / 2;
             z: 8; height: root.sized ? 36px : 32px;
             text <=> root.history-query; placeholder-text: WorkspaceStrings.search-code;
+        }
+        transfer-search := DeviceSearchEdit {
+            visible: root.show-transfer-search;
+            find-request: root.workspace-search-target == 4 ? root.workspace-find-request : 0;
+            width: history-search.width; height: history-search.height;
+            x: history-search.x; y: history-search.y; z: 8;
+            text <=> root.transfer-query;
+            placeholder-text: hint-size.preferred-width + 54px <= self.width ? WorkspaceStrings.file-hint : WorkspaceStrings.search-files;
+            field-label: WorkspaceStrings.file-hint;
+            hint-size := Text { visible: false; text: WorkspaceStrings.file-hint; font-size: 13px; }
         }
         // 账号始终可见。协助、电脑与本地记录在同一窗口即时切换。
         if !root.gallery-mode: Rectangle {
@@ -3232,6 +3251,7 @@ export component MainWindow inherits Window {
             height: parent.height - self.y - root.footer-height - config-notice.height - 16px;
             peers: root.transfer-peers; spacious: root.spacious-workspace;
             records: root.transfer-records; filter <=> root.transfer-filter;
+            query <=> root.transfer-query;
             stop-key <=> root.transfer-stop-key;
             begin-stop => { focus-sink.focus(); }
             stop(key, name, peer) => { root.stop-transfer(key, name, peer); }

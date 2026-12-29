@@ -43,6 +43,12 @@ static void VerifyRecentDeviceView() {
   assert(DeviceSearch("studio").MatchesComputer("Stu dio 主机", "windows"));
   assert(!DeviceSearch("studio linux").MatchesComputer("Studio 主机", "windows"));
   assert(!DeviceSearch("000123").MatchesComputer("Studio 主机", "windows"));
+  assert(DeviceSearch("ＭＡＣ １２３—４５６ .pdf").MatchesTransfer("工作报告.PDF", "我的 Mac", "123456789"));
+  assert(DeviceSearch("报告 研发").MatchesTransfer("工作报告.PDF", "研发部", "123456789"));
+  assert(!DeviceSearch("123 789").MatchesTransfer("工作报告.PDF", "研发部", "123456789"));
+  assert(!DeviceSearch("pdf研发").MatchesTransfer("工作报告.PDF", "研发部", "123456789"));
+  assert(!DeviceSearch("123456").MatchesTransfer("工作报告.PDF", "研发部", "lan:123456789"));
+  assert(!DeviceSearch("123456").MatchesTransfer("工作报告.PDF", "研发部", "12345678"));
   assert(!DeviceSearch("  -　").MatchesComputer("办公机", "windows"));
   assert(crossdesk::search::NormalizeWords("　张 三  ＡＺ！ｑ５－～　") == "张 三 az!q5-~");
   assert(!DeviceSearch("1234567890").Matches(device, name, groups));

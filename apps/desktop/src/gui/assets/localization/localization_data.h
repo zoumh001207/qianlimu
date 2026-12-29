@@ -1111,6 +1111,9 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"放弃修改？", {"放弃修改？", "Discard changes?", "Отменить изменения?", "捨棄修改？", "変更を破棄しますか？", "변경 사항을 버릴까요?", "Änderungen verwerfen?", "Abandonner les modifications ?", "¿Descartar cambios?", "Descartar alterações?", "Değişiklikler silinsin mi?", "לבטל את השינויים?"}},
   {"继续编辑", {"继续编辑", "Keep editing", "Продолжить", "繼續編輯", "編集を続ける", "계속 편집", "Weiter bearbeiten", "Continuer", "Seguir editando", "Continuar editando", "Düzenlemeye devam et", "המשך עריכה"}},
   {"放弃修改", {"放弃修改", "Discard changes", "Отменить изменения", "捨棄修改", "変更を破棄", "변경 사항 버리기", "Verwerfen", "Abandonner", "Descartar", "Descartar alterações", "Değişiklikleri sil", "ביטול שינויים"}},
+  {"搜索文件名、设备或设备码", {"搜索文件名、设备或设备码", "Search by file name, device or ID", "Имя файла, устройство или ID", "搜尋檔名、裝置或裝置碼", "ファイル名、デバイス、ID で検索", "파일 이름, 기기 또는 ID로 검색", "Dateiname, Gerät oder ID suchen", "Nom de fichier, appareil ou ID", "Nombre de archivo, dispositivo o ID", "Nome do arquivo, dispositivo ou ID", "Dosya adı, cihaz veya kimlik ara", "חיפוש לפי שם קובץ, מכשיר או מזהה"}},
+  {"搜索文件", {"搜索文件", "Search files", "Поиск файлов", "搜尋檔案", "ファイルを検索", "파일 검색", "Dateien suchen", "Rechercher des fichiers", "Buscar archivos", "Buscar arquivos", "Dosya ara", "חיפוש קבצים"}},
+  {"没有匹配的文件", {"没有匹配的文件", "No matching files", "Нет подходящих файлов", "找不到符合的檔案", "該当するファイルはありません", "일치하는 파일이 없습니다", "Keine passenden Dateien", "Aucun fichier correspondant", "No hay archivos que coincidan", "Nenhum arquivo correspondente", "Eşleşen dosya yok", "לא נמצאו קבצים תואמים"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };

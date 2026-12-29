@@ -263,6 +263,9 @@ inline int ApplyMainWindowStrings(
   workspace.set_library_hint(Text(localization::Literal("用设备码添加，或在连接成功后自动保存。", language)));
   workspace.set_save_hint(Text(localization::Literal("设备只保存在本机，连接时仍需验证。", language)));
   workspace.set_no_device_match(Text(localization::Literal("没有匹配的设备", language)));
+  workspace.set_search_files(Text(localization::Literal("搜索文件", language)));
+  workspace.set_file_hint(Text(localization::Literal("搜索文件名、设备或设备码", language)));
+  workspace.set_no_file_match(Text(localization::Literal("没有匹配的文件", language)));
   workspace.set_no_history(Text(localization::Literal("暂无连接记录", language)));
   workspace.set_saved_device(Text(localization::Literal("尚未连接过", language)));
   workspace.set_no_online(Text(localization::Literal("没有在线设备", language)));

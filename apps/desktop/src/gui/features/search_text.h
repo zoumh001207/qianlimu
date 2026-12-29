@@ -76,6 +76,13 @@ class DeviceQuery {
     }
   }
 
+  bool MatchesTransfer(std::string_view file, std::string_view peer, std::string_view device_id) const {
+    // 只有九位设备码可作数字检索。传输层的临时标识、文件路径和凭据均不参与匹配。
+    if (device_id.size() != 9 || device_id.find_first_not_of("0123456789") != std::string_view::npos)
+      device_id = {};
+    return MatchesFields(device_id, {file, peer});
+  }
+
   bool MatchesComputer(std::string_view label, std::string_view platform) const {
     return MatchesFields({}, {label, platform});
   }

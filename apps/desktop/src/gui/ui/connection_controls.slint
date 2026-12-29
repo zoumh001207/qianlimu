@@ -74,6 +74,10 @@ export struct TransferRecord {
 export component TransferDirectory inherits Rectangle {
     in property <[TransferPeer]> peers;
     in property <[TransferRecord]> records;
+    in-out property <string> query;
+    private property <length> offset;
+    changed query => { root.offset = 0px; }
+    changed filter => { root.offset = 0px; }
     in-out property <string> stop-key;
     private property <string> stop-name;
     private property <string> stop-peer;
@@ -84,7 +88,8 @@ export component TransferDirectory inherits Rectangle {
     callback start-transfer;
     callback open(string);
     private property <length> top: root.spacious ? 63px : 52px;
-    private property <int> peer-count: root.filter == 0 ? root.peers.length : 0;
+    private property <bool> filtered: root.filter != 0 || root.query != "";
+    private property <int> peer-count: root.filtered ? 0 : root.peers.length;
 
     HorizontalLayout {
         x: -6px; y: 0px; height: 43px; width: start-button.x - 8px;
@@ -97,7 +102,7 @@ export component TransferDirectory inherits Rectangle {
         }
     }
     start-button := WorkbenchButton {
-        visible: root.peers.length > 0 || root.records.length > 0;
+        visible: root.peers.length > 0 || root.records.length > 0 || root.query != "";
         x: root.width - self.width; y: 2px; height: 36px;
         width: min(root.width * 0.32, max(105px, self.content-width + 6px));
         text: WorkspaceStrings.new-transfer; icon-image: @image-url("icons/desk-plus.svg"); icon-size: 17px;
@@ -106,21 +111,23 @@ export component TransferDirectory inherits Rectangle {
     }
     if root.peer-count + root.records.length == 0: WorkspaceEmpty {
         x: 0px; y: root.top; width: parent.width; height: parent.height - self.y;
-        heading: root.filter == 1 ? WorkspaceStrings.empty-active :
+        heading: root.query != "" ? WorkspaceStrings.no-file-match
+            : root.filter == 1 ? WorkspaceStrings.empty-active :
             root.filter == 2 ? WorkspaceStrings.empty-finished : WorkspaceStrings.empty-transfers;
         picture: @image-url("../../../resources/brand/transfer-folder.png");
-        hint: root.filter == 0 ? WorkspaceStrings.transfer-hint : "";
-        action: root.filter == 0 ? WorkspaceStrings.connect-device : WorkspaceStrings.clear;
-        primary: root.filter == 0;
+        hint: root.filtered ? "" : WorkspaceStrings.transfer-hint;
+        action: root.filtered ? WorkspaceStrings.clear : WorkspaceStrings.connect-device;
+        primary: !root.filtered;
         activated => {
-            if root.filter == 0 { root.start-transfer(); }
-            else { root.filter = 0; }
+            if root.filtered { root.filter = 0; root.query = ""; }
+            else { root.start-transfer(); }
         }
     }
     if root.peer-count + root.records.length > 0: ScrollView {
         x: 0px; y: root.top; width: parent.width; height: parent.height - self.y;
         content-width: self.visible-width;
         content-height: (root.records.length + root.peer-count) * 84px;
+        content-y <=> root.offset;
         horizontal-scrollbar-policy: always-off;
         for item[index] in root.records: task := WorkbenchCard {
             x: 0px; y: index * 84px; width: parent.width; height: 76px; border-radius: 12px;
