@@ -604,6 +604,50 @@ public class WorkspaceRenderingTest {
     }
 
     // 用本地封面代替视频帧，检查浮层操作和触摸事件是否会穿透。测试不创建真实远控会话。
+    @Test public void profileActionsAdaptWhenTheirLabelsOrAvailableWidthChange() {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        runner.runOnMainSync(() -> {
+            var ui = new MobileUi(runner.getTargetContext());
+            var views = new WorkspaceViews(ui);
+            var name = ui.text("一川", 19, true);
+            var detail = ui.text("随身平板", 13, false);
+            var avatar = AccountAvatar.view(ui, "");
+            var header = views.profileHeader(avatar, name, detail, () -> {});
+            var edit = ui.action("编辑", MobileUi.accent(), () -> {});
+            var password = ui.action("密码", MobileUi.accent(), () -> {});
+            var actions = views.profileShortcuts(edit, password);
+            int horizontal = android.widget.LinearLayout.HORIZONTAL;
+            int vertical = android.widget.LinearLayout.VERTICAL;
+            int tight = View.MeasureSpec.makeMeasureSpec(ui.dp(268), View.MeasureSpec.EXACTLY);
+            int wide = View.MeasureSpec.makeMeasureSpec(ui.dp(720), View.MeasureSpec.EXACTLY);
+            int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            header.measure(tight, free);
+            assertEquals(ui.dp(56), avatar.getMeasuredWidth());
+            detail.setText("Une description de l’appareil personnel plus longue");
+            header.measure(tight, free);
+            assertEquals(ui.dp(42), avatar.getMeasuredWidth());
+            detail.setText("平板");
+            header.measure(tight, free);
+            assertEquals(ui.dp(56), avatar.getMeasuredWidth());
+            actions.measure(tight, free);
+            assertEquals(horizontal, actions.getOrientation());
+            password.setText("Mot de passe du compte");
+            actions.measure(tight, free);
+            assertEquals(vertical, actions.getOrientation());
+            assertTrue(password.getMeasuredHeight() >= ui.dp(48));
+            assertTrue(edit.getMeasuredHeight() >= ui.dp(48));
+            actions.layout(0, 0, actions.getMeasuredWidth(), actions.getMeasuredHeight());
+            checkCompleteLabel(actions, password.getText().toString());
+            actions.measure(wide, free);
+            assertEquals(horizontal, actions.getOrientation());
+            actions.measure(tight, free);
+            assertEquals(vertical, actions.getOrientation());
+            password.setText("密码");
+            actions.measure(tight, free);
+            assertEquals(horizontal, actions.getOrientation());
+        });
+    }
+
     @Test public void portraitToolsUseOnlyLocalCallbacks() throws Exception {
         var runner = InstrumentationRegistry.getInstrumentation();
         var context = runner.getTargetContext();

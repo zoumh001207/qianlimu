@@ -262,6 +262,77 @@ final class WorkspaceViews {
         return (int) Math.ceil(android.text.Layout.getDesiredWidth(label.getText(), label.getPaint()));
     }
 
+    LinearLayout profileHeader(ImageView avatar, TextView name, TextView detail, Runnable open) {
+        var names = ui.column();
+        names.addView(name);
+        ui.gap(names, 4);
+        names.addView(detail);
+        for (TextView label : new TextView[]{name, detail}) {
+            MobileUi.wrapLabel(label);
+            MobileUi.remeasureOnChange(label);
+        }
+        // 长昵称、较大的字体或翻译较长时把一部分头像和边距的空间让给文字。
+        LinearLayout header = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int width = MeasureSpec.getSize(widthSpec) - dp(30 + 56 + 14 + 6 + 19);
+                boolean compact = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED &&
+                        (textWidth(name) > width || textWidth(detail) > width * 2);
+                int side = dp(compact ? 10 : 15);
+                setPaddingRelative(side, dp(12), side, dp(12));
+                var size = avatar.getLayoutParams();
+                size.width = size.height = dp(compact ? 42 : 56);
+                names.setPaddingRelative(dp(compact ? 9 : 14), 0, dp(6), 0);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        header.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        header.setMinimumHeight(dp(92));
+        ui.card(header, 14);
+        touchFeedback(header);
+        header.addView(avatar, ui.size(56, 56));
+        header.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(ui.icon("next", SECONDARY), ui.size(19, 19));
+        command(header, L10n.tr("账号中心"), open);
+        return header;
+    }
+
+    LinearLayout profileShortcuts(TextView edit, TextView password) {
+        var divider = new View(context);
+        divider.setBackgroundColor(LINE);
+        // 两个按钮都能单行显示时才平分一行。密码状态变化后也要重新测量。
+        LinearLayout bar = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int available = MeasureSpec.getSize(widthSpec) - getPaddingStart() - getPaddingEnd() - dp(1);
+                int needed = Math.max(textWidth(edit), textWidth(password)) + dp(12);
+                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && needed * 2 > available;
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                var line = divider.getLayoutParams();
+                line.width = stack ? LayoutParams.MATCH_PARENT : dp(1);
+                line.height = stack ? dp(0.5f) : dp(16);
+                var left = (LayoutParams) edit.getLayoutParams();
+                var right = (LayoutParams) password.getLayoutParams();
+                left.width = right.width = stack ? LayoutParams.MATCH_PARENT : 0;
+                left.weight = right.weight = stack ? 0 : 1;
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPaddingRelative(dp(8), dp(2), dp(8), dp(2));
+        for (var button : new TextView[]{edit, password}) {
+            touchFeedback(button);
+            button.setTextSize(14);
+            button.setSingleLine(false);
+            button.setMaxLines(3);
+            button.setPaddingRelative(dp(6), dp(6), dp(6), dp(6));
+            MobileUi.wrapLabel(button);
+            MobileUi.remeasureOnChange(button);
+        }
+        bar.addView(edit, ui.size(-1, -2));
+        bar.addView(divider, ui.size(1, 16));
+        bar.addView(password, ui.size(-1, -2));
+        return bar;
+    }
+
     LinearLayout whitePanel() {
         LinearLayout panel = ui.column();
         ui.card(panel, 14);

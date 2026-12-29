@@ -857,53 +857,25 @@ public final class MainActivity extends Activity implements NativeSession.Listen
 
     private void profilePage(LinearLayout stack) {
         WorkspaceViews views = workspace.views;
-        LinearLayout brand = row();
-        ui.card(brand, 14);
-        views.touchFeedback(brand);
-        brand.setPadding(dp(15), dp(12), dp(15), dp(12));
-        brand.setMinimumHeight(dp(92));
         workspace.profileAvatar = AccountAvatar.view(ui, accountPage.profileAvatar());
-        brand.addView(workspace.profileAvatar, ui.size(56, 56));
-        LinearLayout names = column();
-        names.setPaddingRelative(dp(14), 0, dp(6), 0);
         workspace.profileName = views.label(accountPage.profileTitle(), 19, INK, true);
         workspace.profileName.setSingleLine(false);
         workspace.profileName.setMaxLines(2);
-        names.addView(workspace.profileName);
-        ui.gap(names, 4);
-        workspace.profileDetail = ui.text("", 13, false);
+        workspace.profileDetail = ui.text(accountPage.profileDetail(), 13, false);
         workspace.profileDetail.setTextColor(SECONDARY);
-        names.addView(workspace.profileDetail);
-        refreshAccountEntry();
-        brand.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
-        brand.addView(ui.icon("next", SECONDARY), ui.size(19, 19));
-        WorkspaceViews.command(brand, L10n.tr("账号中心"),
-                () -> accountPage.showFromHome(() -> showWorkspace(WorkspaceViews.PROFILE, false)));
+        Runnable back = () -> showWorkspace(WorkspaceViews.PROFILE, false);
+        var brand = views.profileHeader(workspace.profileAvatar, workspace.profileName, workspace.profileDetail,
+                () -> accountPage.showFromHome(back));
         if (accountPage.hasProfile()) {
             var panel = views.whitePanel();
             brand.setBackground(null);
             panel.addView(brand, ui.size(-1, -2));
             workspace.profileActions = column();
             views.divider(workspace.profileActions);
-            var shortcuts = row();
-            shortcuts.setPadding(dp(8), dp(2), dp(8), dp(2));
-            Runnable back = () -> showWorkspace(WorkspaceViews.PROFILE, false);
-            for (boolean password : new boolean[]{false, true}) {
-                var label = password ? accountPage.passwordTitle() : L10n.tr("编辑资料");
-                var item = ui.action(label, accent(), () -> accountPage.openEditorFromHome(back, password));
-                views.touchFeedback(item);
-                if (password) workspace.passwordEntry = item;
-                item.setTextSize(14);
-                item.setSingleLine(false);
-                item.setMaxLines(2);
-                shortcuts.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
-                if (!password) {
-                    var line = new View(this);
-                    line.setBackgroundColor(LINE);
-                    shortcuts.addView(line, ui.size(1, 16));
-                }
-            }
-            workspace.profileActions.addView(shortcuts);
+            var edit = ui.action(L10n.tr("编辑资料"), accent(), () -> accountPage.openEditorFromHome(back, false));
+            workspace.passwordEntry = ui.action(accountPage.passwordTitle(), accent(),
+                    () -> accountPage.openEditorFromHome(back, true));
+            workspace.profileActions.addView(views.profileShortcuts(edit, workspace.passwordEntry));
             panel.addView(workspace.profileActions);
             stack.addView(panel, ui.size(-1, -2));
         } else stack.addView(brand, ui.size(-1, -2));
