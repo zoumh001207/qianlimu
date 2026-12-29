@@ -111,7 +111,7 @@ final class LoginDevicesPage {
         if (!loading) {
             for (var device : devices) addDevice(device);
         }
-        refresh = ui.action(L10n.tr("刷新"), MobileUi.BLUE, this::refresh);
+        refresh = ui.action(L10n.tr("刷新"), MobileUi.accent(), this::refresh);
         refresh.setTextSize(15);
         screen.addView(refresh, ui.size(-1, -2));
         updateRefresh();
@@ -147,7 +147,7 @@ final class LoginDevicesPage {
             case "macos" -> "laptop";
             default -> "phone";
         };
-        var glyph = ui.icon(icon, MobileUi.BLUE);
+        var glyph = ui.icon(icon, MobileUi.accent());
         glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(glyph, ui.size(25, 25));
         var identity = ui.column();
@@ -162,7 +162,7 @@ final class LoginDevicesPage {
         row.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         if (device.current()) {
             var badge = ui.text(L10n.tr("当前设备"), 13, true);
-            badge.setTextColor(MobileUi.BLUE);
+            badge.setTextColor(MobileUi.accent());
             badge.setBackground(ui.background(MobileUi.SOFT_BLUE, 8));
             badge.setGravity(Gravity.CENTER);
             badge.setMaxWidth(ui.dp(100));

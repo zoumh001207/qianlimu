@@ -32,9 +32,6 @@ final class WorkspaceViews {
 
     private int dp(float value) { return ui.dp(value); }
 
-    // 暗色下的文字和线形图标比填充按钮使用更浅的蓝色。
-    int accent() { return DARK ? 0xFF8FB4FF : BLUE; }
-
     static void command(View view, String label, Runnable action) {
         view.setClickable(true);
         view.setFocusable(true);
@@ -132,13 +129,13 @@ final class WorkspaceViews {
     }
 
     LinearLayout section(LinearLayout parent, String name) {
-        LinearLayout section = ui.row();
-        section.setMinimumHeight(dp(53));
-        TextView heading = label(name, 17, INK, true);
+        TextView heading = twoLineLabel(name, 17, INK, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        section.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout actions = ui.row();
+        LinearLayout section = ui.actionRow(heading, actions, () -> textWidth(heading) + dp(6), false);
+        section.setMinimumHeight(dp(53));
         parent.addView(section, ui.size(-1, -2));
-        return section;
+        return actions;
     }
 
     LinearLayout moreLink(String text, Runnable action) {
@@ -381,22 +378,33 @@ final class WorkspaceViews {
         return frame;
     }
 
-    // 在设备目录中优先展示完整设备码。小屏或大字体放不下时，把设备码移到状态下一行。
-    private LinearLayout directoryDetails(String status, boolean online, String identity) {
+    private TextView twoLineLabel(String value, int size, int color, boolean bold) {
+        TextView text = label(value, size, color, bold);
+        text.setSingleLine(false);
+        text.setMaxLines(2);
+        return text;
+    }
+
+    // 根据文字实测宽度放置状态与设备信息，大字体时换行，设备码始终按原顺序展示。
+    private LinearLayout deviceDetails(String status, boolean online, String value, boolean identity) {
         LinearLayout badge = presence(status, online, false);
-        TextView code = label(identity, 12, SECONDARY, false);
-        code.setSingleLine(false);
-        code.setTextDirection(View.TEXT_DIRECTION_LTR);
+        if (value.isEmpty()) return badge;
+        TextView detail = twoLineLabel(value, 12, SECONDARY, false);
+        if (identity) {
+            detail.setMaxLines(Integer.MAX_VALUE);
+            detail.setTextDirection(View.TEXT_DIRECTION_LTR);
+        }
         View separator = new View(context);
         separator.setBackgroundColor(LINE);
         LinearLayout line = new LinearLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
                 badge.measure(free, free);
-                boolean stack = badge.getMeasuredWidth() + dp(17) + textWidth(code) > MeasureSpec.getSize(widthSpec);
+                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
+                        && badge.getMeasuredWidth() + dp(17) + textWidth(detail) > MeasureSpec.getSize(widthSpec);
                 setOrientation(stack ? VERTICAL : HORIZONTAL);
                 separator.setVisibility(stack ? GONE : VISIBLE);
-                code.setPaddingRelative(stack ? 0 : dp(8), stack ? dp(3) : 0, 0, 0);
+                detail.setPaddingRelative(stack ? 0 : dp(8), stack ? dp(3) : 0, 0, 0);
                 super.onMeasure(widthSpec, heightSpec);
             }
         };
@@ -405,7 +413,7 @@ final class WorkspaceViews {
         LinearLayout.LayoutParams rule = ui.size(1, 12);
         rule.setMarginStart(dp(8));
         line.addView(separator, rule);
-        line.addView(code, ui.size(-2, -2));
+        line.addView(detail, ui.size(-2, -2));
         return line;
     }
 
@@ -444,33 +452,21 @@ final class WorkspaceViews {
         }
         LinearLayout text = ui.column();
         text.setPaddingRelative(dp(showCover ? 11 : 14), dp(showCover ? 2 : 7), 0, dp(showCover ? 2 : 7));
-        TextView name = label(title, layout == DeviceLayout.RECENT ? 16 : 15, INK, true);
+        TextView name = twoLineLabel(title, layout == DeviceLayout.RECENT ? 16 : 15, INK, true);
         text.addView(name, ui.size(-1, -2));
         // 首张设备只补充系统和分组，避免把连接地址作为第二行展示。
         if (star != null) {
             ui.gap(text, 4);
-            text.addView(directoryDetails(status, online, subtitle), ui.size(-1, -2));
+            text.addView(deviceDetails(status, online, subtitle, true), ui.size(-1, -2));
             if (!groups.isEmpty()) {
                 ui.gap(text, 3);
-                text.addView(label(groups, 12, SECONDARY, false), ui.size(-1, -2));
+                text.addView(twoLineLabel(groups, 12, SECONDARY, false), ui.size(-1, -2));
             }
         } else if (showCover && !subtitle.isEmpty() && !subtitle.equals(title)) {
-            text.addView(label(subtitle, 12, SECONDARY, false), ui.size(-1, -2));
+            text.addView(twoLineLabel(subtitle, 12, SECONDARY, false), ui.size(-1, -2));
         } else if (!showCover) {
             ui.gap(text, featured ? 6 : 4);
-            LinearLayout details = ui.row();
-            details.addView(presence(status, online, false));
-            if (!subtitle.isEmpty() && !subtitle.equals(title)) {
-                View separator = new View(context);
-                separator.setBackgroundColor(LINE);
-                LinearLayout.LayoutParams rule = ui.size(1, 12);
-                rule.setMarginStart(dp(10));
-                details.addView(separator, rule);
-                TextView detail = label(subtitle, 12, SECONDARY, false);
-                detail.setPaddingRelative(dp(10), 0, 0, 0);
-                details.addView(detail, new LinearLayout.LayoutParams(0, -2, 1));
-            }
-            text.addView(details);
+            text.addView(deviceDetails(status, online, subtitle.equals(title) ? "" : subtitle, false), ui.size(-1, -2));
         }
         caption.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         if (star == null && favorite) {
@@ -709,21 +705,15 @@ final class WorkspaceViews {
 
     ImageView historyRow(LinearLayout parent, String title, String identity, String system, long date,
                          long seconds, Runnable open, Runnable menu) {
-        LinearLayout line = ui.row();
-        line.setMinimumHeight(dp(90));
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPaddingRelative(dp(15), dp(9), dp(14), dp(9));
+        LinearLayout summary = ui.row();
         ImageView image = preview();
-        line.addView(monitor(image), ui.size(42, 32));
+        summary.addView(monitor(image), ui.size(42, 32));
         LinearLayout details = ui.column();
         details.setPaddingRelative(dp(12), 0, dp(6), 0);
-        details.addView(label(title, 14, INK, true));
+        details.addView(twoLineLabel(title, 14, INK, true));
         ui.gap(details, 3);
         String time = date > 0 ? visitDate(date) : identity;
-        TextView timestamp = label(time, 12, SECONDARY, false);
-        timestamp.setSingleLine(false);
-        timestamp.setMaxLines(2);
-        details.addView(timestamp);
+        details.addView(twoLineLabel(time, 12, SECONDARY, false));
         ui.gap(details, 5);
         LinearLayout elapsed = ui.row();
         elapsed.setGravity(Gravity.CENTER_VERTICAL);
@@ -739,12 +729,20 @@ final class WorkspaceViews {
             elapsed.addView(label(date > 0 ? identity : system, 12, SECONDARY, false));
         }
         details.addView(elapsed);
-        line.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
-        line.setBackground(ripple(Color.TRANSPARENT, 12));
-        command(line, title + "，" + time + "，" + L10n.tr("更多操作"), menu);
+        summary.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
         TextView reconnect = pill(L10n.tr("重新连接"), open);
         reconnect.setMinimumWidth(dp(76));
-        line.addView(reconnect, ui.size(-2, 48));
+        reconnect.setMinHeight(dp(48));
+        LinearLayout line = ui.actionRow(summary, reconnect, () -> {
+            int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            elapsed.measure(free, free);
+            // 预览图与留白共占 60dp，时长不能只剩下开头的小时数。
+            return dp(60) + Math.max(dp(80), elapsed.getMeasuredWidth());
+        }, true);
+        line.setMinimumHeight(dp(90));
+        line.setPaddingRelative(dp(15), dp(9), dp(14), dp(9));
+        line.setBackground(ripple(Color.TRANSPARENT, 12));
+        command(line, title + "，" + time + "，" + L10n.tr("更多操作"), menu);
         parent.addView(line, ui.size(-1, -2));
         return image;
     }

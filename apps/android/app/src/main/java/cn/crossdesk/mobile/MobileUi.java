@@ -44,6 +44,9 @@ final class MobileUi {
         SOFT_GREEN=0xFF14382B;SOFT_RED=0xFF40202A;SELECTED=0xFF2A4A8A;
         TRACK=0xFF24365C;THUMB=0xFF3D5A8F;FIELD_LINE=0xFF3A4F78;CHEVRON=0xFF7286A8;
     }
+    // 深色模式的文字和图标需要单独的前景色，实心按钮和选中底色保留原色。
+    static int accent() { return DARK ? 0xFF8FB4FF : BLUE; }
+
     int dp(float value) { return Math.round(value*context.getResources().getDisplayMetrics().density); }
     GradientDrawable background(int color,int radius) {
         GradientDrawable shape=new GradientDrawable();shape.setColor(color);shape.setCornerRadius(dp(radius));return shape;
@@ -153,6 +156,33 @@ final class MobileUi {
         v.setOrientation(LinearLayout.VERTICAL);return v;
     }
     LinearLayout row() { LinearLayout v=new LinearLayout(context);v.setGravity(Gravity.CENTER_VERTICAL);return v; }
+    // 用当前语言、字体和可见宽度判断两侧能否并排。换行后操作仍跟在对应的内容之后。
+    LinearLayout actionRow(View content, View action, java.util.function.IntSupplier minimumContentWidth,
+                           boolean fullWidthAction) {
+        LinearLayout line = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int available = MeasureSpec.getSize(widthSpec) - getPaddingStart() - getPaddingEnd();
+                int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+                action.measure(free, free);
+                boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
+                        && minimumContentWidth.getAsInt() + action.getMeasuredWidth() > available;
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                var first = (LayoutParams) content.getLayoutParams();
+                first.width = stack ? LayoutParams.MATCH_PARENT : 0;
+                first.weight = stack ? 0 : 1;
+                var last = (LayoutParams) action.getLayoutParams();
+                last.width = stack && fullWidthAction ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
+                last.gravity = stack ? Gravity.END : Gravity.CENTER_VERTICAL;
+                last.topMargin = stack ? dp(4) : 0;
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        line.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        line.addView(content, size(-1, -2));
+        line.addView(action, size(-2, -2));
+        return line;
+    }
+
     TextView text(String title,int size,boolean bold) {
         TextView v=new TextView(context);v.setText(title);v.setTextSize(size);v.setTextColor(INK);v.setIncludeFontPadding(false);
         if(bold)v.setTypeface(null,Typeface.BOLD);return v;

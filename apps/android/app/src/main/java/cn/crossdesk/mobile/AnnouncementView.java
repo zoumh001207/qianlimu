@@ -55,10 +55,10 @@ final class AnnouncementView extends ScrollView {
         if(inbox.deleteFailed){content.addView(message(L10n.tr("无法删除这条公告，请重试。"),RED));ui.gap(content,12);}
         if(!inbox.isConnected()){
             content.addView(message(L10n.tr("连接服务器后可获取最新公告。"),SECONDARY));
-            content.addView(ui.action(L10n.tr("连接服务器"),BLUE,authorize));ui.gap(content,8);
+            content.addView(ui.action(L10n.tr("连接服务器"),accent(),authorize));ui.gap(content,8);
         }else if(inbox.failed){
             LinearLayout error=ui.row();error.addView(message(L10n.tr("公告加载失败，请重试。"),SECONDARY),new LinearLayout.LayoutParams(0,-2,1));
-            error.addView(ui.action(L10n.tr("重试"),BLUE,inbox::refresh),ui.size(64,48));content.addView(error);ui.gap(content,8);
+            error.addView(ui.action(L10n.tr("重试"),accent(),inbox::refresh),ui.size(64,48));content.addView(error);ui.gap(content,8);
         }
         LinearLayout header=ui.row();
         header.setPaddingRelative(ui.dp(16),0,ui.dp(16),0);
@@ -67,7 +67,7 @@ final class AnnouncementView extends ScrollView {
         countLabel.setTextColor(SECONDARY);
         header.addView(countLabel,new LinearLayout.LayoutParams(0,-2,1));
         if(inbox.unread>0){
-            TextView readAll=ui.action(L10n.tr("全部已读"),BLUE,inbox::markAllRead);
+            TextView readAll=ui.action(L10n.tr("全部已读"),accent(),inbox::markAllRead);
             readAll.setTextSize(14);
             readAll.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
             readAll.setPaddingRelative(ui.dp(8),0,0,0);
@@ -84,7 +84,7 @@ final class AnnouncementView extends ScrollView {
             ProgressBar spinner=new ProgressBar(getContext());spinner.setIndeterminateTintList(ColorStateList.valueOf(BLUE));loading.addView(spinner,ui.size(20,20));
             TextView label=message(L10n.tr("加载中…"),SECONDARY);label.setPadding(ui.dp(10),0,0,0);loading.addView(label);card.addView(loading);
         }else if(inbox.items.size()<inbox.total&&!inbox.failed){
-            TextView more=ui.action(L10n.tr("加载更多"),BLUE,inbox::loadMore);more.setEnabled(inbox.isConnected());card.addView(more,ui.size(-1,48));
+            TextView more=ui.action(L10n.tr("加载更多"),accent(),inbox::loadMore);more.setEnabled(inbox.isConnected());card.addView(more,ui.size(-1,48));
         }else if(inbox.loaded&&inbox.total==0&&!inbox.failed&&inbox.isConnected()){
             TextView empty=message(L10n.tr("暂无公告"),SECONDARY);empty.setGravity(Gravity.CENTER);card.addView(empty,ui.size(-1,120));
         }
@@ -115,16 +115,16 @@ final class AnnouncementView extends ScrollView {
         TextView date=ui.text(date(item)+" · "+(item.read?L10n.tr("已读"):L10n.tr("未读")),12,false);date.setTextColor(SECONDARY);content.addView(date);ui.gap(content,16);
         if(inbox.readSaveFailed){
             content.addView(message(L10n.tr("无法保存本地阅读状态，请重试。"),RED));
-            content.addView(ui.action(L10n.tr("重试保存阅读状态"),BLUE,()->inbox.markRead(item)));ui.gap(content,16);
+            content.addView(ui.action(L10n.tr("重试保存阅读状态"),accent(),()->inbox.markRead(item)));ui.gap(content,16);
         }
         if(item.body.isEmpty()) {
             if(inbox.loading){content.addView(message(L10n.tr("加载中…"),SECONDARY));}
-            else if(inbox.isConnected()){content.addView(ui.action(L10n.tr("重试"),BLUE,()->inbox.markRead(item)));}
+            else if(inbox.isConnected()){content.addView(ui.action(L10n.tr("重试"),accent(),()->inbox.markRead(item)));}
             else{content.addView(message(L10n.tr("连接服务器后可获取最新公告。"),SECONDARY));}
             return;
         }
         TextView body=ui.text("",17,false);body.setText(AnnouncementText.format(item.body));body.setTextIsSelectable(true);
-        body.setMovementMethod(LinkMovementMethod.getInstance());body.setLinksClickable(true);body.setLinkTextColor(BLUE);body.setLineSpacing(ui.dp(4),1);
+        body.setMovementMethod(LinkMovementMethod.getInstance());body.setLinksClickable(true);body.setLinkTextColor(accent());body.setLineSpacing(ui.dp(4),1);
         content.addView(body,ui.size(-1,-2));
     }
     private void loadVisiblePage(){

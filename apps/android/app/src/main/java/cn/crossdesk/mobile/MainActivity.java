@@ -554,7 +554,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         box.addView(clear, ui.size(48, 48));
         box.addView(workspace.views.tool("sliders", L10n.tr("分组"), SECONDARY, 20, this::showRecentFilter), ui.size(48, 48));
         bar.addView(box, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView cancel = ui.action(L10n.tr("取消"), BLUE, () -> showWorkspace(workspace.tab, false));
+        TextView cancel = ui.action(L10n.tr("取消"), accent(), () -> showWorkspace(workspace.tab, false));
         cancel.setPaddingRelative(dp(12), 0, dp(4), 0);
         cancel.setMinWidth(dp(48));
         cancel.setMaxWidth(dp(100));
@@ -598,12 +598,23 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         WorkspaceViews views = workspace.views;
         LinearLayout form = views.connectPanel(lead, connectViewOnly, () -> connectionOptions(false),
                 value -> connectViewOnly = value);
-        LinearLayout entry = row();
+        LinearLayout field = row();
+        EditText editor = deviceCodeInput();
+        TextView connect = ui.primary(L10n.tr("连接"), () -> promptConnection(id()));
+        connect.setContentDescription(L10n.tr("连接"));
+        connect.setMinWidth(dp(72));
+        FrameLayout connectBox = new FrameLayout(this);
+        connectBox.setPaddingRelative(0, 0, dp(2), 0);
+        connectBox.addView(connect, new FrameLayout.LayoutParams(-1, dp(48)));
+        LinearLayout entry = ui.actionRow(field, connectBox, () -> {
+            // 预留清空按钮的位置，输入第一个数字时不改变连接按钮的布局。
+            int code = (int) Math.ceil(android.text.Layout.getDesiredWidth("888 888 888", editor.getPaint()));
+            return code + editor.getCompoundPaddingLeft() + editor.getCompoundPaddingRight() + dp(48);
+        }, true);
         var idle = ui.background(BACKGROUND, 12);
         idle.setStroke(dp(1), LINE);
         entry.setBackground(idle);
-        form.addView(entry, ui.size(-1, 52));
-        EditText editor = deviceCodeInput();
+        form.addView(entry, ui.size(-1, -2));
         setCompactHint(editor, L10n.tr("输入 9 位设备码"));
         remote = editor;
         editor.setText(workspace.draft == null ? "" : formatId(workspace.draft));
@@ -617,32 +628,28 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             promptConnection(id());
             return true;
         });
-        entry.addView(editor, new LinearLayout.LayoutParams(0, -1, 1));
+        field.addView(editor, new LinearLayout.LayoutParams(0, dp(52), 1));
         View clear = views.tool("close", L10n.tr("清空输入"), SECONDARY, 17, () -> {
             editor.setText("");
             focusEntry(editor);
         });
         clear.setVisibility(editor.length() == 0 ? View.GONE : View.VISIBLE);
-        entry.addView(clear, ui.size(48, 48));
-        TextView connect = ui.primary(L10n.tr("连接"), () -> promptConnection(id()));
-        connect.setContentDescription(L10n.tr("连接"));
-        var connectLayout = ui.size(72, 48);
-        connectLayout.setMarginEnd(dp(2));
-        entry.addView(connect, connectLayout);
+        field.addView(clear, ui.size(48, 48));
         // 将服务状态和账号入口放在快速连接下方，设备列表变长时也能找到。
-        LinearLayout actions = row();
-        actions.setPaddingRelative(0, dp(4), 0, 0);
         var status = statusControl();
-        status.setMaxWidth(dp(Math.min(190, getResources().getConfiguration().screenWidthDp / 2)));
-        actions.addView(status, ui.size(-2, 48));
-        workspace.accountEntry = ui.action("", views.accent(), this::openWorkspaceAccount);
+        var badge = row();
+        badge.addView(status, ui.size(-2, -2));
+        workspace.accountEntry = ui.action("", accent(), this::openWorkspaceAccount);
         workspace.accountEntry.setTextSize(14);
         workspace.accountEntry.setSingleLine(false);
         workspace.accountEntry.setMaxLines(2);
         workspace.accountEntry.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         workspace.accountEntry.setPaddingRelative(dp(6), 0, dp(5), 0);
         views.touchFeedback(workspace.accountEntry);
-        actions.addView(workspace.accountEntry, new LinearLayout.LayoutParams(0, dp(48), 1));
+        LinearLayout actions = ui.actionRow(badge, workspace.accountEntry, () ->
+                (int) Math.ceil(android.text.Layout.getDesiredWidth(status.getText(), status.getPaint()))
+                        + status.getCompoundPaddingLeft() + status.getCompoundPaddingRight(), false);
+        actions.setPaddingRelative(0, dp(4), 0, 0);
         refreshAccountEntry();
         lead.addView(actions, ui.size(-1, -2));
         editor.addTextChangedListener(new TextWatcher() {
@@ -718,7 +725,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
         panel.addView(ui.primary(L10n.tr("发起连接"), submit), ui.size(-1, 48));
         if (add) {
-            panel.addView(ui.action(L10n.tr("我的电脑"), BLUE, () -> {
+            panel.addView(ui.action(L10n.tr("我的电脑"), accent(), () -> {
                 // 通过账号选电脑时也沿用当前选择，尤其不能丢掉用户刚勾选的“仅观看”。
                 connectViewOnly = modes.getCheckedRadioButtonId() == modes.getChildAt(1).getId();
                 sheet.dismiss();
@@ -787,7 +794,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private TextView statusControl() {
         signalBadge = text("", 12, true);
         signalBadge.setGravity(Gravity.CENTER);
-        signalBadge.setSingleLine();
+        signalBadge.setMinHeight(dp(48));
+        signalBadge.setMaxLines(3);
         signalBadge.setEllipsize(TextUtils.TruncateAt.END);
         signalBadge.setFocusable(true);
         signalBadge.setOnClickListener(v -> {
@@ -836,7 +844,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             Runnable back = () -> showWorkspace(WorkspaceViews.PROFILE, false);
             for (boolean password : new boolean[]{false, true}) {
                 var label = password ? accountPage.passwordTitle() : L10n.tr("编辑资料");
-                var item = ui.action(label, views.accent(), () -> accountPage.openEditorFromHome(back, password));
+                var item = ui.action(label, accent(), () -> accountPage.openEditorFromHome(back, password));
                 views.touchFeedback(item);
                 if (password) workspace.passwordEntry = item;
                 item.setTextSize(14);
@@ -1026,7 +1034,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         panel.addView(help, ui.size(-1, -2));
                     }
                     if (filtered && (!historyPage || recentFilter != null)) {
-                        panel.addView(ui.action(L10n.tr("清除筛选"), BLUE, this::clearRecentFilters), ui.size(-2, 48));
+                        panel.addView(ui.action(L10n.tr("清除筛选"), accent(), this::clearRecentFilters), ui.size(-2, 48));
                     }
                     recentGrid.addView(panel, ui.size(-1, -2));
                 }
@@ -1384,7 +1392,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         Dialog dialog=new Dialog(this);passwordDialog=dialog;LinearLayout sheet=column();sheet.setPadding(dp(22),dp(10),dp(22),dp(22));sheet.setBackground(ui.background(BACKGROUND,24));
         View handle=new View(this);handle.setBackground(ui.background(CHEVRON,3));LinearLayout.LayoutParams hp=ui.size(36,5);hp.gravity=Gravity.CENTER;sheet.addView(handle,hp);ui.gap(sheet,20);
         LinearLayout header=row(),titles=column();titles.addView(text(L10n.tr("连接远程桌面"),22,true));ui.gap(titles,5);TextView subtitle=text(L10n.format("设备码  {0}",formatId(id)),15,false);subtitle.setTextColor(SECONDARY);subtitle.setSingleLine();subtitle.setEllipsize(TextUtils.TruncateAt.END);titles.addView(subtitle);header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));header.addView(ui.iconButton("close",L10n.tr("关闭"),dialog::dismiss),ui.size(48,48));sheet.addView(header);ui.gap(sheet,18);
-        if(!error.isEmpty())sheet.addView(ui.action(L10n.tr("复制最近故障信息"),BLUE,()->copyDiagnostics(true)));
+        if(!error.isEmpty())sheet.addView(ui.action(L10n.tr("复制最近故障信息"),accent(),()->copyDiagnostics(true)));
         LinearLayout passwordRow = row();
         ui.card(passwordRow, 10);
         EditText password = field(L10n.tr("访问密码"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -1539,8 +1547,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         body.addView(disconnectMessage);
         ui.gap(body, 12);
         disconnectAction = ui.action(L10n.tr("断开连接"), RED, () -> end(""));
-        lockAction = ui.action(L10n.tr("锁屏并断开"), BLUE, () -> session.requestDisconnectLock());
-        cancelDisconnect = ui.action(L10n.tr("取消"), BLUE, () -> disconnectDialog.dismiss());
+        lockAction = ui.action(L10n.tr("锁屏并断开"), accent(), () -> session.requestDisconnectLock());
+        cancelDisconnect = ui.action(L10n.tr("取消"), accent(), () -> disconnectDialog.dismiss());
         body.addView(disconnectAction);
         body.addView(lockAction);
         ui.divider(body);
@@ -1614,7 +1622,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout section = section(content, L10n.tr("会话设置"));
         String global = L10n.tr("全局默认设置");
         String label = device == null ? global : RecentConnections.displayName(device);
-        section.addView(ui.action(label, BLUE, () -> {
+        section.addView(ui.action(label, accent(), () -> {
             List<String> labels = new ArrayList<>();
             List<JSONObject> devices = new ArrayList<>();
             labels.add(global);
@@ -1876,7 +1884,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (DeviceCode.hasPreset(preset)) {
             int split = preset.indexOf(':');
             String buttonTitle = L10n.tr("使用千里目连接服务");
-            form.addView(ui.action(buttonTitle, BLUE, () -> {
+            form.addView(ui.action(buttonTitle, accent(), () -> {
                 pendingPreset[0] = true;
                 toggle.setChecked(true);
                 address.setText(preset.substring(0, split));
@@ -1950,7 +1958,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                         number.getText().toString(), proxy.getText().toString(), sessionProxy.isChecked(), pendingPreset[0]);
         };
         ui.divider(fields);
-        fields.addView(ui.action(L10n.tr("完成"), BLUE, saveAndCollapse));
+        fields.addView(ui.action(L10n.tr("完成"), accent(), saveAndCollapse));
         header.setOnClickListener(v -> {
             if (fields.getVisibility() == View.VISIBLE) {
                 if (pendingPreset[0]) collapse.run();
@@ -2329,7 +2337,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         ListView paragraphs=new ListView(this);paragraphs.setBackgroundColor(SURFACE);paragraphs.setDivider(null);paragraphs.setClipToPadding(false);paragraphs.setPadding(0,dp(8),0,dp(8));
         paragraphs.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,chunks){
             @Override public View getView(int position,View reuse,ViewGroup parent){
-                TextView item=(TextView)super.getView(position,reuse,parent);item.setTextColor(INK);item.setTextSize(16);item.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);item.setText(getItem(position));item.setTextIsSelectable(true);item.setLinksClickable(true);item.setLinkTextColor(BLUE);item.setPadding(dp(16),dp(8),dp(16),dp(8));return item;
+                TextView item=(TextView)super.getView(position,reuse,parent);item.setTextColor(INK);item.setTextSize(16);item.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);item.setText(getItem(position));item.setTextIsSelectable(true);item.setLinksClickable(true);item.setLinkTextColor(accent());item.setPadding(dp(16),dp(8),dp(16),dp(8));return item;
             }
         });root.addView(paragraphs,new LinearLayout.LayoutParams(-1,0,1));
     }
@@ -2369,7 +2377,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         String label;int tint,background;
         if(host.isEmpty()){
             label=DeviceCode.hasPreset(NativeSession.publicServerPreset()) ? L10n.tr("启用设备码") : L10n.tr("设置连接服务");
-            tint=BLUE;background=SOFT_BLUE;
+            tint=accent();background=SOFT_BLUE;
         }
         else if(!consent){label=L10n.tr("等待隐私授权");tint=AMBER;background=SOFT_AMBER;}
         else if (!signalError.isEmpty()) {
@@ -2388,7 +2396,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             signalBadge.setTextColor(tint);
             // 保留细胶囊的视觉高度，扩大点击区域，避免与相邻操作争抢焦点。
             signalBadge.setBackground(new InsetDrawable(ui.background(background, 20), 0, dp(7), 0, dp(7)));
-            signalBadge.setPadding(dp(11), 0, dp(11), 0);
+            signalBadge.setPadding(dp(11), dp(10), dp(11), dp(10));
             signalBadge.setContentDescription(signalError.isEmpty() ? label : signalError + L10n.tr("，点击重试"));
         }
         if (identitySummary != null) {

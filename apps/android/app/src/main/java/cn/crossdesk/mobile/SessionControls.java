@@ -430,7 +430,7 @@ final class SessionControls extends FrameLayout {
                 }body.addView(line);if((row+1)*menuColumns<controlCount)ui.gap(body,7);}
             privacyFeedback=ui.text("",11,false);privacyFeedback.setTextColor(SECONDARY);privacyFeedback.setPadding(0,ui.dp(7),0,0);privacyFeedback.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(privacyFeedback);renderPrivacy();
             ui.gap(body,7);transferLabel=ui.text(transferStatus,11,false);transferLabel.setTextColor(SECONDARY);transferLabel.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);body.addView(transferLabel);
-            saveFileButton=ui.action(L10n.tr("保存收到的文件"),BLUE,actions::saveFile);body.addView(saveFileButton);renderFileStatus();
+            saveFileButton=ui.action(L10n.tr("保存收到的文件"),accent(),actions::saveFile);body.addView(saveFileButton);renderFileStatus();
         }else if(page.equals("network")){
             networkPage(body);
         }else{
@@ -519,7 +519,7 @@ final class SessionControls extends FrameLayout {
             String feedback = settings.feedback();
             videoFeedback.setText(feedback);
             videoFeedback.setEnabled(settings.failed);
-            videoFeedback.setTextColor(settings.failed ? BLUE : SECONDARY);
+            videoFeedback.setTextColor(settings.failed ? accent() : SECONDARY);
             videoFeedback.setVisibility(feedback.isEmpty() ? GONE : VISIBLE);
         }
         for(SettingRow row:settingRows)row.render();
@@ -580,7 +580,7 @@ final class SessionControls extends FrameLayout {
             ((View)networkDetails[i].getParent()).setVisibility(endpointsExpanded?VISIBLE:GONE);
         // Reassigning identical text every statistics tick restarts the marquee.
         for(int i=0;i<values.length;i++)if(!android.text.TextUtils.equals(networkDetails[i].getText(),values[i]))networkDetails[i].setText(values[i]);
-        networkDetails[CONNECTION_MODE].setTextColor(direct?BLUE:INK);
+        networkDetails[CONNECTION_MODE].setTextColor(direct?accent():INK);
         networkDetails[ENCRYPTION].setTextColor(network.report!=null&&network.report.srtp?GREEN:SECONDARY);
         encryptionLock.setVisibility(network.report!=null&&network.report.srtp?VISIBLE:GONE);encryptionOpen.setVisibility(network.report!=null&&!network.report.srtp?VISIBLE:GONE);
     }

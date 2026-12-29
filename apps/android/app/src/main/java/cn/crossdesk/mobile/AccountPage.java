@@ -180,7 +180,7 @@ final class AccountPage {
         }
         heading.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         if (profile != null) {
-            var edit = ui.action(L10n.tr("编辑资料"), MobileUi.BLUE, () -> edit(false));
+            var edit = ui.action(L10n.tr("编辑资料"), MobileUi.accent(), () -> edit(false));
             edit.setTextSize(14);
             edit.setPaddingRelative(ui.dp(6), 0, 0, 0);
             edit.setMaxWidth(ui.dp(94));
@@ -240,7 +240,7 @@ final class AccountPage {
             code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
             code.setSaveEnabled(false);
             code.setGravity(Gravity.CENTER);
-            code.setTextColor(MobileUi.BLUE);
+            code.setTextColor(MobileUi.accent());
             code.setLetterSpacing(0.09f);
             code.setTextDirection(View.TEXT_DIRECTION_LTR);
             code.setSingleLine();
@@ -270,7 +270,7 @@ final class AccountPage {
         deviceName = null;
         if (profile != null) {
             renderComputers();
-            var manage = ui.action(L10n.tr("在网页管理账号"), MobileUi.BLUE, this::browser);
+            var manage = ui.action(L10n.tr("在网页管理账号"), MobileUi.accent(), this::browser);
             manage.setTextSize(14);
             screen.addView(manage);
             screen.addView(expiry, ui.size(-1, -2));
@@ -354,7 +354,7 @@ final class AccountPage {
         String[] titles = {"密码登录", "验证码登录", "设备码登录"};
         for (LoginMode item : LoginMode.values()) {
             boolean selected = mode == item;
-            var tab = ui.action(L10n.tr(titles[item.ordinal()]), selected ? MobileUi.BLUE : MobileUi.SECONDARY,
+            var tab = ui.action(L10n.tr(titles[item.ordinal()]), selected ? MobileUi.accent() : MobileUi.SECONDARY,
                     () -> switchMode(item));
             tab.setTextSize(14);
             tab.setSingleLine(false);
@@ -390,7 +390,7 @@ final class AccountPage {
             var title = ui.text(L10n.tr("账号密码"), 14, true);
             title.setPaddingRelative(ui.dp(4), 0, ui.dp(8), 0);
             line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-            forgot = ui.action(L10n.tr("忘记密码？"), MobileUi.BLUE, this::openRecovery);
+            forgot = ui.action(L10n.tr("忘记密码？"), MobileUi.accent(), this::openRecovery);
             forgot.setTextSize(14);
             line.addView(forgot);
             screen.addView(line);
@@ -412,7 +412,7 @@ final class AccountPage {
             loginAction = ui.primary(L10n.tr("登录"), this::passwordLogin);
             screen.addView(loginAction, ui.size(-1, 52));
             ui.gap(screen, 6);
-            register = ui.action(L10n.tr("验证码注册"), MobileUi.BLUE, () -> switchMode(LoginMode.EMAIL));
+            register = ui.action(L10n.tr("验证码注册"), MobileUi.accent(), () -> switchMode(LoginMode.EMAIL));
             register.setTextSize(14);
             screen.addView(register, ui.size(-1, -2));
             return;
@@ -472,7 +472,7 @@ final class AccountPage {
         var links = ui.row();
         float linkWidth = 0;
         for (String doc : new String[]{"terms","privacy"}) {
-            var link = ui.action(L10n.tr(doc.equals("terms") ? "用户协议" : "隐私政策"), MobileUi.BLUE,
+            var link = ui.action(L10n.tr(doc.equals("terms") ? "用户协议" : "隐私政策"), MobileUi.accent(),
                     () -> withConsent.accept(() -> openInBrowser(server + "/" + doc + "/")));
             link.setTextSize(13);
             link.setSingleLine(false);
@@ -520,7 +520,7 @@ final class AccountPage {
         screen.removeView(code);
         var row = ui.row();
         row.addView(code, new LinearLayout.LayoutParams(0, -2, 1));
-        var send = ui.action("", MobileUi.BLUE, request);
+        var send = ui.action("", MobileUi.accent(), request);
         send.setTextSize(14);
         send.setSingleLine(false);
         send.setMaxLines(2);
@@ -710,7 +710,7 @@ final class AccountPage {
             confirm.setEnabled(!busy);
             send.setEnabled(!busy && seconds == 0);
             send.setText(seconds > 0 ? seconds + " s" : L10n.tr(valid ? "重新发送" : "获取验证码"));
-            send.setTextColor(send.isEnabled() ? MobileUi.BLUE : MobileUi.SECONDARY);
+            send.setTextColor(send.isEnabled() ? MobileUi.accent() : MobileUi.SECONDARY);
             submit.setEnabled(!busy && valid && !blocked);
             submit.setText(L10n.tr("重置密码") + (blocked ? "  " + blockedSeconds + " s" : ""));
             submit.setAlpha(submit.isEnabled() ? 1f : .55f);
@@ -921,7 +921,7 @@ final class AccountPage {
             mailError = "";
         sendCode.setEnabled(seconds == 0 && !busy);
         sendCode.setText(seconds == 0 ? L10n.tr(mailChallenge == null ? "获取验证码" : "重新发送") : seconds + " s");
-        sendCode.setTextColor(sendCode.isEnabled() ? MobileUi.BLUE : MobileUi.SECONDARY);
+        sendCode.setTextColor(sendCode.isEnabled() ? MobileUi.accent() : MobileUi.SECONDARY);
         long left = Math.max(0L, (codeUntil - now + 999) / 1000);
         String status = busy ? L10n.tr("正在连接账号服务…") : !mailError.isEmpty() ? mailError
                 : mailChallenge == null ? "" : String.format(Locale.ROOT, "%s  %02d:%02d",
@@ -1294,7 +1294,7 @@ final class AccountPage {
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             WorkspaceViews.command(preview, L10n.tr("更换头像"), this::pick);
             box.addView(preview, ui.size(80, 80));
-            var photo = ui.action(L10n.tr("选择图片"), MobileUi.BLUE, this::pick);
+            var photo = ui.action(L10n.tr("选择图片"), MobileUi.accent(), this::pick);
             photo.setTextSize(14);
             box.addView(photo);
             presets = ui.row();
@@ -1423,7 +1423,7 @@ final class AccountPage {
             screen.removeView(code);
             var row = ui.row();
             row.addView(code, new LinearLayout.LayoutParams(0, -2, 1));
-            send = ui.action("", MobileUi.BLUE, this::request);
+            send = ui.action("", MobileUi.accent(), this::request);
             send.setTextSize(14);
             send.setBackground(ui.background(MobileUi.SOFT_BLUE, 10));
             send.setSingleLine(false);
@@ -1478,7 +1478,7 @@ final class AccountPage {
                     ? View.VISIBLE : View.GONE);
             send.setEnabled(!submitting && left == 0);
             send.setText(left > 0 ? left + " s" : L10n.tr("获取验证码"));
-            send.setTextColor(send.isEnabled() ? MobileUi.BLUE : MobileUi.SECONDARY);
+            send.setTextColor(send.isEnabled() ? MobileUi.accent() : MobileUi.SECONDARY);
             if (left > 0) main.postDelayed(countdown, 1000);
         }
 
@@ -1636,7 +1636,7 @@ final class AccountPage {
     private void renderComputers() {
         var row = ui.row();
         row.addView(ui.text(L10n.tr("我的电脑"), 18, true), new LinearLayout.LayoutParams(0, -2, 1));
-        var refresh = ui.action(L10n.tr("刷新"), MobileUi.BLUE, this::refreshComputers);
+        var refresh = ui.action(L10n.tr("刷新"), MobileUi.accent(), this::refreshComputers);
         refresh.setTextSize(14);
         row.addView(refresh, ui.size(66, 48));
         screen.addView(row, ui.size(-1, -2));
@@ -1656,7 +1656,7 @@ final class AccountPage {
             ui.card(item, 14);
             item.setPadding(ui.dp(14),ui.dp(10),ui.dp(8),ui.dp(10));
             boolean online = fresh(computer);
-            item.addView(ui.icon("display", online ? MobileUi.BLUE : MobileUi.SECONDARY), ui.size(24, 24));
+            item.addView(ui.icon("display", online ? MobileUi.accent() : MobileUi.SECONDARY), ui.size(24, 24));
             var names = ui.column();
             names.setPadding(ui.dp(12),0,ui.dp(6),0);
             var name = ui.text(computer.label(),16,true);

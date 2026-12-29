@@ -268,6 +268,17 @@ public class WorkspaceRenderingTest {
         assertTrue(command, button.performClick());
     }
 
+    private static void checkCompleteLabel(View page, String label) {
+        TextView text = (TextView) find(page, label, false);
+        assertNotNull(label, text);
+        var layout = text.getLayout();
+        assertNotNull(label, layout);
+        int last = layout.getLineCount() - 1;
+        assertTrue(label, text.getWidth() > 0 && last >= 0);
+        assertEquals(label + " 末尾不能丢字", text.length(), layout.getLineEnd(last));
+        assertEquals(label + " 不应截断", 0, layout.getEllipsisCount(last));
+    }
+
     private static int relativeTop(View target, View parent) {
         int[] location = new int[2];
         target.getLocationInWindow(location);
@@ -349,7 +360,7 @@ public class WorkspaceRenderingTest {
         if (width < 319 || width > 600 || page.getResources().getConfiguration().fontScale > 1.01f
                 || page.getHeight() < page.getWidth() || !L10n.tr("设备").equals("设备")) return;
         View entry = (View) field(activity, "remote");
-        View card = (View) entry.getParent().getParent().getParent();
+        View card = (View) entry.getParent().getParent().getParent().getParent();
         assertEquals("快速连接的顶部距安全区", 72f, relativeTop(card, page) / dp, 1.1f);
         assertEquals("常规字号下快速连接的高度", 132f, card.getHeight() / dp, 1.1f);
         assertEquals("快速连接的左右边距", 18f, (page.getWidth() - card.getWidth()) / 2f / dp, .7f);
@@ -523,6 +534,7 @@ public class WorkspaceRenderingTest {
             capture("devices");
             scene.onActivity(activity -> {
                 checkHomeSize(activity);
+                checkCompleteLabel(root(activity), L10n.tr("等待隐私授权"));
                 checkPreviewStatus(activity);
                 var page = (ViewGroup) root(activity);
                 if (page.getResources().getConfiguration().fontScale <= 1.15f
@@ -564,12 +576,15 @@ public class WorkspaceRenderingTest {
                 View star = find(root(activity), L10n.tr("取消收藏") + " · " + names[1], true);
                 int target = new MobileUi(activity).dp(48);
                 assertTrue("收藏按钮的触控区域不能小于 48dp", star.getWidth() >= target && star.getHeight() >= target);
-                TextView code = (TextView) find(root(activity), "318 472 905", false);
-                assertNotNull(code);
-                assertTrue("设备码完整显示", code.getWidth() > 0 && code.getLayout() != null
-                        && code.getLayout().getLineEnd(code.getLineCount() - 1) == code.length()
-                        && code.getLayout().getEllipsisCount(code.getLineCount() - 1) == 0);
-                assertNotNull(find(root(activity), "摄影小组", false));
+                checkCompleteLabel(root(activity), "318 472 905");
+                checkCompleteLabel(root(activity), "摄影小组");
+                var cancel = (TextView) find(root(activity), L10n.tr("取消"), true);
+                float textLight = android.graphics.Color.luminance(cancel.getCurrentTextColor());
+                for (int background : new int[]{MobileUi.BACKGROUND, MobileUi.SURFACE, MobileUi.SOFT_BLUE}) {
+                    float bgLight = android.graphics.Color.luminance(background);
+                    float contrast = (Math.max(textLight, bgLight) + .05f) / (Math.min(textLight, bgLight) + .05f);
+                    assertTrue("操作文字对比度 " + contrast, contrast >= 4.5f);
+                }
                 click(root(activity), "只看在线");
                 assertNull(find(root(activity), names[2], false));
                 assertNotNull(find(root(activity), names[1], false));
@@ -588,6 +603,7 @@ public class WorkspaceRenderingTest {
             });
             capture("devices-starred");
             scene.onActivity(activity -> {
+                checkCompleteLabel(root(activity), "Windows · 摄影小组");
                 click(root(activity), "搜索设备");
                 var search = (EditText) field(field(activity, "workspace"), "search");
                 search.setText("318 472");
@@ -688,6 +704,8 @@ public class WorkspaceRenderingTest {
             });
             capture("history");
             scene.onActivity(activity -> {
+                checkCompleteLabel(root(activity), names[0]);
+                checkCompleteLabel(root(activity), "00:29:43");
                 checkTabs(activity, 0, "全部", "电脑端", "手机端");
                 var history = (RecentConnections) field(activity, "history");
                 assertTrue(history.deleteHistoryEntry(HOST + ":9099", numbers[0]));
