@@ -22833,6 +22833,48 @@
       "pt-BR": "Nenhum arquivo correspondente",
       "tr": "Eşleşen dosya yok",
       "he": "לא נמצאו קבצים תואמים"
+    },
+    "筛选与排序": {
+      "zh-Hans": "筛选与排序",
+      "en": "Filter and sort",
+      "ru": "Фильтр и сортировка",
+      "zh-Hant": "篩選與排序",
+      "ja": "絞り込みと並べ替え",
+      "ko": "필터 및 정렬",
+      "de": "Filtern und sortieren",
+      "fr": "Filtrer et trier",
+      "es": "Filtrar y ordenar",
+      "pt-BR": "Filtrar e ordenar",
+      "tr": "Filtrele ve sırala",
+      "he": "סינון ומיון"
+    },
+    "排序": {
+      "zh-Hans": "排序",
+      "en": "Sort by",
+      "ru": "Сортировка",
+      "zh-Hant": "排序",
+      "ja": "並べ替え",
+      "ko": "정렬 기준",
+      "de": "Sortieren nach",
+      "fr": "Trier par",
+      "es": "Ordenar por",
+      "pt-BR": "Ordenar por",
+      "tr": "Sıralama",
+      "he": "מיון לפי"
+    },
+    "在线优先": {
+      "zh-Hans": "在线优先",
+      "en": "Online first",
+      "ru": "Сначала в сети",
+      "zh-Hant": "線上優先",
+      "ja": "オンラインを優先",
+      "ko": "온라인 기기 우선",
+      "de": "Online-Geräte zuerst",
+      "fr": "En ligne en premier",
+      "es": "En línea primero",
+      "pt-BR": "Online primeiro",
+      "tr": "Önce çevrimiçi olanlar",
+      "he": "מכשירים מקוונים תחילה"
     }
   },
   "desktop": {
@@ -25409,7 +25451,10 @@
       "清空搜索",
       "搜索文件名、设备或设备码",
       "搜索文件",
-      "没有匹配的文件"
+      "没有匹配的文件",
+      "筛选与排序",
+      "排序",
+      "在线优先"
     ],
     "ios": [
       "全部",

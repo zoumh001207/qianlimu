@@ -747,4 +747,7 @@
     <string name="text_2bf6df5c99341c88" formatted="false">"搜索文件名、设备或设备码"</string>
     <string name="text_9c8bd1565def7849" formatted="false">"搜索文件"</string>
     <string name="text_90df9f728c26432e" formatted="false">"没有匹配的文件"</string>
+    <string name="text_96a5252eb6800731" formatted="false">"筛选与排序"</string>
+    <string name="text_a96c9a854190874d" formatted="false">"排序"</string>
+    <string name="text_010d05dc276826dd" formatted="false">"在线优先"</string>
 </resources>

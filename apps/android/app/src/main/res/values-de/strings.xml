@@ -747,4 +747,7 @@
     <string name="text_2bf6df5c99341c88" formatted="false">"Dateiname, Gerät oder ID suchen"</string>
     <string name="text_9c8bd1565def7849" formatted="false">"Dateien suchen"</string>
     <string name="text_90df9f728c26432e" formatted="false">"Keine passenden Dateien"</string>
+    <string name="text_96a5252eb6800731" formatted="false">"Filtern und sortieren"</string>
+    <string name="text_a96c9a854190874d" formatted="false">"Sortieren nach"</string>
+    <string name="text_010d05dc276826dd" formatted="false">"Online-Geräte zuerst"</string>
 </resources>

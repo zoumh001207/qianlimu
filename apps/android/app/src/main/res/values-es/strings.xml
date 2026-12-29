@@ -747,4 +747,7 @@
     <string name="text_2bf6df5c99341c88" formatted="false">"Nombre de archivo, dispositivo o ID"</string>
     <string name="text_9c8bd1565def7849" formatted="false">"Buscar archivos"</string>
     <string name="text_90df9f728c26432e" formatted="false">"No hay archivos que coincidan"</string>
+    <string name="text_96a5252eb6800731" formatted="false">"Filtrar y ordenar"</string>
+    <string name="text_a96c9a854190874d" formatted="false">"Ordenar por"</string>
+    <string name="text_010d05dc276826dd" formatted="false">"En línea primero"</string>
 </resources>

@@ -747,4 +747,7 @@
     <string name="text_2bf6df5c99341c88" formatted="false">"חיפוש לפי שם קובץ, מכשיר או מזהה"</string>
     <string name="text_9c8bd1565def7849" formatted="false">"חיפוש קבצים"</string>
     <string name="text_90df9f728c26432e" formatted="false">"לא נמצאו קבצים תואמים"</string>
+    <string name="text_96a5252eb6800731" formatted="false">"סינון ומיון"</string>
+    <string name="text_a96c9a854190874d" formatted="false">"מיון לפי"</string>
+    <string name="text_010d05dc276826dd" formatted="false">"מכשירים מקוונים תחילה"</string>
 </resources>

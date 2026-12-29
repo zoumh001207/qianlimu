@@ -385,6 +385,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private static final class WorkspaceState {
         int tab = WorkspaceViews.DEVICES;
         int transferTab, historyTab;
+        DeviceDirectoryOptions.Order deviceOrder = DeviceDirectoryOptions.Order.ONLINE;
         TransferHistory files = new TransferHistory();
         boolean searching, homeOnlineOnly, onlineOnly, favoritesOnly;
         String query = "", server = "", draft, deviceGroup, historyGroup;
@@ -439,6 +440,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (workspace.views == null) workspace.views = new WorkspaceViews(ui);
         if (!serverKey().equals(workspace.server)) {
             workspace.server = serverKey();
+            workspace.deviceOrder = DeviceDirectoryOptions.Order.ONLINE;
             workspace.files.clear();
             workspace.transferTab = workspace.historyTab = 0;
             workspace.homeOnlineOnly = workspace.onlineOnly = workspace.favoritesOnly = false;
@@ -586,8 +588,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
         box.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1));
         box.addView(clear, ui.size(48, 48));
-        if (!transfers) box.addView(workspace.views.tool("sliders", L10n.tr("分组"), SECONDARY, 20,
-                this::showRecentFilter), ui.size(48, 48));
+        if (!transfers) {
+            String label = L10n.tr(workspace.tab == WorkspaceViews.HISTORY ? "分组" : "筛选与排序");
+            box.addView(workspace.views.tool("sliders", label, SECONDARY, 20,
+                    this::showRecentFilter), ui.size(48, 48));
+        }
         bar.addView(box, new LinearLayout.LayoutParams(0, -2, 1));
         root.addView(bar, ui.size(-1, -2));
     }
@@ -687,6 +692,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             public void onTextChanged(CharSequence s, int start, int before, int count) {}
             public void afterTextChanged(Editable value) {
                 if (editing) return;
+                // 程序填入或清除设备码时，系统可能继续显示上次提交的错误。
+                if (editor.getError() != null) editor.setError(null);
                 String formatted = DeviceCode.format(value.toString());
                 if (!formatted.equals(value.toString())) {
                     editing = true;
@@ -701,12 +708,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         });
     }
 
-    private void connectionOptions(boolean add) {
+    private Dialog createWorkspaceSheet() {
+        if (remote != null && remote.getError() != null) remote.setError(null);
         hideKeyboard();
-        if (quickSheet != null) return;
         Dialog sheet = new Dialog(this, R.style.AppTheme);
         quickSheet = sheet;
         sheet.setOnDismissListener(dialog -> { if (quickSheet == sheet) quickSheet = null; });
+        return sheet;
+    }
+
+    private void connectionOptions(boolean add) {
+        if (quickSheet != null) return;
+        Dialog sheet = createWorkspaceSheet();
         LinearLayout panel = column();
         panel.setBackground(ui.background(SURFACE, 22));
         panel.setPadding(dp(22), dp(14), dp(22), dp(24));
@@ -788,7 +801,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
-        sheet.setContentView(scroll);
+        showWorkspaceSheet(sheet, scroll);
+        focusEntry(value);
+    }
+
+    private void showWorkspaceSheet(Dialog sheet, View content) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(content, new FrameLayout.LayoutParams(-1, -2));
+        sheet.setContentView(frame);
         sheet.setCanceledOnTouchOutside(true);
         Window window = sheet.getWindow();
         window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
@@ -796,16 +816,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setDimAmount(0.32f);
         window.setGravity(isTablet() ? Gravity.CENTER : Gravity.BOTTOM);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+        frame.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 35) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, 0, bars.right, bars.bottom);
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             }
             return insets;
         });
         sheet.show();
         window.setLayout(isTablet() ? Math.min(dp(500), root.getWidth()) : -1, -2);
-        focusEntry(value);
     }
 
     void clearAccountTransfers() {
@@ -946,7 +965,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         }
         long now = android.os.SystemClock.elapsedRealtime();
         // 首页按最近连接顺序排列，在线状态变化时不移动用户正在点选的设备。
-        JSONArray records = historyPage ? historyRows : workspace.searching ? recentPresence.ordered(all, now) : all;
+        JSONArray records = historyPage ? historyRows : directory
+                ? workspace.deviceOrder.apply(all, recentPresence, now, getResources().getConfiguration().getLocales().get(0))
+                : all;
         JSONObject featured = browsing ? null : historyRows.optJSONObject(0);
         recentGrid.removeAllViews();
         if (!browsing && (featured != null || all.length() == 0)) {
@@ -1095,22 +1116,39 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         java.util.Collections.addAll(filters, groups);
         String[] labels = new String[filters.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = recentGroupLabel(filters.get(i));
-        AlertDialog.Builder picker = new AlertDialog.Builder(this).setTitle(L10n.tr("分组"))
-            .setSingleChoiceItems(labels, filters.indexOf(workspace.group()), (dialog, index) -> {
-                if (!server.equals(serverKey())) return;
-                workspace.setGroup(filters.get(index));
-                dialog.dismiss();
-                renderRecentConnections();
-            });
-        // 历史页只筛选可见记录，不在这里改动整个设备库的分组。
-        if (!historyPage && groups.length > 0) {
-            picker.setNeutralButton(L10n.tr("删除分组"), (dialog, which) ->
-                new AlertDialog.Builder(this).setTitle(L10n.tr("删除分组"))
-                    .setItems(groups, (list, index) -> confirmDeleteGroup(server, groups[index]))
-                    .setNegativeButton(L10n.tr("取消"), null).show());
+        if (historyPage) {
+            // 历史页保留原有时间顺序和单选交互，不在这里改动设备库。
+            new AlertDialog.Builder(this).setTitle(L10n.tr("分组"))
+                .setSingleChoiceItems(labels, filters.indexOf(workspace.historyGroup), (dialog, index) -> {
+                    if (!server.equals(serverKey()) || workspace.tab != WorkspaceViews.HISTORY) return;
+                    workspace.historyGroup = filters.get(index);
+                    dialog.dismiss();
+                    renderRecentConnections();
+                })
+                .setNegativeButton(L10n.tr("取消"), null).show();
+            return;
         }
-        picker.show();
+        if (quickSheet != null || workspace.tab != WorkspaceViews.DEVICES || workspace.search == null) return;
+        var source = workspace.search;
+        var sheet = createWorkspaceSheet();
+        // 应用前再次核对当前搜索页和服务器，旧面板不会覆盖另一套设备的分组。
+        var options = new DeviceDirectoryOptions(ui, workspace.views, workspace.deviceOrder, labels,
+                filters.indexOf(workspace.deviceGroup), sheet::dismiss, selection -> {
+                    if (!sheet.isShowing() || source != workspace.search || !server.equals(serverKey())) return;
+                    workspace.deviceOrder = selection.order();
+                    workspace.deviceGroup = filters.get(selection.group());
+                    sheet.dismiss();
+                    renderRecentConnections();
+                }, groups.length == 0 ? null : () -> {
+                    if (!sheet.isShowing() || source != workspace.search || !server.equals(serverKey())) return;
+                    sheet.dismiss();
+                    new AlertDialog.Builder(this).setTitle(L10n.tr("删除分组"))
+                        .setItems(groups, (list, index) -> confirmDeleteGroup(server, groups[index]))
+                        .setNegativeButton(L10n.tr("取消"), null).show();
+                });
+        showWorkspaceSheet(sheet, options.panel);
     }
+
     private void confirmDeleteGroup(String server, String group) {
         new AlertDialog.Builder(this).setTitle(group).setMessage(L10n.tr("组内设备和连接记录将保留。"))
             .setNegativeButton(L10n.tr("取消"), null)

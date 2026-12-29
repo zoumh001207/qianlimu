@@ -903,6 +903,109 @@ public class WorkspaceRenderingTest {
         }
     }
 
+    private static void restoreWorkspace(SharedPreferences prefs, Map<String, ?> original) {
+        SharedPreferences.Editor edit = prefs.edit();
+        for (String key : new String[]{"host", "port", "networkConsent", "lastRemote", "playRemoteAudio", KEY}) {
+            edit.remove(key);
+            Object value = original.get(key);
+            if (value instanceof String text) edit.putString(key, text);
+            if (value instanceof Boolean flag) edit.putBoolean(key, flag);
+            if (value instanceof Integer number) edit.putInt(key, number);
+        }
+        edit.commit();
+    }
+
+    private static View optionsSheet(MainActivity activity) {
+        var dialog = (Dialog) field(activity, "quickSheet");
+        assertNotNull(dialog);
+        assertTrue(dialog.isShowing());
+        return dialog.getWindow().getDecorView();
+    }
+
+    private static void chooseRadio(View sheet, String label) {
+        var item = (android.widget.RadioButton) find(sheet, label, true);
+        assertNotNull(label, item);
+        item.performClick();
+        assertTrue(label, item.isChecked());
+    }
+
+    @Test public void deviceDirectorySortAndGroupShareOneDraftAndDoNotRewriteHistory() throws Exception {
+        var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        var original = prefs.getAll();
+        var devices = new JSONArray();
+        String[] names = {"Studio 10", "Studio 2", "Studio 31"};
+        for (int i = 0; i < names.length; i++) {
+            devices.put(new JSONObject().put("id", "67392410" + i).put("alias", names[i])
+                    .put("platform", "windows").put("name", i == 0 ? "Alpha" : "Zulu")
+                    .put("groups", new JSONArray().put(i < 2 ? "项目 A" : "项目 B"))
+                    .put("connectedAt", 1700000000000L - i * 60000L));
+        }
+        var copies = new JSONArray(devices.toString());
+        copies.getJSONObject(0).put("connectedAt", 1690000000000L);
+        copies.getJSONObject(2).put("historyCleared", true).put("connectedAt", 1750000000000L);
+        var local = new RecentConnectionPresence();
+        var sorted = DeviceDirectoryOptions.Order.RECENT.apply(copies, local, 0, java.util.Locale.ROOT);
+        assertEquals("Studio 2", sorted.getJSONObject(0).getString("alias"));
+        assertEquals("Studio 31", sorted.getJSONObject(2).getString("alias"));
+        assertEquals("Studio 10", copies.getJSONObject(0).getString("alias"));
+        prefs.edit().putString("host", HOST).putInt("port", 9099).putBoolean("networkConsent", false)
+                .putString(KEY, devices.toString()).commit();
+        try (var scene = ActivityScenario.launch(MainActivity.class)) {
+            scene.onActivity(activity -> {
+                var privacy = (Dialog) field(activity, "privacyDialog");
+                click(privacy.getWindow().getDecorView(), "暂不同意");
+                click(root(activity), "搜索设备");
+                var state = field(activity, "workspace");
+                ((EditText) field(state, "search")).setText("Studio");
+                click(root(activity), "筛选与排序");
+                View sheet = optionsSheet(activity);
+                chooseRadio(sheet, L10n.tr("设备名称"));
+                chooseRadio(sheet, "项目 A");
+                click(sheet, "取消");
+                assertEquals(DeviceDirectoryOptions.Order.ONLINE, field(state, "deviceOrder"));
+                assertNull(field(state, "deviceGroup"));
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scene.onActivity(activity -> {
+                click(root(activity), "筛选与排序");
+                var sheet = optionsSheet(activity);
+                chooseRadio(sheet, L10n.tr("设备名称"));
+                chooseRadio(sheet, "项目 A");
+            });
+            capture("directory-options");
+            scene.onActivity(activity -> {
+                var sheet = optionsSheet(activity);
+                checkCompleteLabel(sheet, L10n.tr("筛选与排序"));
+                checkCompleteLabel(sheet, L10n.tr("在线优先"));
+                checkCompleteLabel(sheet, L10n.tr("设备名称"));
+                checkCompleteLabel(sheet, L10n.tr("完成"));
+                click(sheet, "完成");
+                var state = field(activity, "workspace");
+                assertEquals("Studio", field(state, "query"));
+                assertEquals("项目 A", field(state, "deviceGroup"));
+                assertEquals(DeviceDirectoryOptions.Order.NAME, field(state, "deviceOrder"));
+                assertNull(find(root(activity), "Studio 31", false));
+            });
+            capture("directory-sorted");
+            scene.onActivity(activity -> {
+                assertTrue(relativeTop(find(root(activity), "Studio 2", false),
+                        find(root(activity), "Studio 10", false)) < 0);
+                click(root(activity), "取消");
+                click(root(activity), "记录");
+                assertNotNull(find(root(activity), "Studio 31", false));
+                assertEquals(devices.toString(), prefs.getString(KEY, ""));
+                assertNull(field(activity, "session"));
+                assertNull(field(activity, "signaling"));
+            });
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+            scene.onActivity(activity -> assertTrue(relativeTop(find(root(activity), "Studio 10", false),
+                    find(root(activity), "Studio 2", false)) < 0));
+        } finally {
+            restoreWorkspace(prefs, original);
+        }
+    }
+
     @Test public void devicesSearchFilterAndNavigationStayLocal() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         SharedPreferences prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
@@ -1282,12 +1385,17 @@ public class WorkspaceRenderingTest {
                     assertNull(field(activity, "passwordDialog"));
                 }
                 entry.setText("１２３　456 ７８９");
+                assertNull("更正设备码后应撤掉旧错误", entry.getError());
                 assertEquals("123 456 789", entry.getText().toString());
                 entry.setText("123456789");
                 assertEquals("123 456 789", entry.getText().toString());
                 click(root(activity), "清空输入");
                 assertEquals("", entry.getText().toString());
+                assertNull(entry.getError());
+                click(root(activity), "连接");
+                assertNotNull(entry.getError());
                 click(root(activity), "添加设备");
+                assertNull("打开新表单后不能保留下层气泡", entry.getError());
                 assertNull(field(activity, "session"));
                 assertNull(field(activity, "signaling"));
                 assertFalse(prefs.getBoolean("networkConsent", true));
@@ -1334,15 +1442,7 @@ public class WorkspaceRenderingTest {
                 }
             });
         } finally {
-            SharedPreferences.Editor edit = prefs.edit();
-            for (String key : new String[]{"host", "port", "networkConsent", "lastRemote", "playRemoteAudio", KEY}) {
-                edit.remove(key);
-                Object value = original.get(key);
-                if (value instanceof String text) edit.putString(key, text);
-                if (value instanceof Boolean flag) edit.putBoolean(key, flag);
-                if (value instanceof Integer number) edit.putInt(key, number);
-            }
-            edit.commit();
+            restoreWorkspace(prefs, original);
         }
     }
 }
