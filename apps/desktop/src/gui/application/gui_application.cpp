@@ -5254,6 +5254,7 @@ void GuiApplication::SyncMainWindow() {
       ui_->main->get_work_page(), ui_->main->get_recent_incoming(),
       ui_->main->get_history_filter(), ui_->main->get_recent_favorites_only());
   const int library_filter = view.library ? ui_->main->get_library_filter() : 0;
+  const int library_order = view.library ? ui_->main->get_library_order() : 0;
   const std::string query = view.library ? std::string(ui_->main->get_library_query())
       : view.history ? std::string(ui_->main->get_history_query()) : "";
   int recent_group_index = 0;
@@ -5319,7 +5320,7 @@ void GuiApplication::SyncMainWindow() {
   };
   std::ostringstream signature_builder;
   signature_builder << view.history << ':' << view.platform << ':' << view.library << ':'
-                    << library_filter << ':' << query << '\0'
+                    << library_filter << ':' << library_order << ':' << query << '\0'
                     << save_previews << '\n'
                     << preview_size.width << ':' << preview_size.height << '\n'
                     << view.incoming << ':' << view.favorites_only << '\n'
@@ -5417,7 +5418,7 @@ void GuiApplication::SyncMainWindow() {
     }
     model.push_back(std::move(item));
   }
-  view.Order(model);
+  view.Order(model, library_order, ui_localization::SearchWords);
   if (view.library) {
     ui_->main->set_library_total(total);
     ui_->main->set_library_online(online);

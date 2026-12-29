@@ -91,12 +91,31 @@ static void VerifyRecentDeviceView() {
   assert(!incoming.Includes(device, workspace, std::nullopt));
 
   // 历史保持最新在前。设备列表里在线和正在连接的设备在前，各组内部不乱序。
-  struct Row { int id; bool online; bool connected; };
-  std::vector<Row> rows{{1, false, false}, {2, false, true}, {3, true, false}, {4, false, false}};
+  struct Row { int id; bool online; bool connected; bool saved_only; std::string display_name; };
+  const std::vector<Row> source{{1, false, false, true, "Studio 10"}, {2, false, true, false, "studio 02"},
+                                {3, true, false, false, "Ｓｔｕｄｉｏ　２"}, {4, false, false, false, "Studio 1"}};
+  auto rows = source;
   outgoing.Order(rows);
   assert(rows[0].id == 1 && rows[1].id == 2 && rows[2].id == 3 && rows[3].id == 4);
   library.Order(rows);
   assert(rows[0].id == 2 && rows[1].id == 3 && rows[2].id == 1 && rows[3].id == 4);
+  rows = source;
+  library.Order(rows, 1);
+  assert(rows[0].id == 2 && rows[1].id == 3 && rows[2].id == 4 && rows[3].id == 1);
+  rows = source;
+  library.Order(rows, 2);
+  assert(rows[0].id == 4 && rows[1].id == 2 && rows[2].id == 3 && rows[3].id == 1);
+  rows = source;
+  outgoing.Order(rows, 2);
+  assert(rows[0].id == 1 && rows[1].id == 2 && rows[2].id == 3 && rows[3].id == 4);
+  RecentDeviceView(0, false, 0, false).Order(rows, 2);
+  assert(rows[0].id == 2 && rows[1].id == 3 && rows[2].id == 1 && rows[3].id == 4);
+  using crossdesk::gallery::DeviceNameLess;
+  assert(DeviceNameLess("设备0", "设备1"));
+  assert(DeviceNameLess("设备5-2", "设备5-10"));
+  assert(DeviceNameLess("设备99999999999999999999", "设备100000000000000000000"));
+  assert(DeviceNameLess("pc", "pc2"));
+  assert(!DeviceNameLess("pc02", "pc2") && !DeviceNameLess("pc2", "pc02"));
 }
 
 int main() {

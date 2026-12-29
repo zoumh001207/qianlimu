@@ -1114,6 +1114,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"搜索文件名、设备或设备码", {"搜索文件名、设备或设备码", "Search by file name, device or ID", "Имя файла, устройство или ID", "搜尋檔名、裝置或裝置碼", "ファイル名、デバイス、ID で検索", "파일 이름, 기기 또는 ID로 검색", "Dateiname, Gerät oder ID suchen", "Nom de fichier, appareil ou ID", "Nombre de archivo, dispositivo o ID", "Nome do arquivo, dispositivo ou ID", "Dosya adı, cihaz veya kimlik ara", "חיפוש לפי שם קובץ, מכשיר או מזהה"}},
   {"搜索文件", {"搜索文件", "Search files", "Поиск файлов", "搜尋檔案", "ファイルを検索", "파일 검색", "Dateien suchen", "Rechercher des fichiers", "Buscar archivos", "Buscar arquivos", "Dosya ara", "חיפוש קבצים"}},
   {"没有匹配的文件", {"没有匹配的文件", "No matching files", "Нет подходящих файлов", "找不到符合的檔案", "該当するファイルはありません", "일치하는 파일이 없습니다", "Keine passenden Dateien", "Aucun fichier correspondant", "No hay archivos que coincidan", "Nenhum arquivo correspondente", "Eşleşen dosya yok", "לא נמצאו קבצים תואמים"}},
+  {"排序", {"排序", "Sort by", "Сортировка", "排序", "並べ替え", "정렬 기준", "Sortieren nach", "Trier par", "Ordenar por", "Ordenar por", "Sıralama", "מיון לפי"}},
+  {"在线优先", {"在线优先", "Online first", "Сначала в сети", "線上優先", "オンラインを優先", "온라인 기기 우선", "Online-Geräte zuerst", "En ligne en premier", "En línea primero", "Online primeiro", "Önce çevrimiçi olanlar", "מכשירים מקוונים תחילה"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };

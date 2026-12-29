@@ -883,6 +883,7 @@ export component MainWindow inherits Window {
         // 切换服务器后，清除上一套历史和设备库里的搜索条件。
         root.library-query = "";
         root.library-filter = 0;
+        root.library-order = 0;
         root.history-query = "";
         root.history-filter = 0;
         root.recent-incoming = false;
@@ -1194,12 +1195,14 @@ export component MainWindow inherits Window {
     in-out property <int> work-page: 0;
     in-out property <bool> directory-account;
     in-out property <int> library-filter;
+    in-out property <int> library-order;
     in-out property <string> library-query;
     in property <int> library-total;
     in property <int> library-online;
     in property <int> library-favorites;
     private property <bool> library-tile;
     changed library-filter => { root.recent-direction-selected(); }
+    changed library-order => { root.recent-direction-selected(); }
     changed library-query => { root.recent-direction-selected(); }
     in property <[TransferPeer]> transfer-peers;
     in property <[TransferRecord]> transfer-records;
@@ -3267,7 +3270,7 @@ export component MainWindow inherits Window {
             width: parent.width - self.x - root.gutter;
             height: parent.height - self.y - root.footer-height - config-notice.height - 16px;
             synced <=> root.directory-account; tile <=> root.library-tile;
-            query <=> root.library-query; filter <=> root.library-filter;
+            query <=> root.library-query; filter <=> root.library-filter; order <=> root.library-order;
             find-request: root.workspace-search-target == 1 ? root.workspace-find-request : 0;
             devices: root.recent-connections; total: root.library-total;
             online: root.library-online; favorites: root.library-favorites;

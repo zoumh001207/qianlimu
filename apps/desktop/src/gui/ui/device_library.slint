@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { FlatSurface, SurfaceSeparator, UiSurface } from "ui_surface.slint";
 import { WorkbenchButton, WorkbenchStyle, WorkbenchTooltip } from "workbench_controls.slint";
 import { WorkspaceStrings, WorkspaceEmpty, DevicePresence } from "computer_directory.slint";
+import { GroupFilter } from "group_filter.slint";
 import { DeviceSearchEdit } from "rounded_line_edit.slint";
 import { GalleryStrings } from "device_strings.slint";
 import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
@@ -119,6 +120,7 @@ export component DeviceLibrary inherits Rectangle {
     in property <int> online;
     in property <int> favorites;
     in-out property <int> filter;
+    in-out property <int> order;
     in-out property <string> query;
     in property <int> find-request;
     in-out property <bool> synced;
@@ -126,6 +128,7 @@ export component DeviceLibrary inherits Rectangle {
     private property <length> shelf-offset;
     changed query => { root.shelf-offset = 0px; }
     changed filter => { root.shelf-offset = 0px; }
+    changed order => { root.shelf-offset = 0px; }
     changed tile => { root.shelf-offset = 0px; }
     callback add;
     callback connect(RecentConnection);
@@ -134,7 +137,7 @@ export component DeviceLibrary inherits Rectangle {
     private property <bool> small: self.width < 620px;
     private property <length> gap: root.small ? 10px : 18px;
     private property <bool> tools: !root.synced && root.total > 0;
-    private property <bool> stacked: self.width < 740px && self.tools;
+    private property <bool> stacked: self.width < 832px && self.tools;
     out property <length> body-y: root.stacked ? 105px : 63px;
     // 账号电脑始终可以从设备页返回。数字为零时保留页签，不显示四个空计数。
     links := HorizontalLayout {
@@ -162,10 +165,27 @@ export component DeviceLibrary inherits Rectangle {
     search := DeviceSearchEdit {
         find-request: root.find-request;
         visible: root.tools;
-        x: root.stacked ? 0px : layout-button.x - self.width - 8px;
-        width: root.stacked ? layout-button.x - 10px : min(208px, parent.width * 0.226);
+        x: root.stacked ? 0px : sort-button.x - self.width - 8px;
+        width: root.stacked ? sort-button.x - 8px : min(200px, parent.width * 0.21);
         y: add-button.y; height: 36px;
         text <=> root.query; placeholder-text: WorkspaceStrings.search-code;
+    }
+    sort-button := GroupFilter {
+        visible: root.tools; enabled: root.tools;
+        x: layout-button.x - self.width - 8px; y: add-button.y;
+        width: min(root.stacked ? 180px : 152px, max(102px, sort-text.preferred-width + 44px));
+        height: 36px; text-size: 13px; normal-background: white;
+        focus-outline-color: WorkbenchStyle.accent;
+        accessible-label: WorkspaceStrings.sort-label;
+        model: [WorkspaceStrings.online-first, WorkspaceStrings.order-recent, WorkspaceStrings.order-name];
+        current-index <=> root.order;
+        system-count: 3; popup-min-width: 224px;
+        open-on-navigation: true; confirm-navigation: true;
+    }
+    // 以最长选项预留宽度，切换排序时搜索框和分类标签不会左右移动。
+    sort-text := Text {
+        visible: false; font-size: 13px;
+        text: WorkspaceStrings.online-first + "\n" + WorkspaceStrings.order-recent + "\n" + WorkspaceStrings.order-name;
     }
     layout-button := WorkbenchButton {
         visible: root.tools; x: add-button.x - self.width - 8px; y: add-button.y;
@@ -327,5 +347,9 @@ export component DeviceLibrary inherits Rectangle {
                 }
             }
         }
+    }
+    if sort-button.has-hover && sort-text.preferred-width > sort-button.width - 36px: WorkbenchTooltip {
+        x: sort-button.x; y: sort-button.y + sort-button.height + 5px;
+        width-limit: 224px; text: WorkspaceStrings.sort-label + " · " + sort-button.model[root.order];
     }
 }

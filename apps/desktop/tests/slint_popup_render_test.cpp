@@ -911,10 +911,10 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
     if (!Check(cards > available - 1 && cards < available + 1 &&
                main->get_recent_preview_height() == size.preview, "最近连接卡片溢出") ||
         !SaveWorkspace(screen, key)) return false;
+    int connected = 0;
+    main->on_recent_connect([&](slint::SharedString) { ++connected; });
+    main->on_connect_requested([&](slint::SharedString) { ++connected; });
     if (size.width == 1156) {
-      int connected = 0;
-      main->on_recent_connect([&](slint::SharedString) { ++connected; });
-      main->on_connect_requested([&](slint::SharedString) { ++connected; });
       main->on_format_remote_id([](slint::SharedString id) { return id; });
       screen.Click(1059, 192);
       if (!SaveWorkspace(screen, "picker")) return false;
@@ -954,6 +954,20 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
     main->set_work_page(1);
     screen.Settle();
     if (!SaveWorkspace(screen, key + "-devices")) return false;
+    if (size.width == 704) {
+      // 窄屏第二行的排序菜单不能遮挡分类，预览后可通过 Esc 放弃。
+      screen.Click(479, 140);
+      screen.Key(slint::platform::key_codes::DownArrow);
+      if (!SaveWorkspace(screen, key + "-order") ||
+          !Check(main->get_library_order() == 0, "方向键不立即重排设备")) return false;
+      screen.Key(slint::platform::key_codes::Escape);
+      if (!Check(main->get_library_order() == 0 && main->get_work_page() == 1, "收起排序保留原视图")) return false;
+      screen.Key(slint::platform::key_codes::DownArrow);
+      screen.Key(slint::platform::key_codes::DownArrow);
+      screen.Key(slint::platform::key_codes::Return);
+      if (!Check(main->get_library_order() == 2 && main->get_library_filter() == 0 && !connected,
+                 "按设备名排序不改变筛选，也不触发连接")) return false;
+    }
     // 中小窗口将工具栏放在第二行，检查列表内容确实变化，避免只截到按钮悬停状态。
     const int first_column = size.rail + size.gutter + 10;
     const auto list_icon = screen.Region(first_column, 198, 68, 36);
@@ -1949,12 +1963,13 @@ bool VerifyLocalDevices(RenderTestPlatform& platform) {
              "被控和分组筛选不应遮挡首页全部设备入口")) return false;
   main->set_library_query("Office");
   main->set_library_filter(2);
+  main->set_library_order(1);
   main->invoke_reset_history_view();
   screen.Settle();
   if (!Check(main->get_history_query().empty() && !main->get_recent_incoming() &&
              !main->get_recent_favorites_only() && main->get_recent_group_index() == 0 &&
-             main->get_library_query().empty() && main->get_library_filter() == 0,
-             "切换服务器时重置历史记录和设备库的检索与筛选")) return false;
+             main->get_library_query().empty() && main->get_library_filter() == 0 && main->get_library_order() == 0,
+             "切换服务器时重置历史记录和设备库的检索、筛选与排序")) return false;
   main->hide();
   return true;
 }
