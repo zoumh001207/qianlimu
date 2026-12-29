@@ -409,6 +409,39 @@ bool VerifyLocalizedSettings(RenderTestPlatform& platform) {
   return true;
 }
 
+bool VerifyFinishingTransfer(RenderTestPlatform& platform) {
+  auto notice = crossdesk::ui::FileTransferNotification::create();
+  auto& screen = *platform.adapter;
+  notice->window().set_size(slint::LogicalSize({360, 132}));
+  notice->set_remote_id("工作电脑");
+  notice->set_heading("文件传输");
+  notice->set_transferring(true);
+  crossdesk::ui::FileTransferEntry entry{};
+  entry.name = "产品演示视频.mp4";
+  entry.size = "100 MB / 100 MB";
+  entry.status = "0 / 1 个文件";
+  entry.progress = 0.99f;
+  notice->set_entry(entry);
+  notice->show();
+  screen.Settle();
+  const auto working = screen.Region(202, 66, 146, 21);
+  notice->set_pending_result("等待确认");
+  screen.Settle();
+  const auto waiting = screen.Region(202, 66, 146, 21);
+  if (!Check(working != waiting, "通知应区分 99% 传输中和等待确认") ||
+      !SaveWorkspace(screen, "transfer-waiting")) return false;
+  notice->set_transferring(false);
+  notice->set_completed(true);
+  entry.progress = 1.f;
+  entry.status = "1 / 1 个文件";
+  notice->set_entry(entry);
+  screen.Settle();
+  if (!Check(screen.Region(202, 66, 146, 21) != waiting, "完成时不能继续显示等待确认") ||
+      !SaveWorkspace(screen, "transfer-confirmed")) return false;
+  notice->hide();
+  return true;
+}
+
 bool VerifySettingsValidation(RenderTestPlatform& platform) {
   using Field = crossdesk::ui::SettingsField;
   namespace keys = slint::platform::key_codes;
@@ -743,7 +776,7 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
     const int manager_y = size.width == 1156 ? 193 : size.width == 942 ? 179 : 154;
     screen.Click(manager_x, manager_y);
     if (!Check(opened == 1, "文件管理器入口应只打开所选会话一次")) return false;
-    // 文件已发完、等待对端确认时仍显示 99%，只有收到完成回执后才显示已完成。
+    // 文件收齐后去掉重复的大小和旧速率，收到成功结果前进度条仍停在 99%。
     std::vector<TransferRecord> records(3);
     records[0].name = "项目交付资料.zip";
     records[0].peer = names[0];
@@ -754,11 +787,10 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
     records[1].name = "产品演示视频.mp4";
     records[1].peer = names[1];
     records[1].direction = "接收";
-    records[1].size_text = "100 MB / 100 MB";
-    records[1].rate_text = "2.8 Mbps";
+    records[1].size_text = "100 MB";
     records[1].receiving = true;
     records[1].running = true;
-    records[1].state = "99%";
+    records[1].state = "正在完成";
     records[1].progress = 99;
     records[1].active = true;
     records[2].name = "会议纪要.pdf";
@@ -2351,6 +2383,7 @@ int main() {
   slint::platform::set_platform(std::move(platform));
   if (!VerifyDeviceCodeEditing(*backend)) return 14;
   if (!VerifyLocalizedSettings(*backend)) return 12;
+  if (!VerifyFinishingTransfer(*backend)) return 17;
   if (!VerifySettingsValidation(*backend)) return 16;
   if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;

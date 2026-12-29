@@ -203,6 +203,8 @@ void FileBrowserWindow::SetPeerName(const std::string& name) {
   if (window_->get_peer_name() != text) window_->set_peer_name(text);
 }
 void FileBrowserWindow::UpdateActionLabels(int language) {
+  waiting_for_ack_ = localization::Literal("等待确认", language);
+  finalizing_ = localization::Literal("正在完成", language);
   window_->set_send_local_text(S(localization::Literal("发送到本机", language)));
   window_->set_send_remote_text(S(localization::Literal("发送到远端", language)));
   window_->set_clear_completed_text(S(localization::Literal("清除已完成", language)));
@@ -514,13 +516,18 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   const bool completed = task.status == Status::Completed;
   row.progress = file_transfer::DisplayProgress(task.sent_bytes, task.file_size, completed);
   const int percent = file_transfer::DisplayProgressPercent(task.sent_bytes, task.file_size, completed);
+  const bool waiting = file_transfer::WaitingForResult(task.status, task.sent_bytes, task.file_size, bool(task.batch));
   const auto detail = Tr("已传输 ", "Transferred ") + Size(task.sent_bytes) +
-      (task.rate_bps ? "  ·  " + Size(task.rate_bps / 8) + "/s" : "");
+      (task.rate_bps && !waiting ? "  ·  " + Size(task.rate_bps / 8) + "/s" : "");
   row.detail = S(detail);
   switch (task.status) {
     case Status::Queued: row.status = S(Tr("排队中", "Queued")); break;
-    case Status::Sending: row.status = S(Tr("发送中 ", "Sending ") + std::to_string(percent) + "%"); break;
-    case Status::Receiving: row.status = S(Tr("接收中 ", "Receiving ") + std::to_string(percent) + "%"); break;
+    case Status::Sending:
+      row.status = S(waiting ? waiting_for_ack_ : Tr("发送中 ", "Sending ") + std::to_string(percent) + "%");
+      break;
+    case Status::Receiving:
+      row.status = S(waiting ? finalizing_ : Tr("接收中 ", "Receiving ") + std::to_string(percent) + "%");
+      break;
     case Status::Completed: row.status = S(Tr("已完成", "Completed")); break;
     case Status::Failed: row.status = S(Tr("失败 · 请重试", "Failed · Retry")); break;
     case Status::Cancelling: row.status = S(Tr("正在取消", "Cancelling")); break;

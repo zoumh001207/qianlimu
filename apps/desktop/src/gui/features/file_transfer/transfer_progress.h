@@ -5,7 +5,15 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "transfer_activity.h"
+
 namespace crossdesk::file_transfer {
+
+// 只有已知大小的单个文件可以从精确字节数判断。整组任务的总大小可能仍是预估值。
+inline bool WaitingForResult(TransferStatus status, uint64_t sent, uint64_t total, bool batch) {
+  return !batch && total != 0 && sent == total &&
+         (status == TransferStatus::Sending || status == TransferStatus::Receiving);
+}
 
 // 字节已齐时，接收端仍可能因写入失败而拒绝文件。只有成功终态才显示 100%。
 inline float DisplayProgress(uint64_t sent, uint64_t total, bool completed) {

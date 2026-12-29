@@ -7376,6 +7376,10 @@ void GuiApplication::SyncFileTransferNotifications() {
   file_transfer::BatchBytes bytes;
   uint64_t rate = 0;
   size_t active = 0, failed = 0, cancelled = 0, done_files = 0, file_count = 0;
+  size_t waiting = 0, awaiting_ack = 0;
+  const auto waiting_for_result = [](const auto& info) {
+    return file_transfer::WaitingForResult(info.status, info.sent_bytes, info.file_size, bool(info.batch));
+  };
   auto& destinations = ui_->transfer_destinations;
   destinations = {};
   std::erase_if(ui_->transfer_notifications, [&](const auto& item) {
@@ -7408,8 +7412,12 @@ void GuiApplication::SyncFileTransferNotifications() {
     if (info.status != Status::Failed && info.status != Status::Cancelled && info.status != Status::Completed)
       ++active;
     bytes.Add(info.file_size, info.sent_bytes);
-    if (info.status == Status::Sending || info.status == Status::Receiving)
+    if (waiting_for_result(info)) {
+      ++waiting;
+      if (info.status == Status::Sending) ++awaiting_ack;
+    } else if (info.status == Status::Sending || info.status == Status::Receiving) {
       rate += info.rate_bps;
+    }
     done_files += info.batch ? info.batch->completed : size_t(info.status == Status::Completed);
     file_count += info.batch ? info.batch->files : 1;
     destinations.Add(info.remote_id);
@@ -7436,16 +7444,19 @@ void GuiApplication::SyncFileTransferNotifications() {
           info.receiving ? "接收" : "发送", localization_language_index_));
       // 传输中保留已确认的字节数。等待对端确认时，即使大小相等也不代表已完成。
       const auto total = FormatFileSize(info.file_size);
-      row.size_text = UiText(row.running && info.file_size > 0
+      const bool pending_result = waiting_for_result(info);
+      row.size_text = UiText(row.running && !pending_result && info.file_size > 0
           ? FormatFileSize(std::min(info.sent_bytes, info.file_size)) + " / " + total
           : total);
-      if (row.running) row.rate_text = UiText(FormatTransferRate(info.rate_bps));
+      if (row.running && !pending_result) row.rate_text = UiText(FormatTransferRate(info.rate_bps));
       row.progress = file_transfer::DisplayProgressPercent(info.sent_bytes, info.file_size, done);
       if (done) row.state = UiText(localization::Literal("已完成", localization_language_index_));
       else if (info.status == Status::Failed) row.state = UiText(localization::failed[localization_language_index_]);
       else if (info.status == Status::Cancelled) row.state = UiText(localization::cancelled[localization_language_index_]);
       else if (info.status == Status::Cancelling) row.state = UiText(localization::Literal("正在取消", localization_language_index_));
       else if (info.status == Status::Queued) row.state = UiText(localization::queued[localization_language_index_]);
+      else if (pending_result) row.state = UiText(localization::Literal(
+          info.status == Status::Sending ? "等待确认" : "正在完成", localization_language_index_));
       else row.state = UiText(std::to_string(row.progress) + "%");
       rows.push_back(std::move(row));
     }
@@ -7585,6 +7596,10 @@ void GuiApplication::SyncFileTransferNotifications() {
   component->set_remote_id(UiText(device));
   component->set_heading(UiText(localization::file_transfer_progress[localization_language_index_]));
   component->set_transferring(active > 0);
+  // 混合任务中只要还有排队、取消或收发，就不能把整个通知标成等待回执。
+  component->set_pending_result(active && waiting == active
+      ? UiText(localization::Literal(awaiting_ack == waiting ? "等待确认" : "正在完成", localization_language_index_))
+      : slint::SharedString{});
   component->set_completed(completed);
   component->set_failed(failed > 0);
   component->set_cancelled(cancelled && !active);

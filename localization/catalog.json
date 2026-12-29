@@ -22679,6 +22679,34 @@
       "pt-BR": "Confira a senha do proxy. Um nome de usuário SOCKS5 exige senha.",
       "tr": "Proxy parolasını kontrol edin. SOCKS5 kullanıcı adı için parola gerekir.",
       "he": "יש לבדוק את סיסמת שרת התיווך. שם משתמש ב־SOCKS5 מחייב סיסמה."
+    },
+    "等待确认": {
+      "zh-Hans": "等待确认",
+      "en": "Awaiting reply",
+      "ru": "Ждём ответа",
+      "zh-Hant": "等待確認",
+      "ja": "確認待ち",
+      "ko": "확인 대기",
+      "de": "Warte auf Antwort",
+      "fr": "En attente",
+      "es": "Por confirmar",
+      "pt-BR": "Aguardando",
+      "tr": "Onay bekleniyor",
+      "he": "ממתין לאישור"
+    },
+    "正在完成": {
+      "zh-Hans": "正在完成",
+      "en": "Finishing",
+      "ru": "Завершение",
+      "zh-Hant": "正在完成",
+      "ja": "完了処理中",
+      "ko": "마무리 중",
+      "de": "Abschluss läuft",
+      "fr": "Finalisation",
+      "es": "Finalizando",
+      "pt-BR": "Finalizando",
+      "tr": "Tamamlanıyor",
+      "he": "בתהליך סיום"
     }
   },
   "desktop": {
@@ -24497,7 +24525,9 @@
       "只看",
       "请输入有效的代理地址，如 proxy.example:8080。",
       "使用密码时请填写代理用户名。HTTP 用户名不能含冒号。",
-      "请检查代理密码。使用 SOCKS5 用户名时密码不能为空。"
+      "请检查代理密码。使用 SOCKS5 用户名时密码不能为空。",
+      "等待确认",
+      "正在完成"
     ],
     "android": [
       "全部",

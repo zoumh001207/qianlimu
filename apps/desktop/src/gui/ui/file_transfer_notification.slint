@@ -19,6 +19,7 @@ export component FileTransferNotification inherits Window {
     in property <bool> completed;
     in property <bool> failed;
     in property <bool> transferring;
+    in property <string> pending-result;
     in property <bool> cancelled;
     in property <bool> can-cancel;
     in property <string> cancel-text;
@@ -77,7 +78,9 @@ export component FileTransferNotification inherits Window {
                 font-size: ImGuiFontStyle.body; vertical-alignment: center; overflow: elide;
             }
             Text {
-                text: root.transferring ? round(root.entry.progress * 100) + "%  " + root.entry.speed : root.completed ? "100%" : "";
+                text: root.transferring && root.pending-result != "" ? root.pending-result
+                    : root.transferring ? round(root.entry.progress * 100) + "%  " + root.entry.speed
+                    : root.completed ? "100%" : "";
                 color: WorkbenchStyle.muted; font-size: ImGuiFontStyle.body;
                 horizontal-alignment: right; vertical-alignment: center;
             }

@@ -47,6 +47,21 @@ int main() {
   targets.Add("home");
   assert(!targets.Multiple() && targets.SinglePeer() == "home");
 
+  using crossdesk::file_transfer::WaitingForResult;
+  // 已经显示为 99% 的文件，可能仍在传最后几字节，不能只凭展示比例判断。
+  for (auto status : {TransferStatus::Sending, TransferStatus::Receiving}) {
+    assert(!WaitingForResult(status, 99, 100, false));
+    assert(!WaitingForResult(status, UINT64_MAX - 1, UINT64_MAX, false));
+    assert(WaitingForResult(status, 100, 100, false));
+    assert(WaitingForResult(status, UINT64_MAX, UINT64_MAX, false));
+    assert(!WaitingForResult(status, 0, 0, false));
+    assert(!WaitingForResult(status, 101, 100, false));
+    assert(!WaitingForResult(status, 100, 100, true));
+  }
+  for (auto status : {TransferStatus::Queued, TransferStatus::Completed, TransferStatus::Failed,
+                      TransferStatus::Cancelling, TransferStatus::Cancelled})
+    assert(!WaitingForResult(status, 100, 100, false));
+
   // 空文件也要收到成功结果才能完成。未确认、取消、写入失败均不能显示 100%。
   assert(DisplayProgress(0, 0, false) == 0.f);
   assert(DisplayProgressPercent(0, 0, false) == 0);
