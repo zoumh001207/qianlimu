@@ -21,6 +21,17 @@ precondition(DeviceCode.formatted("０１２３４５６７８") == "012 345 678
 precondition(DeviceCode.valid("000123456"))
 precondition(DeviceCode.formatted("1234") == "123 4")
 precondition(DeviceCode.formatted("") == "")
+precondition(DeviceCode.compact("526-918-370") == "526-918-370")
+func matchesDevice(_ query: String) -> Bool {
+    WorkspaceDeviceSearch(query).matches(id: "526918370", name: "Desk Studio", alias: "家里的电脑",
+                                        platform: "macos", groups: ["工作室", "设计 2"])
+}
+for query in ["", "  ", "家里 ５２６　９１８", "工作室 526‑918 Mac", "ＳＴＵＤＩＯ 设计２", "DESKstudio", "526 - 918 37"] {
+    precondition(matchesDevice(query), query)
+}
+for query in ["家里 526 370", "918-526", "家里 526 windows", "Studio家里", "Mac工作室", "--", "526 918 3700"] {
+    precondition(!matchesDevice(query), query)
+}
 for value in ["192.168.2.9:52888", "[::1]:52888", "office.example", "123.456.789",
               "9876543210", "01234567", "+123456789", "123456789@password"] {
     precondition(!DeviceCode.valid(DeviceCode.compact(value)))

@@ -457,6 +457,10 @@ private struct ConnectionHomeView: View {
             optionsVisible = false
             submitted = false
             query = ""
+            historyToClear = nil
+            historyTab = 0
+            searching = false
+            searchFocused = false
             onlineOnly = false
             // 切换到已确认的预设后再打开密码输入，绝不沿用其他服务的密码。
             let target = codeAfterActivation
@@ -490,6 +494,7 @@ private struct ConnectionHomeView: View {
         query = ""
         groupFilter = nil
         historyTab = 0
+        historyToClear = nil
         transferTab = 0
         section = next
     }
@@ -524,6 +529,7 @@ private struct ConnectionHomeView: View {
     }
 
     private func beginSearch() {
+        historyToClear = nil
         remoteIDFocused = false
         searching = true
         searchFocused = true
@@ -546,8 +552,16 @@ private struct ConnectionHomeView: View {
                 .padding(.horizontal, 12)
                 .frame(height: 48)
                 .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                Button(NSLocalizedString("取消", comment: "")) { changeSection(.devices) }
-                    .font(.subheadline).padding(.horizontal, 12)
+                Button(NSLocalizedString("取消", comment: "")) {
+                    if section == .history {
+                        searchFocused = false
+                        searching = false
+                        query = ""
+                    } else {
+                        changeSection(.devices)
+                    }
+                }
+                .font(.subheadline).padding(.horizontal, 12)
             } else {
                 Text(section.title)
                     .font(.system(size: 25, weight: .bold))
@@ -578,6 +592,9 @@ private struct ConnectionHomeView: View {
                         Image(systemName: "plus").font(.system(size: 22)).frame(width: 46, height: 48)
                     }.accessibilityLabel(NSLocalizedString("添加设备", comment: ""))
                 case .history:
+                    Button(action: beginSearch) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 20)).frame(width: 44, height: 48)
+                    }.accessibilityLabel(NSLocalizedString("搜索设备", comment: ""))
                     recentGroupPicker.padding(.trailing, 4)
                         .alert(NSLocalizedString("连接记录", comment: ""), isPresented: $showingWorkspaceHelp) {
                             Button(NSLocalizedString("确定", comment: "")) {}
@@ -977,7 +994,7 @@ private struct ConnectionHomeView: View {
         } label: {
             HStack(spacing: 4) {
                 if section == .history && groupFilter == nil {
-                    Image(systemName: "questionmark.circle").font(.system(size: 20)).frame(width: 36, height: 48)
+                    Image(systemName: "line.3.horizontal.decrease.circle").font(.system(size: 20)).frame(width: 44, height: 48)
                         .foregroundStyle(WorkspaceStyle.ink)
                 } else {
                     Text(verbatim: selected).lineLimit(1)
@@ -1081,7 +1098,7 @@ private struct ConnectionHomeView: View {
     }
 
     private func matchingDevices(excluding featured: RecentConnection?, history: Bool) -> [RecentConnection] {
-        let needle = query.replacingOccurrences(of: " ", with: "")
+        let search = WorkspaceDeviceSearch(query)
         let source = searching && !history ? orderedRecentConnections : session.recentConnections
         return source.filter { entry in
             if let featured, entry.id == featured.id { return false }
@@ -1101,10 +1118,60 @@ private struct ConnectionHomeView: View {
                 if !matches { return false }
             }
             if !history && onlineOnly && !session.isRecentConnectionOnline(entry) { return false }
-            return needle.isEmpty || entry.displayName.replacingOccurrences(of: " ", with: "").localizedCaseInsensitiveContains(needle)
-                || entry.remoteID.localizedCaseInsensitiveContains(needle)
-                || entry.hostName.replacingOccurrences(of: " ", with: "").localizedCaseInsensitiveContains(needle)
-                || entry.groups.contains { $0.localizedCaseInsensitiveContains(needle) }
+            return search.matches(id: entry.remoteID, name: entry.hostName, alias: entry.alias,
+                                  platform: entry.platform.rawValue, groups: entry.groups)
+        }
+    }
+
+    private var filteredHistory: Bool {
+        !query.isEmpty || groupFilter != nil || historyTab != 0
+    }
+
+    private var canClearHistory: Bool {
+        section == .history && !searching && !filteredHistory
+    }
+
+    private func historyActionLabel(_ title: String, icon: String, color: Color) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Label(title, systemImage: icon).fixedSize()
+            Image(systemName: icon).frame(width: 44)
+        }
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(color)
+        .frame(minHeight: 44)
+        .accessibilityLabel(Text(title))
+    }
+
+    @ViewBuilder private var historyAction: some View {
+        if filteredHistory {
+            Button {
+                query = ""
+                historyTab = 0
+                groupFilter = nil
+            } label: {
+                historyActionLabel(NSLocalizedString("清除筛选", comment: ""), icon: "arrow.uturn.backward",
+                                   color: WorkspaceStyle.blue)
+            }
+        } else if canClearHistory {
+            Button {
+                historyToClear = session.history
+            } label: {
+                historyActionLabel(NSLocalizedString("清空记录", comment: ""), icon: "trash",
+                                   color: WorkspaceStyle.secondary)
+            }
+            .disabled(session.recentConnections.allSatisfy { $0.historyCleared })
+            .alert(NSLocalizedString("清空记录", comment: ""), isPresented: Binding(
+                get: { historyToClear != nil }, set: { if !$0 { historyToClear = nil } }
+            ), presenting: historyToClear) { scope in
+                Button(NSLocalizedString("取消", comment: ""), role: .cancel) {}
+                Button(NSLocalizedString("清空记录", comment: ""), role: .destructive) {
+                    // 弹出确认后仍可能切换账号服务或搜索条件，提交时再校验一次。
+                    guard scope == session.history, canClearHistory else { return }
+                    session.clearConnectionHistory()
+                }
+            } message: { _ in
+                Text(NSLocalizedString("清空此服务器的连接记录？设备、分组和已保存的设置会保留。", comment: ""))
+            }
         }
     }
 
@@ -1139,27 +1206,7 @@ private struct ConnectionHomeView: View {
                     HStack(spacing: 8) {
                         workspaceTabs([NSLocalizedString("全部", comment: ""), NSLocalizedString("电脑端", comment: ""),
                                        NSLocalizedString("手机端", comment: "")], value: $historyTab)
-                        Button {
-                            historyToClear = session.history
-                        } label: {
-                            Label(NSLocalizedString("清空记录", comment: ""), systemImage: "trash")
-                                .font(.system(size: 13, weight: .medium)).foregroundStyle(WorkspaceStyle.secondary)
-                                .lineLimit(1).frame(minHeight: 44)
-                        }
-                        .disabled(session.recentConnections.allSatisfy { $0.historyCleared })
-                        .fixedSize(horizontal: true, vertical: false)
-                        .alert(NSLocalizedString("清空记录", comment: ""), isPresented: Binding(
-                            get: { historyToClear != nil }, set: { if !$0 { historyToClear = nil } }
-                        ), presenting: historyToClear) { scope in
-                            Button(NSLocalizedString("取消", comment: ""), role: .cancel) {}
-                            Button(NSLocalizedString("清空记录", comment: ""), role: .destructive) {
-                                guard scope == session.history else { return }
-                                session.clearConnectionHistory()
-                                groupFilter = nil
-                            }
-                        } message: { _ in
-                            Text(NSLocalizedString("清空此服务器的连接记录？设备、分组和已保存的设置会保留。", comment: ""))
-                        }
+                        historyAction
                     }.padding(.bottom, 11)
                 } else {
                     HStack {
@@ -1187,10 +1234,9 @@ private struct ConnectionHomeView: View {
                         VStack(spacing: 5) {
                             Text(emptyMessage(history: history))
                                 .font(.subheadline).foregroundStyle(WorkspaceStyle.secondary)
-                            if !query.isEmpty || groupFilter != nil || (history ? historyTab != 0 : onlineOnly) {
+                            if !history && (!query.isEmpty || groupFilter != nil || onlineOnly) {
                                 Button {
                                     query = ""
-                                    historyTab = 0
                                     groupFilter = nil
                                     onlineOnly = false
                                 } label: {
