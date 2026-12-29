@@ -47,6 +47,25 @@ int main() {
   targets.Add("home");
   assert(!targets.Multiple() && targets.SinglePeer() == "home");
 
+  using crossdesk::file_transfer::CanStopOutgoing;
+  assert(CanStopOutgoing(TransferStatus::Queued, false, false, 0, 0));
+  assert(CanStopOutgoing(TransferStatus::Sending, false, false, 99, 100));
+  assert(!CanStopOutgoing(TransferStatus::Sending, false, false, 100, 100));
+  assert(!CanStopOutgoing(TransferStatus::Queued, true, false, 0, 100));
+  assert(!CanStopOutgoing(TransferStatus::Queued, false, true, 0, 100));
+  assert(!CanStopOutgoing(TransferStatus::Sending, false, true, 0, 100));
+  for (auto status : {TransferStatus::Receiving, TransferStatus::Completed, TransferStatus::Failed,
+                      TransferStatus::Cancelling, TransferStatus::Cancelled})
+    assert(!CanStopOutgoing(status, false, false, 10, 100));
+
+  using crossdesk::file_transfer::CanCancelBrowserTask;
+  assert(CanCancelBrowserTask(TransferStatus::Queued, true, false, 0, 0));
+  assert(CanCancelBrowserTask(TransferStatus::Receiving, true, false, 1, 2));
+  assert(!CanCancelBrowserTask(TransferStatus::Receiving, true, false, 2, 2));
+  assert(!CanCancelBrowserTask(TransferStatus::Receiving, true, true, 1, 2));
+  assert(!CanCancelBrowserTask(TransferStatus::Cancelled, true, false, 1, 2));
+  assert(!CanCancelBrowserTask(TransferStatus::Sending, false, false, 2, 2));
+  assert(CanCancelBrowserTask(TransferStatus::Sending, false, false, 1, 2));
   using crossdesk::file_transfer::WaitingForResult;
   // 已经显示为 99% 的文件，可能仍在传最后几字节，不能只凭展示比例判断。
   for (auto status : {TransferStatus::Sending, TransferStatus::Receiving}) {

@@ -1691,7 +1691,10 @@ struct GuiApplication::SlintUi {
     std::chrono::steady_clock::time_point completed_at{};
     RemoteSession::FileTransferInfo info;
     transfer_notification::Presentation presentation;
+    std::string stop_key;
+    std::string stop_peer;
   };
+  uint64_t next_stop_key = 0;
   std::map<uint32_t, TransferNotification> transfer_notifications;
   std::optional<slint::ComponentHandle<ui::FileTransferNotification>> transfer_window;
   std::vector<uint32_t> visible_transfer_ids;
@@ -2949,6 +2952,19 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     // 沿用运行时的刷新流程更新在线状态，不在保存时建立会话或发起远控。
     reload_recent_connections_ = true;
     return {};
+  });
+  main->on_stop_transfer([this, main, gallery_window](slint::SharedString key, slint::SharedString name,
+                                                      slint::SharedString peer) {
+    if (gallery_window || key.empty() || main->get_work_page() != 3 || main->get_transfer_filter() == 2 ||
+        !main->get_can_show_release_welcome() || main->get_transfer_stop_key() != key) return;
+    for (const auto& [id, notification] : ui_->transfer_notifications) {
+      if (notification.stop_key != std::string_view(key)) continue;
+      const auto& info = notification.info;
+      const auto alias = SessionDisplayName(info.remote_id);
+      if (info.file_name == std::string_view(name) && (alias.empty() ? info.remote_id : alias) == std::string_view(peer))
+        CancelFileTransfer(id);
+      return;
+    }
   });
   main->on_open_transfer([this](slint::SharedString id) {
     const std::string remote(id);
@@ -7130,11 +7146,11 @@ void GuiApplication::CancelFileTransfer(uint32_t file_id) {
   const auto found = ui_->transfer_notifications.find(file_id);
   if (found == ui_->transfer_notifications.end()) return;
   auto& info = found->second.info;
-  if (info.receiving || (info.status != Status::Queued && info.status != Status::Sending))
-    return;
+  if (!file_transfer::CanStopOutgoing(info.status, info.receiving, bool(info.batch),
+                                      info.sent_bytes, info.file_size)) return;
   // DeskHub tasks waiting for a concurrency slot have no sender yet.
   for (auto& operation : ui_->batch_operations) {
-    if (operation.file_id == file_id &&
+    if (operation.file_id == file_id && operation.id == info.remote_id &&
         operation.state == SlintUi::BatchOperation::State::Queued) {
       operation.state = SlintUi::BatchOperation::State::Finished;
       info.status = Status::Cancelled;
@@ -7142,7 +7158,7 @@ void GuiApplication::CancelFileTransfer(uint32_t file_id) {
       return;
     }
   }
-  if (transfers_.CancelSend(file_id)) {
+  if (transfers_.CancelSend(file_id, &info)) {
     info.status = Status::Cancelling;
     info.rate_bps = 0;
   }
@@ -7365,7 +7381,11 @@ void GuiApplication::SyncFileTransferNotifications() {
   for (auto& info : tasks) {
     if (info.parent_id || !info.notify_locally) continue;
     live.insert(info.file_id);
-    ui_->transfer_notifications[info.file_id].info = std::move(info);
+    auto& notification = ui_->transfer_notifications[info.file_id];
+    if (notification.info.remote_id != info.remote_id || notification.info.file_name != info.file_name ||
+        notification.info.file_path != info.file_path)
+      notification.stop_key.clear();
+    notification.info = std::move(info);
   }
   for (const auto& operation : ui_->batch_operations)
     if (operation.file_id && operation.state != SlintUi::BatchOperation::State::Finished)
@@ -7426,7 +7446,9 @@ void GuiApplication::SyncFileTransferNotifications() {
     std::vector<ui::TransferRecord> rows;
     const int filter = ui_->main->get_transfer_filter();
     // 分发任务等待并发名额时还不在传输管理器中，按文件编号合并后再生成列表。
-    for (const auto& [_, notification] : ui_->transfer_notifications) {
+    const auto requested_stop = ui_->main->get_transfer_stop_key();
+    bool confirmation_visible = false;
+    for (auto& [_, notification] : ui_->transfer_notifications) {
       const auto& info = notification.info;
       const bool done = info.status == Status::Completed;
       const bool active = !done && info.status != Status::Failed && info.status != Status::Cancelled;
@@ -7434,7 +7456,19 @@ void GuiApplication::SyncFileTransferNotifications() {
       ui::TransferRecord row;
       row.name = UiText(info.file_name);
       const auto peer_name = SessionDisplayName(info.remote_id);
-      row.peer = UiText(peer_name.empty() ? info.remote_id : peer_name);
+      const auto& display_name = peer_name.empty() ? info.remote_id : peer_name;
+      row.peer = UiText(display_name);
+      // 只向前端传本次操作的短编号，不把本地文件路径或设备凭据放进确认框。
+      if (file_transfer::CanStopOutgoing(info.status, info.receiving, bool(info.batch), info.sent_bytes, info.file_size)) {
+        if (notification.stop_key.empty() || notification.stop_peer != display_name) {
+          notification.stop_key = std::to_string(++ui_->next_stop_key);
+          notification.stop_peer = display_name;
+        }
+        row.stop_key = UiText(notification.stop_key);
+        confirmation_visible |= row.stop_key == requested_stop;
+      } else {
+        notification.stop_key.clear();
+      }
       row.complete = done;
       row.active = active;
       row.failed = info.status == Status::Failed;
@@ -7460,6 +7494,7 @@ void GuiApplication::SyncFileTransferNotifications() {
       else row.state = UiText(std::to_string(row.progress) + "%");
       rows.push_back(std::move(row));
     }
+    if (!requested_stop.empty() && !confirmation_visible) ui_->main->set_transfer_stop_key({});
     auto& files = ui_->transfer_records;
     if (files->row_count() != rows.size()) {
       files->set_vector(std::move(rows));
@@ -7604,8 +7639,8 @@ void GuiApplication::SyncFileTransferNotifications() {
   component->set_failed(failed > 0);
   component->set_cancelled(cancelled && !active);
   component->set_can_open(can_open);
-  component->set_can_cancel(ids.size() == 1 && !first.batch && !first.receiving &&
-      (first.status == Status::Queued || first.status == Status::Sending));
+  component->set_can_cancel(ids.size() == 1 && file_transfer::CanStopOutgoing(
+      first.status, first.receiving, bool(first.batch), first.sent_bytes, first.file_size));
   component->set_cancel_text(UiText(localization::cancel[localization_language_index_]));
   auto& window = component->window();
   const auto size = window.size();
@@ -9984,6 +10019,7 @@ void GuiApplication::GalleryAction(const std::string& action,
         if (action == "file") {
           operation.file_id = file_transfer::Session::NextFileId();
           auto& notification = ui_->transfer_notifications[operation.file_id];
+          notification.stop_key.clear();
           notification.info = queued_file;
           notification.info.file_id = operation.file_id;
           notification.info.remote_id = id;

@@ -442,6 +442,100 @@ bool VerifyFinishingTransfer(RenderTestPlatform& platform) {
   return true;
 }
 
+bool VerifyStopTransfer(RenderTestPlatform& platform) {
+  using crossdesk::ui::TransferRecord;
+  namespace keys = slint::platform::key_codes;
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  main->set_spacious_workspace(false);
+  main->set_full_workspace(false);
+  main->set_work_page(3);
+  main->window().set_size(slint::LogicalSize({704, 512}));
+  TransferRecord file{};
+  file.name = "交付资料.zip";
+  file.peer = "工作室电脑";
+  file.direction = "发送";
+  file.size_text = "10 MB / 80 MB";
+  file.rate_text = "3.5 MB/s";
+  file.state = "12%";
+  file.running = true;
+  file.active = true;
+  file.progress = 12;
+  file.stop_key = "transfer-a";
+  auto queued = file;
+  queued.peer = "家里的电脑";
+  queued.running = false;
+  queued.progress = 0;
+  queued.state = "队列中";
+  queued.size_text = "80 MB";
+  queued.rate_text = "";
+  queued.stop_key = "transfer-b";
+  auto incoming = file;
+  incoming.receiving = true;
+  incoming.direction = "接收";
+  incoming.stop_key = "must-ignore";
+  const auto refresh = [&](const TransferRecord& first) {
+    main->set_transfer_records(std::make_shared<slint::VectorModel<TransferRecord>>(
+        std::vector{first, queued, incoming}));
+    screen.Settle();
+  };
+  int stops = 0;
+  bool correct = false;
+  main->on_stop_transfer([&](slint::SharedString key, slint::SharedString name, slint::SharedString peer) {
+    ++stops;
+    correct = key == main->get_transfer_stop_key() && key == file.stop_key && name == file.name && peer == file.peer;
+  });
+  main->show();
+  refresh(file);
+  if (!SaveWorkspace(screen, "transfer-actions")) return false;
+  screen.Click(652, 322);
+  if (!Check(main->get_transfer_stop_key().empty(), "接收行不能触发停止发送")) return false;
+  screen.Click(652, 238);
+  if (!Check(main->get_transfer_stop_key() == queued.stop_key && stops == 0, "队列中的文件也需要确认")) return false;
+  screen.Click(652, 238);
+  if (!Check(main->get_transfer_stop_key().empty() && stops == 0, "在原位置连按应继续发送")) return false;
+  screen.Click(652, 154);
+  if (!Check(main->get_transfer_stop_key() == file.stop_key, "正在发送的文件应显示行内确认") ||
+      !SaveWorkspace(screen, "transfer-stop")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(main->get_transfer_stop_key().empty() && stops == 0, "退出确认不能停止发送")) return false;
+  screen.Click(652, 154);
+  main->set_transfer_filter(1);
+  screen.Settle();
+  if (!Check(main->get_transfer_stop_key().empty(), "切换传输筛选应撤销确认")) return false;
+  screen.Click(652, 154);
+  main->set_settings_open(true);
+  screen.Settle();
+  if (!Check(main->get_transfer_stop_key().empty(), "打开设置后不能保留被遮挡的确认")) return false;
+  main->set_settings_open(false);
+  screen.Settle();
+  screen.Click(652, 154);
+  auto replacement = file;
+  replacement.peer = "移动工作站";
+  refresh(replacement);
+  screen.Click(488, 154);
+  replacement.stop_key = "transfer-c";
+  replacement.peer = file.peer;
+  refresh(replacement);
+  screen.Click(488, 154);
+  if (!Check(stops == 0, "列表刷新后不能把旧确认用于另一设备或另一项同名任务")) return false;
+  screen.Click(652, 154);
+  main->set_work_page(0);
+  screen.Settle();
+  if (!Check(main->get_transfer_stop_key().empty(), "离开传输页应撤销确认")) return false;
+  main->set_work_page(3);
+  refresh(file);
+  screen.Click(652, 154);
+  file.progress = 20;
+  file.state = "20%";
+  refresh(file);
+  screen.Click(488, 154);
+  screen.Click(488, 154);
+  main->hide();
+  return Check(stops == 1 && correct && main->get_transfer_stop_key().empty(),
+               "刷新进度仍应只停止原来选择的那一个文件");
+}
+
 bool VerifySettingsValidation(RenderTestPlatform& platform) {
   using Field = crossdesk::ui::SettingsField;
   namespace keys = slint::platform::key_codes;
@@ -2384,6 +2478,7 @@ int main() {
   if (!VerifyDeviceCodeEditing(*backend)) return 14;
   if (!VerifyLocalizedSettings(*backend)) return 12;
   if (!VerifyFinishingTransfer(*backend)) return 17;
+  if (!VerifyStopTransfer(*backend)) return 18;
   if (!VerifySettingsValidation(*backend)) return 16;
   if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;

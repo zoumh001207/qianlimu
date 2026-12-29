@@ -319,12 +319,16 @@ void FileTransferManager::UpdateProgress(FileTransferState& state,
   }
 }
 
-bool FileTransferManager::CancelSend(uint32_t file_id) {
+bool FileTransferManager::CancelSend(uint32_t file_id, const FileTransferState::FileTransferInfo* expected) {
   using Status = FileTransferState::FileTransferStatus;
-  const auto cancel = [file_id](FileTransferState& state) {
+  const auto cancel = [file_id, expected](FileTransferState& state) {
     std::lock_guard lock(state.file_transfer_list_mutex_);
     for (auto& info : state.file_transfer_list_) {
       if (info.file_id != file_id || info.receiving) continue;
+      // 任务可能在确认期间完成或换到下一项。持锁后再核对目标，避免操作同名文件。
+      if (expected && (info.remote_id != expected->remote_id || info.file_name != expected->file_name ||
+          info.file_path != expected->file_path || !file_transfer::CanStopOutgoing(
+              info.status, info.receiving, bool(info.batch), info.sent_bytes, info.file_size))) return false;
       if (info.status != Status::Queued && info.status != Status::Sending) return false;
       info.status = info.status == Status::Queued ? Status::Cancelled : Status::Cancelling;
       info.rate_bps = 0;
@@ -830,8 +834,10 @@ FileTransferManager::TransferTasks(const std::string& remote) {
 void FileTransferManager::CancelBrowserTransfer(const std::string& remote, uint32_t file_id) {
   for (const auto& info : BrowserTransfers(remote)) {
     if (info.file_id != file_id) continue;
+    if (!file_transfer::CanCancelBrowserTask(
+            info.status, info.receiving, bool(info.batch), info.sent_bytes, info.file_size)) return;
     if (info.receiving) browser_.CancelTransfer(remote, info.wire_file_id);
-    else CancelSend(file_id);
+    else CancelSend(file_id, &info);
     return;
   }
 }

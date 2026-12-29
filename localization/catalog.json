@@ -22707,6 +22707,34 @@
       "pt-BR": "Finalizando",
       "tr": "Tamamlanıyor",
       "he": "בתהליך סיום"
+    },
+    "停止发送": {
+      "zh-Hans": "停止发送",
+      "en": "Stop sending",
+      "ru": "Остановить",
+      "zh-Hant": "停止傳送",
+      "ja": "送信を停止",
+      "ko": "전송 중지",
+      "de": "Stoppen",
+      "fr": "Arrêter",
+      "es": "Detener",
+      "pt-BR": "Parar envio",
+      "tr": "Durdur",
+      "he": "הפסקת שליחה"
+    },
+    "继续发送": {
+      "zh-Hans": "继续发送",
+      "en": "Continue",
+      "ru": "Продолжить",
+      "zh-Hant": "繼續傳送",
+      "ja": "送信を続ける",
+      "ko": "계속 전송",
+      "de": "Fortsetzen",
+      "fr": "Continuer",
+      "es": "Continuar",
+      "pt-BR": "Continuar",
+      "tr": "Devam et",
+      "he": "המשך שליחה"
     }
   },
   "desktop": {
@@ -24527,7 +24555,9 @@
       "使用密码时请填写代理用户名。HTTP 用户名不能含冒号。",
       "请检查代理密码。使用 SOCKS5 用户名时密码不能为空。",
       "等待确认",
-      "正在完成"
+      "正在完成",
+      "停止发送",
+      "继续发送"
     ],
     "android": [
       "全部",

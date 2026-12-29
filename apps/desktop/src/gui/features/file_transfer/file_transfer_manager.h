@@ -41,7 +41,7 @@ class FileTransferManager {
   void Receive(const char* data, size_t size, PeerEventHandler* handler, const std::string& remote);
   void Connected(PeerEventHandler* handler, const std::string& remote);
   void Cancel(PeerEventHandler* handler, const std::string& remote = "");
-  bool CancelSend(uint32_t file_id);
+  bool CancelSend(uint32_t file_id, const FileTransferState::FileTransferInfo* expected = nullptr);
   void ArchiveSession(const std::shared_ptr<RemoteSession>& session);
   void Poll();
   void Shutdown();

@@ -512,7 +512,8 @@ ui::BrowserTask FileBrowserWindow::TaskRow(const FileInfo& task) const {
   row.size = S(Size(task.file_size));
   row.active = task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving || task.status == Status::Cancelling;
   row.failed = task.status == Status::Failed;
-  row.can_cancel = !task.batch && (task.status == Status::Queued || task.status == Status::Sending || task.status == Status::Receiving);
+  row.can_cancel = file_transfer::CanCancelBrowserTask(
+      task.status, task.receiving, bool(task.batch), task.sent_bytes, task.file_size);
   const bool completed = task.status == Status::Completed;
   row.progress = file_transfer::DisplayProgress(task.sent_bytes, task.file_size, completed);
   const int percent = file_transfer::DisplayProgressPercent(task.sent_bytes, task.file_size, completed);

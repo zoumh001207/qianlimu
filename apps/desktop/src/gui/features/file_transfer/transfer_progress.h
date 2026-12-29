@@ -15,6 +15,21 @@ inline bool WaitingForResult(TransferStatus status, uint64_t sent, uint64_t tota
          (status == TransferStatus::Sending || status == TransferStatus::Receiving);
 }
 
+// 工作台只能停止单个本机发送任务。排队的任务尚未开始，正在等待回执时不能承诺撤回文件。
+inline bool CanStopOutgoing(TransferStatus status, bool receiving, bool batch, uint64_t sent, uint64_t total) {
+  if (receiving || batch) return false;
+  return status == TransferStatus::Queued ||
+         (status == TransferStatus::Sending && !WaitingForResult(status, sent, total, false));
+}
+
+// 文件管理器还支持取消下载，已收齐等待写入结果时也要隐藏取消入口。
+inline bool CanCancelBrowserTask(TransferStatus status, bool receiving, bool batch, uint64_t sent, uint64_t total) {
+  if (!receiving) return CanStopOutgoing(status, false, batch, sent, total);
+  if (batch) return false;
+  return status == TransferStatus::Queued ||
+         (status == TransferStatus::Receiving && !WaitingForResult(status, sent, total, false));
+}
+
 // 字节已齐时，接收端仍可能因写入失败而拒绝文件。只有成功终态才显示 100%。
 inline float DisplayProgress(uint64_t sent, uint64_t total, bool completed) {
   if (completed) return 1.f;

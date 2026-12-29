@@ -1204,6 +1204,13 @@ export component MainWindow inherits Window {
     in property <[TransferPeer]> transfer-peers;
     in property <[TransferRecord]> transfer-records;
     in-out property <int> transfer-filter;
+    in-out property <string> transfer-stop-key;
+    callback stop-transfer(string, string, string);
+    private property <bool> transfer-action-available: root.work-page == 3 && root.can-show-release-welcome;
+    changed transfer-action-available => {
+        if !root.transfer-action-available { root.transfer-stop-key = ""; }
+    }
+    changed transfer-filter => { root.transfer-stop-key = ""; }
     callback open-transfer(string);
     in-out property <int> workspace-quality: -1;
     in-out property <bool> play-remote-audio: true;
@@ -1351,6 +1358,7 @@ export component MainWindow inherits Window {
     changed work-page => {
         root.add-device-open = false;
         root.transfer-filter = 0;
+        root.transfer-stop-key = "";
         root.history-offset = 0px;
         recent-group-filter.close-menu();
         root.menu-open = false;
@@ -1372,6 +1380,11 @@ export component MainWindow inherits Window {
         : root.library-total > 0 ? 1 : 0;
     changed workspace-search-target => { root.workspace-find-request = 0; }
     function handle-workspace-key(event: KeyEvent) -> EventResult {
+        if root.transfer-action-available && root.transfer-stop-key != "" && event.text == Key.Escape {
+            root.transfer-stop-key = "";
+            focus-sink.focus();
+            return accept;
+        }
         if root.workspace-search-target == 0 { return reject; }
         if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
                 && !event.modifiers.shift && event.text.to-lowercase() == "f" {
@@ -3101,6 +3114,9 @@ export component MainWindow inherits Window {
             height: parent.height - self.y - root.footer-height - config-notice.height - 16px;
             peers: root.transfer-peers; spacious: root.spacious-workspace;
             records: root.transfer-records; filter <=> root.transfer-filter;
+            stop-key <=> root.transfer-stop-key;
+            begin-stop => { focus-sink.focus(); }
+            stop(key, name, peer) => { root.stop-transfer(key, name, peer); }
             start-transfer => {
                 root.work-page = 0;
                 remote-id-editor.focus();

@@ -68,11 +68,17 @@ export struct TransferRecord {
     direction: string,
     size-text: string,
     rate-text: string,
+    stop-key: string,
 }
 
 export component TransferDirectory inherits Rectangle {
     in property <[TransferPeer]> peers;
     in property <[TransferRecord]> records;
+    in-out property <string> stop-key;
+    private property <string> stop-name;
+    private property <string> stop-peer;
+    callback begin-stop;
+    callback stop(string, string, string);
     in-out property <int> filter;
     in property <bool> spacious;
     callback start-transfer;
@@ -121,6 +127,12 @@ export component TransferDirectory inherits Rectangle {
             private property <color> accent: item.receiving ? WorkbenchStyle.success : WorkbenchStyle.accent;
             private property <length> task-padding: root.spacious ? 18px : 14px;
             private property <length> inset: self.task-padding + 52px;
+            private property <bool> stoppable: item.stop-key != "" && item.active
+                && !item.receiving && !item.failed && !item.complete;
+            private property <bool> confirming: self.stoppable && root.stop-key == item.stop-key
+                && root.stop-name == item.name && root.stop-peer == item.peer;
+            private property <length> right-edge: self.width - self.task-padding
+                - (self.confirming ? min(self.width * 0.47, 238px) : self.stoppable ? 42px : 0px);
             Rectangle {
                 x: task.task-padding; y: 18px; width: 40px; height: 40px; border-radius: 11px;
                 background: item.receiving ? #e3f7ef : WorkbenchStyle.tint;
@@ -139,8 +151,9 @@ export component TransferDirectory inherits Rectangle {
                 overflow: elide; vertical-alignment: center;
             }
             state := Rectangle {
-                x: parent.width - self.width - task.task-padding; y: filename.y;
-                width: min(parent.width * 0.40, max(52px, status-label.preferred-width + 20px)); height: 23px;
+                x: task.right-edge - self.width; y: filename.y; visible: !task.confirming;
+                width: task.confirming ? 0px : min(parent.width * 0.40, max(52px, status-label.preferred-width + 20px));
+                height: 23px;
                 border-radius: 7px;
                 background: item.failed ? #ffefec : item.complete ? #e3f7ef
                     : item.running ? WorkbenchStyle.tint : item.active ? #fff5df : #f1f4f8;
@@ -159,11 +172,46 @@ export component TransferDirectory inherits Rectangle {
                 color: WorkbenchStyle.muted-text; font-size: 13px; vertical-alignment: center; overflow: elide;
             }
             metrics := Text {
-                x: task.width - task.task-padding - self.width; y: details.y; height: details.height;
-                width: min(task.width * 0.58, self.preferred-width);
+                x: task.right-edge - self.width; y: details.y; height: details.height;
+                visible: !task.confirming;
+                width: task.confirming ? 0px : min(task.width * 0.58, self.preferred-width);
                 text: item.rate-text == "" ? item.size-text : item.rate-text + "   ·   " + item.size-text;
                 horizontal-alignment: right; vertical-alignment: center; overflow: elide;
                 color: WorkbenchStyle.muted-text; font-size: 13px;
+            }
+            if task.stoppable && !task.confirming: WorkbenchButton {
+                x: task.width - task.task-padding - self.width; y: item.running ? 17px : 21px;
+                width: 34px; height: 34px; quiet: true;
+                icon-image: @image-url("icons/close.svg"); icon-size: 16px;
+                tooltip: WorkspaceStrings.stop-send;
+                accessible-label: self.tooltip + " " + item.name + " · " + item.peer;
+                clicked => {
+                    root.stop-name = item.name;
+                    root.stop-peer = item.peer;
+                    root.stop-key = item.stop-key;
+                    root.begin-stop();
+                }
+            }
+            // 确认期间仍保留文件名和设备名。原按钮位置是继续发送，连点也不会误停。
+            if task.confirming: HorizontalLayout {
+                x: task.right-edge + 6px; y: item.running ? 16px : 20px;
+                width: task.width - self.x - task.task-padding; height: 36px; spacing: 8px;
+                WorkbenchButton {
+                    width: (parent.width - 8px) / 2; destructive: true;
+                    text: WorkspaceStrings.stop-send; text-size: 12px; wrap-label: true; label-padding: 4px;
+                    accessible-label: self.text + " " + item.name + " · " + item.peer;
+                    clicked => {
+                        if task.confirming {
+                            root.stop(root.stop-key, root.stop-name, root.stop-peer);
+                            root.stop-key = "";
+                        }
+                    }
+                }
+                WorkbenchButton {
+                    width: (parent.width - 8px) / 2;
+                    text: WorkspaceStrings.keep-sending; text-size: 12px; wrap-label: true; label-padding: 4px;
+                    clicked => { root.stop-key = ""; }
+                }
             }
             if item.running: Rectangle {
                 x: task.inset; y: 61px; width: task.width - self.x - task.task-padding; height: 4px;

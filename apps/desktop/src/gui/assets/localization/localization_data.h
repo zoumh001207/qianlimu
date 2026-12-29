@@ -1105,6 +1105,8 @@ inline constexpr TranslationRow kTranslationRows[] = {
   {"请检查代理密码。使用 SOCKS5 用户名时密码不能为空。", {"请检查代理密码。使用 SOCKS5 用户名时密码不能为空。", "Check the proxy password. A SOCKS5 username requires a password.", "Проверьте пароль прокси. Для имени пользователя SOCKS5 нужен пароль.", "請檢查代理密碼。使用 SOCKS5 使用者名稱時密碼不能為空。", "プロキシのパスワードを確認してください。SOCKS5 のユーザー名を指定する場合はパスワードが必要です。", "프록시 비밀번호를 확인하세요. SOCKS5 사용자 이름을 지정하면 비밀번호가 필요합니다.", "Prüfe das Proxy-Passwort. Ein SOCKS5-Benutzername erfordert ein Passwort.", "Vérifiez le mot de passe du proxy. Un nom d’utilisateur SOCKS5 nécessite un mot de passe.", "Revisa la contraseña del proxy. Un usuario SOCKS5 requiere contraseña.", "Confira a senha do proxy. Um nome de usuário SOCKS5 exige senha.", "Proxy parolasını kontrol edin. SOCKS5 kullanıcı adı için parola gerekir.", "יש לבדוק את סיסמת שרת התיווך. שם משתמש ב־SOCKS5 מחייב סיסמה."}},
   {"等待确认", {"等待确认", "Awaiting reply", "Ждём ответа", "等待確認", "確認待ち", "확인 대기", "Warte auf Antwort", "En attente", "Por confirmar", "Aguardando", "Onay bekleniyor", "ממתין לאישור"}},
   {"正在完成", {"正在完成", "Finishing", "Завершение", "正在完成", "完了処理中", "마무리 중", "Abschluss läuft", "Finalisation", "Finalizando", "Finalizando", "Tamamlanıyor", "בתהליך סיום"}},
+  {"停止发送", {"停止发送", "Stop sending", "Остановить", "停止傳送", "送信を停止", "전송 중지", "Stoppen", "Arrêter", "Detener", "Parar envio", "Durdur", "הפסקת שליחה"}},
+  {"继续发送", {"继续发送", "Continue", "Продолжить", "繼續傳送", "送信を続ける", "계속 전송", "Fortsetzen", "Continuer", "Continuar", "Continuar", "Devam et", "המשך שליחה"}},
 };
 
 struct NamedTranslation { const char* name; const char* literal; };
