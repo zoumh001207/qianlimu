@@ -9,12 +9,21 @@ import subprocess
 import zipfile
 
 
-def verify_package_version(badging, version_name, version_code):
+def verify_package_version(badging, version_name, version_code, *, preview=False):
     package = next((line for line in badging.splitlines() if line.startswith('package: ')), '')
     attributes = dict(re.findall(r"(\w+)='([^']*)'", package))
     expected = {'name': 'cn.qianlimu.mobile', 'versionName': version_name, 'versionCode': str(version_code)}
-    for label in ("application-label:'QianLiMu'", "application-label-zh-Hans:'千里目远程桌面'"):
-        if label not in badging.splitlines():
+    # 默认校验原有的正式包名和中英文名称。预览版必须显式选择，不能根据文件名推断。
+    lines = badging.splitlines()
+    labels = ("application-label:'QianLiMu'", "application-label-zh-Hans:'千里目远程桌面'")
+    if preview:
+        expected['name'] += '.preview'
+        if not version_name.endswith('-preview') or 'application-debuggable' in lines:
+            raise ValueError('预览版需带 -preview 版本后缀，且不能开启应用调试')
+        labels = ("application-label:'QianLiMu Preview'", "application-label-zh:'千里目预览版'",
+                  "application-label-zh-Hant:'千里目預覽版'")
+    for label in labels:
+        if label not in lines:
             raise ValueError(f'缺少千里目应用名称 {label}')
     for key, value in expected.items():
         if attributes.get(key) != value:
@@ -59,11 +68,12 @@ if __name__ == '__main__':
     parser.add_argument('--aapt2', type=Path)
     parser.add_argument('--version-name')
     parser.add_argument('--version-code', type=int)
+    parser.add_argument('--preview', action='store_true', help='检查可与正式版同时安装的本地预览版')
     args = parser.parse_args()
-    if any(value is not None for value in (args.aapt2, args.version_name, args.version_code)):
+    if args.preview or any(value is not None for value in (args.aapt2, args.version_name, args.version_code)):
         if any(value is None for value in (args.aapt2, args.version_name, args.version_code)):
             parser.error('--aapt2, --version-name and --version-code must be supplied together')
         badging = subprocess.check_output([str(args.aapt2), 'dump', 'badging', str(args.apk)], text=True)
-        verify_package_version(badging, args.version_name, args.version_code)
+        verify_package_version(badging, args.version_name, args.version_code, preview=args.preview)
         print(f'PASS: {args.apk.name}: versionName={args.version_name}, versionCode={args.version_code}')
     verify(args.apk)

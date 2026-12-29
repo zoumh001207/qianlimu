@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Build the native controller in isolation from desktop and iOS caches."""
 import argparse
-import fcntl
 import os
 from pathlib import Path
 import shutil
@@ -59,6 +58,11 @@ if __name__ == '__main__':
     parser.add_argument('--configure-only', action='store_true',
                         help='Install native dependencies before compiling application targets.')
     args = parser.parse_args()
+    # 只有执行原生构建才需要进程锁。Windows 上仍可检查 Xmake 版本、运行脚本测试和查看帮助。
+    try:
+        import fcntl
+    except ModuleNotFoundError:
+        raise SystemExit('原生构建需要文件锁支持，请在 Linux、WSL 或 macOS 中运行。') from None
     CACHE.mkdir(parents=True, exist_ok=True)
     with (CACHE / 'build.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
