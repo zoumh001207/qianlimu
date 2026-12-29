@@ -1210,12 +1210,32 @@ export component MainWindow inherits Window {
     in property <int> login-devices-status;
     in property <bool> login-devices-ready;
     in-out property <string> login-device-target;
+    in-out property <string> login-device-query;
+    private property <int> login-device-find-request;
+    function handle-account-key(event: KeyEvent) -> EventResult {
+        if root.account-page == 3 && root.login-device-target == "" {
+            if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                    && !event.modifiers.shift && event.text.to-lowercase() == "f" {
+                root.login-device-find-request += 1;
+                return accept;
+            }
+            if event.text == Key.Escape && root.login-device-query != "" {
+                root.login-device-query = "";
+                root.login-device-find-request += 1;
+                return accept;
+            }
+        }
+        if event.text == Key.Escape { root.account-back(); return accept; }
+        return reject;
+    }
     callback sign-out-device(string, string);
     changed login-device-target => {
         if root.account-open && root.account-page == 3 { root.dialog-focus-pending = true; }
     }
     changed account-page => {
         root.login-device-target = "";
+        root.login-device-query = "";
+        root.login-device-find-request = 0;
         // 页面切换会销毁原按钮，下一帧恢复键盘焦点，让 Esc 仍然可以逐级返回。
         if root.account-open { root.dialog-focus-pending = true; }
     }
@@ -1749,7 +1769,7 @@ export component MainWindow inherits Window {
                 return accept;
             }
             if root.account-open {
-                if event.text == Key.Escape { root.account-back(); }
+                root.handle-account-key(event);
                 return accept;
             }
             if root.feedback-open {
@@ -5286,10 +5306,7 @@ export component MainWindow inherits Window {
     // 三种登录方式共用一个账号入口。账号密码仅在当前表单与请求中使用。
     if root.account-open: FocusScope {
         width: parent.width; height: parent.height; z: 46;
-        key-pressed(event) => {
-            if event.text == Key.Escape { root.account-back(); return accept; }
-            return reject;
-        }
+        key-pressed(event) => { return root.handle-account-key(event); }
         Rectangle { background: #15223860; TouchArea { clicked => { focus-sink.focus(); } } }
         account-modal := FlatSurface {
             private property <bool> waiting: root.account-stage == 2;
@@ -5536,7 +5553,8 @@ export component MainWindow inherits Window {
             }
             if account-modal.signed && root.account-page == 3: LoginDevices {
                 x: 26px; y: 68px; width: parent.width - 52px; height: parent.height - self.y - 18px;
-                rows: root.login-devices; status: root.login-devices-status; ready: root.login-devices-ready;
+                devices: root.login-devices; status: root.login-devices-status; ready: root.login-devices-ready;
+                query <=> root.login-device-query; find-request: root.login-device-find-request;
                 selected-id <=> root.login-device-target;
                 expiration: root.account-until == "" ? "" : UiStrings.account-signed-until + "  " + root.account-until;
                 limited: UiStrings.account-limit;

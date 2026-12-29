@@ -1325,6 +1325,108 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
   return true;
 }
 
+bool VerifyLoginDeviceSearch(RenderTestPlatform& platform) {
+  using crossdesk::ui::LoginDeviceRow;
+  namespace keys = slint::platform::key_codes;
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  main->set_workspace_chrome(true);
+  main->set_display_width(800);
+  main->set_display_height(600);
+  main->set_usable_width(800);
+  main->set_usable_height(552);
+  main->window().set_size(slint::LogicalSize({776, 600}));
+  main->set_account_user_id("test-person");
+  main->set_account_stage(3);
+  main->set_account_editable(true);
+  main->set_login_devices_ready(true);
+  main->set_login_devices_status(2);
+  main->set_library_query("保留筛选");
+  auto local = LoginDeviceRow{};
+  local.id = "current";
+  local.label = "办公电脑";
+  local.platform = "Windows";
+  local.current = true;
+  local.seen = "2026-12-29 19:20";
+  auto phone = LoginDeviceRow{};
+  phone.id = "session-temporary";
+  phone.label = "备用手机";
+  phone.platform = "Android";
+  phone.mobile = true;
+  phone.seen = "2026-12-29 18:13";
+  auto tablet = phone;
+  tablet.id = "tablet";
+  tablet.label = "工作平板";
+  auto laptop = local;
+  laptop.id = "laptop";
+  laptop.label = "工作电脑";
+  laptop.current = false;
+  const auto refresh = [&](const LoginDeviceRow& row) {
+    main->set_login_devices(std::make_shared<slint::VectorModel<LoginDeviceRow>>(
+        std::vector{local, row, tablet, laptop}));
+    screen.Settle();
+  };
+  int requests = 0;
+  main->on_sign_out_device([&](slint::SharedString, slint::SharedString) { ++requests; });
+  main->show();
+  main->set_account_open(true);
+  screen.Settle();
+  main->set_account_page(3);
+  refresh(phone);
+  const auto& strings = main->global<crossdesk::ui::AccountStrings>();
+  const auto hits = [&](const char* text) {
+    auto subset = strings.invoke_filter_devices(main->get_login_devices(), text);
+    return subset ? subset->row_count() : 0;
+  };
+  if (!Check(hits("工作") == 2 && hits("ＡＮＤＲＯＩＤ　备用") == 1 &&
+             hits("电脑Android") == 0 && hits("session-temporary") == 0 && hits("2026") == 0,
+             "登录设备只按名称和平台组合筛选，不匹配会话编号、日期和跨字段片段")) return false;
+  if (!SaveWorkspace(screen, "login-device-list")) return false;
+  const auto find = [&] {
+    main->window().dispatch_key_press_event(keys::Control);
+    screen.Key("f");
+    main->window().dispatch_key_release_event(keys::Control);
+    screen.Settle();
+  };
+  find();
+  screen.Key("没有这台");
+  if (!Check(main->get_login_device_query() == "没有这台", "登录设备可用查找键直达搜索框") ||
+      !SaveWorkspace(screen, "login-device-empty")) return false;
+  find();
+  screen.Key("备用 Android");
+  if (!Check(main->get_login_device_query() == "备用 Android" && main->get_library_query() == "保留筛选",
+             "再次查找替换当前关键词，不影响后台的设备库") ||
+      !SaveWorkspace(screen, "login-device-search")) return false;
+  screen.Click(550, 216);
+  if (!Check(main->get_login_device_target() == phone.id && requests == 0,
+             "首条筛选结果对应原会话，不能按未筛选的行号退出")) return false;
+  // 即便名称和平台相同，替换成新的登录会话也必须关闭旧确认页。
+  auto replacement = phone;
+  replacement.id = "replacement";
+  refresh(replacement);
+  if (!Check(main->get_login_device_target().empty() && !requests &&
+             main->get_login_device_query() == "备用 Android", "会话变更时撤回确认并保留筛选") ||
+      !SaveWorkspace(screen, "login-device-updated")) return false;
+  screen.Click(550, 216);
+  if (!Check(main->get_login_device_target() == replacement.id && !requests, "新会话必须重新确认")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(main->get_login_device_target().empty() && main->get_login_device_query() == "备用 Android",
+             "确认页返回不清空搜索")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(main->get_login_device_query().empty() && main->get_account_page() == 3,
+             "有搜索词时 Esc 只清空当前查询")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(main->get_account_page() == 0 && !requests, "空查询按 Esc 返回个人中心，不退出账号")) return false;
+  main->set_account_page(3);
+  screen.Settle();
+  main->set_login_device_query("隐私词");
+  main->set_account_open(false);
+  screen.Settle();
+  if (!Check(main->get_login_device_query().empty(), "关闭账号窗口不能留下搜索词")) return false;
+  main->hide();
+  return true;
+}
+
 bool VerifyWorkspaceDeviceSearch(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -2175,6 +2277,7 @@ int main() {
   if (!VerifyLocalizedSettings(*backend)) return 12;
   if (!VerifySettingsNavigation(*backend)) return 11;
   if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;
+  if (!VerifyLoginDeviceSearch(*backend)) return 15;
   if (!VerifyLocalDevices(*backend)) return 10;
   if (!VerifyTransferConfirmation(*backend)) return 13;
   if (!VerifySessionTools(*backend)) return 9;

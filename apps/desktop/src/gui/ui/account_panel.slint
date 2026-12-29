@@ -1,12 +1,23 @@
 import { ScrollView } from "std-widgets.slint";
 import { WorkbenchButton, WorkbenchStyle } from "workbench_controls.slint";
 import { WorkspaceStrings } from "computer_directory.slint";
-import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { DeviceSearchEdit, RoundedLineEdit } from "rounded_line_edit.slint";
 import { FlatSurface, UiSurface } from "ui_surface.slint";
 import { UiRadius } from "ui_radius.slint";
 import { GalleryStrings } from "device_strings.slint";
 
+export struct LoginDeviceRow {
+    id: string,
+    label: string,
+    platform: string,
+    seen: string,
+    current: bool,
+    mobile: bool,
+}
+
 export global AccountStrings {
+    pure callback filter-devices([LoginDeviceRow], string) -> [LoginDeviceRow];
+    pure callback contains-device([LoginDeviceRow], string, string, string) -> bool;
     in-out property <string> devices: "登录设备";
     in-out property <string> this-device: "当前设备";
     in-out property <string> activity: "最近活动";
@@ -195,15 +206,6 @@ export component AccountLink inherits WorkbenchButton {
 }
 
 
-export struct LoginDeviceRow {
-    id: string,
-    label: string,
-    platform: string,
-    seen: string,
-    current: bool,
-    mobile: bool,
-}
-
 component DeviceMark inherits Rectangle {
     in property <bool> mobile;
     background: #edf3ff; border-radius: 10px;
@@ -216,7 +218,15 @@ component DeviceMark inherits Rectangle {
 
 // 确认页保留点击时的会话编号、名称和时间，列表顺序变化时不会改变退出目标。
 export component LoginDevices inherits Rectangle {
-    in property <[LoginDeviceRow]> rows;
+    in property <[LoginDeviceRow]> devices;
+    in-out property <string> query;
+    in property <int> find-request;
+    private property <bool> searchable: root.devices.length >= 4 || root.query != "" || root.find-request > 0;
+    private property <[LoginDeviceRow]> rows: root.query == "" ? root.devices
+        : AccountStrings.filter-devices(root.devices, root.query);
+    private property <bool> no-match: root.devices.length > 0 && root.rows.length == 0;
+    private property <length> scroll-offset;
+    changed query => { root.scroll-offset = 0px; }
     in property <int> status;
     in property <bool> ready;
     in property <string> expiration;
@@ -225,14 +235,31 @@ export component LoginDevices inherits Rectangle {
     in-out property <string> selected-id;
     private property <string> selected-label;
     private property <string> selected-detail;
+    private property <string> selected-platform;
     private property <bool> selected-mobile;
+    private property <bool> expired-selection;
+    private property <bool> target-valid: !root.confirming || AccountStrings.contains-device(
+        root.devices, root.selected-id, root.selected-label, root.selected-platform);
+    // 刷新时同名设备可能已经换了会话。只允许在原会话、名称和平台都未变化时继续确认。
+    changed target-valid => {
+        if !root.target-valid {
+            root.expired-selection = true;
+            root.selected-id = "";
+        }
+    }
     private property <bool> confirming: self.selected-id != "";
     callback sign-out(string, string);
     callback cancel;
+    if !root.confirming && root.searchable: DeviceSearchEdit {
+        x: 0px; y: 0px; width: parent.width; height: 38px;
+        text <=> root.query; placeholder-text: WorkspaceStrings.search-devices;
+        find-request: root.find-request;
+    }
     if !root.confirming: ScrollView {
-        x: 0px; y: 0px; width: parent.width; height: parent.height - 55px;
+        x: 0px; y: root.searchable ? 46px : 0px; width: parent.width; height: parent.height - self.y - 55px;
         content-width: self.visible-width;
         content-height: root.rows.length * 77px;
+        content-y <=> root.scroll-offset;
         for row[i] in root.rows: Rectangle {
             x: 0px; y: i * 77px; width: parent.width; height: 77px;
             DeviceMark { x: 0px; y: 18px; width: 40px; height: 40px; mobile: row.mobile; }
@@ -256,7 +283,9 @@ export component LoginDevices inherits Rectangle {
                 text: AccountStrings.sign-out-device; enabled: root.ready;
                 accessible-label: self.text + " " + row.label;
                 clicked => {
+                    root.expired-selection = false;
                     root.selected-label = row.label;
+                    root.selected-platform = row.platform;
                     root.selected-detail = row.platform + "  ·  " + AccountStrings.activity + "  " + row.seen;
                     root.selected-mobile = row.mobile;
                     root.selected-id = row.id;
@@ -265,15 +294,23 @@ export component LoginDevices inherits Rectangle {
             Rectangle { y: parent.height - 1px; height: 1px; width: parent.width - 7px; background: WorkbenchStyle.separator; }
         }
     }
+    if !root.confirming && root.no-match: Text {
+        x: 0px; width: parent.width; y: 46px; height: parent.height - self.y - 55px;
+        color: WorkbenchStyle.muted-text; font-size: 14px;
+        horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap;
+        text: WorkspaceStrings.no-device-match;
+    }
     if !root.confirming: Text {
         x: 0px; width: parent.width;
-        y: root.rows.length == 0 ? 0px : parent.height - 50px;
-        height: root.rows.length == 0 ? parent.height - 42px : 50px;
-        font-size: root.rows.length == 0 ? 14px : 13px;
-        color: root.offline != "" || root.status >= 5 ? #a24b14 : root.status == 4 ? WorkbenchStyle.success : WorkbenchStyle.muted-text;
-        horizontal-alignment: root.rows.length == 0 ? center : left;
+        y: root.devices.length == 0 ? (root.searchable ? 46px : 0px) : parent.height - 50px;
+        height: root.devices.length == 0 ? parent.height - self.y - 42px : 50px;
+        font-size: root.devices.length == 0 ? 14px : 13px;
+        color: root.offline != "" || root.status >= 5 || root.expired-selection ? #a24b14
+            : root.status == 4 ? WorkbenchStyle.success : WorkbenchStyle.muted-text;
+        horizontal-alignment: root.devices.length == 0 ? center : left;
         vertical-alignment: center; wrap: word-wrap; overflow: elide;
         text: root.offline != "" ? root.offline
+            : root.status == 2 && root.expired-selection ? AccountStrings.devices-changed
             : root.status == 2 ? root.expiration
             : root.status == 4 ? AccountStrings.device-signed-out
             : root.status == 5 ? AccountStrings.devices-changed
@@ -304,7 +341,7 @@ export component LoginDevices inherits Rectangle {
         }
         WorkbenchButton {
             x: parent.width / 2 + 6px; y: parent.height - 44px; height: 44px; width: (parent.width - 12px) / 2;
-            text: AccountStrings.sign-out-device; enabled: root.ready; destructive: true;
+            text: AccountStrings.sign-out-device; enabled: root.ready && root.target-valid; destructive: true;
             clicked => { root.sign-out(root.selected-id, root.selected-label); }
         }
     }

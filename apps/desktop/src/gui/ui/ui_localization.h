@@ -9,8 +9,11 @@
 
 #include <slint.h>
 
+#include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "../../config_center/slint_backend_preference.h"
 #include "../../privacy/privacy_screen_mode.h"
@@ -45,6 +48,31 @@ void ApplyServerStrings(const Component& component, int language_index) {
 // Slint 提供 Unicode 大小写转换，设备和设置搜索共用相同的全角输入处理。
 inline std::string SearchWords(std::string_view value) {
   return search::NormalizeWords(slint::SharedString(value).to_lowercase());
+}
+
+using LoginDevicesModel = std::shared_ptr<slint::Model<ui::LoginDeviceRow>>;
+
+inline LoginDevicesModel FilterLoginDevices(const LoginDevicesModel& source, const slint::SharedString& query) {
+  if (!source || query.empty()) return source;
+  search::DeviceQuery filter(query, SearchWords);
+  std::vector<ui::LoginDeviceRow> rows;
+  for (std::size_t i = 0; i < source->row_count(); ++i) {
+    auto row = source->row_data(i);
+    // 只匹配界面上已有的名称和系统，不允许通过搜索猜测登录凭据或会话编号。
+    if (row && filter.MatchesComputer(row->label, row->platform)) rows.push_back(std::move(*row));
+  }
+  return std::make_shared<slint::VectorModel<ui::LoginDeviceRow>>(std::move(rows));
+}
+
+inline bool ContainsLoginDevice(const LoginDevicesModel& source, const slint::SharedString& id,
+                                const slint::SharedString& label, const slint::SharedString& platform) {
+  if (!source || id.empty()) return false;
+  for (std::size_t i = 0; i < source->row_count(); ++i) {
+    const auto row = source->row_data(i);
+    if (row && !row->current && row->id == id && row->label == label && row->platform == platform)
+      return true;
+  }
+  return false;
 }
 
 inline slint::SharedString NormalizeSettingsQuery(const slint::SharedString& query) {
@@ -130,6 +158,8 @@ inline int ApplyMainWindowStrings(
   feedback.set_attachment_hint(Text(localization::Literal("请在 GitHub Issue 中附上导出的 ZIP 日志包，便于排查问题。", language)));
   feedback.set_close(Text(localization::message_close[language]));
   auto& profile = window->global<ui::AccountStrings>();
+  profile.on_filter_devices(FilterLoginDevices);
+  profile.on_contains_device(ContainsLoginDevice);
   profile.set_devices(Text(localization::Literal("登录设备", language)));
   profile.set_this_device(Text(localization::Literal("当前设备", language)));
   profile.set_activity(Text(localization::Literal("最近活动", language)));
