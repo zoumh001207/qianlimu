@@ -24,7 +24,7 @@ import { GallerySettings } from "gallery_settings.slint";
 import { TemporaryPasswordDialog } from "temporary_password_dialog.slint";
 import { GroupFilter } from "group_filter.slint";
 import { ScrollView } from "std-widgets.slint";
-import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { RoundedLineEdit, DeviceSearchEdit } from "rounded_line_edit.slint";
 import { AnnouncementItem, MessagePanel, MessageStrings } from "message_panel.slint";
 import { FontAwesomeIcons, IconButton, CompactComboBox, ImGuiCheckBox, CompactButton, PrimaryButton, SecondaryButton, ToggleSwitch, MiniToggleSwitch, SectionTitle, DialogSurface, ImGuiFontStyle, ControlStyle } from "common.slint";
 import "../assets/fonts/message_spacing.ttf";
@@ -1303,9 +1303,39 @@ export component MainWindow inherits Window {
         // 三页共用一份设备模型，切页时立即重算，避免短暂显示上一页的记录。
         if !root.gallery-mode && root.work-page <= 2 { root.recent-direction-selected(); }
     }
+    // 查找快捷键只交给当前看得见的搜索框。退出列表、打开弹窗或进入远控时撤销待执行的聚焦。
+    private property <int> workspace-find-request;
+    private property <int> workspace-search-target:
+        !root.can-show-release-welcome || root.autostart-guide-open ? 0
+        : root.work-page == 2 ? 3
+        : root.work-page != 1 ? 0
+        : root.directory-account ? (root.account-stage == 3 || root.account-stage == 9 ? 2 : 0)
+        : root.library-total > 0 ? 1 : 0;
+    changed workspace-search-target => { root.workspace-find-request = 0; }
+    function handle-workspace-key(event: KeyEvent) -> EventResult {
+        if root.workspace-search-target == 0 { return reject; }
+        if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                && !event.modifiers.shift && event.text.to-lowercase() == "f" {
+            root.workspace-find-request += 1;
+            return accept;
+        }
+        if event.text != Key.Escape { return reject; }
+        // 只清空当前页的文字，不重置在线、分组、收藏和历史方向。
+        if root.workspace-search-target == 1 && root.library-query != "" { root.library-query = ""; }
+        else if root.workspace-search-target == 2 && root.computer-query != "" { root.computer-query = ""; }
+        else if root.workspace-search-target == 3 && root.history-query != "" { root.history-query = ""; }
+        else {
+            root.workspace-find-request = 0;
+            focus-sink.focus();
+            return accept;
+        }
+        root.workspace-find-request += 1;
+        return accept;
+    }
     // 只有当前真正显示云端电脑时才刷新目录。离开子页也要取消未完成的连接。
     private property <bool> directory-visible: root.work-page == 1 && root.directory-account;
     changed directory-visible => {
+        if root.work-page == 1 && root.can-show-release-welcome { focus-sink.focus(); }
         if !root.directory-visible {
             root.computer-editing = 0;
             root.computer-feedback = "";
@@ -1772,18 +1802,18 @@ export component MainWindow inherits Window {
                 else { root.handle-settings-key(event); }
                 return accept;
             }
-            return reject;
+            return root.handle-workspace-key(event);
         }
     }
 
-    Rectangle {
+    FocusScope {
         // 设置覆盖整个内容区，避免 Tab 落在已遮挡的工作区按钮上。
         visible: !root.settings-open;
         width: parent.width;
         height: parent.height;
-        background: white;
-        border-width: 0px;
-        border-radius: 0px;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => { return root.handle-workspace-key(event); }
+        Rectangle { width: parent.width; height: parent.height; background: white; }
 
         TouchArea {
             pointer-event(event) => {
@@ -1854,15 +1884,15 @@ export component MainWindow inherits Window {
             WorkspaceCaptionButton { x: 74px; action: 2; clicked => { root.close-main-window(); } }
         }
         // 与标题同一行，避开控制提示和窗口按钮，输入框优先接收点击和选区拖动。
-        history-search := RoundedLineEdit {
+        history-search := DeviceSearchEdit {
             visible: !root.gallery-mode && root.work-page == 2;
+            find-request: root.workspace-search-target == 3 ? root.workspace-find-request : 0;
             private property <length> right-edge: (root.integrated-title
                 ? (controlled-button.visible ? controlled-button.x : window-tools.x) : open-gallery-button.x) - 14px;
             width: clamp((self.right-edge - root.rail-width - root.gutter) * 0.55, 0px, 248px);
             x: self.right-edge - self.width; y: page-title.y + (home-header.height - self.height) / 2;
             z: 8; height: root.sized ? 36px : 32px;
             text <=> root.history-query; placeholder-text: WorkspaceStrings.search-code;
-            search-icon: true; font-size: 13px; tint-opacity: 0.65; border-radius: 9px;
         }
         // 账号始终可见。协助、电脑与本地记录在同一窗口即时切换。
         if !root.gallery-mode: Rectangle {
@@ -2975,6 +3005,7 @@ export component MainWindow inherits Window {
             height: parent.height - self.y - root.footer-height - config-notice.height - 16px;
             synced <=> root.directory-account; tile <=> root.library-tile;
             query <=> root.library-query; filter <=> root.library-filter;
+            find-request: root.workspace-search-target == 1 ? root.workspace-find-request : 0;
             devices: root.recent-connections; total: root.library-total;
             online: root.library-online; favorites: root.library-favorites;
             add => { root.add-device-open = true; }
@@ -3011,6 +3042,7 @@ export component MainWindow inherits Window {
             label <=> root.computer-label; editing <=> root.computer-editing;
             feedback: root.computer-feedback;
             query <=> root.computer-query; online-only <=> root.computer-online-only;
+            find-request: root.workspace-search-target == 2 ? root.workspace-find-request : 0;
             action(code,id) => {
                 if code == "login" { root.account-open = true; }
                 else if code == "enable-code" { root.enable-device-code(); }

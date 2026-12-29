@@ -78,3 +78,20 @@ export component RoundedLineEdit inherits Rectangle {
         background: transparent;
     }
 }
+
+// 只供本地工作台的设备搜索使用。下一帧再全选，避免在按键分发或输入法编辑时重入。
+export component DeviceSearchEdit inherits RoundedLineEdit {
+    in property <int> find-request;
+    search-icon: true;
+    font-size: 13px;
+    tint-opacity: 0.65;
+    border-radius: 9px;
+    changed find-request => { select-later.running = root.find-request > 0; }
+    select-later := Timer {
+        interval: 1ms; running: false;
+        triggered => {
+            self.running = false;
+            if root.visible && root.enabled && root.find-request > 0 { root.focus-and-select(); }
+        }
+    }
+}

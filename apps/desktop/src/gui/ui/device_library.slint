@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { FlatSurface, SurfaceSeparator, UiSurface } from "ui_surface.slint";
 import { WorkbenchButton, WorkbenchStyle, WorkbenchTooltip } from "workbench_controls.slint";
 import { WorkspaceStrings, WorkspaceEmpty, DevicePresence } from "computer_directory.slint";
-import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { DeviceSearchEdit } from "rounded_line_edit.slint";
 import { GalleryStrings } from "device_strings.slint";
 import { GalleryMenuButton, GalleryMenuItem } from "gallery_menu_button.slint";
 import { FontAwesomeIcons } from "common.slint";
@@ -120,6 +120,7 @@ export component DeviceLibrary inherits Rectangle {
     in property <int> favorites;
     in-out property <int> filter;
     in-out property <string> query;
+    in property <int> find-request;
     in-out property <bool> synced;
     in-out property <bool> tile;
     private property <length> shelf-offset;
@@ -158,14 +159,13 @@ export component DeviceLibrary inherits Rectangle {
         x: 0px; y: 44px; width: parent.width; height: 1px; outline-color: #e4eaf4;
         visible: root.stacked || !root.tools;
     }
-    search := RoundedLineEdit {
+    search := DeviceSearchEdit {
+        find-request: root.find-request;
         visible: root.tools;
         x: root.stacked ? 0px : layout-button.x - self.width - 8px;
         width: root.stacked ? layout-button.x - 10px : min(208px, parent.width * 0.226);
         y: add-button.y; height: 36px;
-        text <=> root.query; placeholder-text: WorkspaceStrings.search-code; font-size: 13px;
-        search-icon: true; tint-opacity: 0.65;
-        border-radius: 9px;
+        text <=> root.query; placeholder-text: WorkspaceStrings.search-code;
     }
     layout-button := WorkbenchButton {
         visible: root.tools; x: add-button.x - self.width - 8px; y: add-button.y;

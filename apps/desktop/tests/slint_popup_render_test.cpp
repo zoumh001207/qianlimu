@@ -1232,6 +1232,84 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
   return true;
 }
 
+bool VerifyWorkspaceDeviceSearch(RenderTestPlatform& platform) {
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  namespace keys = slint::platform::key_codes;
+  main->set_workspace_chrome(true);
+  main->set_display_width(800);
+  main->set_display_height(600);
+  main->set_usable_width(800);
+  main->set_usable_height(552);
+  main->window().set_size(slint::LogicalSize({776, 600}));
+  main->set_remote_id_input("123 456 789");
+  main->set_library_total(5);
+  main->set_library_filter(2);
+  main->set_library_query("旧设备");
+  main->set_history_query("旧记录");
+  main->set_computer_query("旧电脑");
+  main->set_work_page(1);
+  main->show();
+  screen.Settle();
+  const auto find = [&] {
+    main->window().dispatch_key_press_event(keys::Control);
+    screen.Key("f");
+    main->window().dispatch_key_release_event(keys::Control);
+    screen.Settle();
+  };
+  find();
+  screen.Key("work");
+  if (!Check(main->get_library_query() == "work" && main->get_library_filter() == 2 &&
+                 main->get_remote_id_input() == "123 456 789",
+             "本地设备查找全选旧词，不改收藏筛选和首页设备码")) return false;
+  find();
+  screen.Key("家");
+  if (!Check(main->get_library_query() == "家", "搜索框内可再次全选替换")) return false;
+  screen.Key(keys::Escape);
+  if (!Check(main->get_library_query().empty() && main->get_library_filter() == 2,
+             "Esc 只清空本地设备关键词")) return false;
+  screen.Key("Office");
+  screen.Key(keys::Escape);
+  screen.Key(keys::Escape);
+  screen.Key("x");
+  if (!Check(main->get_library_query().empty(), "第二次 Esc 离开搜索框")) return false;
+
+  main->set_account_stage(3);
+  main->set_computer_status(2);
+  main->set_computer_online_only(true);
+  main->set_directory_account(true);
+  screen.Settle();
+  find();
+  screen.Key("Linux");
+  if (!Check(main->get_computer_query() == "Linux" && main->get_computer_online_only()
+             && main->get_library_query().empty(), "账号电脑与本地设备分别查找")) return false;
+  main->set_library_query("保留");
+  main->set_work_page(2);
+  main->set_history_filter(1);
+  main->set_recent_favorites_only(true);
+  screen.Settle();
+  find();
+  screen.Key("329 470");
+  if (!Check(main->get_history_query() == "329 470" && main->get_computer_query() == "Linux",
+             "连接记录查找不改账号电脑的条件")) return false;
+  if (!SaveWorkspace(screen, "keyboard-history")) return false;
+  main->set_account_open(true);
+  screen.Settle();
+  find();
+  screen.Key("A");
+  if (!Check(main->get_history_query() == "329 470" && main->get_account_open(),
+             "账号对话框期间查找不得编辑被遮挡的列表")) return false;
+  main->set_account_open(false);
+  screen.Settle();
+  find();
+  screen.Key(keys::Escape);
+  if (!Check(main->get_history_query().empty() && main->get_history_filter() == 1
+             && main->get_recent_favorites_only() && main->get_library_query() == "保留",
+             "关闭对话框后查找恢复，保留记录类型和收藏条件")) return false;
+  main->hide();
+  return true;
+}
+
 bool VerifyLocalDevices(RenderTestPlatform& platform) {
   auto main = CreateMainWindow();
   auto& screen = *platform.adapter;
@@ -1907,6 +1985,7 @@ int main() {
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
   if (!VerifySettingsNavigation(*backend)) return 11;
+  if (!VerifyWorkspaceDeviceSearch(*backend)) return 10;
   if (!VerifyLocalDevices(*backend)) return 10;
   if (!VerifySessionTools(*backend)) return 9;
   if (!VerifyWorkspace(*backend)) return 8;

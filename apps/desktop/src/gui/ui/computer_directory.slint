@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { FontAwesomeIcons, ImGuiCheckBox } from "common.slint";
 import { WorkbenchButton, WorkbenchStyle, WorkbenchTooltip } from "workbench_controls.slint";
 import { FlatSurface, SurfaceSeparator } from "ui_surface.slint";
-import { RoundedLineEdit } from "rounded_line_edit.slint";
+import { RoundedLineEdit, DeviceSearchEdit } from "rounded_line_edit.slint";
 
 export global WorkspaceStrings {
     in-out property <string> picture-sound: "画面与声音";
@@ -346,6 +346,7 @@ export component ComputerDirectory inherits Rectangle {
     in property <string> feedback;
     in property <string> suggested-label;
     in-out property <string> query;
+    in property <int> find-request;
     in-out property <bool> online-only;
     in-out property <string> label;
     in-out property <int> editing;
@@ -377,10 +378,10 @@ export component ComputerDirectory inherits Rectangle {
         toolbar := Rectangle {
             x: 0px; y: 0px; width: parent.width; height: 40px;
             private property <length> gap: root.narrow ? 8px : 12px;
-            search := RoundedLineEdit {
+            search := DeviceSearchEdit {
+                find-request: root.find-request;
                 x: 0px; y: 2px; height: 36px; width: min(270px, refresh.x - online.width - 2 * toolbar.gap);
                 text <=> root.query; placeholder-text: WorkspaceStrings.filter;
-                search-icon: true; border-radius: 9px; font-size: 13px; tint-opacity: 0.65;
             }
             online := WorkbenchButton {
                 x: search.width + toolbar.gap; y: 2px; height: 36px;
