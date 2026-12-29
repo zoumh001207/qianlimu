@@ -533,7 +533,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         editor.post(() -> {
             if (!editor.isAttachedToWindow()) return;
             editor.requestFocus();
-            editor.setSelection(editor.length());
+            if (!editor.hasSelection()) editor.setSelection(editor.length());
             getSystemService(InputMethodManager.class).showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
         });
     }
@@ -2797,25 +2797,53 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return session != null && session.supportsTextInput() && controls != null && !controls.gameModeActive();
     }
 
+    private boolean canSearchWorkspace() {
+        return "home".equals(page) && (workspace.tab == WorkspaceViews.DEVICES || workspace.tab == WorkspaceViews.HISTORY);
+    }
+
     @Override public boolean onKeyShortcut(int keyCode, KeyEvent event) {
-        // 仅处理本地设置页，避免把远控会话收到的查找组合键截走。
-        if (keyCode == KeyEvent.KEYCODE_F && event.hasModifiers(KeyEvent.META_CTRL_ON) &&
-                (activeSettingsSearch != null || "settings".equals(page) || "session-settings".equals(page))) {
-            if (event.getRepeatCount() == 0) {
-                if (activeSettingsSearch != null) activeSettingsSearch.selectQuery();
-                else searchSettings();
+        // 仅本地可搜索的页面接管查找键，远控画面和非搜索页仍走原有键盘路径。
+        if (keyCode == KeyEvent.KEYCODE_F && event.getAction() == KeyEvent.ACTION_DOWN &&
+                event.hasModifiers(KeyEvent.META_CTRL_ON) && privacyUnlockDialog == null) {
+            if (canSearchWorkspace()) {
+                if (event.getRepeatCount() == 0) {
+                    if (!workspace.searching || workspace.search == null) showWorkspace(workspace.tab, true);
+                    else {
+                        workspace.search.requestFocus();
+                        workspace.search.selectAll();
+                    }
+                }
+                return true;
             }
-            return true;
+            if (activeSettingsSearch != null || "settings".equals(page) || "session-settings".equals(page)) {
+                if (event.getRepeatCount() == 0) {
+                    if (activeSettingsSearch != null) activeSettingsSearch.selectQuery();
+                    else searchSettings();
+                }
+                return true;
+            }
         }
         return super.onKeyShortcut(keyCode, event);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int keyCode = event.getKeyCode(), deviceId = event.getDeviceId();
-        if (activeSettingsSearch != null && keyCode == KeyEvent.KEYCODE_ESCAPE &&
-                event.hasNoModifiers() && event.getAction() == KeyEvent.ACTION_DOWN) {
-            if (event.getRepeatCount() == 0 && !activeSettingsSearch.clearQuery()) navigateBack();
-            return true;
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && event.hasNoModifiers() &&
+                event.getAction() == KeyEvent.ACTION_DOWN && privacyUnlockDialog == null) {
+            if (activeSettingsSearch != null) {
+                if (event.getRepeatCount() == 0 && !activeSettingsSearch.clearQuery()) navigateBack();
+                return true;
+            }
+            if (canSearchWorkspace() && workspace.searching && workspace.search != null) {
+                if (event.getRepeatCount() == 0) {
+                    if (workspace.search.length() == 0) navigateBack();
+                    else {
+                        workspace.search.setText("");
+                        workspace.search.requestFocus();
+                    }
+                }
+                return true;
+            }
         }
         if (event.getAction() == KeyEvent.ACTION_UP) {
             // Release the original route even if the modifier state or focused view changed.

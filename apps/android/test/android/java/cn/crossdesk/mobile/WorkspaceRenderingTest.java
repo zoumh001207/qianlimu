@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -769,6 +770,62 @@ public class WorkspaceRenderingTest {
         assertTrue(new DeviceSearch("ｍａｃ  Büro").matchesLabel("BÜRO", "macos"));
         assertFalse(new DeviceSearch("linux Büro").matchesLabel("Büro", "macos"));
         assertEquals("123456789", device.getString("id"));
+    }
+
+    private static boolean workspaceFind(MainActivity activity) {
+        return activity.dispatchKeyShortcutEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_F, 0, KeyEvent.META_CTRL_ON));
+    }
+
+    @Test public void workspaceShortcutsRespectPageDraftFiltersAndKeyRepeats() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        SharedPreferences prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        boolean had = prefs.contains("networkConsent");
+        boolean saved = prefs.getBoolean("networkConsent", false);
+        prefs.edit().putBoolean("networkConsent", false).commit();
+        try (var scene = ActivityScenario.launch(MainActivity.class)) {
+            scene.onActivity(activity -> {
+                Dialog privacy = (Dialog) field(activity, "privacyDialog");
+                click(privacy.getWindow().getDecorView(), "暂不同意");
+                Object state = field(activity, "workspace");
+                EditText remote = (EditText) field(activity, "remote");
+                remote.setText("123456");
+                String draft = remote.getText().toString();
+                assertTrue(workspaceFind(activity));
+                EditText search = (EditText) field(state, "search");
+                search.setText("工作室");
+                assertTrue(workspaceFind(activity));
+                assertEquals(0, search.getSelectionStart());
+                assertEquals(search.length(), search.getSelectionEnd());
+                assertTrue(activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+                assertEquals("", search.getText().toString());
+                assertTrue(activity.dispatchKeyEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN,
+                        KeyEvent.KEYCODE_ESCAPE, 1)));
+                assertSame(search, field(state, "search"));
+                assertTrue(activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+                assertNull(field(state, "search"));
+                assertEquals(draft, ((EditText) field(activity, "remote")).getText().toString());
+                click(root(activity), "记录");
+                click(root(activity), "手机端");
+                Object filter = field(state, "historyTab");
+                assertTrue(workspaceFind(activity));
+                assertEquals(WorkspaceViews.HISTORY, field(state, "tab"));
+                assertEquals(filter, field(state, "historyTab"));
+                assertTrue(activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)));
+                assertEquals(filter, field(state, "historyTab"));
+                assertEquals(WorkspaceViews.HISTORY, field(state, "tab"));
+                click(root(activity), "传输");
+                assertFalse(workspaceFind(activity));
+                click(root(activity), "个人页签");
+                assertFalse(workspaceFind(activity));
+                assertNull(field(activity, "session"));
+            });
+        } finally {
+            var edit = prefs.edit();
+            if (had) edit.putBoolean("networkConsent", saved);
+            else edit.remove("networkConsent");
+            edit.commit();
+        }
     }
 
     @Test public void devicesSearchFilterAndNavigationStayLocal() throws Exception {
