@@ -549,6 +549,8 @@
     <string name="text_3a7b811935fd2887" formatted="false">"Usar o serviço oficial do QianLiMu"</string>
     <string name="text_a438204251240d88" formatted="false">"Servidor personalizado"</string>
     <string name="text_2e412e03837f7df0" formatted="false">"Endereço de e-mail"</string>
+    <string name="text_31d5ac2689fea86a" formatted="false">"E-mail ou QQ"</string>
+    <string name="text_2607f8c5c3c6fdd0" formatted="false">"8–64 caracteres"</string>
     <string name="text_f4d4ac1bf756a8de" formatted="false">"E-mail ou número do QQ"</string>
     <string name="text_3acdd163e67a08cf" formatted="false">"Código por e-mail"</string>
     <string name="text_f0b7e00f07dbc816" formatted="false">"6 dígitos"</string>

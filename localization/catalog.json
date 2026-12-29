@@ -22427,6 +22427,20 @@
       "pt-BR": "Código de e-mail",
       "tr": "E-posta kodu",
       "he": "קוד בדוא״ל"
+    },
+    "邮箱或 QQ": {
+      "zh-Hans": "邮箱或 QQ",
+      "en": "Email or QQ",
+      "ru": "Почта или QQ",
+      "zh-Hant": "信箱或 QQ",
+      "ja": "メール / QQ",
+      "ko": "이메일 / QQ",
+      "de": "E-Mail / QQ",
+      "fr": "E-mail / QQ",
+      "es": "Correo o QQ",
+      "pt-BR": "E-mail ou QQ",
+      "tr": "E-posta / QQ",
+      "he": "דוא״ל או QQ"
     }
   },
   "desktop": {
@@ -24789,6 +24803,8 @@
       "使用千里目官方服务",
       "自定义服务",
       "邮箱地址",
+      "邮箱或 QQ",
+      "8–64 个字符",
       "邮箱地址或 QQ 号",
       "邮箱验证码",
       "6 位验证码",

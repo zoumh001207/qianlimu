@@ -94,7 +94,7 @@ public class RtcProfileTest {
     }
 
     private static View header(View root) {
-        return (View) find(root, L10n.tr("服务器")).getParent();
+        return TestViews.clickableRow(find(root, L10n.tr("服务器")));
     }
 
     private static TextView presetButton(View root) {
@@ -138,7 +138,7 @@ public class RtcProfileTest {
                 assertNotNull(number.getError());
                 offline(activity);
                 number.setText("12345");
-                click((View) find(root, L10n.tr("会话设置")).getParent());
+                click(TestViews.clickableRow(find(root, L10n.tr("会话设置"))));
                 assertEquals("session-settings", field(activity, "page"));
                 offline(activity);
                 ((Runnable) field(activity, "backAction")).run();

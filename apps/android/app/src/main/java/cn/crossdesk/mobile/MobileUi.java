@@ -190,27 +190,28 @@ final class MobileUi {
         return line;
     }
 
-    // 先为标题预留实测宽度。标题较短时，右侧的状态或昵称可以用完剩余空间。
-    LinearLayout valueRow(TextView title, TextView detail, View arrow, int arrowSize) {
-        var line = new LinearLayout(context) {
-            @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                int limit = Integer.MAX_VALUE;
-                if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
-                    int available = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingStart()
-                            - getPaddingEnd() - dp(arrowSize));
-                    int label = (int) Math.ceil(android.text.Layout.getDesiredWidth(
-                            title.getText(), title.getPaint())) + title.getPaddingStart() + title.getPaddingEnd();
-                    limit = Math.max(available / 2, available - label);
-                }
-                if (detail.getMaxWidth() != limit) detail.setMaxWidth(limit);
-                super.onMeasure(widthSpec, heightSpec);
-            }
-        };
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        line.addView(detail, size(-2, -2));
+    record ValueRow(LinearLayout view, TextView detail, Icon arrow) {}
+
+    // 标题和状态能并排时紧凑展示，空间不够就把状态移到第二行。箭头、更新提示始终在整行末尾。
+    ValueRow valueRow(TextView title, TextView detail, Icon arrow, int arrowSize) {
+        var line = row();
+        detail.setGravity(Gravity.START);
+        LinearLayout labels = actionRow(title, detail, () -> title.getPaddingStart() + title.getPaddingEnd()
+                + (int) Math.ceil(android.text.Layout.getDesiredWidth(title.getText(), title.getPaint())), true);
+        labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        line.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         line.addView(arrow, size(arrowSize, arrowSize));
-        return line;
+        return new ValueRow(line, detail, arrow);
+    }
+
+    void compactHint(EditText editor, String shortHint) {
+        String fullHint = editor.getHint().toString();
+        editor.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            int available = r - l - editor.getCompoundPaddingLeft() - editor.getCompoundPaddingRight();
+            String hint = android.text.Layout.getDesiredWidth(fullHint, editor.getPaint()) <= available
+                    ? fullHint : shortHint;
+            if (!hint.contentEquals(editor.getHint())) editor.setHint(hint);
+        });
     }
 
     TextView text(String title,int size,boolean bold) {
@@ -294,6 +295,10 @@ final class MobileUi {
         void setName(String value){if(name.equals(value))return;name=value;invalidate();}
         @Override protected void onDraw(Canvas c){
             c.save();c.scale(getWidth()/24f,getHeight()/24f);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+            // 导航图标跟随阅读方向，传输状态和远端指针保持原方向。
+            if (getLayoutDirection() == LAYOUT_DIRECTION_RTL &&
+                    (name.equals("next") || name.equals("back") || name.equals("arrow")))
+                c.scale(-1f, 1f, 12f, 12f);
             switch(name){
                 case "signal":
                     paint.setStrokeWidth(3);path(c,3,20,3,17);path(c,9,20,9,13);
@@ -317,6 +322,7 @@ final class MobileUi {
                     c.drawCircle(10.5f,10.5f,7.5f,paint);path(c,16,16,21,21);break;
                 case "plus":path(c,3,12,21,12);path(c,12,3,12,21);break;
                 case "next":path(c,9,5,16,12,9,19);break;
+                case "down":path(c,5,9,12,16,19,9);break;
                 case "transfer":
                     path(c,21,7,3,7);path(c,7,3,3,7,7,11);
                     path(c,3,17,21,17);path(c,17,13,21,17,17,21);break;

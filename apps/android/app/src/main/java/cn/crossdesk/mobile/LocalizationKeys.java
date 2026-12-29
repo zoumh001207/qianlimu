@@ -554,6 +554,8 @@ final class LocalizationKeys {
         IDS.put("使用千里目官方服务", R.string.text_3a7b811935fd2887);
         IDS.put("自定义服务", R.string.text_a438204251240d88);
         IDS.put("邮箱地址", R.string.text_2e412e03837f7df0);
+        IDS.put("邮箱或 QQ", R.string.text_31d5ac2689fea86a);
+        IDS.put("8–64 个字符", R.string.text_2607f8c5c3c6fdd0);
         IDS.put("邮箱地址或 QQ 号", R.string.text_f4d4ac1bf756a8de);
         IDS.put("邮箱验证码", R.string.text_3acdd163e67a08cf);
         IDS.put("6 位验证码", R.string.text_f0b7e00f07dbc816);

@@ -549,6 +549,8 @@
     <string name="text_3a7b811935fd2887" formatted="false">"使用千里目官方服務"</string>
     <string name="text_a438204251240d88" formatted="false">"自訂服務"</string>
     <string name="text_2e412e03837f7df0" formatted="false">"電子郵件地址"</string>
+    <string name="text_31d5ac2689fea86a" formatted="false">"信箱或 QQ"</string>
+    <string name="text_2607f8c5c3c6fdd0" formatted="false">"8–64 個字元"</string>
     <string name="text_f4d4ac1bf756a8de" formatted="false">"電子郵件地址或 QQ 號碼"</string>
     <string name="text_3acdd163e67a08cf" formatted="false">"信箱驗證碼"</string>
     <string name="text_f0b7e00f07dbc816" formatted="false">"6 位數驗證碼"</string>

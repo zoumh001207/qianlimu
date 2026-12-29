@@ -549,6 +549,8 @@
     <string name="text_3a7b811935fd2887" formatted="false">"QianLiMu 공식 서비스 사용"</string>
     <string name="text_a438204251240d88" formatted="false">"사용자 지정 서버"</string>
     <string name="text_2e412e03837f7df0" formatted="false">"이메일 주소"</string>
+    <string name="text_31d5ac2689fea86a" formatted="false">"이메일 / QQ"</string>
+    <string name="text_2607f8c5c3c6fdd0" formatted="false">"8~64자"</string>
     <string name="text_f4d4ac1bf756a8de" formatted="false">"이메일 주소 또는 QQ 번호"</string>
     <string name="text_3acdd163e67a08cf" formatted="false">"메일 인증 코드"</string>
     <string name="text_f0b7e00f07dbc816" formatted="false">"6자리 코드"</string>

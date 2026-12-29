@@ -206,11 +206,10 @@ final class AccountPage {
                 label.setTextColor(MobileUi.SECONDARY);
                 label.setPaddingRelative(0, 0, ui.dp(12), 0);
                 var value = ui.text(profile.deviceLabel(), 15, false);
-                value.setGravity(Gravity.END);
                 value.setMaxLines(2);
                 value.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 value.setSaveEnabled(false);
-                var device = ui.valueRow(label, value, ui.icon("next", MobileUi.SECONDARY), 18);
+                var device = ui.valueRow(label, value, ui.icon("next", MobileUi.SECONDARY), 18).view();
                 device.setMinimumHeight(ui.dp(50));
                 WorkspaceViews.command(device, L10n.tr("设备名称") + " " + profile.deviceLabel(), () -> edit(false));
                 card.addView(device);
@@ -402,6 +401,7 @@ final class AccountPage {
         var server = accountClient().origin();
         mailAddress = inputField(fieldTitle("邮箱地址"), mailDraft, L10n.tr("邮箱地址或 QQ 号"),
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        ui.compactHint(mailAddress, L10n.tr("邮箱或 QQ"));
         mailAddress.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
         mailAddress.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
         mailAddress.setTextDirection(View.TEXT_DIRECTION_LTR);
@@ -642,6 +642,7 @@ final class AccountPage {
             screen.addView(hint);
             address = inputField(fieldTitle("邮箱地址"), mailDraft, L10n.tr("邮箱地址或 QQ 号"),
                     InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            ui.compactHint(address, L10n.tr("邮箱或 QQ"));
             address.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
             address.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
             address.setTextDirection(View.TEXT_DIRECTION_LTR);
@@ -1077,6 +1078,7 @@ final class AccountPage {
 
     private EditText passwordField(TextView title, String hint) {
         EditText input = inputField(title, "", hint, InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        if (!hint.isEmpty()) ui.compactHint(input, L10n.tr("8–64 个字符"));
         input.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
         input.setTypeface(Typeface.DEFAULT);
         input.setPaddingRelative(ui.dp(15), ui.dp(11), ui.dp(50), ui.dp(11));

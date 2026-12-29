@@ -225,6 +225,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         settingsUpdateDot=null;aboutUpdateDot=null;settingsUpdateButton=null;aboutUpdateRow=null;aboutUpdateLabel=null;
         previewSwitch=null;clearPreviewsButton=null;previewCleanupError=null;recentGrid=null;
         canvas=new FrameLayout(this);canvas.setBackgroundColor(dark?Color.BLACK:BACKGROUND);
+        // 远控画面、指针和可拖动工具栏使用屏幕绝对坐标，本地界面才跟随系统语言镜像。
+        if ("session".equals(nextPage)) canvas.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         safeArea=new FrameLayout(this);canvas.addView(safeArea,new FrameLayout.LayoutParams(-1,-1));
         root=ui.pageColumn(dark?0:nextPage.equals("home")?1200:720);
         safeArea.addView(root,new FrameLayout.LayoutParams(-1,-1,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
@@ -315,30 +317,30 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         LinearLayout card=column();ui.card(card,radius);content.addView(card);return card;
     }
     void footer(LinearLayout content,String title){TextView v=text(title,12,false);v.setTextColor(SECONDARY);v.setLineSpacing(dp(3),1);v.setPadding(dp(16),dp(8),dp(16),dp(16));content.addView(v);}
-    LinearLayout link(LinearLayout parent,String title,String detail,Runnable action){
-        LinearLayout item=linkRow(parent,title,detail);
-        item.setOnClickListener(v->action.run());
+    MobileUi.ValueRow link(LinearLayout parent, String title, String detail, Runnable action) {
+        var item = linkRow(parent, title, detail);
+        item.view().setOnClickListener(v -> action.run());
         return item;
     }
-    private LinearLayout linkRow(LinearLayout parent,String title,String detail){
+    private MobileUi.ValueRow linkRow(LinearLayout parent, String title, String detail) {
         TextView name = text(title, 16, false);
         name.setEllipsize(TextUtils.TruncateAt.END);
-        name.setMaxLines(2);
+        name.setMaxLines(3);
         name.setPaddingRelative(0, 0, dp(8), 0);
         TextView value = text(detail, 14, false);
         value.setTextColor(SECONDARY);
         value.setMaxLines(2);
-        value.setGravity(Gravity.END);
         value.setEllipsize(TextUtils.TruncateAt.END);
         value.setPaddingRelative(0, 0, dp(6), 0);
-        LinearLayout item = ui.valueRow(name, value, ui.icon("next", SECONDARY), 16);
+        var link = ui.valueRow(name, value, ui.icon("next", SECONDARY), 16);
+        LinearLayout item = link.view();
         item.setPaddingRelative(dp(16), dp(14), dp(12), dp(14));
         item.setMinimumHeight(dp(52));
         item.setContentDescription(title + (detail.isEmpty() ? "" : "，" + detail));
         item.setClickable(true);
         item.setFocusable(true);
         parent.addView(item);
-        return item;
+        return link;
     }
     private boolean isTablet(){
         boolean tablet=getResources().getConfiguration().smallestScreenWidthDp>=600;
@@ -383,8 +385,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (workspace.passwordEntry != null) workspace.passwordEntry.setText(accountPage.passwordTitle());
         if (accountSettingsEntry != null) {
             String title = accountPage.profileTitle();
-            ((TextView) accountSettingsEntry.getChildAt(1)).setText(title);
-            accountSettingsEntry.setContentDescription(L10n.tr("账号中心") + "，" + title);
+            accountSettingsEntry.detail().setText(title);
+            accountSettingsEntry.view().setContentDescription(L10n.tr("账号中心") + "，" + title);
         }
         if (workspace.profileActions != null)
             workspace.profileActions.setVisibility(accountPage.hasProfile() ? View.VISIBLE : View.GONE);
@@ -531,7 +533,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             return true;
         });
         search.setTextSize(15);
-        setCompactHint(search, L10n.tr("搜索设备"));
+        ui.compactHint(search, L10n.tr("搜索设备"));
         search.setText(workspace.query);
         View clear = workspace.views.tool("close", L10n.tr("清空输入"), SECONDARY, 17, () -> {
             search.setText("");
@@ -562,16 +564,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     // 窄屏、分屏或大字号下使用短提示，保留完整的无障碍描述及原来的输入字号。
-    private void setCompactHint(EditText editor, String shortHint) {
-        String fullHint = editor.getHint().toString();
-        editor.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-            int available = r - l - editor.getCompoundPaddingLeft() - editor.getCompoundPaddingRight();
-            String hint = android.text.Layout.getDesiredWidth(fullHint, editor.getPaint()) <= available
-                    ? fullHint : shortHint;
-            if (!hint.contentEquals(editor.getHint())) editor.setHint(hint);
-        });
-    }
-
     private EditText deviceCodeInput() {
         EditText value = field(L10n.tr("输入对方的 9 位设备码"),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -613,7 +605,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         idle.setStroke(dp(1), LINE);
         entry.setBackground(idle);
         form.addView(entry, ui.size(-1, -2));
-        setCompactHint(editor, L10n.tr("输入 9 位设备码"));
+        ui.compactHint(editor, L10n.tr("输入 9 位设备码"));
         remote = editor;
         editor.setText(workspace.draft == null ? "" : formatId(workspace.draft));
         editor.setOnFocusChangeListener((view, focused) -> {
@@ -1749,7 +1741,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         footer(content, L10n.tr("仅在前台远控时替代应用收到的实体按键，不拦截系统保留键。本机 Caps Lock 状态仍可能改变。"));
     }
 
-    private LinearLayout accountSettingsEntry;
+    private MobileUi.ValueRow accountSettingsEntry;
 
     private void settings() {
         LinearLayout content = formPage("settings", L10n.tr("设置"), this::returnToWorkspace);
@@ -1778,9 +1770,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         previewSwitch.setOnCheckedChangeListener((button,checked)->{if(updatingPreviewSwitch)return;if(checked){renderPreviews();confirmPreviewSaving();}else previews.setEnabled(false);});
         ui.divider(privacy);clearPreviewsButton=ui.action(L10n.tr("清除预览图"),RED,this::confirmClearPreviews);clearPreviewsButton.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);clearPreviewsButton.setTypeface(Typeface.DEFAULT);clearPreviewsButton.setPadding(dp(16),0,dp(16),0);privacy.addView(clearPreviewsButton,ui.size(-1,48));
         previewCleanupError=text("",12,false);previewCleanupError.setTextColor(RED);previewCleanupError.setPadding(dp(16),dp(8),dp(16),dp(12));privacy.addView(previewCleanupError);renderPreviews();
-        ui.gap(content,18);LinearLayout about=section(content,"",MobileUi.SETTINGS_CARD_RADIUS);LinearLayout aboutLink=link(about,L10n.tr("关于"),L10n.tr("新版本"),this::about);aboutUpdateRow=aboutLink;
-        aboutUpdateLabel=(TextView)aboutLink.getChildAt(1);aboutUpdateLabel.setPadding(0,0,dp(8),0);
-        aboutUpdateDot=updateDot();LinearLayout.LayoutParams dotPosition=new LinearLayout.LayoutParams(dp(8),dp(8));dotPosition.setMarginEnd(dp(8));aboutLink.addView(aboutUpdateDot,2,dotPosition);renderAppUpdates();
+        ui.gap(content, 18);
+        LinearLayout about = section(content, "", MobileUi.SETTINGS_CARD_RADIUS);
+        var aboutLink = link(about, L10n.tr("关于"), L10n.tr("新版本"), this::about);
+        aboutUpdateRow = aboutLink.view();
+        aboutUpdateLabel = aboutLink.detail();
+        aboutUpdateLabel.setPaddingRelative(0, 0, dp(8), 0);
+        aboutUpdateDot = updateDot();
+        var dotPosition = ui.size(8, 8);
+        dotPosition.setMarginEnd(dp(8));
+        aboutLink.view().addView(aboutUpdateDot, aboutLink.view().indexOfChild(aboutLink.arrow()), dotPosition);
+        renderAppUpdates();
     }
     private EditText serverField(LinearLayout parent, String title, String hint, int inputType) {
         TextView label = text(title, 14, false);
@@ -1834,9 +1834,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void serverSettings(LinearLayout card, Runnable refreshTransport) {
         boolean custom = !host.isEmpty();
         String title = L10n.tr("服务器");
-        LinearLayout header = linkRow(card, title, serviceLabel());
-        TextView detail = (TextView) header.getChildAt(1);
-        View arrow = header.getChildAt(2);
+        var link = linkRow(card, title, serviceLabel());
+        LinearLayout header = link.view();
+        TextView detail = link.detail();
+        MobileUi.Icon arrow = link.arrow();
 
         LinearLayout fields = column();
         fields.setVisibility(View.GONE);
@@ -1914,7 +1915,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             pendingPreset[0] = false;
             hideKeyboard();
             fields.setVisibility(View.GONE);
-            arrow.setRotation(0);
+            arrow.setName("next");
             boolean savedCustom = !host.isEmpty();
             toggle.setChecked(savedCustom);
             detail.setText(serviceLabel());
@@ -1942,7 +1943,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         serverDraft = null;
         if (draft != null && draft.server().equals(serverKey())) {
             fields.setVisibility(View.VISIBLE);
-            arrow.setRotation(90);
+            arrow.setName("down");
             toggle.setChecked(draft.enabled());
             address.setText(draft.address());
             number.setText(draft.port());
@@ -1963,7 +1964,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 else saveAndCollapse.run();
             } else {
                 fields.setVisibility(View.VISIBLE);
-                arrow.setRotation(90);
+                arrow.setName("down");
             }
         });
         backAction = () -> {

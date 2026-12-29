@@ -141,7 +141,7 @@ public class AccountPageTest {
         assertNotNull(dialog);
         action(dialog.getWindow().getDecorView(), "暂不同意").performClick();
         invoke(activity, "settings");
-        View link = (View) action(root(activity), "账号中心").getParent();
+        View link = TestViews.clickableRow(action(root(activity), "账号中心"));
         assertTrue(link.performClick());
         assertEquals("account", field(activity, "page"));
         showAdvanced(activity);
@@ -2141,7 +2141,7 @@ public class AccountPageTest {
         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
         capture("settings");
         scenario.onActivity(activity -> {
-            View item = (View) action(root(activity), "账号中心").getParent();
+            View item = TestViews.clickableRow(action(root(activity), "账号中心"));
             assertTrue(item.isClickable());
             assertTrue(item.isFocusable());
             assertTrue(item.getHeight() >= Math.round(48 * activity.getResources().getDisplayMetrics().density));
@@ -2203,6 +2203,42 @@ public class AccountPageTest {
                         assertTrue(name.getLeft() >= 0 && name.getRight() <= preview.getRight());
                         assertTrue(icon.getTop() >= 0 && name.getBottom() <= preview.getBottom());
                     }
+                }
+            });
+        }
+    }
+
+    @Test public void settingsKeepLongTitlesAndValuesReadableInBothDirections() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                var ui = new MobileUi(activity);
+                for (int direction : new int[]{View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+                    var label = ui.text("Datenschutz und Autorisierung", 16, false);
+                    var summary = ui.text("Nicht autorisiert", 14, false);
+                    var row = ui.valueRow(label, summary, ui.icon("next", MobileUi.SECONDARY), 16);
+                    var holder = row.view();
+                    holder.setLayoutDirection(direction);
+                    int width = ui.dp(244);
+                    holder.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    holder.layout(0, 0, width, holder.getMeasuredHeight());
+                    var labels = (LinearLayout) label.getParent();
+                    assertEquals(LinearLayout.VERTICAL, labels.getOrientation());
+                    assertTrue(label.getBottom() < summary.getTop());
+                    assertTrue(row.arrow().getLeft() >= labels.getRight() || row.arrow().getRight() <= labels.getLeft());
+                    assertEquals(direction == View.LAYOUT_DIRECTION_RTL, row.arrow().getLeft() < labels.getLeft());
+                    for (TextView text : new TextView[]{label, summary}) {
+                        assertTrue(text.getWidth() > 0);
+                        for (int i = 0; i < text.getLayout().getLineCount(); ++i)
+                            assertEquals(0, text.getLayout().getEllipsisCount(i));
+                    }
+                    label.setText("A");
+                    summary.setText("B");
+                    holder.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    holder.layout(0, 0, width, holder.getMeasuredHeight());
+                    assertEquals(LinearLayout.HORIZONTAL, labels.getOrientation());
+                    assertTrue(label.getRight() <= summary.getLeft() || summary.getRight() <= label.getLeft());
                 }
             });
         }
