@@ -8,6 +8,7 @@ import { ControlStyle } from "common.slint";
 export component RoundedLineEdit inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder-text;
+    in property <string> field-label;
     in property <InputType> input-type: InputType.text;
     in property <bool> enabled: true;
     in property <length> font-size: 14px;
@@ -28,6 +29,7 @@ export component RoundedLineEdit inherits Rectangle {
         width: parent.width + 2px - self.x; height: parent.height + 4px;
         text <=> root.text;
         placeholder-text: root.placeholder-text;
+        accessible-label: root.field-label == "" ? root.placeholder-text : root.field-label;
         input-type: root.input-type;
         enabled: root.enabled;
         font-size: root.font-size;

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <string_view>
 #include <vector>
+#include <utility>
 #include "common/credential_store.h"
 
 #ifdef _WIN32
@@ -22,6 +23,15 @@ using credential_store::Secret;
 constexpr auto purpose = credential_store::Purpose::Connection;
 bool ValidRef(const std::string& ref) {
   return ref.size() == 32 && ref.find_first_not_of("0123456789abcdef") == ref.npos;
+}
+bool ValidUsername(const ProxySettings& p) {
+  return p.username.size() <= 255 && p.username.find_first_of("\r\n") == p.username.npos &&
+         p.username.find('\0') == p.username.npos &&
+         (p.url.rfind("http://", 0) != 0 || p.username.find(':') == p.username.npos);
+}
+bool ValidPassword(const ProxySettings& p, const std::string& password) {
+  return !p.username.empty() && password.size() <= 255 && password.find('\0') == password.npos &&
+         (p.url.rfind("socks5://", 0) != 0 || !password.empty());
 }
 std::string Hex(const unsigned char* bytes, size_t size) {
   constexpr char digits[] = "0123456789abcdef";
@@ -61,19 +71,46 @@ bool ValidProxySettings(const ProxySettings& p) {
   if (!p.Full() && p.mode != ProxyMode::SignalingOnly) return false;
   const auto normalize = p.Full() ? MiniRtcNormalizeNetworkProxy : MiniRtcNormalizeSignalingProxy;
   return !p.url.empty() && normalize(p.url.data(), p.url.size(), url, sizeof(url)) == 0 &&
-         p.url == url && p.username.size() <= 255 &&
-         p.username.find_first_of("\r\n") == p.username.npos &&
-         p.username.find('\0') == p.username.npos &&
-         (p.url.rfind("http://", 0) != 0 || p.username.find(':') == p.username.npos) &&
+         p.url == url && ValidUsername(p) &&
          (p.username.empty() ? p.credential.empty() : p.mode == ProxyMode::Manual && ValidRef(p.credential));
+}
+
+std::optional<ProxyDraft> PrepareProxyDraft(ProxyMode mode, const std::string& address,
+                                            const std::string& username, std::string password,
+                                            const ProxySettings& previous) {
+  ProxyDraft draft;
+  auto& p = draft.settings;
+  p.mode = mode;
+  if (mode == ProxyMode::Off) return draft;
+  if (mode == ProxyMode::System) {
+    const auto system = FixedSystemProxy();
+    if (!system || system->empty()) return {};
+    p.url = *system;
+    return draft;
+  }
+  if (mode != ProxyMode::Manual && mode != ProxyMode::SignalingOnly) return {};
+  char url[MiniRtcSignalingProxyCapacity]{};
+  const auto normalize = p.Full() ? MiniRtcNormalizeNetworkProxy : MiniRtcNormalizeSignalingProxy;
+  if (normalize(address.data(), address.size(), url, sizeof(url)) != 0 || !url[0]) return {};
+  p.url = url;
+  if (mode == ProxyMode::SignalingOnly) return draft;
+  p.username = username;
+  if (!ValidUsername(p) || (username.empty() && !password.empty())) return {};
+  if (username.empty()) return draft;
+  if (password.empty() && previous.mode == mode && previous.url == p.url &&
+      previous.username == username && ValidRef(previous.credential)) {
+    p.credential = previous.credential;
+  } else {
+    if (!ValidPassword(p, password)) return {};
+    draft.password = std::move(password);
+  }
+  return draft;
 }
 
 bool SaveProxyPassword(ProxySettings& p, const std::filesystem::path& directory,
                        const std::string& password) {
   unsigned char id[16];
-  if ((p.url.rfind("socks5://", 0) == 0 && !p.username.empty() && password.empty()) ||
-      password.size() > 255 || password.find('\0') != password.npos ||
-      RAND_bytes(id, sizeof(id)) != 1) return false;
+  if (!ValidPassword(p, password) || RAND_bytes(id, sizeof(id)) != 1) return false;
   p.credential = Hex(id, sizeof(id));
   if (!ValidProxySettings(p)) return false;
   Secret entry;

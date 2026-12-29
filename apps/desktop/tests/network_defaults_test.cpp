@@ -38,6 +38,50 @@ bool Check(bool ok, const char* message) {
   return ok;
 }
 
+bool CheckProxyDrafts() {
+  using crossdesk::PrepareProxyDraft;
+  using crossdesk::ProxyMode;
+  using crossdesk::ProxySettings;
+  // 仅用示例地址和虚拟凭据引用，不访问系统代理、密码库或网络。
+  const ProxySettings saved{ProxyMode::Manual, "socks5://proxy.example:1080", "test", std::string(32, 'a')};
+  auto manual = [&](const std::string& address, const std::string& username, const std::string& password) {
+    return PrepareProxyDraft(ProxyMode::Manual, address, username, password, saved);
+  };
+  const auto direct = PrepareProxyDraft(ProxyMode::Off, "未完成", "test", "example", saved);
+  bool ok = Check(direct && direct->settings == ProxySettings{} && !direct->password,
+                  "关闭代理不沿用隐藏输入框的内容");
+  const auto http = manual(" Proxy.Example:8080 ", "", "");
+  ok &= Check(http && http->settings.url == "http://proxy.example:8080" &&
+              crossdesk::ValidProxySettings(http->settings) && !http->password,
+              "手动代理允许直接输入主机和端口");
+  const auto auth = manual("proxy.example:8080", "test", "");
+  ok &= Check(auth && auth->password && auth->password->empty() && auth->settings.credential.empty(),
+              "HTTP 的空密码与复用已保存凭据要区分");
+  const auto reuse = manual("SOCKS5://proxy.example", "test", "");
+  ok &= Check(reuse && reuse->settings == saved && !reuse->password,
+              "同一个代理和账号允许复用已保存凭据");
+  const auto replace = manual(saved.url, saved.username, "new");
+  ok &= Check(replace && replace->settings.credential.empty() && replace->password == "new",
+              "输入新密码时不再附带旧凭据");
+  ok &= Check(!manual("socks5://new.example", "test", "") &&
+              !manual(saved.url, "other", "") && !manual(saved.url, "", "example"),
+              "更换代理或账号不能沿用旧密码，密码不能脱离用户名");
+  ok &= Check(!manual("", "", "") && !manual("http://user@proxy.example", "", "") &&
+              !manual("host:8080", "bad:name", "example") &&
+              !manual("host:8080", "ab\ncd", "example") &&
+              !manual("host:8080", std::string(256, 'a'), "example") &&
+              !manual("host:8080", "test", std::string(256, 'a')) &&
+              !manual("host:8080", "test", std::string("a\0b", 3)),
+              "代理检测和保存都应拒绝无效地址、账号和密码");
+  const auto legacy = PrepareProxyDraft(ProxyMode::SignalingOnly, "proxy.example:80", "test", "example", saved);
+  ok &= Check(legacy && !legacy->password && legacy->settings.username.empty() &&
+              crossdesk::ValidProxySettings(legacy->settings) &&
+              !PrepareProxyDraft(ProxyMode::SignalingOnly, saved.url, "", "", saved) &&
+              !PrepareProxyDraft(static_cast<ProxyMode>(99), "host:8080", "", "", saved),
+              "旧的信令代理只允许 HTTP，未定义的模式不得发起连接");
+  return ok;
+}
+
 bool Run(const std::filesystem::path& directory) {
   // 仅使用独立临时配置，全程不发起网络连接。
   const auto path = directory / "config.ini";
@@ -239,7 +283,7 @@ int main() {
   const auto directory = std::filesystem::temp_directory_path() /
       ("qianlimu-network-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   if (!std::filesystem::create_directory(directory)) return 1;
-  const bool ok = Run(directory);
+  const bool ok = CheckProxyDrafts() && Run(directory);
   std::filesystem::remove_all(directory);
   return ok ? 0 : 1;
 }

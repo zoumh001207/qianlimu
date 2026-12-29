@@ -643,7 +643,7 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
       screen.Click(682, 486);
       if (!Check(main->get_work_page() == 0, "传输空列表返回连接验证页")) return false;
     }
-    main->set_current_version("1.7.16");
+    main->set_current_version("v1.7.16-20261229");
     main->set_mute_local_audio_available(true);
     main->set_lock_on_disconnect_available(true);
     main->set_pause_video_when_minimized(true);
@@ -668,6 +668,50 @@ bool VerifyWorkspace(RenderTestPlatform& platform) {
         if (!Check(main->get_settings_tab() == group, "切换到指定设置分类") ||
             !SaveWorkspace(screen, key + "-advanced-" + std::to_string(group))) return false;
       }
+    }
+    if (start.width == 1440 || start.width == 800) {
+      // 输入、切换分类、再次进入都走真实控件，不请求系统代理和外网。
+      main->set_network_mode_index(0);
+      main->set_proxy_mode_index(2);
+      main->set_saved_proxy_address("http://proxy.example:8080");
+      main->set_saved_proxy_username("sample");
+      main->set_signaling_proxy("http://proxy.example:8080");
+      main->set_proxy_username("sample");
+      screen.Click(82, 212);
+      if (!Check(main->get_proxy_has_password(), "同一代理地址和用户名可提示复用已有密码") ||
+          !SaveWorkspace(screen, key + "-manual-proxy")) return false;
+      const int field_x = start.client_width - 136;
+      main->set_proxy_password("sample-only");
+      main->set_proxy_check_result("上次检测完成");
+      main->set_signaling_proxy("");
+      screen.Settle();
+      main->set_proxy_check_result("上次检测完成");
+      screen.Click(field_x, 272);
+      screen.Key("proxy.example:8081");
+      if (!Check(main->get_signaling_proxy() == "proxy.example:8081" && main->get_proxy_password().empty() &&
+                 !main->get_proxy_has_password() && main->get_proxy_check_result().empty(),
+                 "新代理地址可输入，旧的密码、提示和检测结果不能跟随到新地址")) return false;
+      screen.Click(82, 160);
+      screen.Click(82, 212);
+      if (!Check(main->get_signaling_proxy() == "proxy.example:8081", "切换分类不能重置代理地址草稿")) return false;
+      main->set_proxy_password("sample-only");
+      screen.Click(field_x, 344);
+      screen.Key("A");
+      if (!Check(main->get_proxy_username() != "sample" && main->get_proxy_password().empty(),
+                 "编辑代理用户名时清掉先前录入的密码")) return false;
+      main->set_settings_session_active(true);
+      screen.Settle();
+      screen.Click(field_x, 272);
+      screen.Key("x");
+      if (!Check(main->get_signaling_proxy() == "proxy.example:8081", "连接中禁止修改代理地址")) return false;
+      main->set_settings_session_active(false);
+      main->set_network_mode_index(1);
+      main->set_proxy_mode_index(0);
+      main->set_signaling_proxy("");
+      main->set_proxy_username("");
+      main->set_saved_proxy_address("");
+      main->set_saved_proxy_username("");
+      screen.Click(82, 316);
     }
     if (start.width == 1440) {
       const auto clean = [&] {

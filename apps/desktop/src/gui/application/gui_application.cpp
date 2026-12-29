@@ -2466,8 +2466,9 @@ void GuiApplication::SlintUi::SyncSettingsDraft(GuiApplication& app, bool galler
     window->set_signaling_proxy(UiText(proxy.url));
     window->set_proxy_username(UiText(proxy.username));
     window->set_proxy_password("");
-    window->set_proxy_has_password(!proxy.credential.empty());
   }
+  window->set_saved_proxy_address(UiText(proxy.credential.empty() ? "" : proxy.url));
+  window->set_saved_proxy_username(UiText(proxy.credential.empty() ? "" : proxy.username));
   saved.proxy_mode = static_cast<int>(proxy.mode);
   saved.proxy_url = proxy.url;
   saved.proxy_user = proxy.username;
@@ -3057,21 +3058,27 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
 #endif
   });
   BindTrustedDeviceCallbacks(gallery_window);
+  main->on_canonical_proxy_address([](const slint::SharedString& address) {
+    return UiText(ConfigCenter::NormalizeNetworkProxy(std::string(address)).value_or(""));
+  });
   main->on_check_proxy([this, main] {
     if (ui_->proxy_check.valid()) return;
     const auto mode = static_cast<ProxyMode>(main->get_proxy_mode_index());
-    auto endpoint = mode == ProxyMode::System ? FixedSystemProxy() :
-        ConfigCenter::NormalizeNetworkProxy(std::string(main->get_signaling_proxy()));
-    if (!endpoint || endpoint->empty()) {
+    if (mode == ProxyMode::Off) return;
+    auto draft = PrepareProxyDraft(mode, std::string(main->get_signaling_proxy()),
+                                   std::string(main->get_proxy_username()), std::string(main->get_proxy_password()),
+                                   config_center_->GetProxySettings());
+    if (!draft) {
+      if (mode == ProxyMode::System) main->set_system_proxy_display("");
       main->set_proxy_check_result(UiText((mode == ProxyMode::System ? localization::proxy_system_missing :
           localization::network_proxy_invalid)[localization_language_index_]));
       return;
     }
-    const auto current = config_center_->GetProxySettings();
-    const std::string user = mode == ProxyMode::Manual ? std::string(main->get_proxy_username()) : "";
-    std::string password = mode == ProxyMode::Manual ? std::string(main->get_proxy_password()) : "";
-    if (!user.empty() && password.empty() && current.username == user && current.url == *endpoint &&
-        !config_center_->GetProxyPassword(current, password)) {
+    std::string password;
+    if (draft->password) {
+      password = std::move(*draft->password);
+    } else if (!draft->settings.credential.empty() &&
+               !config_center_->GetProxyPassword(draft->settings, password)) {
       main->set_proxy_check_result(UiText(localization::network_proxy_invalid[localization_language_index_]));
       return;
     }
@@ -3079,7 +3086,7 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     const auto host = self_hosted ? std::string(main->get_server_host()) : config_center_->GetDefaultServerHost();
     const int port = self_hosted ? ParsePort(main->get_server_port()).value_or(0) :
         mode == ProxyMode::SignalingOnly ? config_center_->GetDefaultSignalServerPort() : ConfigCenter::PublicProxySignalPort();
-    if (mode == ProxyMode::System) main->set_system_proxy_display(UiText(*endpoint));
+    if (mode == ProxyMode::System) main->set_system_proxy_display(UiText(draft->settings.url));
     MiniRtcSignalServerAddress parsed{};
     if (MiniRtcParseSignalServerAddress(host.data(), host.size(), &parsed) != 0 || port < 1 || port > 65535) {
       main->set_proxy_check_result(UiText(localization::proxy_unreachable[localization_language_index_]));
@@ -3091,7 +3098,8 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
     ui_->main->set_proxy_check_pending(true);
     ui_->Window(true)->set_proxy_check_pending(true);
     main->set_proxy_check_result("");
-    ui_->proxy_check = std::async(std::launch::async, [url = *endpoint, user, password = std::move(password), host, port] {
+    ui_->proxy_check = std::async(std::launch::async, [url = draft->settings.url, user = draft->settings.username,
+                                                       password = std::move(password), host, port] {
       const MiniRtcNetworkProxy proxy{sizeof(proxy), MiniRtcNetworkProxyVersion, url.c_str(), user.c_str(), password.c_str()};
       return MiniRtcCheckNetworkProxy(&proxy, host.c_str(), port);
     });
@@ -7853,27 +7861,19 @@ bool GuiApplication::PersistSettingsFromUi(bool gallery_window) {
     return false;
   }
   const auto previous_proxy = config_center_->GetProxySettings();
-  ProxySettings proxy;
-  proxy.mode = static_cast<ProxyMode>(main->get_proxy_mode_index());
-  const std::string address(main->get_signaling_proxy());
-  auto url = proxy.mode == ProxyMode::System ? FixedSystemProxy() :
-      proxy.mode == ProxyMode::SignalingOnly ? ConfigCenter::NormalizeSignalingProxy(address) :
-      ConfigCenter::NormalizeNetworkProxy(proxy.mode == ProxyMode::Off ? "" : address);
-  if (!url || (proxy.mode != ProxyMode::Off && url->empty())) {
+  const auto proxy_mode = static_cast<ProxyMode>(main->get_proxy_mode_index());
+  const auto draft = PrepareProxyDraft(proxy_mode, std::string(main->get_signaling_proxy()),
+                                       std::string(main->get_proxy_username()), std::string(main->get_proxy_password()),
+                                       previous_proxy);
+  if (!draft) {
+    if (proxy_mode == ProxyMode::System) main->set_system_proxy_display("");
     main->set_settings_tab(2);
-    main->set_settings_save_error(UiText((proxy.mode == ProxyMode::System ? localization::proxy_system_missing :
+    main->set_settings_save_error(UiText((proxy_mode == ProxyMode::System ? localization::proxy_system_missing :
         localization::network_proxy_invalid)[localization_language_index_]));
     return false;
   }
-  proxy.url = *url;
-  std::optional<std::string> new_password;
-  if (proxy.mode == ProxyMode::Manual) {
-    proxy.username = std::string(main->get_proxy_username());
-    const auto entered = std::string(main->get_proxy_password());
-    if (proxy.url == previous_proxy.url && proxy.username == previous_proxy.username)
-      proxy.credential = previous_proxy.credential;
-    if (!entered.empty() || (!proxy.username.empty() && proxy.credential.empty())) new_password = entered;
-  }
+  const auto& proxy = draft->settings;
+  const auto& new_password = draft->password;
   const bool proxy_changed = new_password.has_value() || proxy != previous_proxy;
   if (proxy_changed) {
 #ifdef _WIN32

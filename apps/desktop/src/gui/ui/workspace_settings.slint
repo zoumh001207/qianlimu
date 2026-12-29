@@ -50,13 +50,14 @@ export component SettingsShortcut inherits WorkbenchButton {
         vertical-alignment: center; overflow: elide;
     }
     note := Text {
-        x: name.x; y: name.y + name.height; width: name.width; height: 17px;
+        // 第二行可以使用箭头下方的空间，窄窗口也能展示带日期的版本号。
+        x: name.x; y: name.y + name.height; width: parent.width - self.x - 4px; height: 17px;
         visible: root.two-lines; text: root.detail;
         font-size: 12px; color: WorkbenchStyle.muted-text;
         vertical-alignment: center; overflow: elide;
     }
     Image {
-        x: parent.width - 21px; y: (parent.height - self.height) / 2;
+        x: parent.width - 21px; y: name.y + (name.height - self.height) / 2;
         width: 14px; height: 14px; source: @image-url("icons/nav-chevron.svg");
         colorize: WorkbenchStyle.muted-text; accessible-role: none;
     }

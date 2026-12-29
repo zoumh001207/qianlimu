@@ -1108,7 +1108,14 @@ export component MainWindow inherits Window {
     in property <string> system-proxy-display;
     in-out property <string> proxy-username;
     in-out property <string> proxy-password;
-    in property <bool> proxy-has-password;
+    in property <string> saved-proxy-address;
+    in property <string> saved-proxy-username;
+    pure callback canonical-proxy-address(string) -> string;
+    out property <bool> proxy-has-password: root.proxy-mode-index == 2 && root.saved-proxy-address != ""
+        && root.saved-proxy-username == root.proxy-username
+        && (root.signaling-proxy == root.saved-proxy-address
+            || root.canonical-proxy-address(root.signaling-proxy) == root.saved-proxy-address);
+    private property <bool> proxy-editable: !root.settings-session-active && !root.ip-only-draft;
     in-out property <string> signaling-proxy;
     in-out property <string> server-host: "";
     in-out property <string> server-port: "";
@@ -4481,13 +4488,75 @@ export component MainWindow inherits Window {
                                 }
                             }
                             SettingsRow {
-                                label: UiStrings.network-proxy; hint: UiStrings.hint-proxy; label-reserve: 224px;
+                                label: UiStrings.network-proxy; hint: UiStrings.hint-proxy; label-reserve: 224px; enabled: root.proxy-editable;
                                 SettingsSelect {
                                     x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 180px;
-                                    enabled: !root.settings-session-active && !root.ip-only-draft;
+                                    enabled: root.proxy-editable; accessible-label: UiStrings.network-proxy;
                                     model: root.legacy-proxy-available ? [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual, UiStrings.proxy-legacy] : [UiStrings.proxy-off, UiStrings.proxy-system, UiStrings.proxy-manual];
                                     current-index <=> root.proxy-mode-index;
+                                    selected(index) => {
+                                        if index != 2 { root.proxy-password = ""; }
+                                    }
                                 }
+                            }
+                            if root.proxy-mode-index == 2 || root.proxy-mode-index == 3: SettingsRow {
+                                label: UiStrings.proxy-address;
+                                hint: root.proxy-mode-index == 3 ? "HTTP" : "HTTP / SOCKS5";
+                                label-reserve: proxy-address-field.width + 44px; enabled: root.proxy-editable;
+                                proxy-address-field := RoundedLineEdit {
+                                    x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;
+                                    width: min(300px, parent.width * 0.51); height: 34px;
+                                    enabled: root.proxy-editable; field-label: UiStrings.proxy-address;
+                                    placeholder-text: "proxy.example:8080"; text <=> root.signaling-proxy;
+                                    // 更换目标后，不把刚才输入的密码带到另一个服务器。
+                                    edited => { root.proxy-password = ""; }
+                                }
+                            }
+                            if root.proxy-mode-index == 1 && root.system-proxy-display != "": SettingsRow {
+                                label: UiStrings.proxy-address; hint: root.system-proxy-display;
+                                label-reserve: 28px;
+                            }
+                            if root.proxy-mode-index == 2: SettingsRow {
+                                label: UiStrings.proxy-user; hint: UiStrings.hint-proxy-user;
+                                label-reserve: proxy-user-field.width + 44px; enabled: root.proxy-editable;
+                                proxy-user-field := RoundedLineEdit {
+                                    x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;
+                                    width: min(300px, parent.width * 0.51); height: 34px;
+                                    enabled: root.proxy-editable; field-label: UiStrings.proxy-user;
+                                    text <=> root.proxy-username;
+                                    edited => { root.proxy-password = ""; }
+                                }
+                            }
+                            if root.proxy-mode-index == 2: SettingsRow {
+                                label: UiStrings.proxy-password; hint: UiStrings.hint-proxy-password;
+                                label-reserve: proxy-password-field.width + 44px; enabled: root.proxy-editable;
+                                proxy-password-field := RoundedLineEdit {
+                                    x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2;
+                                    width: min(300px, parent.width * 0.51); height: 34px;
+                                    enabled: root.proxy-editable; field-label: UiStrings.proxy-password;
+                                    placeholder-text: root.proxy-has-password ? "••••••••" : "";
+                                    input-type: InputType.password; text <=> root.proxy-password;
+                                }
+                            }
+                            if root.proxy-mode-index == 2 && root.proxy-username != "": Rectangle {
+                                height: 72px;
+                                Text { x: 12px; width: parent.width - 24px; height: parent.height;
+                                    wrap: word-wrap; vertical-alignment: center; font-size: 14px;
+                                    text: UiStrings.proxy-credential-hint; color: WorkbenchStyle.text; }
+                            }
+                            if root.proxy-mode-index != 0: SettingsRow {
+                                SettingsButton {
+                                    x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; height: 32px;
+                                    width: self.label-width + 16px; text: UiStrings.proxy-check;
+                                    enabled: !root.proxy-check-pending && !root.ip-only-draft;
+                                    clicked => { root.check-proxy(); }
+                                }
+                            }
+                            if root.proxy-mode-index != 0 && root.proxy-check-result != "": Rectangle {
+                                height: 72px;
+                                Text { x: 12px; width: parent.width - 24px; height: parent.height;
+                                    wrap: word-wrap; vertical-alignment: center; font-size: 14px;
+                                    text: root.proxy-check-result; color: WorkbenchStyle.text; }
                             }
                             if root.proxy-mode-index == 0 || root.proxy-mode-index == 3: SettingsToggleRow {
                                 label: UiStrings.force-relay; hint: UiStrings.hint-force-relay;
@@ -4515,7 +4584,7 @@ export component MainWindow inherits Window {
                                 label: UiStrings.self-hosted; hint: UiStrings.hint-self-hosted;
                                 label-reserve: self-host-edit.width + 96px;
                                 checked <=> root.self-hosted-enabled; enabled: !root.settings-session-active && root.ip-only-saved;
-                                divider: !root.can-change-ip-only || !root.self-hosted-enabled || root.proxy-mode-index != 0;
+                                divider: !root.can-change-ip-only || !root.self-hosted-enabled;
                                 self-host-edit := SettingsButton {
                                     x: parent.width - self.width - 66px; y: (parent.height - self.height) / 2;
                                     width: self-host-edit-metrics.preferred-width + 24px; height: 32px;
@@ -4543,40 +4612,6 @@ export component MainWindow inherits Window {
                                     color: WorkbenchStyle.muted-text; font-size: 13px; wrap: word-wrap;
                                     text: GalleryStrings.texts[249];
                                 }
-                            }
-                            if root.proxy-mode-index == 2: SettingsRow {
-                                label: UiStrings.proxy-user; hint: UiStrings.hint-proxy-user; label-reserve: 204px;
-                                RoundedLineEdit { x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 160px; height: 32px;
-                                    enabled: !root.settings-session-active && !root.ip-only-draft;
-                                    text <=> root.proxy-username; }
-                            }
-                            if root.proxy-mode-index == 2: SettingsRow {
-                                label: UiStrings.proxy-password; hint: UiStrings.hint-proxy-password; label-reserve: 204px;
-                                RoundedLineEdit { x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; width: 160px; height: 32px;
-                                    enabled: !root.settings-session-active && !root.ip-only-draft;
-                                    placeholder-text: root.proxy-has-password ? "••••••••" : "";
-                                    input-type: InputType.password; text <=> root.proxy-password; }
-                            }
-                            if root.proxy-mode-index == 2 && root.proxy-username != "": Rectangle {
-                                height: 72px;
-                                Text { x: 12px; width: parent.width - 24px; height: parent.height;
-                                    wrap: word-wrap; vertical-alignment: center; font-size: 14px;
-                                    text: UiStrings.proxy-credential-hint; color: WorkbenchStyle.text; }
-                            }
-                            if root.proxy-mode-index != 0: SettingsRow {
-                                divider: root.proxy-check-result != "";
-                                SettingsButton {
-                                    x: parent.width - self.width - 14px; y: (parent.height - self.height) / 2; height: 32px;
-                                    width: self.label-width + 16px; text: UiStrings.proxy-check;
-                                    enabled: !root.proxy-check-pending && !root.ip-only-draft;
-                                    clicked => { root.check-proxy(); }
-                                }
-                            }
-                            if root.proxy-check-result != "": Rectangle {
-                                height: 72px;
-                                Text { x: 12px; width: parent.width - 24px; height: parent.height;
-                                    wrap: word-wrap; vertical-alignment: center; font-size: 14px;
-                                    text: root.proxy-check-result; color: WorkbenchStyle.text; }
                             }
                         }
                         if root.settings-tab == 3: SettingsGroup {
