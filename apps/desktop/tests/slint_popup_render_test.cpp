@@ -1753,6 +1753,113 @@ bool VerifyLoginDeviceSearch(RenderTestPlatform& platform) {
   return true;
 }
 
+bool VerifyProfileExit(RenderTestPlatform& platform) {
+  namespace keys = slint::platform::key_codes;
+  auto main = CreateMainWindow();
+  auto& screen = *platform.adapter;
+  main->set_workspace_chrome(true);
+  main->set_display_width(800);
+  main->set_display_height(600);
+  main->set_usable_width(800);
+  main->set_usable_height(552);
+  main->window().set_size(slint::LogicalSize({776, 600}));
+  main->set_account_nickname("林知夏");
+  main->set_account_user_id("QM72XWV49F");
+  main->set_account_avatar("avatar-1");
+  main->set_account_avatar_revision("a");
+  main->set_account_device_label("书房电脑");
+  main->set_account_supported(true);
+  main->set_account_editable(true);
+  main->set_account_stage(3);
+  main->show();
+  screen.Settle();
+  main->set_account_open(true);
+  screen.Settle();
+  int saves = 0;
+  bool correct = false;
+  main->on_save_account_profile([&](slint::SharedString name, slint::SharedString device,
+                                   slint::SharedString avatar, slint::SharedString previous,
+                                   slint::SharedString old_device, slint::SharedString version) {
+    ++saves;
+    correct = name == "小林" && device == "实验室" && avatar == "avatar-2" &&
+              previous == "林知夏" && old_device == "书房电脑" && version == "a";
+  });
+  const auto shortcut = [&](const char* key) {
+    main->window().dispatch_key_press_event(keys::Control);
+    screen.Key(key);
+    main->window().dispatch_key_release_event(keys::Control);
+    screen.Settle();
+  };
+  main->set_account_page(1);
+  screen.Settle();
+  shortcut("s");
+  screen.Key(keys::Escape);
+  if (!Check(!saves && main->get_account_page() == 0 && !main->get_profile_discard_open(),
+             "资料未动时不应提交或拦截返回")) return false;
+
+  main->set_account_page(1);
+  screen.Settle();
+  screen.Click(345, 205);
+  screen.Click(289, 293);
+  shortcut("a");
+  screen.Key("小林");
+  screen.Click(287, 379);
+  shortcut("a");
+  screen.Key("实验室");
+  screen.Key(keys::Escape);
+  if (!Check(main->get_profile_discard_open() && main->get_account_page() == 1 &&
+                 main->get_account_draft_avatar() == "avatar-2",
+             "资料有改动时按 Esc 必须先确认") || !SaveWorkspace(screen, "profile-discard")) return false;
+  shortcut("s");
+  if (!Check(!saves && main->get_profile_discard_open(), "保存快捷键不能穿透确认窗口")) return false;
+  screen.Key(keys::Return);
+  if (!Check(!main->get_profile_discard_open() && main->get_account_page() == 1 && !saves,
+             "默认回车继续编辑且不提交修改")) return false;
+  screen.Click(195, 105);
+  if (!Check(main->get_profile_discard_open(), "左上角返回箭头也先保护资料")) return false;
+  screen.Key(keys::Escape);
+  shortcut("s");
+  if (!Check(saves == 1 && correct, "继续编辑保留三个字段，快捷键按原版本提交一次")) return false;
+
+  main->set_account_avatar("avatar-3");
+  main->set_account_avatar_revision("b");
+  main->set_account_nickname("已更新");
+  main->set_account_result(16);
+  screen.Settle();
+  screen.Key(keys::Escape);
+  if (!Check(main->get_profile_discard_open() && main->get_account_draft_avatar() == "avatar-3",
+             "多端更新后保护仍有本地修改的字段") || !SaveWorkspace(screen, "profile-reviewed")) return false;
+  screen.Key(keys::Tab);
+  screen.Key(keys::Return);
+  if (!Check(main->get_account_open() && main->get_account_page() == 0 &&
+                 !main->get_profile_discard_open() && saves == 1,
+             "明确放弃后只返回个人中心")) return false;
+
+  main->set_account_result(0);
+  main->set_account_page(1);
+  screen.Settle();
+  screen.Click(345, 205);
+  screen.Click(581, 105);
+  if (!Check(main->get_profile_discard_open() && main->get_account_open(),
+             "关闭账号窗口前确认单独的头像草稿")) return false;
+  screen.Key(keys::Tab);
+  screen.Key(keys::Return);
+  if (!Check(!main->get_account_open() && main->get_account_draft_avatar().empty(),
+             "确认关闭后退出账号窗口并清空头像草稿")) return false;
+  main->set_account_open(true);
+  screen.Settle();
+  main->set_account_page(1);
+  screen.Settle();
+  screen.Click(345, 205);
+  screen.Key(keys::Escape);
+  main->set_account_user_id("");
+  main->set_account_stage(0);
+  screen.Settle();
+  main->hide();
+  return Check(!main->get_profile_discard_open() && main->get_account_page() == 0 && saves == 1,
+               "账号失效移除确认与旧表单，不允许继续提交");
+}
+
 bool VerifyFileNames() {
   namespace files = crossdesk::file_listing;
   const auto item = [](const std::string& name, bool folder = false, bool link = false) {
@@ -1864,6 +1971,18 @@ bool VerifyFileSearch(RenderTestPlatform& platform) {
   screen.Key(keys::Escape);
   screen.Key("x");
   if (!Check(browser->get_local_filter().empty(), "再次 Esc 退出本机查找")) return false;
+  // 目录树图标在路径输入框之外。检查非空像素和真实导航回调，避免留下空白点击区。
+  int ink = 0, home = 0;
+  for (int y = 115; y < 133; ++y)
+    for (int x = 335; x < 353; ++x) ink += !screen.Light(x, y);
+  if (!Check(ink > 20, "文件传输的目录树图标应清晰可见")) return false;
+  browser->on_navigate([&](bool remote, slint::SharedString path) {
+    if (!remote && path.empty()) ++home;
+  });
+  screen.Click(344, 124);
+  if (!SaveWorkspace(screen, "files-tree")) return false;
+  screen.Click(100, 169);
+  if (!Check(home == 1, "从本机目录树选择主目录只触发一次本机导航")) return false;
   screen.Click(552, 124);
   screen.Key("z");
   auto draft = browser->get_remote_path();
@@ -2781,6 +2900,7 @@ int main() {
   auto platform = std::make_unique<RenderTestPlatform>();
   auto* backend = platform.get();
   slint::platform::set_platform(std::move(platform));
+  if (!VerifyProfileExit(*backend)) return 21;
   if (!VerifyFileNames() || !VerifyFileSearch(*backend)) return 20;
   if (!VerifyDeviceCodeEditing(*backend)) return 14;
   if (!VerifyLocalizedSettings(*backend)) return 12;

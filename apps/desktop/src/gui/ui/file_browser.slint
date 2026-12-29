@@ -296,9 +296,13 @@ component BrowserPane inherits WorkbenchCard {
                 }
             }
             tree-trigger := BrowserButton {
-                width: 28px; height: 32px; quiet: true; icon: FontAwesomeIcons.folder-open;
+                width: 32px; height: 32px; quiet: true;
+                icon-image: @image-url("icons/room-files.svg"); icon-size: 18px;
+                tooltip: root.chinese ? "浏览目录树" : "Browse folder tree";
+                tooltip-above: true;
+                tooltip-suppressed: directory-popup.is-open;
                 enabled: root.enabled && !root.dragging;
-                accessible-label: root.chinese ? "浏览目录树" : "Browse folder tree";
+                accessible-label: self.tooltip;
                 clicked => { root.activate(); if directory-popup.is-open { directory-popup.close(); } else { directory-popup.show(); } }
             }
         }

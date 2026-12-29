@@ -366,6 +366,21 @@ export component ProfileEditor inherits Rectangle {
     private property <string> original-revision;
     private property <string> original-name;
     private property <string> original-device;
+    private property <string> modified-fields: root.list-modified();
+    callback changes(string);
+    in property <int> save-request;
+    // 只传递字段名，头像内容和输入框原文留在当前编辑器内。
+    pure function list-modified() -> string {
+        let first = name.text != root.original-name ? AccountStrings.nickname : "";
+        let names = machine.text == root.original-device ? first
+            : (first == "" ? "" : first + " · ") + AccountStrings.device;
+        return root.draft-avatar == root.original-avatar ? names
+            : (names == "" ? "" : names + " · ") + AccountStrings.avatar;
+    }
+    changed modified-fields => { root.changes(root.modified-fields); }
+    changed save-request => {
+        if root.save-request > 0 && save-button.enabled { save-button.clicked(); }
+    }
     callback action(string);
     callback save(string, string, string, string, string, string);
     function load-profile(refresh: bool) {
@@ -433,8 +448,7 @@ export component ProfileEditor inherits Rectangle {
         text: AccountStrings.save; text-size: 15px;
         enabled: root.enabled && root.can-submit && !root.photo-error
             && name.text != "" && name.text.character-count <= 24 && machine.text != "" && machine.text.character-count <= 24
-            && (name.text != root.original-name
-            || machine.text != root.original-device || root.draft-avatar != root.original-avatar);
+            && root.modified-fields != "";
         clicked => {
             // 只改名称时省略头像，以免旧草稿覆盖网页或其他设备刚上传的图片。
             root.save(name.text, machine.text, root.draft-avatar == root.original-avatar ? "" : root.draft-avatar,

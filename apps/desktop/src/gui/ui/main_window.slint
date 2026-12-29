@@ -540,6 +540,57 @@ component PasswordInput inherits FlatSurface {
     }
 }
 
+// 资料和设置共用同一套退出确认。默认焦点放在保留修改的按钮上。
+component DiscardChangesDialog inherits FocusScope {
+    in property <string> summary;
+    callback keep;
+    callback discard;
+    width: 100%; height: 100%; z: 65;
+    key-pressed(event) => {
+        if event.text == Key.Escape {
+            root.keep();
+        } else if event.text == Key.Tab {
+            if keep-editing.has-focus { discard-edits.focus(); }
+            else { keep-editing.focus(); }
+        }
+        return accept;
+    }
+    Timer {
+        interval: 1ms; running: true;
+        triggered => { self.running = false; keep-editing.focus(); }
+    }
+    Rectangle { background: #15223842; }
+    TouchArea { scroll-event(event) => { accept } }
+    DialogSurface {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: min(448px, parent.width - 32px);
+        height: 133px + group-list.preferred-height;
+        Text {
+            x: 22px; y: 18px; width: parent.width - 44px; height: 28px;
+            text: WorkspaceStrings.discard-changes-question; color: WorkbenchStyle.text;
+            font-weight: 700; font-size: 18px; vertical-alignment: center;
+        }
+        group-list := Text {
+            x: 22px; y: 53px; width: parent.width - 44px;
+            text: root.summary;
+            color: WorkbenchStyle.muted-text; font-size: 14px; wrap: word-wrap;
+        }
+        HorizontalLayout {
+            x: 22px; y: parent.height - 60px; width: parent.width - 44px; height: 40px; spacing: 10px;
+            discard-edits := WorkbenchButton {
+                width: (parent.width - 10px) / 2; wrap-label: true;
+                text: WorkspaceStrings.discard-changes; text-color: #b3261e;
+                clicked => { root.discard(); }
+            }
+            keep-editing := WorkbenchButton {
+                width: (parent.width - 10px) / 2; primary: true; wrap-label: true;
+                text: WorkspaceStrings.keep-editing;
+                clicked => { root.keep(); }
+            }
+        }
+    }
+}
+
 // 按钮的点击区域和图标中心与桌面预览的窗口工具栏保持一致。
 component WorkspaceCaptionButton inherits Rectangle {
     in property <int> action;
@@ -1266,7 +1317,42 @@ export component MainWindow inherits Window {
     in-out property <string> login-device-target;
     in-out property <string> login-device-query;
     private property <int> login-device-find-request;
+    private property <int> profile-save-request;
+    private property <string> profile-changes;
+    private property <string> profile-owner;
+    private property <bool> profile-exit-closes;
+    out property <bool> profile-discard-open;
+    private property <bool> editing-profile: root.account-open && root.account-page == 1
+        && root.account-user-id != "" && (root.account-stage == 3 || root.account-stage == 9);
+    changed editing-profile => {
+        root.profile-owner = root.editing-profile ? root.account-user-id : "";
+        if !root.editing-profile {
+            root.profile-changes = "";
+            root.profile-discard-open = false;
+            root.profile-save-request = 0;
+        }
+    }
+    changed account-user-id => {
+        // 会话切换时不能把上一份资料草稿带到另一个账号。
+        if root.account-page == 1 && (root.account-user-id == ""
+                || (root.profile-owner != "" && root.profile-owner != root.account-user-id)) {
+            root.profile-discard-open = false;
+            root.account-page = 0;
+        }
+    }
+    changed profile-changes => {
+        if root.profile-changes == "" { root.profile-discard-open = false; }
+    }
     function handle-account-key(event: KeyEvent) -> EventResult {
+        if root.profile-discard-open {
+            if event.text == Key.Escape { root.profile-discard-open = false; focus-sink.focus(); }
+            return accept;
+        }
+        if root.editing-profile && (event.modifiers.control || event.modifiers.meta)
+                && !event.modifiers.alt && !event.modifiers.shift && event.text.to-lowercase() == "s" {
+            if root.account-result != 1 { root.profile-save-request += 1; }
+            return accept;
+        }
         if root.account-page == 3 && root.login-device-target == "" {
             if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
                     && !event.modifiers.shift && event.text.to-lowercase() == "f" {
@@ -1329,6 +1415,13 @@ export component MainWindow inherits Window {
         root.account-page = page;
         root.account-action("clear-result");
     }
+    function request-profile-exit(close-dialog: bool) {
+        if root.editing-profile && root.account-result != 1 && root.profile-changes != "" {
+            root.profile-exit-closes = close-dialog;
+            root.profile-discard-open = true;
+        } else if close-dialog { root.account-open = false; }
+        else if root.account-result != 1 { root.profile-page(0); }
+    }
     function account-back() {
         if root.account-recover {
             if root.account-stage != 1 { root.switch-login(0, false); }
@@ -1337,7 +1430,7 @@ export component MainWindow inherits Window {
         } else if root.logout-pending {
             root.logout-pending = false;
         } else if root.account-page != 0 {
-            if root.account-result != 1 { root.profile-page(0); }
+            root.request-profile-exit(false);
         } else {
             root.account-open = false;
         }
@@ -5257,52 +5350,10 @@ export component MainWindow inherits Window {
             WorkspaceCaptionButton { x: 37px; action: 1; restore: root.maximized; clicked => { root.toggle-main-maximize(); } }
             WorkspaceCaptionButton { x: 74px; action: 2; clicked => { root.close-main-window(); } }
         }
-        if root.settings-discard-open: FocusScope {
-            width: parent.width; height: parent.height; z: 65;
-            key-pressed(event) => {
-                if event.text == Key.Escape {
-                    root.settings-discard-open = false;
-                    focus-sink.focus();
-                } else if event.text == Key.Tab {
-                    if keep-editing.has-focus { discard-edits.focus(); }
-                    else { keep-editing.focus(); }
-                }
-                return accept;
-            }
-            Timer {
-                interval: 1ms; running: true;
-                triggered => { self.running = false; keep-editing.focus(); }
-            }
-            Rectangle { background: #15223842; }
-            TouchArea { scroll-event(event) => { accept } }
-            DialogSurface {
-                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                width: min(448px, parent.width - 32px);
-                height: 133px + group-list.preferred-height;
-                Text {
-                    x: 22px; y: 18px; width: parent.width - 44px; height: 28px;
-                    text: WorkspaceStrings.discard-changes-question; color: WorkbenchStyle.text;
-                    font-weight: 700; font-size: 18px; vertical-alignment: center;
-                }
-                group-list := Text {
-                    x: 22px; y: 53px; width: parent.width - 44px;
-                    text: settings-frame.modified-categories();
-                    color: WorkbenchStyle.muted-text; font-size: 14px; wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    x: 22px; y: parent.height - 60px; width: parent.width - 44px; height: 40px; spacing: 10px;
-                    discard-edits := WorkbenchButton {
-                        width: (parent.width - 10px) / 2; wrap-label: true;
-                        text: WorkspaceStrings.discard-changes; text-color: #b3261e;
-                        clicked => { root.settings-discard-open = false; root.discard-settings(); }
-                    }
-                    keep-editing := WorkbenchButton {
-                        width: (parent.width - 10px) / 2; primary: true; wrap-label: true;
-                        text: WorkspaceStrings.keep-editing;
-                        clicked => { root.settings-discard-open = false; focus-sink.focus(); }
-                    }
-                }
-            }
+        if root.settings-discard-open: DiscardChangesDialog {
+            summary: settings-frame.modified-categories();
+            discard => { root.settings-discard-open = false; root.discard-settings(); }
+            keep => { root.settings-discard-open = false; focus-sink.focus(); }
         }
     }
 
@@ -5622,7 +5673,7 @@ export component MainWindow inherits Window {
             WorkbenchButton {
                 x: parent.width - 57px; y: 17px; width: 40px; height: 40px;
                 quiet: true; icon: FontAwesomeIcons.xmark; tooltip: MessageStrings.close;
-                clicked => { root.account-open = false; }
+                clicked => { root.request-profile-exit(true); }
             }
             if account-modal.signed && root.account-page == 3 && root.login-device-target == "": WorkbenchButton {
                 x: parent.width - 100px; y: 17px; width: 40px; height: 40px;
@@ -5813,7 +5864,9 @@ export component MainWindow inherits Window {
                 avatar: root.account-avatar; avatar-revision: root.account-avatar-revision; photo: root.account-photo; nickname: root.account-nickname; device: root.account-device-label;
                 draft-avatar <=> root.account-draft-avatar; draft-photo <=> root.account-draft-photo;
                 photo-error <=> root.account-photo-error; enabled: root.account-editable; result: root.account-result;
-                can-submit: root.account-can-submit;
+                save-request: root.profile-save-request;
+                can-submit: root.account-can-submit && !root.profile-discard-open;
+                changes(fields) => { if root.editing-profile { root.profile-changes = fields; } }
                 action(code) => { root.account-action(code); }
                 save(name, label, avatar, old-name, old-label, revision) => { root.save-account-profile(name, label, avatar, old-name, old-label, revision); }
             }
@@ -5892,6 +5945,15 @@ export component MainWindow inherits Window {
                     : parent.signed ? "" : root.account-method == 2 ? AccountStrings.device-hint
                     : root.account-recover ? AccountStrings.recover-hint
                     : root.account-method == 1 ? WorkspaceStrings.mail-intro : "";
+            }
+        }
+        if root.profile-discard-open && root.editing-profile: DiscardChangesDialog {
+            summary: root.profile-changes;
+            keep => { root.profile-discard-open = false; focus-sink.focus(); }
+            discard => {
+                root.profile-discard-open = false;
+                if root.profile-exit-closes { root.account-open = false; }
+                else { root.profile-page(0); }
             }
         }
     }
