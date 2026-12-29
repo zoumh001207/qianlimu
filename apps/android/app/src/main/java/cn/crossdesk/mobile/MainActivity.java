@@ -74,7 +74,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private Switch previewSwitch;
     private TextView clearPreviewsButton,previewCleanupError;
     private AlertDialog previewDialog;
-    private final java.util.List<Runnable> previewCards=new java.util.ArrayList<>();
     private final Runnable previewChanged=this::renderPreviews;
     private NativeSession session, signaling;
     private final android.net.ConnectivityManager.NetworkCallback signalingNetwork =
@@ -224,7 +223,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         accountSettingsEntry = null;
         signalBadge=null;identitySummary=null;announcementBadge=null;announcementView=null;announcementRefresh=null;
         settingsUpdateDot=null;aboutUpdateDot=null;settingsUpdateButton=null;aboutUpdateRow=null;aboutUpdateLabel=null;
-        previewSwitch=null;clearPreviewsButton=null;previewCleanupError=null;previewCards.clear();recentGrid=null;
+        previewSwitch=null;clearPreviewsButton=null;previewCleanupError=null;recentGrid=null;
         canvas=new FrameLayout(this);canvas.setBackgroundColor(dark?Color.BLACK:BACKGROUND);
         safeArea=new FrameLayout(this);canvas.addView(safeArea,new FrameLayout.LayoutParams(-1,-1));
         root=ui.pageColumn(dark?0:nextPage.equals("home")?1200:720);
@@ -923,7 +922,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         JSONArray records = historyPage ? historyRows : workspace.searching ? recentPresence.ordered(all, now) : all;
         JSONObject featured = browsing ? null : historyRows.optJSONObject(0);
         recentGrid.removeAllViews();
-        previewCards.clear();
         if (!browsing && (featured != null || all.length() == 0)) {
             ui.gap(recentGrid, 6);
             LinearLayout recent = views.section(recentGrid, L10n.tr("最近连接"));
@@ -1109,25 +1107,33 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         String identity = formatId(id);
         String groups = TextUtils.join(" · ", RecentConnections.groups(item));
         String subtitle = !featured && (details || os.isEmpty()) ? identity : os;
-        if (!groups.isEmpty()) subtitle = subtitle.isEmpty() ? groups : subtitle + " · " + groups;
+        if (!details && !groups.isEmpty()) subtitle = subtitle.isEmpty() ? groups : subtitle + " · " + groups;
         String description = L10n.tr("连接 ") + title + "，" + identity
+                + (groups.isEmpty() ? "" : "，" + groups)
                 + (favorite ? "，" + L10n.tr("收藏") : "") + (remembered ? L10n.tr("，已保存密码") : "")
                 + "，" + (known ? status : L10n.tr("在线状态待核验"));
         Runnable open = () -> openRecent(id, connectViewOnly);
         Runnable menu = () -> showRecentActions(server, item);
+        boolean cover = featured && previews.hasPreview(server, id);
+        WorkspaceViews.DeviceLayout layout = !featured ? WorkspaceViews.DeviceLayout.ROW
+                : cover ? WorkspaceViews.DeviceLayout.COVER : WorkspaceViews.DeviceLayout.RECENT;
         ImageView image = workspace.tab == WorkspaceViews.HISTORY
                 ? workspace.views.historyRow(parent, title, identity, os, item.optLong("connectedAt"),
                         item.optLong("connectedSeconds", -1), open, menu)
-                : workspace.views.device(parent, title, platform, subtitle, status, online,
-                        remembered, featured, description, open, menu, favorite,
+                : workspace.views.device(parent, title, platform, subtitle, groups, status, online,
+                        remembered, layout, description, open, menu, favorite,
                         details ? () -> setRecentFavorite(server, id, !favorite) : null);
-        // 只显示本机获准保存的真实预览，清除后立即恢复设备图标，丢弃旧请求的回调。
+        // 首页无预览的设备只需平台图标，不分配图片也不提交解码请求。
+        if (image == null) return;
+        int targetWidth = cover ? RemotePreviewStore.WIDTH : dp(46);
+        int targetHeight = cover ? RemotePreviewStore.HEIGHT : dp(33);
         Runnable load = () -> {
             if (!image.isAttachedToWindow()) return;
             Object binding = new Object();
             image.setTag(binding);
             WorkspaceViews.resetPreview(image);
-            previews.load(server, id, bitmap -> {
+            if (!previews.hasPreview(server, id)) return;
+            previews.load(server, id, targetWidth, targetHeight, bitmap -> {
                 if (image.getTag() != binding || !image.isAttachedToWindow() || !server.equals(serverKey())) {
                     if (bitmap != null) bitmap.recycle();
                     return;
@@ -1138,7 +1144,6 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 }
             });
         };
-        previewCards.add(load);
         image.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View view) { load.run(); }
             public void onViewDetachedFromWindow(View view) { image.setTag(null); }
@@ -2015,7 +2020,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if(previewSwitch!=null){updatingPreviewSwitch=true;previewSwitch.setChecked(previews.enabled());previewSwitch.setEnabled(preferences.getBoolean("networkConsent",false)&&!previews.cleaning);updatingPreviewSwitch=false;}
         if(clearPreviewsButton!=null){clearPreviewsButton.setText(previews.cleaning?L10n.tr("正在清除…"):L10n.tr("清除预览图"));clearPreviewsButton.setEnabled(!previews.cleaning);}
         if(previewCleanupError!=null){previewCleanupError.setText(previews.cleanupError);previewCleanupError.setVisibility(previews.cleanupError.isEmpty()?View.GONE:View.VISIBLE);}
-        for(Runnable card:previewCards)card.run();
+        // 新增、删除或撤回预览授权时重排卡片。旧请求会因图片脱离窗口而失效。
+        if (recentGrid != null) renderRecentConnections();
     }
     private void capturePreviewIfNeeded(){
         if(!ready||video==null||previewCapture==null||previewCopying||!previews.current(previewCapture))return;

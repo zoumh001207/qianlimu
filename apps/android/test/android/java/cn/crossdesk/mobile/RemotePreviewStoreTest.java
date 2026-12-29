@@ -49,6 +49,34 @@ public class RemotePreviewStoreTest {
         Bitmap loaded=load("server:1","123456789");assertNotNull(loaded);assertEquals(640,loaded.getWidth());assertEquals(360,loaded.getHeight());assertTrue(Color.green(loaded.getPixel(320,180))>240);loaded.recycle();
     }
 
+    @Test public void thumbnailsRespectConsentScopeAndDecodeOnlyTheRequestedSize() throws Exception {
+        String server = "preview.example", id = "123456789";
+        assertFalse(store.hasPreview(server, id));
+        enable();
+        assertFalse(store.hasPreview(server, id));
+        store.save(store.begin(server, id), solid(Color.BLUE));
+        flush();
+        assertTrue(store.hasPreview(server, id));
+        assertFalse(store.hasPreview("other.example", id));
+        var result = new java.util.concurrent.atomic.AtomicReference<Bitmap>();
+        var done = new CountDownLatch(1);
+        store.load(server, id, 92, 66, image -> {
+            result.set(image);
+            done.countDown();
+        });
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+        Bitmap image = result.get();
+        assertNotNull(image);
+        assertEquals(160, image.getWidth());
+        assertEquals(90, image.getHeight());
+        assertTrue(Color.blue(image.getPixel(80, 45)) > 240);
+        image.recycle();
+        store.setEnabled(false);
+        assertFalse(store.hasPreview(server, id));
+        flush();
+        assertFalse(store.hasPreview(server, id));
+    }
+
     @Test public void disablingDeletesFilesAndInvalidatesInFlightCapture()throws Exception{
         enable();var capture=store.begin("server","1");store.save(capture,solid(Color.BLUE));flush();
         store.setEnabled(false);store.save(capture,solid(Color.RED));flush();

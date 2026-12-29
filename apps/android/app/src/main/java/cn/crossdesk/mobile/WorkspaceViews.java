@@ -381,13 +381,45 @@ final class WorkspaceViews {
         return frame;
     }
 
+    // 在设备目录中优先展示完整设备码。小屏或大字体放不下时，把设备码移到状态下一行。
+    private LinearLayout directoryDetails(String status, boolean online, String identity) {
+        LinearLayout badge = presence(status, online, false);
+        TextView code = label(identity, 12, SECONDARY, false);
+        code.setSingleLine(false);
+        code.setTextDirection(View.TEXT_DIRECTION_LTR);
+        View separator = new View(context);
+        separator.setBackgroundColor(LINE);
+        LinearLayout line = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+                badge.measure(free, free);
+                boolean stack = badge.getMeasuredWidth() + dp(17) + textWidth(code) > MeasureSpec.getSize(widthSpec);
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                separator.setVisibility(stack ? GONE : VISIBLE);
+                code.setPaddingRelative(stack ? 0 : dp(8), stack ? dp(3) : 0, 0, 0);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        line.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        line.addView(badge, ui.size(-2, -2));
+        LinearLayout.LayoutParams rule = ui.size(1, 12);
+        rule.setMarginStart(dp(8));
+        line.addView(separator, rule);
+        line.addView(code, ui.size(-2, -2));
+        return line;
+    }
+
+    enum DeviceLayout { ROW, RECENT, COVER }
+
     // 目录行可直接收藏，首页仅标出已收藏设备，避免为每行再占一列按钮。
-    ImageView device(LinearLayout parent, String title, String platform, String subtitle,
-                     String status, boolean online, boolean remembered, boolean featured,
+    ImageView device(LinearLayout parent, String title, String platform, String subtitle, String groups,
+                     String status, boolean online, boolean remembered, DeviceLayout layout,
                      String description, Runnable open, Runnable menu, boolean favorite, Runnable star) {
+        boolean featured = layout != DeviceLayout.ROW;
+        boolean showCover = layout == DeviceLayout.COVER;
         LinearLayout item = featured ? whitePanel() : ui.column();
-        ImageView photo = preview();
-        if (featured) {
+        ImageView photo = layout == DeviceLayout.RECENT ? null : preview();
+        if (showCover) {
             FrameLayout cover = cover();
             cover.addView(photo, new FrameLayout.LayoutParams(-1, -1));
             FrameLayout.LayoutParams chip = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
@@ -397,32 +429,47 @@ final class WorkspaceViews {
             item.addView(cover, ui.size(-1, 126));
         }
         LinearLayout caption = ui.row();
-        caption.setMinimumHeight(dp(featured ? 59 : 70));
-        caption.setPadding(dp(featured ? 17 : 15), dp(4), dp(9), dp(4));
-        if (featured) {
+        caption.setMinimumHeight(dp(showCover ? 59 : featured ? 84 : 70));
+        caption.setPaddingRelative(dp(featured ? 17 : 15), dp(4), dp(9), dp(4));
+        if (showCover) {
             caption.addView(systemIcon(platform), ui.size(22, 22));
+        } else if (featured) {
+            // 没有授权预览时用平台图标和状态行，不为空的图片占用整块封面。
+            FrameLayout icon = new FrameLayout(context);
+            icon.setBackground(ui.background(SOFT_BLUE, 13));
+            icon.addView(systemIcon(platform), new FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER));
+            caption.addView(icon, ui.size(48, 48));
         } else {
             caption.addView(monitor(photo), ui.size(46, 33));
         }
         LinearLayout text = ui.column();
-        text.setPaddingRelative(dp(featured ? 11 : 14), dp(featured ? 2 : 7), 0, dp(featured ? 2 : 7));
-        TextView name = label(title, 15, INK, true);
+        text.setPaddingRelative(dp(showCover ? 11 : 14), dp(showCover ? 2 : 7), 0, dp(showCover ? 2 : 7));
+        TextView name = label(title, layout == DeviceLayout.RECENT ? 16 : 15, INK, true);
         text.addView(name, ui.size(-1, -2));
         // 首张设备只补充系统和分组，避免把连接地址作为第二行展示。
-        if (featured && !subtitle.isEmpty() && !subtitle.equals(title)) {
-            text.addView(label(subtitle, 12, SECONDARY, false), ui.size(-1, -2));
-        } else if (!featured) {
+        if (star != null) {
             ui.gap(text, 4);
+            text.addView(directoryDetails(status, online, subtitle), ui.size(-1, -2));
+            if (!groups.isEmpty()) {
+                ui.gap(text, 3);
+                text.addView(label(groups, 12, SECONDARY, false), ui.size(-1, -2));
+            }
+        } else if (showCover && !subtitle.isEmpty() && !subtitle.equals(title)) {
+            text.addView(label(subtitle, 12, SECONDARY, false), ui.size(-1, -2));
+        } else if (!showCover) {
+            ui.gap(text, featured ? 6 : 4);
             LinearLayout details = ui.row();
             details.addView(presence(status, online, false));
-            View separator = new View(context);
-            separator.setBackgroundColor(LINE);
-            LinearLayout.LayoutParams rule = ui.size(1, 12);
-            rule.setMarginStart(dp(10));
-            details.addView(separator, rule);
-            TextView detail = label(subtitle, 12, SECONDARY, false);
-            detail.setPadding(dp(10), 0, 0, 0);
-            details.addView(detail, new LinearLayout.LayoutParams(0, -2, 1));
+            if (!subtitle.isEmpty() && !subtitle.equals(title)) {
+                View separator = new View(context);
+                separator.setBackgroundColor(LINE);
+                LinearLayout.LayoutParams rule = ui.size(1, 12);
+                rule.setMarginStart(dp(10));
+                details.addView(separator, rule);
+                TextView detail = label(subtitle, 12, SECONDARY, false);
+                detail.setPaddingRelative(dp(10), 0, 0, 0);
+                details.addView(detail, new LinearLayout.LayoutParams(0, -2, 1));
+            }
             text.addView(details);
         }
         caption.addView(text, new LinearLayout.LayoutParams(0, -2, 1));

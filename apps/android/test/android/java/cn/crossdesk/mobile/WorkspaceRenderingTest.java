@@ -306,8 +306,8 @@ public class WorkspaceRenderingTest {
         var views = new WorkspaceViews(ui);
         for (boolean online : new boolean[]{true, false}) {
             String status = L10n.tr(online ? "在线" : "离线");
-            var photo = views.device(ui.column(), "PC", "windows", "Windows", status, online,
-                    false, true, "PC", () -> {}, () -> {}, false, null);
+            var photo = views.device(ui.column(), "PC", "windows", "Windows", "", status, online,
+                    false, WorkspaceViews.DeviceLayout.COVER, "PC", () -> {}, () -> {}, false, null);
             assertNull("占位图不能改变真实预览的颜色", photo.getImageTintList());
             assertNull(photo.getColorFilter());
             ViewGroup cover = (ViewGroup) photo.getParent();
@@ -355,8 +355,9 @@ public class WorkspaceRenderingTest {
         assertEquals("快速连接的左右边距", 18f, (page.getWidth() - card.getWidth()) / 2f / dp, .7f);
         View cover = ((android.view.ViewGroup) field(activity, "recentGrid")).getChildAt(2);
         assertEquals("首个设备的位置", 315f, relativeTop(cover, page) / dp, 1.5f);
-        float preview = width < 340 ? 90 : Math.max(115, .34f * width);
-        assertEquals("封面与设备名总高度", preview + 59, cover.getHeight() / dp, 1.5f);
+        assertEquals("未开启预览的设备不应保留空白封面", 84f, cover.getHeight() / dp, 1.5f);
+        assertNotNull(find(cover, L10n.tr("在线"), false));
+        assertNotNull(find(cover, "macOS", false));
         assertEquals("底部导航的高度", 64f, page.getChildAt(page.getChildCount() - 1).getHeight() / dp, .7f);
     }
 
@@ -563,6 +564,12 @@ public class WorkspaceRenderingTest {
                 View star = find(root(activity), L10n.tr("取消收藏") + " · " + names[1], true);
                 int target = new MobileUi(activity).dp(48);
                 assertTrue("收藏按钮的触控区域不能小于 48dp", star.getWidth() >= target && star.getHeight() >= target);
+                TextView code = (TextView) find(root(activity), "318 472 905", false);
+                assertNotNull(code);
+                assertTrue("设备码完整显示", code.getWidth() > 0 && code.getLayout() != null
+                        && code.getLayout().getLineEnd(code.getLineCount() - 1) == code.length()
+                        && code.getLayout().getEllipsisCount(code.getLineCount() - 1) == 0);
+                assertNotNull(find(root(activity), "摄影小组", false));
                 click(root(activity), "只看在线");
                 assertNull(find(root(activity), names[2], false));
                 assertNotNull(find(root(activity), names[1], false));

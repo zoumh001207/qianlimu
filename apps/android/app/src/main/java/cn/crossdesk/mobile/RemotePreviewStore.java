@@ -94,7 +94,16 @@ final class RemotePreviewStore {
             return Arrays.equals(bytes,file.readFully());
         }catch(IOException|RuntimeException error){if(output!=null)file.failWrite(output);return false;}
     }
-    void load(String server,String id,Consumer<Bitmap> receive){
+    // 布局阶段只查已授权的内存索引，不在界面线程读取图片或访问文件系统。
+    synchronized boolean hasPreview(String server, String id) {
+        return enabled() && !cleaning && files.contains(RecentConnections.storageKey(server, id));
+    }
+
+    void load(String server, String id, Consumer<Bitmap> receive) {
+        load(server, id, WIDTH, HEIGHT, receive);
+    }
+
+    void load(String server, String id, int targetWidth, int targetHeight, Consumer<Bitmap> receive) {
         final Capture read;
         synchronized(this){
             String key=RecentConnections.storageKey(server,id);
@@ -108,7 +117,13 @@ final class RemotePreviewStore {
                 if(file.isFile()&&file.length()<=2*1024*1024){
                     BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
                     BitmapFactory.decodeFile(file.getAbsolutePath(),bounds);
-                    if(bounds.outWidth==WIDTH&&bounds.outHeight==HEIGHT)bitmap=BitmapFactory.decodeFile(file.getAbsolutePath());
+                    if (bounds.outWidth == WIDTH && bounds.outHeight == HEIGHT) {
+                        // 列表里的小缩略图按实际像素解码，保留足够分辨率用于居中裁切。
+                        int scale = Math.min(WIDTH / Math.max(1, targetWidth), HEIGHT / Math.max(1, targetHeight));
+                        BitmapFactory.Options options = new BitmapFactory.Options();
+                        options.inSampleSize = Integer.highestOneBit(Math.max(1, scale));
+                        bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+                    }
                 }
             }
             Bitmap image=bitmap;
