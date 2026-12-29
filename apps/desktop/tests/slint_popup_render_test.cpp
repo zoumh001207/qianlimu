@@ -634,6 +634,28 @@ bool VerifySettingsChanges(RenderTestPlatform& platform) {
   };
   review();
   if (!Check(!main->get_settings_review_open(), "无修改时不打开空清单")) return false;
+  main->set_proxy_mode_index(2);
+  main->set_signaling_proxy("proxy.example:8080");
+  main->set_proxy_username("tester");
+  main->set_proxy_password("sample");
+  screen.Settle();
+  if (!Check(main->get_proxy_settings_edited() && main->get_network_settings_edited(),
+             "手动代理地址和认证信息应标记对应分类")) return false;
+  main->set_proxy_mode_index(0);
+  screen.Settle();
+  if (!Check(!main->get_settings_edited() && !main->get_proxy_settings_edited() &&
+             main->get_proxy_password().empty(), "关闭代理忽略手动草稿，同时清除口令")) return false;
+  main->set_proxy_mode_index(2);
+  screen.Settle();
+  if (!Check(main->get_network_settings_edited() && main->get_proxy_username() == "tester" &&
+             main->get_signaling_proxy() == "proxy.example:8080" && main->get_proxy_password().empty(),
+             "重新选择手动代理只恢复地址和用户名")) return false;
+  auto saved = main->get_settings_baseline();
+  saved.proxy_mode = 2;
+  saved.proxy_url = main->get_signaling_proxy();
+  saved.proxy_user = main->get_proxy_username();
+  main->set_settings_baseline(saved);
+  if (!Check(!main->get_network_settings_edited(), "同步基线后移除对应分类的标记")) return false;
   main->set_proxy_password("sample");
   if (!Check(main->get_network_settings_edited(), "新代理密码应标记对应分类")) return false;
   review();
@@ -643,6 +665,10 @@ bool VerifySettingsChanges(RenderTestPlatform& platform) {
   screen.Settle();
   if (!Check(!main->get_settings_review_open(), "清空最后一处修改后自动返回设置")) return false;
   if (!Check(!main->get_settings_edited(), "清空新输入后不应保留编辑标记")) return false;
+  saved.proxy_mode = 0;
+  saved.proxy_url = saved.proxy_user = "";
+  main->set_settings_baseline(saved);
+  main->set_proxy_mode_index(0);
   main->set_daemon_enabled(!main->get_daemon_enabled());
   main->set_play_remote_audio(!main->get_play_remote_audio());
   main->set_force_relay_enabled(!main->get_force_relay_enabled());
@@ -654,6 +680,8 @@ bool VerifySettingsChanges(RenderTestPlatform& platform) {
              main->get_wall_settings_edited(), "五个分类分别提示未保存的编辑") ||
       !SaveWorkspace(screen, "settings-changed")) return false;
   screen.Click(240, 569);
+  main->window().dispatch_pointer_move_event(slint::LogicalPosition({445, 40}));
+  screen.Settle();
   if (!Check(main->get_settings_review_open(), "页脚打开跨分类修改清单") ||
       !SaveWorkspace(screen, "settings-review")) return false;
   // 从行尾点选，确保操作区域没有缩回按钮的默认宽度。
@@ -693,16 +721,19 @@ bool VerifySettingsChanges(RenderTestPlatform& platform) {
   save();
   main->set_receive_folder_pending(false);
   if (!Check(!submissions, "目录选择中不能重复保存")) return false;
+  main->set_proxy_mode_index(2);
+  main->set_proxy_password("retry-only");
   main->set_settings_search_query("SRTP");
   screen.Settle();
   review();
   save();
   if (!Check(!main->get_settings_review_open() && submissions == 1 && main->get_settings_open() && main->get_settings_edited() &&
-             main->get_settings_search_query().empty(), "快捷键保存失败后清除搜索并保留全部修改")) return false;
+             main->get_settings_search_query().empty() && main->get_proxy_password() == "retry-only",
+             "快捷键保存失败后清除搜索并保留全部修改")) return false;
   save();
   main->hide();
-  return Check(submissions == 2 && !main->get_settings_open() && !main->get_settings_edited(),
-               "再次保存成功后应退出设置并清除标记");
+  return Check(submissions == 2 && !main->get_settings_open() && !main->get_settings_edited() &&
+               main->get_proxy_password().empty(), "再次保存成功后应退出设置并清除临时口令和标记");
 }
 
 bool VerifySettingsValidation(RenderTestPlatform& platform) {

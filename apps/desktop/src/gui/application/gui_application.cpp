@@ -2481,9 +2481,10 @@ void GuiApplication::SlintUi::SyncSettingsDraft(GuiApplication& app, bool galler
     }
   }
   const auto proxy = config.GetProxySettings();
-  if (reset || (window->get_proxy_mode_index() == saved.proxy_mode &&
-                window->get_signaling_proxy() == saved.proxy_url &&
-                window->get_proxy_username() == saved.proxy_user && window->get_proxy_password().empty())) {
+  // 隐藏的手动草稿不应阻止另一窗口保存的代理生效。配置没变时保留本页暂存的地址和用户名。
+  const bool proxy_updated = saved.proxy_mode != static_cast<int>(proxy.mode) ||
+                             saved.proxy_url != UiText(proxy.url) || saved.proxy_user != UiText(proxy.username);
+  if (reset || (proxy_updated && !window->get_proxy_settings_edited())) {
     window->set_proxy_mode_index(static_cast<int>(proxy.mode));
     window->set_system_proxy_display(UiText(proxy.mode == ProxyMode::System ? proxy.url : ""));
     window->set_legacy_proxy_available(proxy.mode == ProxyMode::SignalingOnly);

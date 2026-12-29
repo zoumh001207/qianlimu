@@ -1203,7 +1203,11 @@ export component MainWindow inherits Window {
             root.clear-settings-problem();
         }
     }
-    changed proxy-mode-index => { root.clear-proxy-check(); }
+    changed proxy-mode-index => {
+        // 通过界面或外部状态切换模式，都不能把临时口令带到下一个代理。
+        if root.proxy-mode-index != 2 { root.proxy-password = ""; }
+        root.clear-proxy-check();
+    }
     changed proxy-username => { root.clear-proxy-check(); }
     changed proxy-password => { root.clear-proxy-check(); }
     changed signaling-proxy => { root.clear-proxy-check(); }
@@ -1666,15 +1670,18 @@ export component MainWindow inherits Window {
         || root.server-host != root.settings-baseline.host
         || root.server-port != root.settings-baseline.port;
     private property <bool> modified-network-proxy: root.proxy-mode-index != root.settings-baseline.proxy-mode;
-    private property <bool> modified-proxy-address: root.signaling-proxy != root.settings-baseline.proxy-url;
-    private property <bool> modified-proxy-user: root.proxy-username != root.settings-baseline.proxy-user;
+    // 与 PrepareProxyDraft 保持一致，切回关闭或系统代理后不计入隐藏的手动草稿。
+    private property <bool> modified-proxy-address: (root.proxy-mode-index == 2 || root.proxy-mode-index == 3)
+        && root.signaling-proxy != root.settings-baseline.proxy-url;
+    private property <bool> modified-proxy-user: root.proxy-mode-index == 2
+        && root.proxy-username != root.settings-baseline.proxy-user;
     private property <bool> modified-device-code: root.network-mode-index != root.network-mode-saved;
-    private property <bool> modified-proxy-password: root.proxy-password != "";
+    private property <bool> modified-proxy-password: root.proxy-mode-index == 2 && root.proxy-password != "";
+    out property <bool> proxy-settings-edited: root.modified-network-proxy || root.modified-proxy-address
+        || root.modified-proxy-user || root.modified-proxy-password;
     out property <bool> network-settings-edited: root.settings-open && (
         root.modified-force-relay || root.modified-relay-transport
-        || root.modified-self-hosted || root.modified-network-proxy
-        || root.modified-proxy-address || root.modified-proxy-user
-        || root.modified-device-code || root.modified-proxy-password);
+        || root.modified-self-hosted || root.modified-device-code || root.proxy-settings-edited);
     private property <bool> modified-clipboard-sync: root.clipboard-sync-enabled != root.settings-baseline.clipboard;
     private property <bool> modified-privacy-on-connect: root.privacy-on-connect-enabled != root.settings-baseline.privacy;
     private property <bool> modified-privacy-mode: root.privacy-mode-index != root.settings-baseline.privacy-mode;
@@ -2017,6 +2024,7 @@ export component MainWindow inherits Window {
             root.dialog-focus-pending = true;
         } else {
             root.autostart-guide-open = false;
+            root.proxy-password = "";
         }
     }
 
