@@ -33,6 +33,23 @@ for (const needle of ['', '526 918', '  mac ', '家里', '工作']) {
   assert.equal(workspace.workspaceMatches(needle, '526918370', 'Mac Studio', '家里的电脑', ['工作室']), true);
 }
 assert.equal(workspace.workspaceMatches('不存在', '526918370', 'Mac Studio', '家里的电脑', []), false);
+// 名称、设备别名、系统和分组可分别命中，设备码必须按输入顺序连续命中。
+const matchesDevice = (query) => workspace.workspaceMatches(query, '526918370', 'Desk Studio', '家里的电脑',
+  ['工作室', '设计 2'], 'macos');
+for (const query of ['家里 ５２６　９１８', '工作室 526‑918 Mac', 'ＳＴＵＤＩＯ 设计２', 'DESKstudio', '526 - 918 37']) {
+  assert.equal(matchesDevice(query), true, query);
+}
+for (const query of ['家里 526 370', '918-526', '家里 526 windows', 'Studio家里', 'Mac工作室', '--', '526 918 3700']) {
+  assert.equal(matchesDevice(query), false, query);
+}
+assert.equal(workspace.workspaceDeviceId('526-918-370'), '526-918-370');
+const historyPage = workspace.WorkspaceSection.History;
+assert.equal(workspace.workspaceCanClearHistory(historyPage, false, '', 0, undefined), true);
+for (const args of [[historyPage, true, '', 0], [historyPage, false, '家里', 0],
+  [historyPage, false, '', 1], [historyPage, false, '', 0, ''], [historyPage, false, '', 0, '工作室'],
+  [workspace.WorkspaceSection.Devices, false, '', 0]]) {
+  assert.equal(workspace.workspaceCanClearHistory(...args), false);
+}
 const { RemoteViewport, MouseInput, TouchInput, VideoSettings, NetworkStatistics, RecentPresence, asciiKey } = load('ControllerModels');
 // 不同宽度、键盘与缩放状态必须共享同一坐标变换。
 for (const width of [320, 360, 390, 412, 600]) {

@@ -7,7 +7,7 @@ import { MobileRemoteView } from '../mobile/MobileRemoteView';
 import { MobileTheme, MobileSegment, MobileIcon, MobileIconButton, MobilePrimaryButton } from '../mobile/MobileWidgets';
 import { videoFrameRates } from '../mobile/ControllerModels';
 import { WorkspaceSection, workspaceInset, workspaceCoverHeight, workspaceFormattedId,
-  workspaceDeviceId, workspaceMatches, workspaceMaximumWidth, workspaceWideWidth } from '../mobile/WorkspaceModel';
+  workspaceCanClearHistory, workspaceDeviceId, workspaceMatches, workspaceMaximumWidth, workspaceWideWidth } from '../mobile/WorkspaceModel';
 import { RecentDevice } from '../mobile/MobileStore';
 import { AnnouncementItem } from '../mobile/AnnouncementInbox';
 import { AnnouncementSpan, announcementSpans } from '../mobile/AnnouncementText';
@@ -82,7 +82,8 @@ struct Mobile {
     if (this.account.pendingSession) { this.controller?.account.selectSession(); return true; }
     if (this.state.ready) { this.controller?.dismissSessionPanel(); return true; }
     if (this.state.page === 'home') {
-      if (!this.searching && this.section === WorkspaceSection.Devices) return false;
+      if (this.searching) { this.cancelSearch(); return true; }
+      if (this.section === WorkspaceSection.Devices) return false;
       this.selectSection(WorkspaceSection.Devices);
       return true;
     }
@@ -186,7 +187,7 @@ struct Mobile {
     if (modal === 'revoke') this.controller?.revoke();
     if (modal === 'previews') { this.controller?.setPreviews(true); this.previewToggle = true; }
     if (modal === 'clearPreviews') this.controller?.clearPreviews();
-    if (modal === 'clearHistory') this.controller?.clearHistory(this.clearHistoryScope);
+    if (modal === 'clearHistory' && this.canClearHistory()) this.controller?.clearHistory(this.clearHistoryScope);
     if (modal === 'delete') this.controller?.deleteRecent(this.recentId);
     if (modal === 'deleteGroup') this.controller?.deleteGroup(this.groupDeleteScope, this.groupToDelete);
     if (modal === 'deleteAnnouncement' && this.state.announcement) { this.controller?.inbox.dismiss(this.state.announcement); this.navigate('announcements'); }
@@ -389,12 +390,32 @@ struct Mobile {
   private statusTitle(device: RecentDevice): string {
     return this.isOnline(device) ? tr("在线") : tr("离线");
   }
+  private cancelSearch(): void {
+    // 取消搜索只撤销输入，保留当前记录页以及已经选择的平台和分组。
+    this.query = '';
+    this.searching = false;
+    this.getUIContext().getFocusController().clearFocus();
+    this.homeScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+  }
+  private canClearHistory(): boolean {
+    return workspaceCanClearHistory(this.section, this.searching, this.query, this.filterTab, this.state.recentFilter);
+  }
+  private clearRecentFilters(): void {
+    this.query = '';
+    if (this.section === WorkspaceSection.History) {
+      this.filterTab = 0;
+      this.state.recentFilter = undefined;
+    } else {
+      this.onlineOnly = false;
+    }
+    this.homeScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+  }
   private visibleRecent(): RecentDevice[] {
     const history = this.section === WorkspaceSection.History;
     const filter = this.state.recentFilter;
     if (history) {
       return this.state.recent.filter((d: RecentDevice) => {
-        if (d.historyCleared) return false;
+        if (d.historyCleared || !workspaceMatches(this.query, d.id, d.name, d.alias, d.groups, d.platform ?? '')) return false;
         if (filter !== undefined && !(filter ? d.groups.includes(filter) : d.groups.length === 0)) return false;
         if (this.filterTab === 1) return d.platform === 'windows' || d.platform === 'macos' || d.platform === 'linux';
         if (this.filterTab === 2) return ['android', 'ios', 'harmonyos'].includes(d.platform ?? '');
@@ -403,7 +424,7 @@ struct Mobile {
     }
     // 首页首台设备用大卡展示，搜索时把它纳入完整结果，分组仅作用于记录页。
     return this.state.recent.slice(this.searching ? 0 : 1).filter((d: RecentDevice) =>
-      (!this.onlineOnly || this.isOnline(d)) && workspaceMatches(this.query, d.id, d.name, d.alias, d.groups));
+      (!this.onlineOnly || this.isOnline(d)) && workspaceMatches(this.query, d.id, d.name, d.alias, d.groups, d.platform ?? ''));
   }
   private hasHistory(): boolean {
     return this.state.recent.some((d: RecentDevice) => !d.historyCleared);
@@ -667,11 +688,11 @@ struct Mobile {
         Row({ space: 7 }) {
           if (this.section === WorkspaceSection.History) {
             this.WorkspaceFilters(true)
-            if (this.state.recentFilter !== undefined) {
-              Button(this.groupFilterLabel() + ' ›', { type: ButtonType.Normal }).fontSize(13)
-                .fontColor(MobileTheme.secondary).constraintSize({ maxWidth: '38%' }).padding(0).height(44)
-                .backgroundColor(Color.Transparent).bindMenu(this.RecentFilterMenu())
-            } else {
+            if (this.query.length > 0 || this.filterTab !== 0 || this.state.recentFilter !== undefined) {
+              Button(tr("清除筛选"), { type: ButtonType.Normal }).fontSize(13)
+                .fontColor(MobileTheme.blue).constraintSize({ maxWidth: '42%' }).padding(0).height(48)
+                .backgroundColor(Color.Transparent).onClick(() => this.clearRecentFilters())
+            } else if (this.canClearHistory()) {
               Button({ type: ButtonType.Normal }) {
                 Row({ space: 5 }) {
                   MobileIcon({ name: 'trash', iconExtent: 16, color: MobileTheme.secondary })
@@ -718,15 +739,10 @@ struct Mobile {
               ? tr("没有匹配的设备") : this.section === WorkspaceSection.History ? tr("该分组暂无近期连接") :
               this.onlineOnly ? tr("没有在线设备") : tr("还没有设备"))
               .fontSize(14).fontColor(MobileTheme.secondary).textAlign(TextAlign.Center).padding(8)
-            if (this.query || this.onlineOnly || this.filterTab !== 0 || this.state.recentFilter !== undefined) {
+            if (this.section === WorkspaceSection.Devices && (this.query || this.onlineOnly)) {
               Button(tr("清除筛选"), { type: ButtonType.Normal })
                 .height(44).fontSize(14).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent)
-                .onClick(() => {
-                  this.query = '';
-                  this.onlineOnly = false;
-                  this.filterTab = 0;
-                  this.state.recentFilter = undefined;
-                })
+                .onClick(() => this.clearRecentFilters())
             }
           }.width('100%').padding(16).backgroundColor(Color.White).borderRadius(18)
         }
@@ -749,7 +765,7 @@ struct Mobile {
         }.padding({ left: 12 }).layoutWeight(1).height(48).backgroundColor(Color.White).borderRadius(14)
         Button(tr("取消"), { type: ButtonType.Normal }).padding({ left: 12, right: 2 })
           .height(48).fontColor(MobileTheme.blue).backgroundColor(Color.Transparent)
-          .onClick(() => this.selectSection(WorkspaceSection.Devices))
+          .onClick(() => this.cancelSearch())
       } else {
         Text(this.workspaceTitle()).fontSize(25).fontWeight(700).fontColor(MobileTheme.ink).layoutWeight(1)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -771,8 +787,16 @@ struct Mobile {
           MobileIconButton({ icon: 'plus', iconExtent: 44, iconSize: 24, label: tr("添加设备"), buttonFill: '#00000000',
             action: () => this.openTarget(true) })
         } else if (this.section === WorkspaceSection.History) {
-          MobileIconButton({ icon: 'help', iconExtent: 44, label: tr("分组"), buttonFill: '#00000000' })
-            .bindMenu(this.RecentFilterMenu())
+          MobileIconButton({ icon: 'search', iconExtent: 48, label: tr("搜索设备"), buttonFill: '#00000000',
+            action: () => { this.searching = true; this.homeScroller.scrollTo({ xOffset: 0, yOffset: 0 }); } })
+          if (this.state.recentFilter !== undefined) {
+            Button(this.groupFilterLabel() + ' ›', { type: ButtonType.Normal }).fontSize(13)
+              .fontColor(MobileTheme.blue).constraintSize({ maxWidth: '36%' }).height(48).padding(0)
+              .backgroundColor(Color.Transparent).bindMenu(this.RecentFilterMenu())
+          } else {
+            MobileIconButton({ icon: 'sliders', iconExtent: 48, label: tr("分组"), buttonFill: '#00000000' })
+              .bindMenu(this.RecentFilterMenu())
+          }
         } else {
           MobileIconButton({ icon: 'help', iconExtent: 44, label: tr("使用帮助"), buttonFill: '#00000000',
             action: () => this.state.modal = 'workspaceHelp' })
