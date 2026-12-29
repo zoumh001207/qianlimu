@@ -577,16 +577,18 @@ export function TransferHub() {
   useEffect(() => {
     if (state.transfers[0]?.state === 'running') reset()
   }, [state.transfers[0]?.id])
-  const list = state.transfers.filter(
-    (t) =>
-      (filter === 0 || (filter === 1 ? ['running', 'paused'].includes(t.state) : t.state === 'done')) &&
-      matches(t, byID(t.host)),
-  )
+  // 暂停的演示任务可以继续，仍归在传输中。已取消的任务可在需关注里重新传输。
+  const tabs = ['全部', '传输中', '已完成']
+  if (filter === 3 || state.transfers.some((t) => t.state === 'canceled')) tabs.push('需关注')
+  const list = state.transfers.filter((t) => {
+    const group = t.state === 'canceled' ? 3 : t.state === 'done' ? 2 : 1
+    return (filter === 0 || filter === group) && matches(t, byID(t.host))
+  })
   return (
     <section className="hub">
       <div className="hub-tools transfer-tools">
         <div className="hub-tabs" aria-label="传输列表" role="group">
-          {['全部', '传输中', '已完成'].map((t, i) => (
+          {tabs.map((t, i) => (
             <button key={t} aria-pressed={filter === i} onClick={() => set(i)}>
               {t}
             </button>
@@ -608,6 +610,8 @@ export function TransferHub() {
         </div>
       ) : query.trim() && state.transfers.length > 0 ? (
         <NoResults title="没有匹配的文件" desc="换个文件名、设备名或设备码再试。" onClear={reset} />
+      ) : filter === 3 ? (
+        <NoResults title="没有需要关注的传输" desc="已取消的文件可在此重新传输。" onClear={reset} />
       ) : (
         <div className="empty-block">
           <span className="big-folder">
