@@ -12,6 +12,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -643,6 +646,10 @@ final class NativeSession implements AutoCloseable {
             });}
             public void failed(){ui(()->{sendingFile=false;listener.fileTransfer(L10n.tr("所选文件（无法读取或空间不足）"),-1,true,null);});}
         });
+    }
+    void receivedSizes(List<File> files, Consumer<Map<File, Long>> result) {
+        if (closed) return;
+        documents.sizes(files, sizes -> ui(() -> result.accept(sizes)));
     }
     void saveFile(File file,android.net.Uri destination){
         if(closed)return;

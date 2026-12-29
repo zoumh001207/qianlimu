@@ -2264,16 +2264,24 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             chooseDestination(source, options.get(0));
             return;
         }
-        String[] labels = new String[options.size()];
-        for (int i = 0; i < labels.length; i++) {
-            TransferHistory.Entry option = options.get(i);
-            labels[i] = (i + 1) + ". " + option.name + " · " + option.status();
-        }
-        receivedPicker = new AlertDialog.Builder(this).setTitle(L10n.tr("保存收到的文件"))
-                .setItems(labels, (dialog, index) -> chooseDestination(source, options.get(index)))
+        var choices = new ReceivedFileChoices(ui, options);
+        var caches = new ArrayList<java.io.File>(options.size());
+        for (var option : options) caches.add(option.cache);
+        TextView heading = ui.text(L10n.tr("保存收到的文件"), 18, true);
+        heading.setPadding(dp(20), dp(18), dp(20), dp(10));
+        if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        AlertDialog picker = new AlertDialog.Builder(this)
+                .setCustomTitle(heading)
+                .setAdapter(choices, (dialog, index) -> chooseDestination(source, choices.getItem(index)))
                 .setNegativeButton(L10n.tr("取消"), null).create();
-        receivedPicker.setOnDismissListener(dialog -> receivedPicker = null);
-        receivedPicker.show();
+        receivedPicker = picker;
+        picker.setOnDismissListener(dialog -> {
+            if (receivedPicker == picker) receivedPicker = null;
+        });
+        picker.show();
+        source.receivedSizes(caches, sizes -> {
+            if (session == source && receivedPicker == picker && picker.isShowing()) choices.showSizes(sizes);
+        });
     }
 
     private void chooseDestination(NativeSession source, TransferHistory.Entry entry) {
@@ -2281,14 +2289,20 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 || !workspace.files.available().contains(entry)) return;
         documentToSave = entry.cache;
         openDocument(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, entry.name), SAVE_FILE);
+                .setType(SessionDocuments.documentType(entry.name)).putExtra(Intent.EXTRA_TITLE, entry.name), SAVE_FILE);
     }
     private void openDocument(Intent intent,int request){
         if(documentSession!=null)return;
         documentSession=session;releaseKeys();
         pictureInPicture.choosingDocument(true);updatePictureInPicture();
         try{startActivityForResult(intent,request);mainHandler.postDelayed(documentTimeout,5*60*1000);}
-        catch(android.content.ActivityNotFoundException error){documentSession=null;documentToSave=null;pictureInPicture.choosingDocument(false);updatePictureInPicture();controlFeedback(L10n.tr("此设备没有可用的文件选择器"));}
+        catch (android.content.ActivityNotFoundException | SecurityException error) {
+            documentSession = null;
+            documentToSave = null;
+            pictureInPicture.choosingDocument(false);
+            updatePictureInPicture();
+            controlFeedback(L10n.tr("此设备没有可用的文件选择器"));
+        }
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);

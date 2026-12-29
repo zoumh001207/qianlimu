@@ -15,6 +15,7 @@ final class TransferHistory {
         double progress;
         State state;
         File cache;
+        long receipt, receivedAt;
 
         Entry(String peer, String name, boolean sending) {
             this.peer = peer;
@@ -48,6 +49,7 @@ final class TransferHistory {
     final List<Entry> rows = new ArrayList<>();
     String latest = "";
     private boolean preparingSend;
+    private long lastReceipt;
 
     // 系统文件选择器返回后可能需要先从云盘读取。准备阶段独立于真实文件名和界面语言。
     void preparing() {
@@ -56,6 +58,7 @@ final class TransferHistory {
     }
 
     void clear() {
+        lastReceipt = 0;
         preparingSend = false;
         rows.clear();
         latest = "";
@@ -94,6 +97,11 @@ final class TransferHistory {
             // 协议确认接收完成只代表文件已到会话缓存，用户仍需另存到系统文档。
             row.cache = received;
             row.state = received == null ? State.FAILED : State.RECEIVED;
+            if (received != null) {
+                // 同名文件甚至可能在同一秒到达，序号必须跟随文件，另存其他项后不能重排。
+                row.receipt = ++lastReceipt;
+                row.receivedAt = System.currentTimeMillis();
+            }
         }
         latest = row.description();
         trimHistory();

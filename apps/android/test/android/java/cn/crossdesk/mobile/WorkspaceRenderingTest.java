@@ -34,6 +34,9 @@ public class WorkspaceRenderingTest {
         log.record("123456789", "report.pdf", 1, false, first);
         log.record("123456789", "report.pdf", 1, false, second);
         assertEquals(2, log.available().size());
+        assertEquals(2, log.available().get(0).receipt);
+        assertEquals(1, log.available().get(1).receipt);
+        assertTrue(log.available().get(0).receivedAt > 0);
         assertFalse(log.rows.get(0).matches(2));
         assertTrue(log.beginSave(first));
         assertFalse(log.beginSave(first));
@@ -44,6 +47,7 @@ public class WorkspaceRenderingTest {
         assertTrue(log.rows.get(1).matches(2));
         assertEquals(1, log.available().size());
         assertEquals(second, log.available().get(0).cache);
+        assertEquals(2, log.available().get(0).receipt);
         assertFalse(log.beginSave(first));
         assertFalse(log.saved(first, false));
         assertTrue(log.rows.get(1).matches(2));
@@ -116,6 +120,12 @@ public class WorkspaceRenderingTest {
     @Test public void disconnectOffersSaveBeforeDiscardingCachedFiles() throws Exception {
         var runner = InstrumentationRegistry.getInstrumentation();
         var prefs = runner.getTargetContext().getSharedPreferences("settings", Context.MODE_PRIVATE);
+        var cache = runner.getTargetContext().getCacheDir();
+        var first = java.io.File.createTempFile("receive-one-", ".pdf", cache);
+        var second = java.io.File.createTempFile("receive-two-", ".pdf", cache);
+        java.nio.file.Files.write(first.toPath(), new byte[13458]);
+        java.nio.file.Files.write(second.toPath(), new byte[93218]);
+        var sizes = new java.util.concurrent.CompletableFuture<Boolean>();
         boolean had = prefs.contains("networkConsent");
         boolean saved = prefs.getBoolean("networkConsent", false);
         prefs.edit().putBoolean("networkConsent", false).commit();
@@ -145,14 +155,14 @@ public class WorkspaceRenderingTest {
                 assertEquals(View.VISIBLE, warning.getVisibility());
                 assertEquals(View.GONE, save.getVisibility());
                 assertEquals(L10n.tr("断开将中止正在传输的文件。"), warning.getText().toString());
-                var a = new java.io.File("inbox/report.pdf");
+                var a = first;
                 files.record("123456789", "报告.pdf", 1, false, a);
                 assertTrue(files.beginSave(a));
                 activity.disconnectLockChanged();
                 assertEquals(View.GONE, save.getVisibility());
                 assertEquals(L10n.tr("文件正在保存，立即断开可能导致保存失败。"), warning.getText().toString());
                 assertTrue(files.saved(a, false));
-                files.record("123456789", "旅行清单.xlsx", 1, false, new java.io.File("inbox/list.xlsx"));
+                files.record("123456789", "报告.pdf", 1, false, second);
                 session.otherControllersConnected = false;
                 activity.disconnectLockChanged();
                 assertEquals(L10n.format("有 {0} 个文件还未保存，断开后将丢失。", 2), warning.getText().toString());
@@ -180,6 +190,32 @@ public class WorkspaceRenderingTest {
                 assertTrue(picker.isShowing());
                 assertTrue((Boolean) field(activity, "ready"));
                 assertFalse(((NativeSession) field(activity, "session")).isClosed());
+                var adapter = ((android.app.AlertDialog) picker).getListView().getAdapter();
+                adapter.registerDataSetObserver(new android.database.DataSetObserver() {
+                    @Override public void onChanged() { sizes.complete(true); }
+                });
+            });
+            assertTrue(sizes.get(10, java.util.concurrent.TimeUnit.SECONDS));
+            capture("received-choices");
+            scene.onActivity(activity -> {
+                var picker = (android.app.AlertDialog) field(activity, "receivedPicker");
+                checkCompleteLabel(picker.getWindow().getDecorView(), L10n.tr("保存收到的文件"));
+                var list = picker.getListView();
+                var adapter = list.getAdapter();
+                assertEquals(2, adapter.getCount());
+                assertEquals(2, adapter.getItemId(0));
+                assertEquals(1, adapter.getItemId(1));
+                var failed = (ViewGroup) adapter.getView(1, null, list);
+                assertEquals("报告.pdf", ((TextView) failed.getChildAt(0)).getText().toString());
+                assertTrue(((TextView) failed.getChildAt(1)).getText().toString().contains(
+                        android.text.format.Formatter.formatShortFileSize(activity, 13458)));
+                assertEquals(View.VISIBLE, failed.getChildAt(2).getVisibility());
+                var newest = (ViewGroup) adapter.getView(0, failed, list);
+                assertEquals("报告.pdf", ((TextView) newest.getChildAt(0)).getText().toString());
+                assertTrue(((TextView) newest.getChildAt(1)).getText().toString().contains(
+                        android.text.format.Formatter.formatShortFileSize(activity, 93218)));
+                assertEquals(View.GONE, newest.getChildAt(2).getVisibility());
+                assertEquals(second, ((TransferHistory.Entry) adapter.getItem(0)).cache);
                 picker.dismiss();
                 assertFalse(prefs.getBoolean("networkConsent", true));
                 setField(activity, "ready", false);
@@ -187,6 +223,8 @@ public class WorkspaceRenderingTest {
                 setField(activity, "session", null);
             });
         } finally {
+            java.nio.file.Files.deleteIfExists(first.toPath());
+            java.nio.file.Files.deleteIfExists(second.toPath());
             var restore = prefs.edit();
             if (had) restore.putBoolean("networkConsent", saved);
             else restore.remove("networkConsent");

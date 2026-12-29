@@ -38,6 +38,52 @@ public class SessionDocumentsTest {
         return result.get(10, TimeUnit.SECONDS);
     }
 
+    @Test public void mimeFollowsTheLastExtensionAndIgnoresUnknownTypes() {
+        assertEquals("application/pdf", SessionDocuments.documentType("会议.记录.PDF"));
+        assertEquals("image/jpeg", SessionDocuments.documentType("photo.JpG"));
+        assertEquals("application/octet-stream", SessionDocuments.documentType("没有后缀"));
+        assertEquals("application/octet-stream", SessionDocuments.documentType("report.pdf.unknown-qlm"));
+    }
+
+    @Test(timeout = 30000) public void duplicateReceiptsReleaseOnlyTheSavedSessionCopy() throws Exception {
+        var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var documents = new SessionDocuments(context);
+        var base = documents.directory.toPath();
+        try {
+            var first = Files.createDirectories(base.resolve("received/1")).resolve("report.pdf");
+            var other = Files.createDirectories(base.resolve("received/2")).resolve("report.pdf");
+            var destination = base.resolve("output.pdf");
+            byte[] sample = {1, 3, 5, 7};
+            Files.write(first, sample);
+            Files.createFile(other);
+            var result = new CompletableFuture<java.util.Map<File, Long>>();
+            documents.sizes(java.util.List.of(first.toFile(), other.toFile(), destination.toFile()), sizes -> {
+                if (Looper.getMainLooper().isCurrentThread()) {
+                    result.completeExceptionally(new AssertionError("不能在界面线程查询文件大小"));
+                } else result.complete(sizes);
+            });
+            assertEquals(java.util.Map.of(first.toFile(), 4L, other.toFile(), 0L), result.get(10, TimeUnit.SECONDS));
+
+            // 目录不是可写文件。失败后原收件仍在，换一个目标可再次保存。
+            assertFalse(save(documents, first.toFile(), Uri.fromFile(base.toFile())));
+            assertArrayEquals(sample, Files.readAllBytes(first));
+            assertTrue(save(documents, first.toFile(), Uri.fromFile(destination.toFile())));
+            assertArrayEquals(sample, Files.readAllBytes(destination));
+            assertFalse(Files.exists(first));
+            assertTrue(Files.isRegularFile(other));
+            assertTrue(save(documents, other.toFile(), Uri.fromFile(destination.toFile())));
+            assertEquals(0, Files.size(destination));
+            assertFalse(Files.exists(other));
+
+            // 非收件缓存即使位于同一会话目录，也不能由另存清理逻辑移除。
+            var copy = base.resolve("copy.pdf");
+            assertTrue(save(documents, destination.toFile(), Uri.fromFile(copy.toFile())));
+            assertTrue(Files.exists(destination));
+        } finally {
+            documents.close();
+        }
+    }
+
     @Test(timeout = 45000) public void savesAcrossBufferBoundariesAndRejectsMissingSource() throws Exception {
         assertFalse(Looper.getMainLooper().isCurrentThread());
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
