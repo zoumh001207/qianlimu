@@ -127,6 +127,7 @@ public class AccountPageTest {
 
     private static TextView action(View root, String label) {
         TextView found = find(root, L10n.tr(label));
+        if (found == null && command(root, label) instanceof TextView item) found = item;
         assertNotNull(label, found);
         return found;
     }
@@ -1925,8 +1926,21 @@ public class AccountPageTest {
             assertTrue(action(root(activity), "登录 / 注册").isClickable());
             assertFalse(activity.hasNetworkConsent());
         });
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
         capture("otp");
         scenario.onActivity(activity -> {
+            var page = page(activity);
+            var code = (EditText) field(page, "verificationCode");
+            var send = (TextView) field(page, "sendCode");
+            int gap = Math.round(activity.getResources().getDisplayMetrics().density * 10);
+            if (((LinearLayout) code.getParent()).getOrientation() == LinearLayout.VERTICAL) {
+                assertTrue(code.getBottom() + gap <= send.getTop());
+                assertEquals(code.getWidth(), send.getWidth());
+            } else {
+                assertTrue(code.getRight() + gap <= send.getLeft() || send.getRight() + gap <= code.getLeft());
+            }
+            assertTrue(code.getWidth() - code.getPaddingStart() - code.getPaddingEnd()
+                    >= code.getPaint().measureText("000000"));
             assertTrue(action(root(activity), "设备码登录").performClick());
             assertTrue(action(root(activity), "获取设备码").isClickable());
             assertFalse(activity.hasNetworkConsent());
@@ -2033,6 +2047,15 @@ public class AccountPageTest {
                     assertTrue(label, item.getHeight() >= touch);
                     assertTrue(label, item.getWidth() >= touch);
                     assertTrue(label, item.isFocusable() && item.isClickable());
+                    if (!label.equals("获取设备码")) {
+                        assertSame(item, command(screen, label));
+                        var tabs = (LinearLayout) item.getParent();
+                        assertNotNull(label, item.getLayout());
+                        if (tabs.getOrientation() == LinearLayout.HORIZONTAL)
+                            assertEquals(label, 1, item.getLayout().getLineCount());
+                        for (int i = 0; i < item.getLayout().getLineCount(); i++)
+                            assertEquals(label, 0, item.getLayout().getEllipsisCount(i));
+                    }
                 }
                 // 图片不得按原始像素撑大滚动区域，首个标题须保留可读尺寸。
                 TextView title = find(screen, activity.getString(cn.crossdesk.mobile.R.string.app_name));

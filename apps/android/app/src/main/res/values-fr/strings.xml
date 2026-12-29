@@ -658,6 +658,8 @@
     <string name="text_991bb7cfe5a81550" formatted="false">"Enregistrer"</string>
     <string name="text_08d00806241183c5" formatted="false">"Changer le mot de passe"</string>
     <string name="text_326400c784ebeb7f" formatted="false">"Mot de passe modifié"</string>
+    <string name="text_a621ab606db2a11f" formatted="false">"Mot de passe"</string>
+    <string name="text_bb015c60bafc8a96" formatted="false">"Code e-mail"</string>
     <string name="text_7bc96f0ded6264ed" formatted="false">"Mot de passe"</string>
     <string name="text_a5f1ec4e6255a97f" formatted="false">"Utilisez entre 8 et 64 caractères."</string>
     <string name="text_a114cfb687e67c69" formatted="false">"Mot de passe actuel"</string>

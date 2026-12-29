@@ -159,13 +159,18 @@ final class MobileUi {
     // 用当前语言、字体和可见宽度判断两侧能否并排。换行后操作仍跟在对应的内容之后。
     LinearLayout actionRow(View content, View action, java.util.function.IntSupplier minimumContentWidth,
                            boolean fullWidthAction) {
+        return actionRow(content, action, minimumContentWidth, fullWidthAction, 0);
+    }
+
+    LinearLayout actionRow(View content, View action, java.util.function.IntSupplier minimumContentWidth,
+                           boolean fullWidthAction, int gapDp) {
         LinearLayout line = new LinearLayout(context) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int available = MeasureSpec.getSize(widthSpec) - getPaddingStart() - getPaddingEnd();
                 int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
                 action.measure(free, free);
                 boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
-                        && minimumContentWidth.getAsInt() + action.getMeasuredWidth() > available;
+                        && minimumContentWidth.getAsInt() + action.getMeasuredWidth() + dp(gapDp) > available;
                 setOrientation(stack ? VERTICAL : HORIZONTAL);
                 var first = (LayoutParams) content.getLayoutParams();
                 first.width = stack ? LayoutParams.MATCH_PARENT : 0;
@@ -173,13 +178,38 @@ final class MobileUi {
                 var last = (LayoutParams) action.getLayoutParams();
                 last.width = stack && fullWidthAction ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
                 last.gravity = stack ? Gravity.END : Gravity.CENTER_VERTICAL;
-                last.topMargin = stack ? dp(4) : 0;
+                last.setMarginStart(stack ? 0 : dp(gapDp));
+                last.resolveLayoutDirection(getLayoutDirection());
+                last.topMargin = stack ? dp(Math.max(4, gapDp)) : 0;
                 super.onMeasure(widthSpec, heightSpec);
             }
         };
         line.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         line.addView(content, size(-1, -2));
         line.addView(action, size(-2, -2));
+        return line;
+    }
+
+    // 先为标题预留实测宽度。标题较短时，右侧的状态或昵称可以用完剩余空间。
+    LinearLayout valueRow(TextView title, TextView detail, View arrow, int arrowSize) {
+        var line = new LinearLayout(context) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int limit = Integer.MAX_VALUE;
+                if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+                    int available = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingStart()
+                            - getPaddingEnd() - dp(arrowSize));
+                    int label = (int) Math.ceil(android.text.Layout.getDesiredWidth(
+                            title.getText(), title.getPaint())) + title.getPaddingStart() + title.getPaddingEnd();
+                    limit = Math.max(available / 2, available - label);
+                }
+                if (detail.getMaxWidth() != limit) detail.setMaxWidth(limit);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        line.addView(detail, size(-2, -2));
+        line.addView(arrow, size(arrowSize, arrowSize));
         return line;
     }
 

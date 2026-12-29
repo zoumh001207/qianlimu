@@ -22413,6 +22413,20 @@
       "pt-BR": "Limpar busca",
       "tr": "Aramayı temizle",
       "he": "ניקוי החיפוש"
+    },
+    "验证码": {
+      "zh-Hans": "验证码",
+      "en": "Email code",
+      "ru": "Код из письма",
+      "zh-Hant": "驗證碼",
+      "ja": "認証コード",
+      "ko": "인증 코드",
+      "de": "E-Mail-Code",
+      "fr": "Code e-mail",
+      "es": "Código por correo",
+      "pt-BR": "Código de e-mail",
+      "tr": "E-posta kodu",
+      "he": "קוד בדוא״ל"
     }
   },
   "desktop": {
@@ -24884,6 +24898,8 @@
       "保存修改",
       "修改密码",
       "密码已更新",
+      "密码",
+      "验证码",
       "密码登录",
       "密码需为 8 至 64 个字符。",
       "当前密码",

@@ -663,6 +663,8 @@ final class LocalizationKeys {
         IDS.put("保存修改", R.string.text_991bb7cfe5a81550);
         IDS.put("修改密码", R.string.text_08d00806241183c5);
         IDS.put("密码已更新", R.string.text_326400c784ebeb7f);
+        IDS.put("密码", R.string.text_a621ab606db2a11f);
+        IDS.put("验证码", R.string.text_bb015c60bafc8a96);
         IDS.put("密码登录", R.string.text_7bc96f0ded6264ed);
         IDS.put("密码需为 8 至 64 个字符。", R.string.text_a5f1ec4e6255a97f);
         IDS.put("当前密码", R.string.text_a114cfb687e67c69);

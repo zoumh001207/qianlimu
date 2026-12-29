@@ -321,21 +321,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         return item;
     }
     private LinearLayout linkRow(LinearLayout parent,String title,String detail){
-        LinearLayout item=row();item.setPadding(dp(16),dp(14),dp(12),dp(14));item.setMinimumHeight(dp(52));
-        TextView name=text(title,16,false);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);
-        name.setSingleLine(false);
+        TextView name = text(title, 16, false);
+        name.setEllipsize(TextUtils.TruncateAt.END);
         name.setMaxLines(2);
         name.setPaddingRelative(0, 0, dp(8), 0);
-        item.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         TextView value = text(detail, 14, false);
         value.setTextColor(SECONDARY);
         value.setMaxLines(2);
         value.setGravity(Gravity.END);
         value.setEllipsize(TextUtils.TruncateAt.END);
-        value.setMaxWidth(dp(Math.min(230, getResources().getConfiguration().screenWidthDp * .35f)));
         value.setPaddingRelative(0, 0, dp(6), 0);
-        item.addView(value);
-        item.addView(ui.icon("next", SECONDARY), ui.size(16, 16));
+        LinearLayout item = ui.valueRow(name, value, ui.icon("next", SECONDARY), 16);
+        item.setPaddingRelative(dp(16), dp(14), dp(12), dp(14));
+        item.setMinimumHeight(dp(52));
         item.setContentDescription(title + (detail.isEmpty() ? "" : "，" + detail));
         item.setClickable(true);
         item.setFocusable(true);

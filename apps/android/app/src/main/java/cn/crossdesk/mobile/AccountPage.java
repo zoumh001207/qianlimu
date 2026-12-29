@@ -159,11 +159,15 @@ final class AccountPage {
         TextView name = ui.text(title, compact ? 24 : 20, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true);
         name.setMaxLines(2);
+        if (android.os.Build.VERSION.SDK_INT >= 29)
+            name.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         identity.addView(name);
+        View summary = heading;
         TextView expiry = null;
+        heading.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
         if (profile != null) {
-            TextView id = ui.text("ID   " + profile.userId(), 13, false);
+            TextView id = ui.text("ID  " + profile.userId(), 13, false);
             id.setTextColor(MobileUi.SECONDARY);
             id.setTextDirection(View.TEXT_DIRECTION_LTR);
             identity.addView(id);
@@ -177,40 +181,35 @@ final class AccountPage {
             expiry.setPadding(0, ui.dp(6), 0, ui.dp(12));
             expiry.setGravity(Gravity.CENTER);
             expiry.setSaveEnabled(false);
-        }
-        heading.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
-        if (profile != null) {
             var edit = ui.action(L10n.tr("编辑资料"), MobileUi.accent(), () -> edit(false));
             edit.setTextSize(14);
             edit.setPaddingRelative(ui.dp(6), 0, 0, 0);
-            edit.setMaxWidth(ui.dp(94));
             edit.setSingleLine(false);
             edit.setMaxLines(2);
             edit.setMinWidth(ui.dp(64));
-            heading.addView(edit, ui.size(-2, -2));
+            // 头像和内边距占 67dp，账号 ID 要能整行读完才并排放置编辑入口。
+            summary = ui.actionRow(heading, edit, () -> ui.dp(67)
+                    + (int) Math.ceil(android.text.Layout.getDesiredWidth(id.getText(), id.getPaint())), false);
         }
         int inset = compact ? 0 : ui.dp(17);
-        heading.setPadding(inset, ui.dp(compact ? 9 : 18), inset, 0);
-        header.addView(heading, ui.size(-1, -2));
+        summary.setPadding(inset, ui.dp(compact ? 9 : 18), inset, 0);
+        header.addView(summary, ui.size(-1, -2));
         LinearLayout card = ui.column();
         card.setPadding(inset, ui.dp(12), inset, ui.dp(compact ? 8 : 16));
         header.addView(card, ui.size(-1, -2));
         if (profile != null) {
             if (!profile.deviceLabel().isEmpty()) {
                 ui.divider(card);
-                var device = ui.row();
-                device.setMinimumHeight(ui.dp(50));
                 var label = ui.text(L10n.tr("设备名称"), 15, false);
                 label.setTextColor(MobileUi.SECONDARY);
                 label.setPaddingRelative(0, 0, ui.dp(12), 0);
-                device.addView(label);
                 var value = ui.text(profile.deviceLabel(), 15, false);
                 value.setGravity(Gravity.END);
                 value.setMaxLines(2);
                 value.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 value.setSaveEnabled(false);
-                device.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
-                device.addView(ui.icon("next", MobileUi.SECONDARY), ui.size(18, 18));
+                var device = ui.valueRow(label, value, ui.icon("next", MobileUi.SECONDARY), 18);
+                device.setMinimumHeight(ui.dp(50));
                 WorkspaceViews.command(device, L10n.tr("设备名称") + " " + profile.deviceLabel(), () -> edit(false));
                 card.addView(device);
             }
@@ -224,7 +223,8 @@ final class AccountPage {
                     : "登录后查看我的电脑";
             var intro = ui.text(L10n.tr(message), 14, false);
             intro.setTextColor(MobileUi.SECONDARY);
-            intro.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
+            if (android.os.Build.VERSION.SDK_INT >= 29)
+                intro.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
             intro.setLineSpacing(ui.dp(4), 1);
             card.addView(intro, ui.size(-1, -2));
         }
@@ -348,14 +348,44 @@ final class AccountPage {
     }
 
     private void renderMailForm() {
-        loginModes = ui.row();
+        String[] titles = {L10n.tr("密码登录"), L10n.tr("验证码登录"), L10n.tr("设备码登录")};
+        String[] brief = {L10n.tr("密码"), L10n.tr("验证码"), L10n.tr("设备码")};
+        loginModes = new LinearLayout(host) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int available = MeasureSpec.getSize(widthSpec) - getPaddingStart() - getPaddingEnd();
+                int slot = MeasureSpec.getMode(widthSpec) == MeasureSpec.UNSPECIFIED
+                        ? Integer.MAX_VALUE : available / titles.length - ui.dp(6);
+                boolean full = true;
+                boolean stack = slot < ui.dp(42);
+                for (int index = 0; index < titles.length; ++index) {
+                    var paint = ((TextView) getChildAt(index)).getPaint();
+                    float normal = android.text.Layout.getDesiredWidth(titles[index], paint);
+                    float shorter = android.text.Layout.getDesiredWidth(brief[index], paint);
+                    full &= normal <= slot;
+                    stack |= Math.min(normal, shorter) > slot;
+                }
+                // 短标题仍放不下时改为整行，保留原来的可访问名称、选中项与键盘焦点。
+                setOrientation(stack ? VERTICAL : HORIZONTAL);
+                for (int index = 0; index < titles.length; ++index) {
+                    var tab = (TextView) getChildAt(index);
+                    String label = titles[index];
+                    if (!full && !stack && android.text.Layout.getDesiredWidth(brief[index], tab.getPaint()) <= slot)
+                        label = brief[index];
+                    if (!label.contentEquals(tab.getText())) tab.setText(label);
+                    var params = (LayoutParams) tab.getLayoutParams();
+                    params.width = stack ? LayoutParams.MATCH_PARENT : 0;
+                    params.weight = stack ? 0 : 1;
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         ui.card(loginModes, 12);
         loginModes.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
-        String[] titles = {"密码登录", "验证码登录", "设备码登录"};
         for (LoginMode item : LoginMode.values()) {
             boolean selected = mode == item;
-            var tab = ui.action(L10n.tr(titles[item.ordinal()]), selected ? MobileUi.accent() : MobileUi.SECONDARY,
+            var tab = ui.action(titles[item.ordinal()], selected ? MobileUi.accent() : MobileUi.SECONDARY,
                     () -> switchMode(item));
+            tab.setContentDescription(titles[item.ordinal()]);
             tab.setTextSize(14);
             tab.setSingleLine(false);
             tab.setMaxLines(2);
@@ -386,14 +416,14 @@ final class AccountPage {
             return true;
         });
         if (mode == LoginMode.PASSWORD) {
-            var line = ui.row();
             var title = ui.text(L10n.tr("账号密码"), 14, true);
             title.setPaddingRelative(ui.dp(4), 0, ui.dp(8), 0);
-            line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             forgot = ui.action(L10n.tr("忘记密码？"), MobileUi.accent(), this::openRecovery);
             forgot.setTextSize(14);
-            line.addView(forgot);
-            screen.addView(line);
+            forgot.setSingleLine(false);
+            forgot.setMaxLines(2);
+            screen.addView(ui.actionRow(title, forgot, () -> ui.dp(12) + (int) Math.ceil(
+                    android.text.Layout.getDesiredWidth(title.getText(), title.getPaint())), false), ui.size(-1, -2));
             password = passwordField(title, "");
             password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
             password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
@@ -518,17 +548,20 @@ final class AccountPage {
 
     private TextView attachCodeRow(EditText code, Runnable request) {
         screen.removeView(code);
-        var row = ui.row();
-        row.addView(code, new LinearLayout.LayoutParams(0, -2, 1));
         var send = ui.action("", MobileUi.accent(), request);
         send.setTextSize(14);
         send.setSingleLine(false);
         send.setMaxLines(2);
         send.setBackground(ui.background(MobileUi.SOFT_BLUE, 10));
         send.setMinHeight(ui.dp(52));
-        var params = ui.size(113, -2);
-        params.setMarginStart(ui.dp(10));
-        row.addView(send, params);
+        send.setPaddingRelative(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));
+        // 同时为发送和重发预留宽度，倒计时期间输入框、焦点和光标位置保持不变。
+        float widest = Math.max(android.text.Layout.getDesiredWidth(L10n.tr("获取验证码"), send.getPaint()),
+                android.text.Layout.getDesiredWidth(L10n.tr("重新发送"), send.getPaint()));
+        send.setMinWidth(Math.max(ui.dp(113), (int) Math.ceil(widest) + ui.dp(20)));
+        var row = ui.actionRow(code, send, () -> code.getPaddingStart() + code.getPaddingEnd() + ui.dp(4)
+                + (int) Math.ceil(Math.max(android.text.Layout.getDesiredWidth(code.getHint(), code.getPaint()),
+                code.getPaint().measureText("000000"))), true, 10);
         screen.addView(row, ui.size(-1, -2));
         return send;
     }
@@ -600,7 +633,8 @@ final class AccountPage {
             host.setFormTitle(L10n.tr("找回密码"));
             screen.removeAllViews();
             var hint = ui.text(L10n.tr("使用已绑定邮箱的验证码重置密码，所有设备和网页将退出登录。"), 14, false);
-            hint.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
+            if (android.os.Build.VERSION.SDK_INT >= 29)
+                hint.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
             hint.setTextColor(MobileUi.SECONDARY);
             hint.setLineSpacing(ui.dp(4), 1);
             screen.addView(hint);
@@ -1420,18 +1454,8 @@ final class AccountPage {
             code = inputField(codeTitle, "", L10n.tr("6 位验证码"), InputType.TYPE_TEXT_VARIATION_NORMAL);
             prepareCodeInput(code);
             code.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-            screen.removeView(code);
-            var row = ui.row();
-            row.addView(code, new LinearLayout.LayoutParams(0, -2, 1));
-            send = ui.action("", MobileUi.accent(), this::request);
-            send.setTextSize(14);
-            send.setBackground(ui.background(MobileUi.SOFT_BLUE, 10));
-            send.setSingleLine(false);
-            send.setMaxLines(2);
-            var params = ui.size(114, 52);
-            params.setMarginStart(ui.dp(10));
-            row.addView(send, params);
-            screen.addView(row, ui.size(-1, -2));
+            send = attachCodeRow(code, this::request);
+            View row = (View) code.getParent();
             cooldown = ui.text(L10n.tr("请等倒计时结束后获取新验证码，登录验证码不能用于改密。"), 13, false);
             cooldown.setPadding(0, ui.dp(8), 0, 0);
             cooldown.setTextColor(MobileUi.SECONDARY);

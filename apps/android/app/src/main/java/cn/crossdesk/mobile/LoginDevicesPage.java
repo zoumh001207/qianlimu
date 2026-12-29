@@ -160,25 +160,28 @@ final class LoginDevicesPage {
         platform.setPadding(0, ui.dp(3), 0, 0);
         identity.addView(platform);
         row.addView(identity, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView action;
         if (device.current()) {
             var badge = ui.text(L10n.tr("当前设备"), 13, true);
             badge.setTextColor(MobileUi.accent());
             badge.setBackground(ui.background(MobileUi.SOFT_BLUE, 8));
             badge.setGravity(Gravity.CENTER);
-            badge.setMaxWidth(ui.dp(100));
             badge.setPadding(ui.dp(8), ui.dp(6), ui.dp(8), ui.dp(6));
-            row.addView(badge);
+            action = badge;
         } else {
             var exit = ui.action(L10n.tr("退出登录"), MobileUi.RED, () -> confirm(device));
             exit.setTextSize(14);
             exit.setSingleLine(false);
             exit.setMaxLines(2);
-            exit.setMaxWidth(ui.dp(100));
             exit.setMinWidth(ui.dp(60));
             exit.setContentDescription(L10n.tr("退出登录") + " " + device.label() + " " + platform(device));
-            row.addView(exit);
+            action = exit;
         }
-        card.addView(row);
+        // 大字号时优先保证名称和系统能读完整，避免设备标识或退出按钮只剩一字另起一行。
+        card.addView(ui.actionRow(row, action, () -> ui.dp(45) + (int) Math.ceil(Math.max(
+                android.text.Layout.getDesiredWidth(platform.getText(), platform.getPaint()),
+                Math.min(name.getTextSize() * 6,
+                        android.text.Layout.getDesiredWidth(name.getText(), name.getPaint())))), false), ui.size(-1, -2));
         var lastSeen = ui.text(activity(device), 13, false);
         lastSeen.setTextColor(MobileUi.SECONDARY);
         lastSeen.setPaddingRelative(ui.dp(37), ui.dp(8), 0, 0);
