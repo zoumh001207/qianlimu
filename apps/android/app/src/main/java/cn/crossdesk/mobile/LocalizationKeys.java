@@ -767,6 +767,10 @@ final class LocalizationKeys {
         IDS.put("向下移动", R.string.text_3fb8206e76ee4075);
         IDS.put("需关注", R.string.text_7c78ae6e517f6bde);
         IDS.put("没有需要关注的传输", R.string.text_e5967f0302d20d08);
+        IDS.put("此项不能为空。", R.string.text_13a3d56ac339588d);
+        IDS.put("请输入 1 至 {0} 个可显示字符。", R.string.text_2976b532f18af484);
+        IDS.put("{0} 秒", R.string.text_523fb6184d48298d);
+        IDS.put("{0}（{1}）", R.string.text_73d55515ac08cf1b);
     }
     private LocalizationKeys() {}
 }

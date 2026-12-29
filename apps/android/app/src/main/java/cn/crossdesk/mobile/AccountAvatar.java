@@ -11,8 +11,11 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -24,7 +27,61 @@ final class AccountAvatar {
     private static final int SIDE = 96;
     private static final int[] COLORS = {0xFF285CD4, 0xFF16805A, 0xFFD97520, 0xFF7255C5, 0xFF008A9C, 0xFFD24D80};
 
+    static final int PRESET_COUNT = COLORS.length;
+
     private AccountAvatar() {}
+
+    // 预设改为两行时，把预览和选择入口放在同一行，给下面的编辑框留出空间。
+    static LinearLayout picker(MobileUi ui, ImageView preview, TextView photo) {
+        var row = new LinearLayout(ui.context) {
+            @Override protected void onMeasure(int w, int h) {
+                int width = MeasureSpec.getSize(w);
+                boolean compact = width >= ui.dp(188) && width < ui.dp(48) * COLORS.length;
+                setOrientation(compact ? HORIZONTAL : VERTICAL);
+                setPadding(0, 0, 0, compact ? ui.dp(6) : 0);
+                int side = ui.dp(compact ? 64 : 80);
+                preview.getLayoutParams().width = side;
+                preview.getLayoutParams().height = side;
+                super.onMeasure(w, h);
+            }
+        };
+        row.setGravity(Gravity.CENTER);
+        row.addView(preview, ui.size(80, 80));
+        photo.setSingleLine(false);
+        photo.setEllipsize(null);
+        photo.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
+        MobileUi.wrapLabel(photo);
+        row.addView(photo, ui.size(-2, -2));
+        return row;
+    }
+
+    // 以表单的实际可用宽度排布六个头像，避免折叠屏或分屏沿用打开时的列数。
+    static LinearLayout presets(MobileUi ui) {
+        return new LinearLayout(ui.context) {
+            private int columns;
+            @Override protected void onMeasure(int w, int h) {
+                int min = ui.dp(48);
+                int width = MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED ? min * COLORS.length : MeasureSpec.getSize(w);
+                columns = width >= min * COLORS.length ? COLORS.length : Math.max(1, Math.min(3, width / min));
+                int rows = (getChildCount() + columns - 1) / columns;
+                int height = ui.dp(48);
+                int cellWidth = MeasureSpec.makeMeasureSpec(width / columns, MeasureSpec.EXACTLY);
+                int cellHeight = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+                for (int i = 0; i < getChildCount(); ++i) getChildAt(i).measure(cellWidth, cellHeight);
+                setMeasuredDimension(resolveSize(width, w), resolveSize(rows * height, h));
+            }
+
+            @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                for (int i = 0; i < getChildCount(); ++i) {
+                    View cell = getChildAt(i);
+                    int column = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? columns - 1 - i % columns : i % columns;
+                    int x = column * getWidth() / columns;
+                    int y = i / columns * cell.getMeasuredHeight();
+                    cell.layout(x, y, x + cell.getMeasuredWidth(), y + cell.getMeasuredHeight());
+                }
+            }
+        };
+    }
 
     static ImageView view(MobileUi ui, String value) {
         ImageView view = new ImageView(ui.context);

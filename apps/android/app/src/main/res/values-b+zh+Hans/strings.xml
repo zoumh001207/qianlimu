@@ -762,4 +762,8 @@
     <string name="text_3fb8206e76ee4075" formatted="false">"向下移动"</string>
     <string name="text_7c78ae6e517f6bde" formatted="false">"需关注"</string>
     <string name="text_e5967f0302d20d08" formatted="false">"没有需要关注的传输"</string>
+    <string name="text_13a3d56ac339588d" formatted="false">"此项不能为空。"</string>
+    <string name="text_2976b532f18af484" formatted="false">"请输入 1 至 {0} 个可显示字符。"</string>
+    <string name="text_523fb6184d48298d" formatted="false">"{0} 秒"</string>
+    <string name="text_73d55515ac08cf1b" formatted="false">"{0}（{1}）"</string>
 </resources>

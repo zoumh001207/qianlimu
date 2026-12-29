@@ -23015,6 +23015,62 @@
       "pt-BR": "Nenhuma transferência para revisar",
       "tr": "Kontrol edilecek aktarım yok",
       "he": "אין העברות לבדיקה"
+    },
+    "此项不能为空。": {
+      "zh-Hans": "此项不能为空。",
+      "en": "This field is required.",
+      "ru": "Заполните это поле.",
+      "zh-Hant": "此欄位不能留空。",
+      "ja": "この項目は必須です。",
+      "ko": "필수 입력 항목입니다.",
+      "de": "Dieses Feld ist erforderlich.",
+      "fr": "Ce champ est obligatoire.",
+      "es": "Este campo es obligatorio.",
+      "pt-BR": "Este campo é obrigatório.",
+      "tr": "Bu alan zorunludur.",
+      "he": "זהו שדה חובה."
+    },
+    "请输入 1 至 {0} 个可显示字符。": {
+      "zh-Hans": "请输入 1 至 {0} 个可显示字符。",
+      "en": "Enter 1 to {0} visible characters.",
+      "ru": "Введите от 1 до {0} видимых символов.",
+      "zh-Hant": "請輸入 1 至 {0} 個可顯示字元。",
+      "ja": "表示できる文字を 1～{0} 文字入力してください。",
+      "ko": "표시 가능한 문자를 1~{0}자 입력하세요.",
+      "de": "Gib 1 bis {0} sichtbare Zeichen ein.",
+      "fr": "Saisissez de 1 à {0} caractères visibles.",
+      "es": "Introduce entre 1 y {0} caracteres visibles.",
+      "pt-BR": "Digite de 1 a {0} caracteres visíveis.",
+      "tr": "1 ile {0} arasında görünür karakter girin.",
+      "he": "יש להזין בין 1 ל־{0} תווים גלויים."
+    },
+    "{0} 秒": {
+      "zh-Hans": "{0} 秒",
+      "en": "{0} s",
+      "ru": "{0} с",
+      "zh-Hant": "{0} 秒",
+      "ja": "{0} 秒",
+      "ko": "{0}초",
+      "de": "{0} s",
+      "fr": "{0} s",
+      "es": "{0} s",
+      "pt-BR": "{0} s",
+      "tr": "{0} sn",
+      "he": "{0} שנ׳"
+    },
+    "{0}（{1}）": {
+      "zh-Hans": "{0}（{1}）",
+      "en": "{0} ({1})",
+      "ru": "{0} ({1})",
+      "zh-Hant": "{0}（{1}）",
+      "ja": "{0}（{1}）",
+      "ko": "{0} ({1})",
+      "de": "{0} ({1})",
+      "fr": "{0} ({1})",
+      "es": "{0} ({1})",
+      "pt-BR": "{0} ({1})",
+      "tr": "{0} ({1})",
+      "he": "{0} ({1})"
     }
   },
   "desktop": {
@@ -25611,7 +25667,11 @@
       "从常用栏移除",
       "向下移动",
       "需关注",
-      "没有需要关注的传输"
+      "没有需要关注的传输",
+      "此项不能为空。",
+      "请输入 1 至 {0} 个可显示字符。",
+      "{0} 秒",
+      "{0}（{1}）"
     ],
     "ios": [
       "全部",

@@ -133,7 +133,7 @@
     <string name="text_85c4c8fda0461f35" formatted="false">"Выбранный файл (невозможно прочитать или недостаточно места)"</string>
     <string name="text_9b58c9ff5f6a856f" formatted="false">"Идентификатор устройства не найден."</string>
     <string name="text_97b7b18df07b9787" formatted="false">"Не удалось отправить команду. Повторите попытку."</string>
-    <string name="text_cb782027ca5986c7" formatted="false">"Команда отправлена, ждём подтверждения от компьютера..."</string>
+    <string name="text_cb782027ca5986c7" formatted="false">"Команда отправлена, ждём подтверждения от компьютера…"</string>
     <string name="text_3ca40a586103f6b7" formatted="false">"Статус авторизации"</string>
     <string name="text_6e684586884ebee6" formatted="false">"Приём"</string>
     <string name="text_84ae92e54e3078aa" formatted="false">"получить "</string>
@@ -194,15 +194,15 @@
     <string name="text_7f68ebad19ba6bcd" formatted="false">"Проверить обновления"</string>
     <string name="text_4f4d1e704e38c161" formatted="false">"Закрытие экрана конфиденциальности…"</string>
     <string name="text_2a05f6fbd3f4436e" formatted="false">"Установление безопасного соединения…"</string>
-    <string name="text_0da575e3c92de73a" formatted="false">"Включение экрана конфиденциальности..."</string>
+    <string name="text_0da575e3c92de73a" formatted="false">"Включение экрана конфиденциальности…"</string>
     <string name="text_91834aebecabcbc3" formatted="false">"Проверка обновлений…"</string>
-    <string name="text_0571a5f5f8ec4c83" formatted="false">"Очистка..."</string>
-    <string name="text_0e6336c8fe918730" formatted="false">"Получение локального идентификатора..."</string>
-    <string name="text_faebd20c2801fd0f" formatted="false">"Чтение выбранного файла..."</string>
+    <string name="text_0571a5f5f8ec4c83" formatted="false">"Очистка…"</string>
+    <string name="text_0e6336c8fe918730" formatted="false">"Получение локального идентификатора…"</string>
+    <string name="text_faebd20c2801fd0f" formatted="false">"Чтение выбранного файла…"</string>
     <string name="text_694186911ae3e4da" formatted="false">"Подключение"</string>
-    <string name="text_c3ccc7f7d37533e3" formatted="false">"Подключение к серверу сигнализации..."</string>
-    <string name="text_4024d3c0f467a4f6" formatted="false">"Подключение к серверу..."</string>
-    <string name="text_46fe1ef52ec3a10f" formatted="false">"Повторное подключение к серверу..."</string>
+    <string name="text_c3ccc7f7d37533e3" formatted="false">"Подключение к серверу сигнализации…"</string>
+    <string name="text_4024d3c0f467a4f6" formatted="false">"Подключение к серверу…"</string>
+    <string name="text_46fe1ef52ec3a10f" formatted="false">"Повторное подключение к серверу…"</string>
     <string name="text_4e4fce649fc00238" formatted="false">"Для этого устройства средство выбора файлов недоступно."</string>
     <string name="text_bce2377283c2455a" formatted="false">"Очистить"</string>
     <string name="text_ee0e76b8507212de" formatted="false">"Удалить превью"</string>
@@ -235,7 +235,7 @@
     <string name="text_c7d0c77862e32b52" formatted="false">"Символы и клавиши"</string>
     <string name="text_a562f07bd38c1a49" formatted="false">"Подождите, пока компьютер вернется в состояние экрана конфиденциальности; старые компьютеры могут его не поддерживать."</string>
     <string name="text_5ee880e2524a983a" formatted="false">"Ожидание информации об удаленном экране."</string>
-    <string name="text_674c723a85ee7f57" formatted="false">"Ожидание удаленного экрана..."</string>
+    <string name="text_674c723a85ee7f57" formatted="false">"Ожидание удаленного экрана…"</string>
     <string name="text_119f0483da4756c4" formatted="false">"Ожидание разрешения на конфиденциальность."</string>
     <string name="text_7916071c1a8ee458" formatted="false">"Системная клавиатура"</string>
     <string name="text_02e9ba6fda719e2e" formatted="false">"Касание"</string>
@@ -339,7 +339,7 @@
     <string name="text_42237b5ec70c26f3" formatted="false">"нажмите «Повторить»."</string>
     <string name="text_59c9dca5568a6cd3" formatted="false">"Разрешение удалённого экрана"</string>
     <string name="text_36e0073276c0e39f" formatted="false">"Не поддерживается"</string>
-    <string name="text_7b3440ad0f81b811" formatted="false">"Ожидание подтверждения от компьютера..."</string>
+    <string name="text_7b3440ad0f81b811" formatted="false">"Ожидание подтверждения от компьютера…"</string>
     <string name="text_728ea431051d269e" formatted="false">"Добавьте эти данные сопряжения в список доверенных устройств на управляемом компьютере и сверьте отпечаток."</string>
     <string name="text_56a998ff5c730e20" formatted="false">"Данные этого устройства"</string>
     <string name="text_976f1504103f24ac" formatted="false">"Показать отпечаток"</string>
@@ -420,7 +420,7 @@
     <string name="text_7605c1d82eed69a5" formatted="false">"Удалить группу"</string>
     <string name="text_b113e4e040b875a8" formatted="false">"Устройства и история подключений сохранятся."</string>
     <string name="text_f42a1238b44a4858" formatted="false">"Не удалось сохранить. Повторите попытку"</string>
-    <string name="text_88ea96f38f7b9279" formatted="false">"Подтверждение статуса устройства..."</string>
+    <string name="text_88ea96f38f7b9279" formatted="false">"Подтверждение статуса устройства…"</string>
     <string name="text_64d655aad73dce57" formatted="false">"Удалённое устройство не ответило. Убедитесь, что оно в сети, и повторите попытку."</string>
     <string name="text_d5770d2b84139ab2" formatted="false">"Установление удаленного соединения"</string>
     <string name="text_d64a151b4956d033" formatted="false">"Устройство изменилось. Сверьте отпечатки ключей и введите пароль заново."</string>
@@ -762,4 +762,8 @@
     <string name="text_3fb8206e76ee4075" formatted="false">"Переместить вниз"</string>
     <string name="text_7c78ae6e517f6bde" formatted="false">"Проверить"</string>
     <string name="text_e5967f0302d20d08" formatted="false">"Нет передач для проверки"</string>
+    <string name="text_13a3d56ac339588d" formatted="false">"Заполните это поле."</string>
+    <string name="text_2976b532f18af484" formatted="false">"Введите от 1 до {0} видимых символов."</string>
+    <string name="text_523fb6184d48298d" formatted="false">"{0} с"</string>
+    <string name="text_73d55515ac08cf1b" formatted="false">"{0} ({1})"</string>
 </resources>

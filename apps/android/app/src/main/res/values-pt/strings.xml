@@ -133,7 +133,7 @@
     <string name="text_85c4c8fda0461f35" formatted="false">"Arquivo selecionado (não pode ser lido ou espaço insuficiente)"</string>
     <string name="text_9b58c9ff5f6a856f" formatted="false">"O ID do dispositivo não foi encontrado"</string>
     <string name="text_97b7b18df07b9787" formatted="false">"Falha no envio do comando, tente novamente"</string>
-    <string name="text_cb782027ca5986c7" formatted="false">"O comando foi enviado, aguardando confirmação do computador..."</string>
+    <string name="text_cb782027ca5986c7" formatted="false">"O comando foi enviado, aguardando confirmação do computador…"</string>
     <string name="text_3ca40a586103f6b7" formatted="false">"Status de autorização"</string>
     <string name="text_6e684586884ebee6" formatted="false">"Receber"</string>
     <string name="text_84ae92e54e3078aa" formatted="false">"receber "</string>
@@ -194,15 +194,15 @@
     <string name="text_7f68ebad19ba6bcd" formatted="false">"Verifique se há atualizações"</string>
     <string name="text_4f4d1e704e38c161" formatted="false">"Fechando a tela de privacidade…"</string>
     <string name="text_2a05f6fbd3f4436e" formatted="false">"Estabelecendo conexão segura…"</string>
-    <string name="text_0da575e3c92de73a" formatted="false">"Ativando a tela de privacidade..."</string>
+    <string name="text_0da575e3c92de73a" formatted="false">"Ativando a tela de privacidade…"</string>
     <string name="text_91834aebecabcbc3" formatted="false">"Verificando atualizações…"</string>
-    <string name="text_0571a5f5f8ec4c83" formatted="false">"Limpando..."</string>
-    <string name="text_0e6336c8fe918730" formatted="false">"Obtendo ID local..."</string>
-    <string name="text_faebd20c2801fd0f" formatted="false">"Lendo arquivo selecionado..."</string>
+    <string name="text_0571a5f5f8ec4c83" formatted="false">"Limpando…"</string>
+    <string name="text_0e6336c8fe918730" formatted="false">"Obtendo ID local…"</string>
+    <string name="text_faebd20c2801fd0f" formatted="false">"Lendo arquivo selecionado…"</string>
     <string name="text_694186911ae3e4da" formatted="false">"Conectando"</string>
-    <string name="text_c3ccc7f7d37533e3" formatted="false">"Conectando ao servidor de sinalização..."</string>
-    <string name="text_4024d3c0f467a4f6" formatted="false">"Conectando ao servidor..."</string>
-    <string name="text_46fe1ef52ec3a10f" formatted="false">"Reconectando ao servidor..."</string>
+    <string name="text_c3ccc7f7d37533e3" formatted="false">"Conectando ao servidor de sinalização…"</string>
+    <string name="text_4024d3c0f467a4f6" formatted="false">"Conectando ao servidor…"</string>
+    <string name="text_46fe1ef52ec3a10f" formatted="false">"Reconectando ao servidor…"</string>
     <string name="text_4e4fce649fc00238" formatted="false">"Nenhum seletor de arquivos disponível para este dispositivo"</string>
     <string name="text_bce2377283c2455a" formatted="false">"Limpar"</string>
     <string name="text_ee0e76b8507212de" formatted="false">"Limpar prévias"</string>
@@ -235,7 +235,7 @@
     <string name="text_c7d0c77862e32b52" formatted="false">"Símbolos e teclas"</string>
     <string name="text_a562f07bd38c1a49" formatted="false">"Aguarde o computador retornar ao estado da tela de privacidade; computadores mais antigos podem não suportá-lo."</string>
     <string name="text_5ee880e2524a983a" formatted="false">"Aguardando informações da tela remota"</string>
-    <string name="text_674c723a85ee7f57" formatted="false">"Aguardando a tela remota..."</string>
+    <string name="text_674c723a85ee7f57" formatted="false">"Aguardando a tela remota…"</string>
     <string name="text_119f0483da4756c4" formatted="false">"Aguardando autorização de privacidade"</string>
     <string name="text_7916071c1a8ee458" formatted="false">"Teclado do sistema"</string>
     <string name="text_02e9ba6fda719e2e" formatted="false">"Toque direto"</string>
@@ -339,7 +339,7 @@
     <string name="text_42237b5ec70c26f3" formatted="false">", clique em Tentar novamente"</string>
     <string name="text_59c9dca5568a6cd3" formatted="false">"Resolução da tela remota"</string>
     <string name="text_36e0073276c0e39f" formatted="false">"Não suportado"</string>
-    <string name="text_7b3440ad0f81b811" formatted="false">"Aguardando confirmação do computador..."</string>
+    <string name="text_7b3440ad0f81b811" formatted="false">"Aguardando confirmação do computador…"</string>
     <string name="text_728ea431051d269e" formatted="false">"Adicione estas informações de pareamento à lista de confiança do dispositivo controlado e confira a impressão digital."</string>
     <string name="text_56a998ff5c730e20" formatted="false">"Informações deste dispositivo"</string>
     <string name="text_976f1504103f24ac" formatted="false">"Ver impressão digital"</string>
@@ -420,7 +420,7 @@
     <string name="text_7605c1d82eed69a5" formatted="false">"Excluir grupo"</string>
     <string name="text_b113e4e040b875a8" formatted="false">"Os dispositivos e o histórico de conexões serão mantidos."</string>
     <string name="text_f42a1238b44a4858" formatted="false">"Não foi possível salvar; tente novamente"</string>
-    <string name="text_88ea96f38f7b9279" formatted="false">"Confirmando o status do dispositivo..."</string>
+    <string name="text_88ea96f38f7b9279" formatted="false">"Confirmando o status do dispositivo…"</string>
     <string name="text_64d655aad73dce57" formatted="false">"O dispositivo remoto não respondeu. Verifique se está online e tente novamente."</string>
     <string name="text_d5770d2b84139ab2" formatted="false">"Estabelecendo conexão remota"</string>
     <string name="text_d64a151b4956d033" formatted="false">"A identidade do dispositivo mudou. Confira as impressões digitais das chaves e digite a senha novamente."</string>
@@ -762,4 +762,8 @@
     <string name="text_3fb8206e76ee4075" formatted="false">"Mover para baixo"</string>
     <string name="text_7c78ae6e517f6bde" formatted="false">"Revisar"</string>
     <string name="text_e5967f0302d20d08" formatted="false">"Nenhuma transferência para revisar"</string>
+    <string name="text_13a3d56ac339588d" formatted="false">"Este campo é obrigatório."</string>
+    <string name="text_2976b532f18af484" formatted="false">"Digite de 1 a {0} caracteres visíveis."</string>
+    <string name="text_523fb6184d48298d" formatted="false">"{0} s"</string>
+    <string name="text_73d55515ac08cf1b" formatted="false">"{0} ({1})"</string>
 </resources>

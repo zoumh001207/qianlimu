@@ -180,8 +180,11 @@ final class MobileAccountClient {
         return value;
     }
 
+    static final int MAX_LABEL_LENGTH = 24;
+
     static boolean displayable(String value) {
-        return value.length() <= 48 && !value.trim().isEmpty() && value.codePointCount(0, value.length()) <= 24
+        return value.length() <= MAX_LABEL_LENGTH * 2 && !value.trim().isEmpty()
+                && value.codePointCount(0, value.length()) <= MAX_LABEL_LENGTH
                 && !value.codePoints().allMatch(Character::isSpaceChar)
                 && !value.matches("(?s).*[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}].*");
     }

@@ -704,6 +704,115 @@ public class AccountPageTest {
         return new org.json.JSONObject().put("serverTime", now).put("computers", data);
     }
 
+    @Test public void profileAvatarChoicesReflowWithTheAvailableWidth() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            var ui = new MobileUi(context);
+            var preview = AccountAvatar.view(ui, "avatar-1");
+            var photo = ui.action(L10n.tr("选择图片"), MobileUi.accent(), () -> {});
+            var picker = AccountAvatar.picker(ui, preview, photo);
+            var grid = AccountAvatar.presets(ui);
+            for (int i = 0; i < AccountAvatar.PRESET_COUNT; i++) grid.addView(ui.column());
+            int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            for (int direction : new int[]{View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL}) {
+                grid.setLayoutDirection(direction);
+                picker.setLayoutDirection(direction);
+                for (int width : new int[]{270, 440, 130, 270}) {
+                    int exact = View.MeasureSpec.makeMeasureSpec(ui.dp(width), View.MeasureSpec.EXACTLY);
+                    grid.measure(exact, free);
+                    grid.layout(0, 0, grid.getMeasuredWidth(), grid.getMeasuredHeight());
+                    int columns = width == 440 ? 6 : width == 130 ? 2 : 3;
+                    assertEquals((6 / columns) * ui.dp(48), grid.getHeight());
+                    assertEquals(direction == View.LAYOUT_DIRECTION_RTL,
+                            grid.getChildAt(0).getLeft() > grid.getChildAt(1).getLeft());
+                    picker.measure(exact, free);
+                    picker.layout(0, 0, picker.getMeasuredWidth(), picker.getMeasuredHeight());
+                    assertEquals(width == 270 ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL, picker.getOrientation());
+                    assertTrue(photo.getLeft() >= 0 && photo.getRight() <= picker.getWidth());
+                    assertTrue(preview.getWidth() >= ui.dp(48));
+                    assertTrue(photo.getHeight() >= ui.dp(48));
+                    assertEquals(0, photo.getLayout().getEllipsisCount(photo.getLineCount() - 1));
+                }
+            }
+        });
+    }
+
+    @Test public void profileExplainsInvalidFieldsAndKeepsAllAvatarChoicesReachable() throws Exception {
+        try (var scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(AccountPageTest::enter);
+            scenario.onActivity(activity -> waiting(activity, (url, body, token) -> {
+                if (url.endsWith("/poll")) return accepted(300);
+                assertFalse("未提交不能写入资料", url.endsWith("/profile"));
+                return testProfile().put("deviceLabel", "随身平板").put("avatar", "avatar-1");
+            }));
+            await(scenario, "尚未进入个人中心", p -> field(p, "computers") != null && !(boolean) field(p, "busy"));
+            scenario.onActivity(activity -> action(root(activity), "编辑资料").performClick());
+            capture("profile-options");
+            scenario.onActivity(activity -> {
+                var editor = field(page(activity), "editor");
+                var choices = (ViewGroup) field(editor, "presets");
+                assertEquals(6, choices.getChildCount());
+                int minimum = new MobileUi(activity).dp(48);
+                for (int i = 0; i < choices.getChildCount(); ++i) {
+                    View tile = choices.getChildAt(i);
+                    assertTrue("头像选项至少 48 dp，实测宽度 " + tile.getWidth() + " px",
+                            tile.getHeight() >= minimum && tile.getWidth() >= minimum);
+                    assertTrue(tile.isFocusable() && tile.isClickable());
+                    assertTrue(tile.getLeft() >= 0 && tile.getRight() <= choices.getWidth());
+                    assertTrue(tile.getTop() >= 0 && tile.getBottom() <= choices.getHeight());
+                    android.graphics.Rect rect = new android.graphics.Rect();
+                    tile.getHitRect(rect);
+                    for (int j = 0; j < i; ++j) {
+                        android.graphics.Rect other = new android.graphics.Rect();
+                        choices.getChildAt(j).getHitRect(other);
+                        assertFalse("头像点击区域不能重叠", android.graphics.Rect.intersects(rect, other));
+                    }
+                    assertTrue(tile.performClick());
+                    assertTrue(tile.isSelected());
+                }
+                var name = input(editor, "nickname");
+                var label = input(editor, "label");
+                var save = action(root(activity), "保存修改");
+                assertTrue(save.isEnabled());
+                String limit = L10n.format("请输入 1 至 {0} 个可显示字符。", 24);
+                name.setText("   ");
+                label.requestFocus();
+                label.setText("1234567890123456789012345");
+                assertFalse(save.isEnabled());
+                assertTrue(action(root(activity), "此项不能为空。").isShown());
+                assertTrue(find(root(activity), limit).isShown());
+                name.setText("星光🌟");
+                assertTrue(find(root(activity), "3 / 24").isShown());
+                assertFalse(save.isEnabled());
+            });
+            capture("profile-invalid");
+            scenario.onActivity(activity -> {
+                var editor = field(page(activity), "editor");
+                var label = input(editor, "label");
+                var hint = find(root(activity), L10n.format("请输入 1 至 {0} 个可显示字符。", 24));
+                if (label.hasFocus() && root(activity).getHeight() >= new MobileUi(activity).dp(440)) {
+                    var visible = new android.graphics.Rect();
+                    assertTrue("当前错误提示没有移到可见区域", hint.getGlobalVisibleRect(visible));
+                    assertEquals(hint.getHeight(), visible.height());
+                }
+                label.setText("书房" + (char)0x200B);
+                assertFalse(action(root(activity), "保存修改").isEnabled());
+                assertTrue(hint.isShown());
+                label.setText("书房电脑");
+                assertFalse(hint.isShown());
+                assertTrue(action(root(activity), "保存修改").isEnabled());
+                // 放弃草稿后，滞留的头像点击不能改变已退出的编辑器。
+                var previous = field(editor, "avatar");
+                var oldCell = ((ViewGroup) field(editor, "presets")).getChildAt(1);
+                invoke(activity, "navigateBack");
+                var dialog = (Dialog) field(editor, "discardDialog");
+                action(dialog.getWindow().getDecorView(), "放弃修改").performClick();
+                oldCell.performClick();
+                assertEquals(previous, field(editor, "avatar"));
+                assertNull(field(page(activity), "editor"));
+            });
+        }
+    }
+
     @Test public void leavingProfileProtectsOnlyUnsavedChangesAndExpiresWithAccount() throws Exception {
         var writes = new AtomicInteger();
         try (var scenario = ActivityScenario.launch(MainActivity.class)) {

@@ -766,10 +766,12 @@ final class AccountPage {
             next.setEnabled(!busy);
             confirm.setEnabled(!busy);
             send.setEnabled(!busy && seconds == 0);
-            send.setText(seconds > 0 ? seconds + " s" : L10n.tr(valid ? "重新发送" : "获取验证码"));
+            send.setText(seconds > 0 ? L10n.format("{0} 秒", seconds) : L10n.tr(valid ? "重新发送" : "获取验证码"));
             send.setTextColor(send.isEnabled() ? MobileUi.accent() : MobileUi.SECONDARY);
             submit.setEnabled(!busy && valid && !blocked);
-            submit.setText(L10n.tr("重置密码") + (blocked ? "  " + blockedSeconds + " s" : ""));
+            submit.setText(blocked
+                    ? L10n.format("{0}（{1}）", L10n.tr("重置密码"), L10n.format("{0} 秒", blockedSeconds))
+                    : L10n.tr("重置密码"));
             submit.setAlpha(submit.isEnabled() ? 1f : .55f);
             String message = busy ? "正在连接账号服务…" : !error.isEmpty() ? error
                     : valid ? "如果邮箱已绑定账号，请在 5 分钟内输入重置验证码。"
@@ -977,7 +979,7 @@ final class AccountPage {
         if (mailLimit > 0 && now >= mailLimit && mailError.equals(L10n.tr("请求过于频繁，请稍后再试。")))
             mailError = "";
         sendCode.setEnabled(seconds == 0 && !busy);
-        sendCode.setText(seconds == 0 ? L10n.tr(mailChallenge == null ? "获取验证码" : "重新发送") : seconds + " s");
+        sendCode.setText(seconds == 0 ? L10n.tr(mailChallenge == null ? "获取验证码" : "重新发送") : L10n.format("{0} 秒", seconds));
         sendCode.setTextColor(sendCode.isEnabled() ? MobileUi.accent() : MobileUi.SECONDARY);
         long left = Math.max(0L, (codeUntil - now + 999) / 1000);
         String status = busy ? L10n.tr("正在连接账号服务…") : !mailError.isEmpty() ? mailError
@@ -1347,7 +1349,7 @@ final class AccountPage {
             status.setVisibility(View.GONE);
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             screen.addView(status, ui.size(-1, -2));
-            ui.gap(screen, 22);
+            ui.gap(screen, security ? 22 : 16);
             save = ui.primary(L10n.tr("保存修改"), this::submit);
             screen.addView(save, ui.size(-1, 52));
             updateSave();
@@ -1359,30 +1361,28 @@ final class AccountPage {
         void profileFields() {
             var box = ui.column();
             box.setGravity(Gravity.CENTER);
-            box.setPadding(ui.dp(4), ui.dp(18), ui.dp(4), ui.dp(10));
+            box.setPadding(ui.dp(4), ui.dp(10), ui.dp(4), ui.dp(8));
             ui.card(box, 15);
             preview = AccountAvatar.view(ui, avatar);
             preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             WorkspaceViews.command(preview, L10n.tr("更换头像"), this::pick);
-            box.addView(preview, ui.size(80, 80));
             var photo = ui.action(L10n.tr("选择图片"), MobileUi.accent(), this::pick);
             photo.setTextSize(14);
-            box.addView(photo);
-            presets = ui.row();
-            presets.setGravity(Gravity.CENTER);
-            boolean small = host.getResources().getConfiguration().screenWidthDp < 345;
-            for (int i = 1; i <= 6; i++) {
+            box.addView(AccountAvatar.picker(ui, preview, photo), ui.size(-1, -2));
+            presets = AccountAvatar.presets(ui);
+            for (int i = 1; i <= AccountAvatar.PRESET_COUNT; i++) {
                 var cell = ui.column();
                 cell.setGravity(Gravity.CENTER);
                 String value = "avatar-" + i;
-                WorkspaceViews.command(cell, L10n.tr("更换头像") + " " + i, () -> choose(value));
+                WorkspaceViews.command(cell, L10n.tr("更换头像") + " " + i, () -> {
+                    if (editor == this && discardDialog == null && !picking && foreground && !destroyed) choose(value);
+                });
                 var icon = AccountAvatar.view(ui, value);
                 var ring = ui.row();
                 ring.setGravity(Gravity.CENTER);
-                int side = small ? 31 : 38;
-                ring.addView(icon, ui.size(side, side));
-                cell.addView(ring, ui.size(side + 8, side + 8));
-                presets.addView(cell, new LinearLayout.LayoutParams(0, ui.dp(50), 1));
+                ring.addView(icon, ui.size(38, 38));
+                cell.addView(ring, ui.size(46, 46));
+                presets.addView(cell);
             }
             box.addView(presets, ui.size(-1, -2));
             screen.addView(box, ui.size(-1, -2));
@@ -1403,6 +1403,19 @@ final class AccountPage {
             line.addView(count);
             screen.addView(line);
             EditText input = inputField(title, "", "", InputType.TYPE_TEXT_VARIATION_NORMAL);
+            TextView reason = ui.text("", 13, false);
+            reason.setTextColor(MobileUi.RED);
+            reason.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0);
+            reason.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            reason.setVisibility(View.GONE);
+            MobileUi.wrapLabel(reason);
+            // 键盘弹出时让错误说明跟随正在编辑的字段，不能把其他输入框滚走。
+            reason.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                if (!input.hasFocus() || !reason.isShown() || b <= t) return;
+                input.requestRectangleOnScreen(new android.graphics.Rect(0, 0, input.getWidth(),
+                        b - input.getTop() + ui.dp(6)), true);
+            });
+            screen.addView(reason, ui.size(-1, -2));
             input.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence text, int start, int before, int after) {}
                 @Override public void onTextChanged(CharSequence text, int start, int before, int after) {}
@@ -1410,8 +1423,17 @@ final class AccountPage {
                     // 与接口按 Unicode 码点计数，避免把一个表情误算成两个字符。
                     String trimmed = text.toString().trim();
                     int length = trimmed.codePointCount(0, trimmed.length());
-                    count.setText(length + " / 24");
-                    count.setTextColor(MobileAccountClient.displayable(trimmed) ? MobileUi.SECONDARY : MobileUi.RED);
+                    int maximum = MobileAccountClient.MAX_LABEL_LENGTH;
+                    boolean valid = MobileAccountClient.displayable(trimmed);
+                    count.setText(String.format(java.util.Locale.ROOT, "%d / %d", length, maximum));
+                    count.setTextColor(valid ? MobileUi.SECONDARY : MobileUi.RED);
+                    // 每个输入框有独立提示。只有错误原因变化时才让读屏重新播报。
+                    if (!valid) {
+                        String message = trimmed.isEmpty() ? L10n.tr("此项不能为空。")
+                                : L10n.format("请输入 1 至 {0} 个可显示字符。", maximum);
+                        if (!message.contentEquals(reason.getText())) reason.setText(message);
+                    }
+                    reason.setVisibility(valid ? View.GONE : View.VISIBLE);
                     status.setVisibility(View.GONE);
                     updateSave();
                 }
@@ -1523,7 +1545,7 @@ final class AccountPage {
         }
 
         void pick() {
-            if (editor != this || submitting || !foreground) return;
+            if (editor != this || discardDialog != null || picking || submitting || !foreground || destroyed) return;
             try {
                 host.hideKeyboard();
                 picking = true;
@@ -1608,7 +1630,7 @@ final class AccountPage {
             cooldown.setVisibility(waitingAfterLogin && ((View) code.getParent()).getVisibility() == View.VISIBLE
                     ? View.VISIBLE : View.GONE);
             send.setEnabled(!submitting && left == 0);
-            send.setText(left > 0 ? left + " s" : L10n.tr("获取验证码"));
+            send.setText(left > 0 ? L10n.format("{0} 秒", left) : L10n.tr("获取验证码"));
             send.setTextColor(send.isEnabled() ? MobileUi.accent() : MobileUi.SECONDARY);
             if (left > 0) main.postDelayed(countdown, 1000);
         }
@@ -1715,7 +1737,6 @@ final class AccountPage {
                 String name = nickname.getText().toString().trim(), device = label.getText().toString().trim();
                 if (!MobileAccountClient.displayable(name) || !MobileAccountClient.displayable(device)) {
                     (MobileAccountClient.displayable(name) ? label : nickname).requestFocus();
-                    feedback("昵称和设备名需为 1 至 24 个可显示字符。", true);
                     return;
                 }
                 String image = avatar;
