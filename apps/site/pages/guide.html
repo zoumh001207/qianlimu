@@ -1,3 +1,4 @@
+<div class="guide-search" role="search" aria-label="查找使用教程" hidden></div>
 <p class="lead">连接电脑时使用 9 位设备码。登录同一账号后，也可以从「我的电脑」选择设备。</p>
 <nav class="connection-paths" aria-label="选择连接方式">
   <a href="#connect">$connect <span><strong>第一次连接</strong>使用设备码</span>$arrow</a>
@@ -8,19 +9,19 @@
   <h2 id="install">准备客户端</h2>
   <p>在被控电脑和发起连接的设备上分别<a href="/download/">下载千里目</a>。两台设备都需要联网，使用设备码连接无需注册。请选择对应系统查看安装说明。</p>
   <details class="setup">
-    <summary>$window Windows 电脑</summary>
+    <summary id="install-windows">$window Windows 电脑</summary>
     <p>安装版请按向导操作，便携版请完整解压到一个新的可写文件夹，再启动 <code>QianLiMu.exe</code>。每台电脑独立解压。不要覆盖旧目录，也不要把运行过的文件夹发给别人，里面可能留有设备身份和设置。当前安装包未做代码签名。</p>
   </details>
   <details class="setup">
-    <summary>$phone Android 手机或平板</summary>
+    <summary id="install-android">$phone Android 手机或平板</summary>
     <p>需要 Android 8.0 及以上的 ARM64 设备，仅支持作为控制端。官网正式签名版可直接覆盖升级。此前的测试签名版需先备份再卸载，卸载会清除应用数据。不便卸载时可换一台设备试用。打开后请阅读隐私说明，自行决定是否授权联网。</p>
   </details>
   <details class="setup">
-    <summary>$device macOS 电脑</summary>
+    <summary id="install-mac">$device macOS 电脑</summary>
     <p>按 Mac 的芯片选择 Apple 芯片或 Intel 安装包。此版本未签名、未公证。请从官网获取安装包，并保留系统安全保护。</p>
   </details>
   <details class="setup">
-    <summary>$code Linux 电脑</summary>
+    <summary id="install-linux">$code Linux 电脑</summary>
     <p>下载中心提供 Debian、Ubuntu 等发行版使用的 DEB 安装包，按 x86_64 或 ARM64 选择。可用软件中心打开，或在文件所在目录执行 <code>sudo apt install ./文件名.deb</code>。当前安装包未签名。</p>
   </details>
 </section>
@@ -34,9 +35,9 @@
     <li>协助结束后主动断开会话。需要暂停新请求时，在被控电脑的设置中暂停设备码连接。</li>
   </ol>
   <p>连接后可<a href="#transfer">收发文件</a>或<a href="#settings">调整设置</a>。</p>
-  <h3>下次怎样快速找到这台电脑？</h3>
+  <h3 id="recent" tabindex="-1">下次怎样快速找到这台电脑？</h3>
   <p>电脑端会自动保存连接成功的设备。也可以打开「我的设备」，选择「添加设备」，输入 9 位设备码和可选的名称。手动添加的设备只保存在本机，首次连接时仍需验证，成功后才会显示在「连接记录」中。</p>
-  <details class="guide-tour"><summary>$play 图解连接步骤</summary>
+  <details class="guide-tour"><summary id="walkthrough">$play 图解连接步骤</summary>
     <div data-tour>
       <ol class="steps">
         <li><strong>查看本机设备码</strong><p>在蓝色卡片里找到 9 位设备码。</p></li>
@@ -63,6 +64,9 @@
   </ol>
   <p><strong>手机提示连接超时时</strong>，检查两端联网状态和被控端是否暂停了新连接。使用自建服务时，请确认两端选的是同一服务。恢复网络后再重试。</p>
   <p class="callout">$info<span>只向信任的人提供访问密码。连接会自动选择点对点或中继，使用默认服务不需要配置路由器。</span></p>
+  <h3 id="keyboard" tabindex="-1">在手机上用电脑键盘</h3>
+  <p>在 Android 远控会话中打开键盘，点「电脑键盘」使用方向键和功能键。用系统输入法输入中文时，请先选词，再切换键盘。</p>
+  <p>点「更多快捷键 → 管理与自定义」，按名称或按键查找，例如 <code>Ctrl+S</code>。新建时选好远端系统，核对组合后点「保存」。从常用栏移除会保留自定义组合，编辑时可单独删除。</p>
 </section>
 <section>
   <h2 id="account">用同一邮箱连接自己的电脑</h2>
@@ -73,12 +77,12 @@
     <li>在另一端登录后，打开 Windows「我的设备 → 我的电脑」或 Android「我的 → 我的电脑」，选择在线电脑。登录账号后仍需完成远控验证。从网页可以管理电脑，发起远控请用客户端。</li>
     <li>电脑离线时，检查两端联网和设备码连接。电脑已退出账号时，重新登录并选「恢复同步」，再刷新列表。</li>
   </ol>
-  <h3>管理个人资料与登录</h3>
+  <h3 id="profile" tabindex="-1">管理个人资料与登录</h3>
   <p>点 Windows 左下角头像或 Android「我的」顶部账号栏，可改昵称、头像、本机名称和密码。改密保留本机登录。打开「登录设备」可查看最近活动，让其他设备退出。退出保留设备登记。</p>
   <p>点「忘记密码？」用绑定邮箱收取专用验证码，5 分钟内重置密码。所有客户端和网页都要重新登录。</p>
   <p>更换邮箱请用原账号登录<a href="/account/#security">账号安全</a>，依次验证原邮箱和新邮箱。用未绑定的新邮箱登录会注册独立账号。需要导出个人资料时，也可在「账号安全」中下载。</p>
   <div class="account-codes">
-    <h3>分清三种号码</h3>
+    <h3 id="codes" tabindex="-1">分清三种号码</h3>
     <dl>
       <div><dt>6 位邮箱验证码</dt><dd>用来验证邮箱地址。仅在本人发起验证的客户端或网页填写，不提供给客服。</dd></div>
       <div><dt>8 位设备登录码</dt><dd>在客户端选择「设备码登录」，到网页核对设备名称和平台后确认。只授权本人的请求。</dd></div>
@@ -102,7 +106,7 @@
 </section>
 <section>
   <h2 id="settings">常用与高级设置</h2>
-  <p>在 Windows 左下角打开「设置」。切换分类保留修改，最后点「保存」。</p>
+  <p>在 Windows 左下角打开「设置」，按 <code>Ctrl+F</code> 跨分类查找，例如「代理」或「画质」。切换分类会保留修改。点「查看修改」或按 <code>Ctrl+Shift+M</code> 核对改过的项目，最后点「保存」或按 <code>Ctrl+S</code>。</p>
   <dl class="glossary">
     <dt>通用</dt><dd>语言、开机自启、预览和文件接收位置。</dd>
     <dt>画面与声音</dt><dd>默认画质、视频编码和远程声音。</dd>
@@ -122,9 +126,9 @@
 </section>
 <section>
   <h2 id="faq">常见问题</h2>
-  <details><summary>为什么输入设备码后找不到电脑？</summary><p>确认双方联网、使用同一连接服务，电脑未休眠且显示「允许连接」。请输入蓝色卡片中的 9 位设备码，勿填 6 位邮箱验证码或 8 位设备登录码。</p></details>
-  <details><summary>画面卡住或经常断开怎么办？</summary><p>先检查两端网络。若只在个别网络下断开，在 Windows 或 Android 的「设置」启用「强制中继连接」，选 TCP，保存后重连。排查结束可恢复自动选路。</p></details>
-  <details><summary>收不到邮箱验证码怎么办？</summary><p>按登录页提示核对收件范围、完整邮箱或 5 至 12 位 QQ 号。检查收件箱和垃圾邮件，使用最新验证码，5 分钟内有效。至少等 60 秒再试。若倒计时更长，请等到结束。</p></details>
-  <details><summary>8 位设备登录码已失效或填错怎么办？</summary><p>在本人客户端重新登录，使用新的 8 位登录码。若误授权，在「登录设备」取消待领取授权或移除设备，并核对「审计日志」。</p></details>
-  <details><summary>如何删除记录、注销账号或投诉？</summary><p><a href="/support/#close">自助注销</a>会清理在线账号记录。其他服务数据和本地文件需要分别处理。可查看<a href="/support/#delete">数据删除说明</a>或<a href="/support/#report">发起投诉</a>。</p></details>
+  <details><summary id="offline">为什么输入设备码后找不到电脑？</summary><p>确认双方联网、使用同一连接服务，电脑未休眠且显示「允许连接」。请输入蓝色卡片中的 9 位设备码，勿填 6 位邮箱验证码或 8 位设备登录码。</p></details>
+  <details><summary id="reconnect">画面卡住或经常断开怎么办？</summary><p>先检查两端网络。若只在个别网络下断开，在 Windows 或 Android 的「设置」启用「强制中继连接」，选 TCP，保存后重连。排查结束可恢复自动选路。</p></details>
+  <details><summary id="email-code">收不到邮箱验证码怎么办？</summary><p>按登录页提示核对收件范围、完整邮箱或 5 至 12 位 QQ 号。检查收件箱和垃圾邮件，使用最新验证码，5 分钟内有效。至少等 60 秒再试。若倒计时更长，请等到结束。</p></details>
+  <details><summary id="login-code">8 位设备登录码已失效或填错怎么办？</summary><p>在本人客户端重新登录，使用新的 8 位登录码。若误授权，在「登录设备」取消待领取授权或移除设备，并核对「审计日志」。</p></details>
+  <details><summary id="remove-data">如何删除记录、注销账号或投诉？</summary><p><a href="/support/#close">自助注销</a>会清理在线账号记录。其他服务数据和本地文件需要分别处理。可查看<a href="/support/#delete">数据删除说明</a>或<a href="/support/#report">发起投诉</a>。</p></details>
 </section>

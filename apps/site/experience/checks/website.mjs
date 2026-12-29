@@ -215,6 +215,45 @@ try {
   assert.ok(await p.locator('#transfer').evaluate((node) =>
     node.getBoundingClientRect().top >= document.querySelector('header').getBoundingClientRect().bottom))
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  // 直接在客户端的帮助入口查找。每次只跳到文章中的小节，不把搜索词放进地址。
+  const search = p.getByRole('searchbox', { name: '搜索教程' })
+  const topics = p.locator('#guide-results a')
+  const guideUrl = p.url()
+  await p.keyboard.press('/')
+  assert.ok(await search.evaluate((node) => node === document.activeElement))
+  for (const [words, anchor] of [
+    ['收不到验证码', 'email-code'],
+    ['６ 位 邮箱 验证码', 'codes'],
+    ['安装　安卓', 'install-android'],
+    ['改昵称', 'profile'],
+    ['传文件', 'transfer'],
+    ['ＣＴＲＬ＋Ｓｈｉｆｔ＋Ｍ', 'settings'],
+    ['快捷键', 'keyboard'],
+    ['连不上', 'offline'],
+  ]) {
+    await search.fill(words)
+    assert.equal(await topics.first().getAttribute('href'), '#' + anchor, words)
+  }
+  await search.fill('<em>示例敏感输入</em>')
+  assert.equal(await p.locator('#guide-results *').count(), 0)
+  assert.equal(p.url(), guideUrl)
+  await search.fill('验证码')
+  assert.ok((await topics.count()) >= 2)
+  await search.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  assert.equal(await search.inputValue(), '验证码')
+  await search.press('ArrowDown')
+  assert.ok(await topics.first().evaluate((node) => node === document.activeElement))
+  await p.keyboard.press('Escape')
+  assert.equal(await search.inputValue(), '')
+  assert.ok(await search.evaluate((node) => node === document.activeElement))
+  await search.fill('收不到验证码')
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await search.press('Enter')
+  await p.waitForURL(url + 'guide/#email-code')
+  await p.locator('details[open] > #email-code:focus').waitFor({ state: 'attached' })
+  assert.equal(await search.inputValue(), '')
+  await p.reload()
+  await p.locator('details[open] > #email-code').waitFor()
   // 低高度窗口滚动正文后，只让左侧目录露出当前章节，正文保持原来的阅读位置。
   await p.setViewportSize({ width: 1050, height: 335 })
   await p.locator('#faq').evaluate((node) => node.scrollIntoView({ block: 'start', behavior: 'instant' }))

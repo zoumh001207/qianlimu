@@ -175,7 +175,194 @@
   }
 
   // 正文节点会复用，表单模板和演示只在第一次展示时绑定事件。
+  // 使用教程保留完整的可链接正文。索引只从当前文章产生，查询词不写入地址、存储或请求。
+  let resetGuide;
+  function openGuideTopic() {
+    if (!location.hash) return;
+    const target = document.getElementById(location.hash.slice(1));
+    if (target?.matches?.('summary[id]')) target.parentElement.open = true;
+  }
+  function bindGuide(box) {
+    // 无脚本时只保留目录和完整正文，不出现无法操作的输入框。
+    const field = document.createElement('div');
+    field.className = 'guide-input';
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.maxLength = 96;
+    input.enterKeyHint = 'search';
+    input.placeholder = '查找教程，如密码、传文件';
+    input.setAttribute('aria-label', '搜索教程');
+    input.setAttribute('aria-keyshortcuts', '/');
+    input.setAttribute('aria-controls', 'guide-results');
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.textContent = '清空';
+    clear.setAttribute('aria-label', '清空搜索');
+    const key = document.createElement('kbd');
+    key.setAttribute('aria-hidden', 'true');
+    key.textContent = '/';
+    const results = document.createElement('div');
+    results.id = 'guide-results';
+    const status = document.createElement('div');
+    status.setAttribute('role', 'status');
+    field.append(input, key, clear);
+    box.append(field, status, results);
+
+    const topics = {
+      'install': '下载客户端 安装 环境 系统要求',
+      'install-windows': '安装 解压 便携版 windows win x64 下载',
+      'install-android': '安装 安卓 手机 app apk arm64 更新 升级 下载',
+      'install-mac': '安装 苹果 Mac Intel Apple 芯片 下载',
+      'install-linux': '安装 Linux 下载',
+      'connect': '远程控制 设备号 识别码 连接码 远控码 访问密码 设备码连接 第一次连接',
+      'recent': '收藏 添加设备 连接记录 查找电脑 最近连接 搜索设备',
+      'walkthrough': '怎么连接 教程 演示图 连接步骤',
+      'remote': '安卓 手机连电脑 手机控制电脑 移动端 快速连接 平板',
+      'keyboard': '键盘输入 快捷键 快捷键管理 自定义组合键 组词 符号功能 Win键',
+      'account': '登录注册 帐号 账号密码登录 密码登录 邮箱登录 邮箱注册 绑定设备 我的电脑',
+      'profile': '改密码 修改密码 忘记密码 找回密码 密码重置 换头像 修改头像 改昵称 修改昵称 设备名 个人中心 修改邮箱 更换邮箱 退出登录',
+      'codes': '验证码 登录码 设备码 数字 区别 六位 八位 九位 授权码',
+      'transfer': '传文件 收文件 发文件 发送文件 保存文件 收到的文件 文件在哪 文件保存位置 接收目录 安卓传输 下载文件',
+      'settings': '高级选项 首选项 服务器地址 自启动 代理设置 远程声音 画质 帧率 剪贴板',
+      'permission': '结束连接 断开远控 退出会话 关闭远控 安全',
+      'offline': '连不上 连接不上 连接失败 无法连接 设备离线 找不到设备 连不通',
+      'reconnect': '卡顿 延迟 断线 掉线 画面不动 卡死 经常断线',
+      'email-code': '收不到验证码 验证码收不到 邮箱收不到 收不到邮件 验证码没收到 QQ邮箱',
+      'login-code': '登录码错误 登录码失效 授权错误 登录码过期',
+      'remove-data': '清空记录 删除账号 注销账户 删除数据 客服 举报投诉',
+    };
+    const normalize = text => text.normalize('NFKC').toLowerCase();
+    const fold = text => normalize(text).replace(/[\s、,。?！!「」·-]+/g, '');
+    const entries = [];
+    for (const section of box.closest('article').querySelectorAll('section')) {
+      const heading = section.querySelector('h2');
+      if (!heading) continue;
+      function add(target, body = '') {
+        const title = target.textContent.trim();
+        const group = target === heading ? '' : heading.textContent.trim();
+        const item = {target, title, group, name: fold(title), hints: fold(topics[target.id] || ''),
+          parent: fold(group), labels: [], body};
+        entries.push(item);
+        return item;
+      }
+      let current = add(heading);
+      for (const part of section.children) {
+        if (part === heading) continue;
+        if (part.matches('h3[id]')) {
+          current = add(part);
+        } else if (part.querySelector('h3[id]')) {
+          const group = add(part.querySelector('h3[id]'), fold(part.textContent));
+          group.labels = [...part.querySelectorAll('dt')].map(term => fold(term.textContent));
+        } else if (part.matches('details') && part.querySelector('summary[id]')) {
+          const summary = part.querySelector('summary');
+          add(summary, fold(part.textContent));
+        } else {
+          current.body += '\n' + fold(part.textContent);
+        }
+      }
+    }
+
+    function score(entry, words) {
+      let value = 0;
+      for (const word of words) {
+        if (entry.name === word) value += 14;
+        else if (entry.name.includes(word)) value += 8;
+        else if (entry.labels.some(label => label.includes(word))) value += 7;
+        else if (entry.hints.includes(word)) value += 5;
+        else if (entry.body.includes(word)) value += 2;
+        else if (!entry.parent.includes(word)) return 0;
+      }
+      if (entry.labels.includes(words.join(''))) value += 12;
+      else if (words.length > 1 && entry.body.includes(words.join(''))) value += 4;
+      return value;
+    }
+
+    function update() {
+      // 6 位和 60 秒、12 位是不同概念，数字与量词作为同一项匹配。
+      const words = normalize(input.value).replace(/(\d)\s+(?=位)/g, '$1').split(/[\s、,]+/).map(fold).filter(Boolean);
+      clear.hidden = !input.value;
+      key.hidden = !clear.hidden;
+      results.replaceChildren();
+      results.hidden = true;
+      status.textContent = '';
+      if (!words.length) return;
+      const matches = entries.map(entry => ({entry, value: score(entry, words)}))
+        .filter(hit => hit.value > 0).sort((a, b) => b.value - a.value);
+      status.textContent = matches.length ? '找到 ' + matches.length + ' 条教程' : '没有找到相关步骤，试试“密码”或“文件”。';
+      for (const {entry} of matches) {
+        const link = document.createElement('a');
+        link.href = '#' + entry.target.id;
+        const title = document.createElement('span');
+        title.textContent = entry.title;
+        link.append(title);
+        if (entry.group) {
+          const category = document.createElement('small');
+          category.textContent = entry.group;
+          link.append(category);
+        }
+        link.addEventListener('click', event => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+          event.preventDefault();
+          // 先撤下搜索结果再定位。重复选择同一锚点时，浏览器不会再次触发 hashchange。
+          resetGuide();
+          if (entry.target.matches('summary')) entry.target.parentElement.open = true;
+          if (location.hash !== link.hash) location.hash = link.hash;
+          entry.target.focus({preventScroll: true});
+          entry.target.scrollIntoView({block: 'start', behavior: 'instant'});
+        });
+        results.append(link);
+      }
+      results.hidden = !matches.length;
+      results.scrollTop = 0;
+    }
+
+    resetGuide = () => {
+      input.value = '';
+      update();
+    };
+    input.addEventListener('input', update);
+    clear.addEventListener('click', () => {
+      resetGuide();
+      input.focus();
+    });
+    box.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key === 'Escape' && input.value) {
+        event.preventDefault();
+        resetGuide();
+        input.focus();
+      } else if (event.key === 'Enter' && event.target === input && !results.hidden) {
+        event.preventDefault();
+        results.firstElementChild.click();
+      } else if (['ArrowDown', 'ArrowUp'].includes(event.key) && !results.hidden) {
+        const down = event.key === 'ArrowDown';
+        const link = event.target.closest('a');
+        if (!link && event.target !== input) return;
+        event.preventDefault();
+        if (link) (down ? link.nextElementSibling || input : link.previousElementSibling || input).focus();
+        else (down ? results.firstElementChild : results.lastElementChild).focus();
+      }
+    });
+    document.addEventListener('keydown', event => {
+      if (!box.isConnected || event.key !== '/' || event.defaultPrevented || event.repeat || event.isComposing ||
+          event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.target.isContentEditable ||
+          event.target.closest?.('input, textarea, select, dialog')) return;
+      event.preventDefault();
+      input.focus();
+      input.select();
+    });
+    window.addEventListener('hashchange', openGuideTopic);
+    box.hidden = false;
+    update();
+    openGuideTopic();
+  }
+
   function activate(root) {
+    const guide = root.querySelector('.guide-search');
+    if (guide) bindGuide(guide);
     const host = root.querySelector('[data-downloads]');
     if (host) bindDownloads(host);
     const toggle = root.querySelector('.contents-toggle');
@@ -319,8 +506,10 @@
     close();
     if (current === page) {
       syncDownload();
+      if (resetGuide) openGuideTopic();
       return;
     }
+    if (resetGuide) resetGuide();
     clearTimeout(noticeTimer);
     notice.textContent = '';
     selectPackagePanel();
@@ -339,6 +528,7 @@
       page.ready = true;
     }
     syncDownload();
+    if (resetGuide) openGuideTopic();
     refreshContents();
   }
 
