@@ -15,6 +15,19 @@ int main() {
   using crossdesk::file_transfer::PendingTransfers;
   using crossdesk::file_transfer::TransferStatus;
   using crossdesk::file_transfer::MatchesTransferFilter;
+  using crossdesk::file_transfer::TransferPeerLabel;
+  const auto label = [](const char* id, const char* name) {
+    return TransferPeerLabel(id, name, "远程设备");
+  };
+  assert(label("001002003", "书房电脑") == "001 002 003 · 书房电脑");
+  assert(label("001002003", "书房电脑") != label("001002004", "书房电脑"));
+  assert(label("001002003", "001 002 003") == "001 002 003");
+  assert(label("001002003", "001002003") == "001 002 003");
+  assert(label("001002003", "") == "001 002 003");
+  assert(label("lan-001002003", "") == "远程设备");
+  assert(label("001002003@session", "001002003@session") == "远程设备");
+  assert(label("01234567A", "会议室") == "会议室");
+  assert(label("", "") == "远程设备");
   // 所有状态恰好落在一个具体分类内。取消尚未回执时不能提前归为中断。
   for (auto status : {TransferStatus::Queued, TransferStatus::Sending, TransferStatus::Completed,
                       TransferStatus::Failed, TransferStatus::Receiving, TransferStatus::Cancelling,

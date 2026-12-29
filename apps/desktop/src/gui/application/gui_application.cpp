@@ -2963,7 +2963,9 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
       const auto alias = SessionDisplayName(info.remote_id);
       // 两次刷新之间也要核对当前检索词，避免对刚被过滤掉的行执行旧确认。
       const search::DeviceQuery query(std::string(main->get_transfer_query()), ui_localization::SearchWords);
-      if (info.file_name == std::string_view(name) && (alias.empty() ? info.remote_id : alias) == std::string_view(peer)
+      const auto label = file_transfer::TransferPeerLabel(info.remote_id, alias,
+          localization::Literal("远程设备", localization_language_index_));
+      if (info.file_name == std::string_view(name) && label == std::string_view(peer)
           && query.MatchesTransfer(info.file_name, alias, info.remote_id))
         CancelFileTransfer(id);
       return;
@@ -7456,6 +7458,7 @@ void GuiApplication::SyncFileTransferNotifications() {
     const auto requested_stop = ui_->main->get_transfer_stop_key();
     bool confirmation_visible = false;
     bool has_review = false;
+    const auto& fallback_name = localization::Literal("远程设备", localization_language_index_);
     for (auto& [_, notification] : ui_->transfer_notifications) {
       const auto& info = notification.info;
       // 按未筛选的记录决定入口是否可见，修改关键词不会导致分类位置跳动。
@@ -7467,7 +7470,7 @@ void GuiApplication::SyncFileTransferNotifications() {
       if (!query.MatchesTransfer(info.file_name, peer_name, info.remote_id)) continue;
       ui::TransferRecord row;
       row.name = UiText(info.file_name);
-      const auto& display_name = peer_name.empty() ? info.remote_id : peer_name;
+      const auto display_name = file_transfer::TransferPeerLabel(info.remote_id, peer_name, fallback_name);
       row.peer = UiText(display_name);
       // 只向前端传本次操作的短编号，不把本地文件路径或设备凭据放进确认框。
       if (file_transfer::CanStopOutgoing(info.status, info.receiving, bool(info.batch), info.sent_bytes, info.file_size)) {
@@ -7522,7 +7525,7 @@ void GuiApplication::SyncFileTransferNotifications() {
       const auto& remote = view.session->remote_id_;
       ui::TransferPeer peer;
       peer.id = UiText(remote);
-      peer.name = UiText(SessionDisplayName(remote));
+      peer.name = UiText(file_transfer::TransferPeerLabel(remote, SessionDisplayName(remote), fallback_name));
       peers.push_back(std::move(peer));
     }
     // 只在设备或名称有变化时更新模型，保留列表焦点和滚动位置。
@@ -7640,7 +7643,9 @@ void GuiApplication::SyncFileTransferNotifications() {
       device.replace(pos, 3, std::to_string(destinations.Count()));
   } else if (!device.empty()) {
     const auto name = SessionDisplayName(device);
-    if (!name.empty()) device = name;
+    // 浮动通知仍优先使用名称，不在通知中额外显示设备码。
+    if (!name.empty() && name != device) device = name;
+    else device = file_transfer::TransferPeerLabel(device, {}, localization::Literal("远程设备", localization_language_index_));
   }
   component->set_remote_id(UiText(device));
   component->set_heading(UiText(localization::file_transfer_progress[localization_language_index_]));

@@ -3,6 +3,7 @@
 #include "assets/fonts/fa_solid_900.h"
 #include "features/gallery/device_code.h"
 #include "features/file_transfer/file_listing.h"
+#include "features/file_transfer/transfer_activity.h"
 #include "slint_render_test_platform.h"
 #include "ui/model_update.h"
 #include "ui/session_ink.h"
@@ -488,7 +489,8 @@ bool VerifyStopTransfer(RenderTestPlatform& platform) {
   main->window().set_size(slint::LogicalSize({704, 512}));
   TransferRecord file{};
   file.name = "交付资料.zip";
-  file.peer = "工作室电脑";
+  // 两台设备同名且文件也同名，列表和停止确认必须保留各自的设备码。
+  file.peer = slint::SharedString(crossdesk::file_transfer::TransferPeerLabel("526918370", "工作室电脑", "远程设备"));
   file.direction = "发送";
   file.size_text = "10 MB / 80 MB";
   file.rate_text = "3.5 MB/s";
@@ -499,7 +501,8 @@ bool VerifyStopTransfer(RenderTestPlatform& platform) {
   file.stop_key = "transfer-a";
   main->set_transfer_has_records(true);
   auto queued = file;
-  queued.peer = "家里的电脑";
+  queued.peer = slint::SharedString(crossdesk::file_transfer::TransferPeerLabel("318472905", "工作室电脑", "远程设备"));
+  if (!Check(file.peer != queued.peer, "同名设备应可依靠设备码区分")) return false;
   queued.running = false;
   queued.progress = 0;
   queued.state = "队列中";

@@ -3,6 +3,9 @@
 
 #include <set>
 #include <string>
+#include <string_view>
+
+#include "../gallery/device_code.h"
 
 namespace crossdesk::file_transfer {
 
@@ -26,6 +29,17 @@ constexpr bool MatchesTransferFilter(TransferStatus status, int filter) {
     case 3: return TransferNeedsReview(status);
     default: return false;
   }
+}
+
+// 同名电脑可以同时收发同名文件。把设备码放在长名称前面，窄窗口下仍能核对目标。
+// 只有公开的九位设备码允许展示。内部会话键既不能作为名称，也不能拆取其中的数字。
+inline std::string TransferPeerLabel(std::string_view remote, std::string_view name,
+                                     std::string_view fallback) {
+  if (remote.size() != 9 || remote.find_first_not_of("0123456789") != std::string_view::npos)
+    return std::string(name.empty() || name == remote ? fallback : name);
+  const auto code = gallery::FormatDeviceCodeInput(remote);
+  if (name.empty() || name == remote || name == code) return code;
+  return code + " · " + std::string(name);
 }
 
 // 普通任务属于一条会话。设备批量发送在建立会话前即可入队，断开时也会按设备记录取消。
