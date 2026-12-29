@@ -160,6 +160,48 @@ public class WorkspaceRenderingTest {
         }
     }
 
+    @Test public void favoritesBelongToDeviceAndSurviveHistoryRotation() throws Exception {
+        var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var store = new RecentConnections(context);
+        String server = "star-" + java.util.UUID.randomUUID() + ".invalid:9099";
+        String other = "other-" + server;
+        String id = "526918370";
+        var prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        try {
+            JSONArray records = new JSONArray();
+            for (int i = 0; i < 19; i++) {
+                records.put(new JSONObject().put("id", Integer.toString(111111110 + i)));
+            }
+            records.put(new JSONObject().put("id", id).put("alias", "室内主机"));
+            JSONObject old = new JSONObject().put("id", "192.168.1.20:52888").put("name", "旧设备");
+            records.put(old);
+            prefs.edit().putString("recentList:" + server, records.toString())
+                    .putString("recentList:" + other, records.toString()).commit();
+            assertTrue(store.setFavorite(server, id, true));
+            assertFalse(store.list(other).getJSONObject(19).optBoolean("favorite"));
+            assertTrue(store.clearHistory(server));
+            assertEquals(0, RecentConnections.historyRows(store.list(server)).length());
+            store.save(server, "987654321", "新设备", "windows", false, "").finish();
+            JSONArray devices = store.list(server);
+            assertEquals(21, devices.length());
+            assertEquals("987654321", devices.getJSONObject(0).getString("id"));
+            assertTrue(devices.getJSONObject(20).getBoolean("favorite"));
+            assertEquals("室内主机", RecentConnections.displayName(devices.getJSONObject(20)));
+            assertEquals(1, RecentConnections.historyRows(devices).length());
+            store.save(server, id, "主机", "linux", false, "").finish();
+            assertTrue(store.list(server).getJSONObject(0).getBoolean("favorite"));
+            assertEquals(20, store.list(server).length());
+            assertTrue(store.setFavorite(server, id, false));
+            assertFalse(store.list(server).getJSONObject(0).optBoolean("favorite"));
+            assertTrue(store.removeDevice(server, id));
+            assertFalse(store.setFavorite(server, id, true));
+            assertFalse(store.contains(server, id));
+            assertTrue(new JSONArray(prefs.getString("recentList:" + server, "[]")).toString().contains("旧设备"));
+        } finally {
+            prefs.edit().remove("recentList:" + server).remove("recentList:" + other).commit();
+        }
+    }
+
     @Test public void clearHistoryKeepsDevicesAndRejectsDelayedEvents() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         RecentConnections history = new RecentConnections(context);
@@ -265,7 +307,7 @@ public class WorkspaceRenderingTest {
         for (boolean online : new boolean[]{true, false}) {
             String status = L10n.tr(online ? "在线" : "离线");
             var photo = views.device(ui.column(), "PC", "windows", "Windows", status, online,
-                    false, true, "PC", () -> {}, () -> {});
+                    false, true, "PC", () -> {}, () -> {}, false, null);
             assertNull("占位图不能改变真实预览的颜色", photo.getImageTintList());
             assertNull(photo.getColorFilter());
             ViewGroup cover = (ViewGroup) photo.getParent();
@@ -498,6 +540,47 @@ public class WorkspaceRenderingTest {
                 assertNotNull(find(root(activity), names[1], false));
                 click(root(activity), "只看在线");
                 checkOnlineFilter(activity, false);
+                click(root(activity), "搜索设备");
+                click(root(activity), "只看收藏");
+                assertNotNull(find(root(activity), L10n.tr("还没有收藏"), false));
+                assertNull(find(root(activity), names[0], false));
+                click(root(activity), "清除筛选");
+                for (int index : new int[]{1, 2}) {
+                    View star = find(root(activity), L10n.tr("加入收藏") + " · " + names[index], true);
+                    assertNotNull(star);
+                    assertTrue(star.performClick());
+                    assertNotNull(find(root(activity), L10n.tr("取消收藏") + " · " + names[index], true));
+                }
+                click(root(activity), "只看收藏");
+                var filter = find(root(activity), L10n.tr("只看收藏"), true).createAccessibilityNodeInfo();
+                assertTrue(filter.isCheckable() && filter.isChecked());
+                assertNull(find(root(activity), names[0], false));
+                assertNotNull(find(root(activity), names[1], false));
+                assertNotNull(find(root(activity), names[2], false));
+            });
+            capture("favorites");
+            scene.onActivity(activity -> {
+                View star = find(root(activity), L10n.tr("取消收藏") + " · " + names[1], true);
+                int target = new MobileUi(activity).dp(48);
+                assertTrue("收藏按钮的触控区域不能小于 48dp", star.getWidth() >= target && star.getHeight() >= target);
+                click(root(activity), "只看在线");
+                assertNull(find(root(activity), names[2], false));
+                assertNotNull(find(root(activity), names[1], false));
+                var search = (EditText) field(field(activity, "workspace"), "search");
+                search.setText("旅行");
+                assertNotNull(find(root(activity), L10n.tr("没有匹配的设备"), false));
+                click(root(activity), "清除筛选");
+                assertEquals("", search.getText().toString());
+                checkOnlineFilter(activity, false);
+                click(root(activity), "只看收藏");
+                assertTrue(find(root(activity), L10n.tr("取消收藏") + " · " + names[2], true).performClick());
+                assertNull(find(root(activity), names[2], false));
+                click(root(activity), "取消");
+                assertNotNull("目录筛选不应带回首页", find(root(activity), names[2], false));
+                assertNull(find(root(activity), L10n.tr("只看收藏"), true));
+            });
+            capture("devices-starred");
+            scene.onActivity(activity -> {
                 click(root(activity), "搜索设备");
                 var search = (EditText) field(field(activity, "workspace"), "search");
                 search.setText("318 472");

@@ -360,7 +360,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         int tab = WorkspaceViews.DEVICES;
         int transferTab, historyTab;
         TransferHistory files = new TransferHistory();
-        boolean searching, onlineOnly;
+        boolean searching, homeOnlineOnly, onlineOnly, favoritesOnly;
         String query = "", server = "", draft, deviceGroup, historyGroup;
         EditText search;
         TextView accountEntry, profileName, profileDetail, passwordEntry;
@@ -415,11 +415,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             workspace.server = serverKey();
             workspace.files.clear();
             workspace.transferTab = workspace.historyTab = 0;
-            workspace.onlineOnly = false;
+            workspace.homeOnlineOnly = workspace.onlineOnly = workspace.favoritesOnly = false;
             workspace.draft = null;
             workspace.deviceGroup = workspace.historyGroup = null;
         }
-        if (!searching || workspace.tab != tab) workspace.query = "";
+        if (!searching || workspace.tab != tab) {
+            workspace.query = "";
+            workspace.favoritesOnly = false;
+            workspace.onlineOnly = false;
+        }
         workspace.search = null;
         if (workspace.tab != tab) workspace.transferTab = workspace.historyTab = 0;
         workspace.tab = tab;
@@ -904,6 +908,9 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         WorkspaceViews views = workspace.views;
         boolean historyPage = workspace.tab == WorkspaceViews.HISTORY;
         boolean browsing = workspace.searching || historyPage;
+        boolean directory = workspace.searching && !historyPage;
+        boolean favoritesOnly = directory && workspace.favoritesOnly;
+        boolean onlineOnly = !historyPage && (directory ? workspace.onlineOnly : workspace.homeOnlineOnly);
         JSONArray historyRows = RecentConnections.historyRows(all);
         String recentFilter = browsing ? workspace.group() : null;
         if (recentFilter != null && (historyPage && historyRows.length() == 0 || !recentFilter.isEmpty()
@@ -926,13 +933,14 @@ public final class MainActivity extends Activity implements NativeSession.Listen
             } else {
                 recent.addView(views.moreLink(L10n.tr("全部设备"), () -> {
                     workspace.deviceGroup = null;
-                    workspace.onlineOnly = false;
+                    workspace.favoritesOnly = workspace.onlineOnly = false;
                     showWorkspace(WorkspaceViews.DEVICES, true);
                 }));
                 addRecent(recentGrid, featured, true, false);
             }
         }
         List<JSONObject> visible = new ArrayList<>();
+        boolean unknownStatus = false;
         String query = RecentConnections.searchText(workspace.query);
         for (int i = 0; i < records.length(); i++) {
             JSONObject record = records.optJSONObject(i);
@@ -949,8 +957,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 Set<String> groups = RecentConnections.groups(record);
                 if (recentFilter.isEmpty() ? !groups.isEmpty() : !groups.contains(recentFilter)) continue;
             }
-            if (!historyPage && workspace.onlineOnly && !recentPresence.isOnline(id, now)) continue;
+            if (favoritesOnly && !record.optBoolean("favorite")) continue;
             if (!RecentConnections.matchesSearch(record, query)) continue;
+            if (onlineOnly && !recentPresence.isOnline(id, now)) {
+                if (!recentPresence.hasFreshStatus(id, now)) unknownStatus = true;
+                continue;
+            }
             visible.add(record);
         }
         if (browsing || all.length() > (featured == null ? 0 : 1)) {
@@ -973,10 +985,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 }
                 ui.gap(recentGrid, 12);
             } else {
-                String section = featured == null ? recentGroupLabel(recentFilter) : L10n.tr("其他设备");
+                String section = favoritesOnly && recentFilter == null ? L10n.tr("收藏")
+                        : featured == null ? recentGroupLabel(recentFilter) : L10n.tr("其他设备");
                 LinearLayout bar = views.section(recentGrid, section + "  " + visible.size());
-                bar.addView(views.onlineFilter(workspace.onlineOnly, () -> {
-                    workspace.onlineOnly = !workspace.onlineOnly;
+                if (directory) {
+                    bar.addView(views.favoriteFilter(favoritesOnly, () -> {
+                        workspace.favoritesOnly = !favoritesOnly;
+                        renderRecentConnections();
+                    }), ui.size(48, 48));
+                }
+                bar.addView(views.onlineFilter(onlineOnly, () -> {
+                    if (directory) workspace.onlineOnly = !onlineOnly;
+                    else workspace.homeOnlineOnly = !onlineOnly;
                     renderRecentConnections();
                 }), ui.size(-2, -2));
             }
@@ -985,10 +1005,13 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     views.empty(recentGrid, L10n.tr("还没有连接记录"), L10n.tr("成功连接后，这里会显示最近的远程设备。"));
                 } else {
                     boolean byName = workspace.searching && !query.isEmpty();
-                    boolean filtered = byName || recentFilter != null ||
-                            (historyPage ? workspace.historyTab != 0 : workspace.onlineOnly);
-                    String hint = byName || (historyPage && workspace.historyTab != 0) ? L10n.tr("没有匹配的设备")
-                            : !historyPage && workspace.onlineOnly ? L10n.tr("没有在线设备")
+                    boolean filtered = byName || recentFilter != null || favoritesOnly || onlineOnly
+                            || (historyPage && workspace.historyTab != 0);
+                    boolean noFavorites = favoritesOnly && !byName && recentFilter == null && !onlineOnly;
+                    String hint = unknownStatus ? L10n.tr("在线状态待核验")
+                            : noFavorites ? L10n.tr("还没有收藏")
+                            : byName || (historyPage && workspace.historyTab != 0) || favoritesOnly ? L10n.tr("没有匹配的设备")
+                            : onlineOnly ? L10n.tr("没有在线设备")
                             : recentFilter != null ? L10n.tr("该分组暂无近期连接") : L10n.tr("还没有设备");
                     LinearLayout panel = views.whitePanel();
                     panel.setGravity(Gravity.CENTER);
@@ -998,6 +1021,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                     empty.setSingleLine(false);
                     empty.setMinimumHeight(dp(36));
                     panel.addView(empty, ui.size(-1, -2));
+                    if (noFavorites) {
+                        TextView help = views.label(L10n.tr("点击设备旁的星标，常用连接就会出现在这里。"), 13, SECONDARY, false);
+                        help.setSingleLine(false);
+                        help.setGravity(Gravity.CENTER);
+                        panel.addView(help, ui.size(-1, -2));
+                    }
                     if (filtered && (!historyPage || recentFilter != null)) {
                         panel.addView(ui.action(L10n.tr("清除筛选"), BLUE, this::clearRecentFilters), ui.size(-2, 48));
                     }
@@ -1018,7 +1047,8 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void clearRecentFilters() {
         workspace.setGroup(null);
         if (workspace.tab == WorkspaceViews.HISTORY) workspace.historyTab = 0;
-        else workspace.onlineOnly = false;
+        else if (workspace.searching) workspace.favoritesOnly = workspace.onlineOnly = false;
+        else workspace.homeOnlineOnly = false;
         workspace.query = "";
         if (workspace.search != null && workspace.search.length() > 0) workspace.search.setText("");
         else renderRecentConnections();
@@ -1068,9 +1098,12 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private void addRecent(LinearLayout parent, JSONObject item, boolean featured, boolean details) {
         String server = serverKey(), id = item.optString("id"), platform = item.optString("platform");
         String title = RecentConnections.displayName(item);
-        boolean online = recentPresence.isOnline(id, android.os.SystemClock.elapsedRealtime());
+        long now = android.os.SystemClock.elapsedRealtime();
+        boolean online = recentPresence.isOnline(id, now);
+        boolean known = recentPresence.hasFreshStatus(id, now);
         boolean remembered = item.optBoolean("remember");
-        String status = online ? L10n.tr("在线") : L10n.tr("离线");
+        boolean favorite = item.optBoolean("favorite");
+        String status = !known ? L10n.tr("未知") : online ? L10n.tr("在线") : L10n.tr("离线");
         String os = "windows".equals(platform) ? "Windows" : "macos".equals(platform) ? "macOS"
                 : "linux".equals(platform) ? "Linux" : "android".equals(platform) ? "Android" : "";
         String identity = formatId(id);
@@ -1078,14 +1111,16 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         String subtitle = !featured && (details || os.isEmpty()) ? identity : os;
         if (!groups.isEmpty()) subtitle = subtitle.isEmpty() ? groups : subtitle + " · " + groups;
         String description = L10n.tr("连接 ") + title + "，" + identity
-                + (remembered ? L10n.tr("，已保存密码") : "") + "，" + status;
+                + (favorite ? "，" + L10n.tr("收藏") : "") + (remembered ? L10n.tr("，已保存密码") : "")
+                + "，" + (known ? status : L10n.tr("在线状态待核验"));
         Runnable open = () -> openRecent(id, connectViewOnly);
         Runnable menu = () -> showRecentActions(server, item);
         ImageView image = workspace.tab == WorkspaceViews.HISTORY
                 ? workspace.views.historyRow(parent, title, identity, os, item.optLong("connectedAt"),
                         item.optLong("connectedSeconds", -1), open, menu)
                 : workspace.views.device(parent, title, platform, subtitle, status, online,
-                        remembered, featured, description, open, menu);
+                        remembered, featured, description, open, menu, favorite,
+                        details ? () -> setRecentFavorite(server, id, !favorite) : null);
         // 只显示本机获准保存的真实预览，清除后立即恢复设备图标，丢弃旧请求的回调。
         Runnable load = () -> {
             if (!image.isAttachedToWindow()) return;
@@ -1119,18 +1154,35 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         promptConnection(id, viewOnly);
     }
 
+    private void setRecentFavorite(String server, String id, boolean favorite) {
+        if (!server.equals(serverKey())) return;
+        if (!history.setFavorite(server, id, favorite)) toast(L10n.tr("保存失败，请重试"));
+        renderRecentConnections();
+    }
+
     private void showRecentActions(String server, JSONObject item) {
         String id = item.optString("id");
         boolean historyOnly = workspace.tab == WorkspaceViews.HISTORY;
         String action = historyOnly ? L10n.tr("删除记录") : L10n.tr("移除设备");
-        String[] actions = {L10n.tr("仅观看"), L10n.tr("修改名称"), L10n.tr("修改分组"), action};
-        new AlertDialog.Builder(this).setTitle(RecentConnections.displayName(item)).setItems(actions, (dialog, index) -> {
+        boolean favorite = item.optBoolean("favorite");
+        List<String> actions = new ArrayList<>();
+        actions.add(L10n.tr("仅观看"));
+        actions.add(L10n.tr("修改名称"));
+        actions.add(L10n.tr("修改分组"));
+        if (!historyOnly && !workspace.searching) {
+            actions.add(favorite ? L10n.tr("取消收藏") : L10n.tr("加入收藏"));
+        }
+        actions.add(action);
+        new AlertDialog.Builder(this).setTitle(RecentConnections.displayName(item)).setItems(actions.toArray(new String[0]), (dialog, index) -> {
             if (!server.equals(serverKey())) return;
             switch (index) {
                 case 0: openRecent(id, true); break;
                 case 1: editRecentDevice(server, item, false); break;
                 case 2: editRecentDevice(server, item, true); break;
-                case 3: confirmRecentRemoval(server, item, action, historyOnly); break;
+                default:
+                    if (index == actions.size() - 1) confirmRecentRemoval(server, item, action, historyOnly);
+                    else if (index == 3) setRecentFavorite(server, id, !favorite);
+                    break;
             }
         }).show();
     }

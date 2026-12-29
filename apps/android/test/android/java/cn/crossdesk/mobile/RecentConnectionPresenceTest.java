@@ -40,6 +40,31 @@ public class RecentConnectionPresenceTest {
         presence.receive(snapshot(device("111111111",true)),120_003);assertTrue(presence.isOnline("111111111",120_003));
     }
 
+    @Test public void pendingOfflineExpiredAndReconnectedAreDistinct() throws Exception {
+        RecentConnectionPresence presence = new RecentConnectionPresence();
+        String id = "222222222";
+        presence.watch(records(id), 0);
+        presence.setConnected(true, 0);
+        assertFalse(presence.hasFreshStatus(id, 0));
+        presence.receive(snapshot(device(id, false)), 1);
+        assertTrue(presence.hasFreshStatus(id, 1));
+        assertFalse(presence.isOnline(id, 1));
+        assertFalse(presence.hasFreshStatus(id, 60_001));
+        int[] changes = {0};
+        presence.changed = () -> changes[0]++;
+        presence.receive(snapshot(device(id, false)), 60_002);
+        assertEquals("相同的离线值也能恢复已过期的状态", 1, changes[0]);
+        assertTrue(presence.hasFreshStatus(id, 60_002));
+        presence.receive(snapshot(device(id, false)), 60_003);
+        assertEquals("有效期内重复确认不应重新绘制", 1, changes[0]);
+        presence.setConnected(false, 60_004);
+        assertFalse(presence.hasFreshStatus(id, 60_004));
+        presence.setConnected(true, 60_005);
+        assertFalse(presence.hasFreshStatus(id, 60_005));
+        presence.receive(snapshot(device("111111111", true)), 60_006);
+        assertFalse(presence.hasFreshStatus(id, 60_006));
+    }
+
     @Test public void changedHistoryResubscribesAndMalformedStatesDoNotBecomeOnline()throws Exception{
         RecentConnectionPresence presence=new RecentConnectionPresence();ArrayList<JSONArray> requests=new ArrayList<>();presence.sender=requests::add;
         presence.watch(records("111111111","111111111"),0);presence.setConnected(true,0);assertEquals(1,requests.get(0).length());

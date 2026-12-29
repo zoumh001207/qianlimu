@@ -36,9 +36,14 @@ final class RecentConnectionPresence {
         refresh(now);changed.run();
     }
     boolean isConnected(){return connected;}
-    boolean isOnline(String id,long now){
-        Long time=updatedAt.get(id);
-        return connected&&!awaitingSnapshot&&Boolean.TRUE.equals(online.get(id))&&time!=null&&now-time<MAX_AGE;
+    // 未收到有效快照、状态过期或与服务器失联时，不能断言远端已离线。
+    boolean hasFreshStatus(String id, long now) {
+        Long time = updatedAt.get(id);
+        return connected && !awaitingSnapshot && time != null && now >= time && now - time < MAX_AGE;
+    }
+
+    boolean isOnline(String id, long now) {
+        return hasFreshStatus(id, now) && Boolean.TRUE.equals(online.get(id));
     }
     void receive(JSONObject message,long now){
         if(!connected)return;
@@ -52,9 +57,17 @@ final class RecentConnectionPresence {
             read(message,values);
         }
         Map<String,Boolean> previous=new HashMap<>(online);
+        // 新快照可能抢在定时清理前到达，值相同也要把过期状态恢复为已确认。
+        boolean renewed = false;
+        for (String id : values.keySet()) {
+            if (!hasFreshStatus(id, now)) {
+                renewed = true;
+                break;
+            }
+        }
         if(snapshot){online.clear();updatedAt.clear();awaitingSnapshot=false;}
         for(var entry:values.entrySet()){online.put(entry.getKey(),entry.getValue());updatedAt.put(entry.getKey(),now);}
-        if(!previous.equals(online))changed.run();
+        if(renewed || !previous.equals(online))changed.run();
     }
     private void read(JSONObject device,Map<String,Boolean> values){
         Object id=device.opt("id"),value=device.opt("online");

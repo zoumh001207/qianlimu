@@ -722,6 +722,12 @@ final class LocalizationKeys {
         IDS.put("未保存到本机", R.string.text_091cf6c81d6a43d4);
         IDS.put("传输中断", R.string.text_e8e78c9ef448d21e);
         IDS.put("保存结果未确认", R.string.text_2ee5c35b08420783);
+        IDS.put("收藏", R.string.text_60a53514eb9228a2);
+        IDS.put("加入收藏", R.string.text_991ab30a8e4da7c7);
+        IDS.put("取消收藏", R.string.text_dca60869e7d26839);
+        IDS.put("只看收藏", R.string.text_bff836d78d5aa39a);
+        IDS.put("还没有收藏", R.string.text_45bd81dd675c7d40);
+        IDS.put("点击设备旁的星标，常用连接就会出现在这里。", R.string.text_5268eb896ed8dd7d);
     }
     private LocalizationKeys() {}
 }

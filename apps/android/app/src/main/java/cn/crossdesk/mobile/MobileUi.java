@@ -248,6 +248,11 @@ final class MobileUi {
                     path(c,3,6,21,6);path(c,9,6,9,3,15,3,15,6);path(c,5,6,6,21,18,21,19,6);
                     path(c,10,10,10,17);path(c,14,10,14,17);break;
                 case "mute":path(c,3,9,7,9,12,4,12,20,7,15,3,15,3,9);path(c,16,9,22,15);path(c,22,9,16,15);break;
+                case "star":
+                case "star-filled":
+                    if ("star-filled".equals(name)) paint.setStyle(Paint.Style.FILL_AND_STROKE);
+                    path(c,12,2.5f,15,8.6f,21.7f,9.6f,16.9f,14.3f,18,21,12,17.8f,6,21,7.1f,14.3f,2.3f,9.6f,9,8.6f,12,2.5f);
+                    break;
                 case "search":
                     c.drawCircle(10.5f,10.5f,7.5f,paint);path(c,16,16,21,21);break;
                 case "plus":path(c,3,12,21,12);path(c,12,3,12,21);break;

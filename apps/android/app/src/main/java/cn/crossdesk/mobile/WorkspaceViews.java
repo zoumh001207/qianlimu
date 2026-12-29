@@ -381,9 +381,10 @@ final class WorkspaceViews {
         return frame;
     }
 
+    // 目录行可直接收藏，首页仅标出已收藏设备，避免为每行再占一列按钮。
     ImageView device(LinearLayout parent, String title, String platform, String subtitle,
                      String status, boolean online, boolean remembered, boolean featured,
-                     String description, Runnable open, Runnable menu) {
+                     String description, Runnable open, Runnable menu, boolean favorite, Runnable star) {
         LinearLayout item = featured ? whitePanel() : ui.column();
         ImageView photo = preview();
         if (featured) {
@@ -425,10 +426,25 @@ final class WorkspaceViews {
             text.addView(details);
         }
         caption.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        if (star == null && favorite) {
+            View marker = ui.icon("star-filled", AMBER);
+            marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams params = ui.size(16, 16);
+            params.setMarginEnd(dp(5));
+            caption.addView(marker, params);
+        }
         if (remembered) {
             View key = ui.icon("key", SECONDARY);
             key.setContentDescription(L10n.tr("已保存密码"));
             caption.addView(key, ui.size(13, 13));
+        }
+        if (star != null) {
+            String action = favorite ? L10n.tr("取消收藏") : L10n.tr("加入收藏");
+            View button = tool(favorite ? "star-filled" : "star", action + " · " + title,
+                    favorite ? AMBER : SECONDARY, 20, star);
+            button.setTooltipText(action);
+            button.setSelected(favorite);
+            caption.addView(button, ui.size(48, 48));
         }
         caption.addView(tool("more", L10n.tr("更多操作"), SECONDARY, 20, menu), ui.size(48, 48));
         item.addView(caption, ui.size(-1, -2));
@@ -437,6 +453,15 @@ final class WorkspaceViews {
         item.setOnLongClickListener(v -> { menu.run(); return true; });
         parent.addView(item, ui.size(-1, -2));
         return photo;
+    }
+
+    View favoriteFilter(boolean checked, Runnable change) {
+        String name = L10n.tr("只看收藏");
+        FrameLayout filter = tool(checked ? "star-filled" : "star", name, checked ? AMBER : SECONDARY, 21, change);
+        filter.setTooltipText(name);
+        if (checked) filter.setBackground(ripple(SOFT_AMBER, 14));
+        checkableFilter(filter, checked);
+        return filter;
     }
 
     /** 整行都能切换筛选，读屏时同步报告复选框状态。 */
@@ -461,6 +486,12 @@ final class WorkspaceViews {
         filter.setFocusable(true);
         filter.setContentDescription(name);
         filter.setOnClickListener(v -> change.run());
+        checkableFilter(filter, checked);
+        return filter;
+    }
+
+    private void checkableFilter(View filter, boolean checked) {
+        filter.setSelected(checked);
         filter.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
@@ -469,7 +500,6 @@ final class WorkspaceViews {
                 info.setChecked(checked);
             }
         });
-        return filter;
     }
 
     /** 筛选项始终可见。右侧操作较长时单独换行，避免重建列表后把选中项挤到屏幕外。 */

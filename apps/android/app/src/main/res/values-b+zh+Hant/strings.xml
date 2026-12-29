@@ -717,4 +717,10 @@
     <string name="text_091cf6c81d6a43d4" formatted="false">"未儲存至本機"</string>
     <string name="text_e8e78c9ef448d21e" formatted="false">"傳輸中斷"</string>
     <string name="text_2ee5c35b08420783" formatted="false">"儲存結果未確認"</string>
+    <string name="text_60a53514eb9228a2" formatted="false">"收藏"</string>
+    <string name="text_991ab30a8e4da7c7" formatted="false">"加入收藏"</string>
+    <string name="text_dca60869e7d26839" formatted="false">"取消收藏"</string>
+    <string name="text_bff836d78d5aa39a" formatted="false">"只看收藏"</string>
+    <string name="text_45bd81dd675c7d40" formatted="false">"還沒有收藏"</string>
+    <string name="text_5268eb896ed8dd7d" formatted="false">"點選裝置旁的星號，常用連線就會出現在這裡。"</string>
 </resources>

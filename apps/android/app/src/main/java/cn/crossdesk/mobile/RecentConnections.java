@@ -14,6 +14,7 @@ import java.util.TreeSet;
 
 /** History and encrypted passwords are isolated by server; history never contains secrets. */
 final class RecentConnections {
+    private static final int RECENT_LIMIT = 20;
     private final SharedPreferences preferences;
     private final SecretStore secrets;
     private final Context context;
@@ -166,6 +167,21 @@ final class RecentConnections {
         return !changed || preferences.edit().putString(key(server), persisted(server, records)).commit();
     }
 
+    // 收藏随设备保存在当前服务器的本地列表中。过期菜单不能重新创建已移除的设备。
+    boolean setFavorite(String server, String id, boolean favorite) {
+        JSONArray records = list(server);
+        JSONObject item = find(records, id);
+        if (item == null) return false;
+        if (item.optBoolean("favorite") == favorite) return true;
+        try {
+            if (favorite) item.put("favorite", true);
+            else item.remove("favorite");
+        } catch (JSONException error) {
+            return false;
+        }
+        return preferences.edit().putString(key(server), persisted(server, records)).commit();
+    }
+
     void edit(String server, String id, String alias, Set<String> groups) {
         JSONArray records = list(server);
         JSONObject item = find(records, id);
@@ -244,9 +260,11 @@ final class RecentConnections {
         item.remove("connectedSeconds");
         item.remove("historyCleared");
         JSONArray result = new JSONArray().put(item);
-        for (int i = 0; i < old.length() && result.length() < 20; i++) {
+        // 保持原有最近 20 台的顺序。更早的收藏设备仍可访问，不随新连接清除它们的预览和设置。
+        for (int i = 0; i < old.length(); i++) {
             JSONObject entry = old.optJSONObject(i);
-            if (entry != null && !id.equals(entry.optString("id"))) result.put(entry);
+            if (entry == null || id.equals(entry.optString("id"))) continue;
+            if (result.length() < RECENT_LIMIT || entry.optBoolean("favorite")) result.put(entry);
         }
         if (!preferences.edit().putString(key(server), persisted(server, result)).commit()) {
             throw new IllegalStateException("Cannot save recent connection");

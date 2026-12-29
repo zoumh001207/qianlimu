@@ -717,4 +717,10 @@
     <string name="text_091cf6c81d6a43d4" formatted="false">"לא נשמר במכשיר זה"</string>
     <string name="text_e8e78c9ef448d21e" formatted="false">"ההעברה נקטעה"</string>
     <string name="text_2ee5c35b08420783" formatted="false">"השמירה לא אושרה"</string>
+    <string name="text_60a53514eb9228a2" formatted="false">"מועדפים"</string>
+    <string name="text_991ab30a8e4da7c7" formatted="false">"הוספה למועדפים"</string>
+    <string name="text_dca60869e7d26839" formatted="false">"הסרה מהמועדפים"</string>
+    <string name="text_bff836d78d5aa39a" formatted="false">"מועדפים בלבד"</string>
+    <string name="text_45bd81dd675c7d40" formatted="false">"אין מועדפים עדיין"</string>
+    <string name="text_5268eb896ed8dd7d" formatted="false">"יש לסמן מכשיר בכוכב כדי לראות אותו כאן."</string>
 </resources>
