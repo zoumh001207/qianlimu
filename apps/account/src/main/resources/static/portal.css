@@ -283,7 +283,16 @@ nav button[aria-current="page"] { background:#eaf2ff;color:var(--blue);font-weig
 #session-matches:not(:empty) { padding:10px 0 4px; }
 #clear-sessions { min-height:44px;flex-shrink:0; }
 .device-query { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px; }
-.device-query .field { margin:0;background:white;min-width:0; }
+.device-query .field { margin:0;background:white;min-width:0;container-type:inline-size; }
+.find-key { display:none; }
+@media (hover:hover) and (pointer:fine) {
+  @container (min-width:340px) {
+    .device-query input:placeholder-shown:not(:focus) + .find-key {
+      display:inline-block;flex:none;color:var(--muted);font:500 12px/20px system-ui,sans-serif;
+      padding:0 6px;border:1px solid var(--line);border-radius:5px;pointer-events:none;
+    }
+  }
+}
 .device-query select { min-height:44px;min-width:0;max-width:100%;background:white;border:1px solid var(--line);border-radius:11px;padding:0 12px;color:var(--ink);font:inherit;cursor:pointer; }
 .device-query select:focus-visible { outline:3px solid #5b91fd;outline-offset:2px; }
 .query-result { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 16px;font-size:.9rem;color:var(--muted); }

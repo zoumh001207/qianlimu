@@ -2678,6 +2678,44 @@ for (const el of document.querySelectorAll('[data-go]')) el.onclick = () => {
   if (el.dataset.go === 'devices') clearDeviceFilter();
   navigate(el.dataset.go);
 };
+// 只接管当前管理列表的查找。登录表单、弹窗、输入法和浏览器的页面搜索保持原行为。
+const accountSearch = new Map([
+  ['computers',$('computer-search')], ['devices',$('device-search')], ['security',$('session-search')]
+]);
+const findKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
+for (const input of accountSearch.values()) {
+  input.setAttribute('aria-keyshortcuts','Control+K Meta+K');
+  const hint = tag('kbd',findKey,'find-key');
+  hint.setAttribute('aria-hidden','true');
+  input.after(hint);
+}
+$('session-toggle').setAttribute('aria-keyshortcuts','Control+K Meta+K');
+document.addEventListener('keydown',event => {
+  if (event.defaultPrevented || !state.me || dialog.open || event.isComposing || event.altKey || event.shiftKey ||
+      event.ctrlKey === event.metaKey || event.key.toLowerCase() !== 'k') return;
+  const input = accountSearch.get(state.route);
+  const active = document.activeElement;
+  if (!input || (active !== input && (active?.isContentEditable || active?.matches('input,textarea')))) return;
+  const expand = input === $('session-search') && $('session-tools').hidden;
+  const action = expand ? $('session-toggle') : input;
+  if (!action.getClientRects().length || action.disabled) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (expand) action.click();
+  input.focus({preventScroll:true});
+  input.select();
+  const bounds = input.getBoundingClientRect();
+  if (bounds.top < 0 || bounds.bottom + 120 > (window.visualViewport?.height || window.innerHeight))
+    input.scrollIntoView({block:'center'});
+});
+for (const [name,clear] of [['computer','clear-computers'],['device','clear-devices']]) {
+  $(name + '-search').addEventListener('keydown',event => {
+    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || dialog.open) return;
+    if (!event.target.value && $(name + '-state').value === 'all') return;
+    event.preventDefault();
+    $(clear).click();
+  });
+}
 $('computer-order').onchange = $('computer-state').onchange = $('computer-search').oninput = filterComputers;
 $('clear-computers').onclick = () => {
   clearComputerSearch();
