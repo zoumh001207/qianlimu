@@ -1129,8 +1129,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         boolean remembered = item.optBoolean("remember");
         boolean favorite = item.optBoolean("favorite");
         String status = !known ? L10n.tr("未知") : online ? L10n.tr("在线") : L10n.tr("离线");
-        String os = "windows".equals(platform) ? "Windows" : "macos".equals(platform) ? "macOS"
-                : "linux".equals(platform) ? "Linux" : "android".equals(platform) ? "Android" : "";
+        String os = WorkspaceViews.systemName(platform);
         String identity = formatId(id);
         String groups = TextUtils.join(" · ", RecentConnections.groups(item));
         String subtitle = !featured && (details || os.isEmpty()) ? identity : os;
@@ -1141,16 +1140,18 @@ public final class MainActivity extends Activity implements NativeSession.Listen
                 + "，" + (known ? status : L10n.tr("在线状态待核验"));
         Runnable open = () -> openRecent(id, connectViewOnly);
         Runnable menu = () -> showRecentActions(server, item);
-        boolean cover = featured && previews.hasPreview(server, id);
-        WorkspaceViews.DeviceLayout layout = !featured ? WorkspaceViews.DeviceLayout.ROW
-                : cover ? WorkspaceViews.DeviceLayout.COVER : WorkspaceViews.DeviceLayout.RECENT;
+        boolean preview = previews.hasPreview(server, id);
+        boolean cover = featured && preview;
+        WorkspaceViews.DeviceLayout layout = featured
+                ? (preview ? WorkspaceViews.DeviceLayout.COVER : WorkspaceViews.DeviceLayout.RECENT)
+                : (preview ? WorkspaceViews.DeviceLayout.PREVIEW_ROW : WorkspaceViews.DeviceLayout.ROW);
         ImageView image = workspace.tab == WorkspaceViews.HISTORY
-                ? workspace.views.historyRow(parent, title, identity, os, item.optLong("connectedAt"),
+                ? workspace.views.historyRow(parent, title, identity, platform, preview, item.optLong("connectedAt"),
                         item.optLong("connectedSeconds", -1), open, menu)
                 : workspace.views.device(parent, title, platform, subtitle, groups, status, online,
                         remembered, layout, description, open, menu, favorite,
                         details ? () -> setRecentFavorite(server, id, !favorite) : null);
-        // 首页无预览的设备只需平台图标，不分配图片也不提交解码请求。
+        // 无预览的设备只显示平台图标，省去图片控件、挂载监听和解码请求。
         if (image == null) return;
         int targetWidth = cover ? RemotePreviewStore.WIDTH : dp(46);
         int targetHeight = cover ? RemotePreviewStore.HEIGHT : dp(33);

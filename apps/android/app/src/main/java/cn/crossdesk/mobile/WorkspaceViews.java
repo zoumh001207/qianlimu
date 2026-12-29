@@ -478,7 +478,27 @@ final class WorkspaceViews {
             return mac;
         }
         return ui.icon("windows".equals(platform) ? "all-windows"
-                : "linux".equals(platform) ? "terminal" : "display", INK);
+                : "linux".equals(platform) ? "terminal" : "android".equals(platform) ? "phone" : "display", INK);
+    }
+
+    static String systemName(String platform) {
+        return switch (platform) {
+            case "windows" -> "Windows";
+            case "macos" -> "macOS";
+            case "android" -> "Android";
+            case "ios" -> "iOS";
+            case "linux" -> "Linux";
+            default -> "";
+        };
+    }
+
+    private View platformTile(String platform, boolean featured) {
+        FrameLayout icon = new FrameLayout(context);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        icon.setBackground(ui.background(SOFT_BLUE, featured ? 13 : 9));
+        int size = dp(featured ? 25 : 21);
+        icon.addView(systemIcon(platform), new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        return icon;
     }
 
     private FrameLayout monitor(ImageView photo) {
@@ -555,16 +575,16 @@ final class WorkspaceViews {
         };
     }
 
-    enum DeviceLayout { ROW, RECENT, COVER }
+    enum DeviceLayout { ROW, PREVIEW_ROW, RECENT, COVER }
 
     // 目录行可直接收藏，首页仅标出已收藏设备，避免为每行再占一列按钮。
     ImageView device(LinearLayout parent, String title, String platform, String subtitle, String groups,
                      String status, boolean online, boolean remembered, DeviceLayout layout,
                      String description, Runnable open, Runnable menu, boolean favorite, Runnable star) {
-        boolean featured = layout != DeviceLayout.ROW;
+        boolean featured = layout == DeviceLayout.RECENT || layout == DeviceLayout.COVER;
         boolean showCover = layout == DeviceLayout.COVER;
         LinearLayout item = featured ? whitePanel() : ui.column();
-        ImageView photo = layout == DeviceLayout.RECENT ? null : preview();
+        ImageView photo = showCover || layout == DeviceLayout.PREVIEW_ROW ? preview() : null;
         if (showCover) {
             FrameLayout cover = cover();
             cover.addView(photo, new FrameLayout.LayoutParams(-1, -1));
@@ -583,13 +603,9 @@ final class WorkspaceViews {
         if (showCover) {
             caption.addView(systemIcon(platform), ui.size(22, 22));
         } else if (featured) {
-            // 没有授权预览时用平台图标和状态行，不为空的图片占用整块封面。
-            FrameLayout icon = new FrameLayout(context);
-            icon.setBackground(ui.background(SOFT_BLUE, 13));
-            icon.addView(systemIcon(platform), new FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER));
-            caption.addView(icon, ui.size(48, 48));
+            caption.addView(platformTile(platform, true), ui.size(48, 48));
         } else {
-            caption.addView(monitor(photo), ui.size(46, 33));
+            caption.addView(photo == null ? platformTile(platform, false) : monitor(photo), ui.size(46, 33));
         }
         LinearLayout text = ui.column();
         text.setPaddingRelative(dp(showCover ? 11 : 14), dp(showCover ? 2 : 7), 0, dp(showCover ? 2 : 7));
@@ -895,50 +911,73 @@ final class WorkspaceViews {
         if (android.text.format.DateUtils.isToday(millis)) {
             return L10n.tr("今天") + " " + android.text.format.DateFormat.format("HH:mm", millis);
         }
-        String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMdHHmm");
+        // 今年的记录省略年份，跨年则明确区分，日期格式仍交给当前语言处理。
+        var date = java.util.Calendar.getInstance(locale);
+        int year = date.get(java.util.Calendar.YEAR);
+        date.setTimeInMillis(millis);
+        String skeleton = year == date.get(java.util.Calendar.YEAR) ? "MMMdHHmm" : "yMMMdHHmm";
+        String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton);
         return new java.text.SimpleDateFormat(pattern, locale).format(new java.util.Date(millis));
     }
 
-    ImageView historyRow(LinearLayout parent, String title, String identity, String system, long date,
-                         long seconds, Runnable open, Runnable menu) {
+    ImageView historyRow(LinearLayout parent, String title, String identity, String platform, boolean hasPreview,
+                         long date, long seconds, Runnable open, Runnable menu) {
         LinearLayout summary = ui.row();
-        ImageView image = preview();
-        summary.addView(monitor(image), ui.size(42, 32));
+        ImageView image = hasPreview ? preview() : null;
+        summary.addView(image == null ? platformTile(platform, false) : monitor(image), ui.size(42, 32));
         LinearLayout details = ui.column();
         details.setPaddingRelative(dp(12), 0, dp(6), 0);
-        details.addView(twoLineLabel(title, 14, INK, true));
-        ui.gap(details, 3);
-        String time = date > 0 ? visitDate(date) : identity;
-        details.addView(twoLineLabel(time, 12, SECONDARY, false));
-        ui.gap(details, 5);
+        // 同名设备必须在重新连接前可区分。没有设置名称时直接用分组设备码作标题。
+        boolean named = !title.trim().isEmpty() && !DeviceCode.compact(title).equals(DeviceCode.compact(identity));
+        TextView name = twoLineLabel(named ? title : identity, 14, INK, true);
+        details.addView(name);
+        TextView code = named ? deviceCode(identity) : name;
+        if (named) {
+            ui.gap(details, 3);
+            details.addView(code);
+        } else code.setTextDirection(View.TEXT_DIRECTION_LTR);
+        String system = systemName(platform);
+        String time = date > 0 ? visitDate(date) : system;
+        String duration = "";
         LinearLayout elapsed = ui.row();
         elapsed.setGravity(Gravity.CENTER_VERTICAL);
         // 旧版只保存设备，不用虚构的连接时长填补旧记录。
         if (seconds >= 0) {
             elapsed.addView(ui.icon("clock", SECONDARY), ui.size(15, 15));
-            String duration = String.format(java.util.Locale.ROOT, "%02d:%02d:%02d",
+            duration = String.format(java.util.Locale.ROOT, "%02d:%02d:%02d",
                     seconds / 3600, (seconds / 60) % 60, seconds % 60);
             TextView durationLabel = label(duration, 12, SECONDARY, false);
+            durationLabel.setTextDirection(View.TEXT_DIRECTION_LTR);
             durationLabel.setPaddingRelative(dp(6), 0, 0, 0);
             elapsed.addView(durationLabel);
-        } else if (date > 0 || !system.isEmpty()) {
-            elapsed.addView(label(date > 0 ? identity : system, 12, SECONDARY, false));
         }
-        details.addView(elapsed);
+        if (seconds >= 0 || !time.isEmpty()) {
+            ui.gap(details, 4);
+            TextView stamp = ui.text(time, 12, false);
+            stamp.setTextColor(SECONDARY);
+            details.addView(seconds >= 0 ? pairedDetails(elapsed, stamp) : stamp, ui.size(-1, -2));
+        }
         summary.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+        String device = named ? title + " · " + identity : identity;
         TextView reconnect = pill(L10n.tr("重新连接"), open);
+        reconnect.setContentDescription(L10n.tr("重新连接") + " " + device);
         reconnect.setMinimumWidth(dp(76));
         reconnect.setMinHeight(dp(48));
+        reconnect.setSingleLine(false);
+        reconnect.setMaxLines(3);
+        MobileUi.wrapLabel(reconnect);
         LinearLayout line = ui.actionRow(summary, reconnect, () -> {
             int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
             elapsed.measure(free, free);
-            // 预览图与留白共占 60dp，时长不能只剩下开头的小时数。
-            return dp(60) + Math.max(dp(80), elapsed.getMeasuredWidth());
+            // 缩窄时先将重连按钮移至下一行，不折断设备码和时长。
+            return dp(60) + Math.max(textWidth(code), Math.max(dp(80), elapsed.getMeasuredWidth()));
         }, true);
         line.setMinimumHeight(dp(90));
         line.setPaddingRelative(dp(15), dp(9), dp(14), dp(9));
         line.setBackground(ripple(Color.TRANSPARENT, 12));
-        command(line, title + "，" + time + "，" + L10n.tr("更多操作"), menu);
+        String description = device + (time.isEmpty() ? "" : " · " + time)
+                + (duration.isEmpty() ? "" : " · " + duration);
+        command(line, description + " · " + L10n.tr("更多操作"), menu);
         parent.addView(line, ui.size(-1, -2));
         return image;
     }

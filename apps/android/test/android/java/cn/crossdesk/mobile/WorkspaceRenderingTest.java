@@ -794,6 +794,44 @@ public class WorkspaceRenderingTest {
                 KeyEvent.KEYCODE_F, 0, KeyEvent.META_CTRL_ON));
     }
 
+    @Test public void reconnectIdentifiesSameNameDevicesAndKeepsLegacyRowsHonest() {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        runner.runOnMainSync(() -> {
+            var ui = new MobileUi(runner.getTargetContext());
+            var views = new WorkspaceViews(ui);
+            var list = ui.column();
+            int[] clicks = new int[3];
+            var past = java.util.Calendar.getInstance();
+            past.set(2020, java.util.Calendar.MARCH, 15, 10, 20, 0);
+            assertNull(views.historyRow(list, "工作站", "123 456 789", "windows", false,
+                    past.getTimeInMillis(), 3810, () -> clicks[0]++, () -> clicks[2]++));
+            assertNotNull(views.historyRow(list, "工作站", "987 654 321", "macos", true,
+                    System.currentTimeMillis(), 12, () -> clicks[1]++, () -> clicks[2]++));
+            assertNull(views.historyRow(list, "456123789", "456 123 789", "linux", false,
+                    0, -1, () -> {}, () -> {}));
+            int width = View.MeasureSpec.makeMeasureSpec(ui.dp(278), View.MeasureSpec.EXACTLY);
+            list.measure(width, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            list.layout(0, 0, list.getMeasuredWidth(), list.getMeasuredHeight());
+            for (String code : new String[]{"123 456 789", "987 654 321", "456 123 789"})
+                checkCompleteLabel(list, code);
+            checkCompleteLabel(list, "01:03:30");
+            checkCompleteLabel(list, "00:00:12");
+            assertTrue(list.getChildAt(0).getContentDescription().toString().contains("2020"));
+            assertNotNull(find(list.getChildAt(2), "Linux", false));
+            assertNull(find(list.getChildAt(2), "00:00:00", false));
+            assertNull(find(list.getChildAt(2), "456123789", false));
+            String prefix = L10n.tr("重新连接") + " 工作站 · ";
+            View first = find(list, prefix + "123 456 789", true);
+            View second = find(list, prefix + "987 654 321", true);
+            assertNotNull(first);
+            assertNotNull(second);
+            assertTrue(second.performClick());
+            assertArrayEquals(new int[]{0, 1, 0}, clicks);
+            assertTrue(list.getChildAt(0).performClick());
+            assertArrayEquals(new int[]{0, 1, 1}, clicks);
+        });
+    }
+
     @Test public void searchGivesSpaceToResultsAndRestoresNavigationWhenHeightReturns() {
         var runner = InstrumentationRegistry.getInstrumentation();
         runner.runOnMainSync(() -> {
@@ -1184,6 +1222,7 @@ public class WorkspaceRenderingTest {
             scene.onActivity(activity -> {
                 checkCompleteLabel(root(activity), names[0]);
                 checkCompleteLabel(root(activity), "00:29:43");
+                for (var number : numbers) checkCompleteLabel(root(activity), DeviceCode.format(number));
                 checkTabs(activity, 0, "全部", "电脑端", "手机端");
                 var history = (RecentConnections) field(activity, "history");
                 assertTrue(history.deleteHistoryEntry(HOST + ":9099", numbers[0]));
