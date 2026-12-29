@@ -86,7 +86,7 @@ final class SessionControls extends FrameLayout {
         portrait = new PortraitSessionPanel(ui, this::portraitAction);
         addView(portrait, new LayoutParams(-1, -1));
         keyboard=new RemoteKeyboard(context,ui,actions,()->{requestLayout();positionMouse();});
-        addView(keyboard,new LayoutParams(-1,ui.dp(44),Gravity.BOTTOM));
+        addView(keyboard,new LayoutParams(-1,keyboard.preferredHeight(),Gravity.BOTTOM));
         // This container must remain transparent to remote touch outside its controls.
         waiting=ui.column();waiting.setMinimumWidth(ui.dp(200));waiting.setGravity(Gravity.CENTER);waiting.setPadding(ui.dp(20),ui.dp(20),ui.dp(20),ui.dp(20));waiting.setBackground(sessionStatusBackground());
         ProgressBar progress=new ProgressBar(context);progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));waiting.addView(progress,ui.size(28,28));ui.gap(waiting,12);TextView message=ui.text(L10n.tr("等待远端画面…"),14,false);message.setTextColor(Color.WHITE);message.setGravity(Gravity.CENTER);waiting.addView(message);addView(waiting,new LayoutParams(-2,-2,Gravity.CENTER));
@@ -250,10 +250,11 @@ final class SessionControls extends FrameLayout {
             return;
         }
         float height = ui.dp(gameVideo.mouseBarHeightDp());
-        float maxY = getHeight() - height - ui.dp(8);
+        float maxY = controlsBottom() - height - ui.dp(8);
         gameVideo.positionMouseBar(mouseBar, getWidth() - ui.dp(VirtualMouseBar.WIDTH_DP + 8), maxY);
-        // Keep the pointer and viewport geometry while the panel temporarily hides the bar.
-        mouseBar.setVisibility(menu == null ? VISIBLE : INVISIBLE);
+        // 菜单或键盘占满窗口时保留指针坐标，但不留隐形的触摸目标。
+        if (maxY < 0 && mouseBar.getVisibility() == VISIBLE) cancelMouseInput();
+        mouseBar.setVisibility(menu == null && maxY >= 0 ? VISIBLE : INVISIBLE);
     }
     void refreshMicrophone() { if (menu != null && menuPage.equals("controls")) openMenu("controls"); }
     void setMuted(boolean value){muted=value;portrait.sound(value);if(menu!=null&&menuPage.equals("controls"))openMenu("controls");}
@@ -310,7 +311,8 @@ final class SessionControls extends FrameLayout {
         else portrait.setVisibility(GONE);
         // 竖屏工作台已有菜单按钮。窄屏弹层两侧空间不足时也隐藏悬浮球，避免遮挡关闭操作。
         boolean compact = menu != null && getWidth() < panelWidth(getWidth()) + ui.dp(54 + 12 + 8);
-        orb.setVisibility(enabled || compact ? INVISIBLE : VISIBLE);
+        boolean noRoom = keyboard.isOpen() && controlsBottom() < orb.getMeasuredHeight() + ui.dp(8);
+        orb.setVisibility(enabled || compact || noRoom ? INVISIBLE : VISIBLE);
     }
 
     private void portraitAction(String command) {
@@ -342,7 +344,7 @@ final class SessionControls extends FrameLayout {
     private void positionPrivacyNotice() {
         if (privacyNotice.getVisibility() != VISIBLE || privacyNotice.getHeight() == 0) return;
         int gap = ui.dp(12);
-        int limit = keyboard.isOpen() ? keyboard.getTop() : getHeight();
+        int limit = controlsBottom();
         int lowestTop = limit - privacyNotice.getHeight() - gap;
         // Use the letterbox below the video when available, or overlay its lower edge.
         float y = videoBottom > 0 ? Math.min(videoBottom + gap, lowestTop) : lowestTop;
@@ -398,6 +400,8 @@ final class SessionControls extends FrameLayout {
     }
 
     private void openMenu(String page) {
+        // 切到本地控制栏时先让远程输入框退出，防止被输入法遮住或收到延迟提交。
+        closeKeyboard();
         cancelMouseInput();
         // 刷新静音等开关、从子页返回时保留原浏览位置。重新打开菜单从第一项开始。
         boolean hadControls = menu != null && menuPage.equals("controls");
@@ -672,11 +676,15 @@ final class SessionControls extends FrameLayout {
             pendingScrollY = -1;
         }
     }
+    private int controlsBottom() {
+        return keyboard.isOpen() ? Math.max(0, Math.min(keyboard.getTop(), getHeight())) : getHeight();
+    }
+
     private void layoutOrb() {
         int width = orb.getMeasuredWidth(), height = orb.getMeasuredHeight();
         int maxX = Math.max(0, getWidth() - width);
         int left = orbDragging ? Math.round(bound(orbDragX, 0, maxX)) : (orbDockedLeft ? 0 : maxX);
-        int top = Math.round(bound(orbY, ui.dp(8), getHeight() - height - ui.dp(8)));
+        int top = Math.round(bound(orbY, ui.dp(8), controlsBottom() - height - ui.dp(8)));
         orb.layout(left, top, left + width, top + height);
     }
     private void setOrbIdle(boolean idle) {
@@ -729,7 +737,7 @@ final class SessionControls extends FrameLayout {
                     if (!orbPressed || (!moved && distance < orbDragThreshold)) return;
                     orbDragging = true;
                     orbDragX = originX + dx;
-                    orbY = bound(originY + dy, ui.dp(8), getHeight() - orb.getHeight() - ui.dp(8));
+                    orbY = bound(originY + dy, ui.dp(8), controlsBottom() - orb.getHeight() - ui.dp(8));
                     if (menu != null) closeMenu();
                     layoutOrb();
                 } else {

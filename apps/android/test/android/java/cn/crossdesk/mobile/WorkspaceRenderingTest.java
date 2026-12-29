@@ -741,11 +741,11 @@ public class WorkspaceRenderingTest {
     }
 
     @Test public void portraitToolsUseOnlyLocalCallbacks() throws Exception {
-        exerciseSessionTools(false);
+        exerciseSessionTools(false, false);
     }
 
     @Test public void landscapeMenuFitsShortWindows() throws Exception {
-        exerciseSessionTools(true);
+        exerciseSessionTools(true, false);
     }
 
     private static void checkShortMenu(SessionControls panel) {
@@ -792,7 +792,111 @@ public class WorkspaceRenderingTest {
         }
     }
 
-    private void exerciseSessionTools(boolean landscape) throws Exception {
+    @Test public void keyboardPagesKeepActionsInsideTheSession() throws Exception {
+        exerciseSessionTools(false, true);
+    }
+
+    private static void checkKeycaps(RemoteKeyboard keyboard) {
+        var keys = (java.util.Map<?, ?>) field(keyboard, "keyViews");
+        assertTrue(keys.size() > 20);
+        for (Object value : keys.values()) {
+            TextView key = (TextView) value;
+            String name = key.getText().toString();
+            assertTrue(name, key.isShown() && key.getHeight() > 0 && key.getWidth() > 0);
+            assertNotNull(name, key.getLayout());
+            assertEquals(name, 1, key.getLayout().getLineCount());
+            assertEquals(name, 0, key.getLayout().getEllipsisCount(0));
+            assertEquals(name, name.length(), key.getLayout().getLineEnd(0));
+            int width = key.getWidth() - key.getPaddingLeft() - key.getPaddingRight();
+            assertTrue(name + " 的文字不能越过键帽 " + width, key.getLayout().getLineWidth(0) <= width + 1);
+        }
+    }
+
+    private void exerciseKeyboard(ActivityScenario<MainActivity> scene, SessionControls panel) throws Exception {
+        var keyboard = (RemoteKeyboard) field(panel, "keyboard");
+        scene.onActivity(activity -> {
+            panel.setHostPlatform("windows");
+            setField(panel, "orbY", (float) panel.getHeight());
+            // 模拟硬件键盘在线的情况。初始布局不依赖模拟器安装的具体输入法。
+            keyboard.open();
+            keyboard.editor.start();
+        });
+        capture("keyboard-native", panel);
+        scene.onActivity(activity -> {
+            assertTrue(keyboard.isOpen());
+            assertTrue(keyboard.editor.isAcceptingInput());
+            click(keyboard, "电脑键盘");
+            panel.keyboardInsets(0, false, new MobileUi(activity).dp(24));
+        });
+        capture("keyboard-letters", panel);
+        scene.onActivity(activity -> {
+            assertTrue(keyboard.isComputer());
+            assertFalse(keyboard.editor.isAcceptingInput());
+            checkKeycaps(keyboard);
+            assertTrue(find(keyboard, "q", true).getLeft() < find(keyboard, "p", true).getLeft());
+            var win = find(keyboard, "Win+", true);
+            assertTrue(win.getContentDescription().toString().contains(L10n.tr("修饰键")));
+            assertTrue(win.performClick());
+            assertTrue(win.isSelected());
+            assertTrue(win.performClick());
+            assertFalse(win.isSelected());
+            click(keyboard, "符号功能");
+        });
+        capture("keyboard-functions", panel);
+        scene.onActivity(activity -> {
+            checkKeycaps(keyboard);
+            click(keyboard, "更多快捷键");
+        });
+        capture("keyboard-shortcuts", panel);
+        scene.onActivity(activity -> {
+            checkCompleteLabel(keyboard, L10n.tr("管理与自定义"));
+            click(keyboard, "按键");
+        });
+        capture("keyboard-special", panel);
+        View[] stale = new View[1];
+        scene.onActivity(activity -> {
+            checkCompleteLabel(keyboard, L10n.tr("管理与自定义"));
+            long count = new RemoteShortcuts(activity).items("windows").stream()
+                    .filter(item -> "keys".equals(item.group)).count();
+            TextView counter = (TextView) find(keyboard, "1 / " + ((count + 5) / 6), false);
+            assertNotNull(counter);
+            assertEquals(1, counter.getLayout().getParagraphDirection(0));
+            stale[0] = find(keyboard, "Esc", true);
+            assertNotNull(stale[0]);
+            click(keyboard, "下一页");
+        });
+        capture("keyboard-next", panel);
+        scene.onActivity(activity -> {
+            assertTrue(find(keyboard, L10n.tr("上一页"), true).isEnabled());
+            assertFalse(stale[0].isAttachedToWindow());
+            stale[0].performClick();
+            click(keyboard, "电脑键盘");
+        });
+        capture(null, panel);
+        scene.onActivity(activity -> {
+            assertTrue(keyboard.isComputer());
+            assertTrue(find(keyboard, L10n.tr("符号功能"), true).isSelected());
+            var function = find(keyboard, "F12", true);
+            assertTrue(function.isShown());
+            var orb = (View) field(panel, "orb");
+            if (orb.isShown()) {
+                assertTrue("悬浮入口不能沉到键盘下", orb.getBottom() <= keyboard.getTop());
+                tapSessionControl(panel, orb);
+                assertTrue(panel.menuOpen());
+                assertFalse(keyboard.isOpen());
+                assertFalse(keyboard.editor.isAcceptingInput());
+                panel.dismissPanelOnBack();
+                assertFalse(panel.menuOpen());
+            } else {
+                click(keyboard, "收起键盘");
+            }
+            assertFalse(keyboard.isOpen());
+            // 触发已收起键盘上排队的事件，测试结束时统一核对所有远端回调。
+            function.performClick();
+        });
+    }
+
+    private void exerciseSessionTools(boolean landscape, boolean keyboardOnly) throws Exception {
         var runner = InstrumentationRegistry.getInstrumentation();
         var context = runner.getTargetContext();
         var prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
@@ -851,6 +955,12 @@ public class WorkspaceRenderingTest {
                 panel.statistics(new RemoteNetworkStatistics.Snapshot(null, 60, 1600, 1000, 0, 16, "", "", "", ""));
             });
             SessionControls panel = overlay[0];
+            if (keyboardOnly) {
+                exerciseKeyboard(scene, panel);
+                assertTrue(events.toString(), events.isEmpty());
+                assertEquals(0, sent[0]);
+                return;
+            }
             if (landscape) {
                 capture(null, panel);
                 var orb = (View) field(panel, "orb");

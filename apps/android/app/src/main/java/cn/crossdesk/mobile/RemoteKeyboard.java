@@ -23,7 +23,8 @@ final class RemoteKeyboard extends LinearLayout {
     final RemoteKeyboardInput editor;
     private final Runnable changed;
     private final LinearLayout toolbar,keys;
-    private final TextView switchButton,lettersButton,functionsButton;
+    private static final int TOOLBAR_DP = 48;
+    private final TextView switchButton, lettersButton, functionsButton, more;
     private final LinearLayout quickKeys;
     private final HorizontalScrollView quickScroll;
     private final TextView panelTitle;
@@ -51,22 +52,44 @@ final class RemoteKeyboard extends LinearLayout {
             public void key(int code){actions.key(code);}
         });
         shortcutPanel=new RemoteShortcutPanel(context,ui,this::sendShortcut,()->{render();changed.run();});
-        FrameLayout header=new FrameLayout(context);addView(header,new LayoutParams(-1,ui.dp(44)));
-        header.addView(editor,new FrameLayout.LayoutParams(1,1,Gravity.BOTTOM));
-        toolbar=ui.row();toolbar.setGravity(Gravity.CENTER_VERTICAL);toolbar.setPadding(ui.dp(6),0,ui.dp(6),0);
-        header.addView(toolbar,new FrameLayout.LayoutParams(-1,-1));
-        switchButton=button(L10n.tr("电脑键盘"),()->{shortcuts=false;switchKeyboard();});switchButton.setPadding(ui.dp(8),0,ui.dp(8),0);
-        toolbar.addView(switchButton,new LayoutParams(-2,-1));
-        LinearLayout pages=ui.row();pages.setGravity(Gravity.CENTER);toolbar.addView(pages,new LayoutParams(0,-1,1));
-        quickScroll=new HorizontalScrollView(context);quickScroll.setHorizontalScrollBarEnabled(false);
-        quickKeys=ui.row();quickScroll.addView(quickKeys);pages.addView(quickScroll,new LayoutParams(-1,-1));
-        panelTitle=ui.text(L10n.tr("快捷键"),13,false);panelTitle.setGravity(Gravity.CENTER);pages.addView(panelTitle,new LayoutParams(-1,-1));
-        lettersButton=button(L10n.tr("字母数字"),()->page(false));functionsButton=button(L10n.tr("符号功能"),()->page(true));
-        pages.addView(lettersButton,new LayoutParams(-2,ui.dp(32)));pages.addView(functionsButton,new LayoutParams(-2,ui.dp(32)));
-        TextView more=button("⋯",this::showShortcuts);more.setContentDescription(L10n.tr("更多快捷键"));toolbar.addView(more,new LayoutParams(ui.dp(44),ui.dp(44)));
-        FrameLayout hide=new FrameLayout(context);hide.setContentDescription(L10n.tr("收起键盘"));hide.setClickable(true);hide.setFocusable(true);
-        hide.addView(ui.icon("keyboard_hide",foreground()),new FrameLayout.LayoutParams(ui.dp(24),ui.dp(24),Gravity.CENTER));
-        hide.setOnClickListener(v->{feedback(v);close();});toolbar.addView(hide,new LayoutParams(ui.dp(44),ui.dp(44)));
+        int height = ui.dp(TOOLBAR_DP);
+        FrameLayout header = new FrameLayout(context);
+        addView(header, new LayoutParams(-1, height));
+        header.addView(editor, new FrameLayout.LayoutParams(1, 1, Gravity.BOTTOM));
+        toolbar = ui.row();
+        toolbar.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        header.addView(toolbar, new FrameLayout.LayoutParams(-1, -1));
+        switchButton = commandButton(() -> { shortcuts = false; switchKeyboard(); });
+        toolbar.addView(switchButton, new LayoutParams(-2, -1));
+        LinearLayout pages = ui.row();
+        pages.setGravity(Gravity.CENTER);
+        toolbar.addView(pages, new LayoutParams(0, -1, 1));
+        quickScroll = new HorizontalScrollView(context);
+        quickScroll.setHorizontalScrollBarEnabled(false);
+        quickScroll.setHorizontalFadingEdgeEnabled(true);
+        quickScroll.setFadingEdgeLength(ui.dp(10));
+        quickKeys = ui.row();
+        quickScroll.addView(quickKeys);
+        pages.addView(quickScroll, new LayoutParams(-1, -1));
+        panelTitle = ui.text(L10n.tr("快捷键"), 13, true);
+        panelTitle.setGravity(Gravity.CENTER);
+        RemoteKeyLabels.fit(panelTitle, 13, 2);
+        pages.addView(panelTitle, new LayoutParams(-1, -1));
+        lettersButton = commandButton(() -> page(false));
+        functionsButton = commandButton(() -> page(true));
+        pages.addView(lettersButton, new LayoutParams(0, -1, 1));
+        pages.addView(functionsButton, new LayoutParams(0, -1, 1));
+        more = button("⋯", this::showShortcuts);
+        more.setTextSize(20);
+        more.setPadding(0, 0, 0, 0);
+        RemoteKeyLabels.fit(more, 20, 1);
+        toolbar.addView(more, new LayoutParams(height, height));
+        var hide = ui.iconButton(ui.icon("keyboard_hide", foreground()), L10n.tr("收起键盘"), view -> {
+            feedback(view);
+            close();
+        });
+        hide.setBackgroundColor(Color.TRANSPARENT);
+        toolbar.addView(hide, new LayoutParams(height, height));
         keys=ui.column();keys.setPadding(ui.dp(3),ui.dp(4),ui.dp(3),ui.dp(4));addView(keys,new LayoutParams(-1,0,1));
         render();
     }
@@ -75,8 +98,38 @@ final class RemoteKeyboard extends LinearLayout {
     private TextView button(String label,Runnable action){
         TextView view=ui.action(label,foreground(),action);view.setTypeface(android.graphics.Typeface.DEFAULT);
         view.setTextSize(13);view.setMinHeight(0);view.setPadding(ui.dp(8),0,ui.dp(8),0);
-        view.setOnClickListener(v->{feedback(v);action.run();});return view;
+        view.setOnClickListener(v -> {
+            // 切页、关闭或重建键盘后，旧按钮队列里未处理的点击不再发往远端。
+            if (!opened || !v.isShown() || !v.isAttachedToWindow()) return;
+            feedback(v);
+            action.run();
+        });
+        return view;
     }
+    private TextView commandButton(Runnable action) {
+        TextView view = button("", action);
+        view.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        RemoteKeyLabels.fit(view, 13, 1);
+        return view;
+    }
+
+    private int commandWidth;
+    private void sizeCommands(int width) {
+        if (commandWidth == width || width <= 0) return;
+        commandWidth = width;
+        // 两侧留给收起和更多，中间的两个页签始终等宽。
+        int available = Math.max(0, width - toolbar.getPaddingLeft() - toolbar.getPaddingRight()
+                - ui.dp(2 * TOOLBAR_DP));
+        int switchWidth = computer && !shortcuts ? available / 3 : available * 2 / 5;
+        switchWidth = Math.min(switchWidth, ui.dp(156));
+        switchButton.getLayoutParams().width = switchWidth;
+        RemoteKeyLabels.command(switchButton, L10n.tr(computer ? "系统键盘" : "电脑键盘"),
+                computer ? "IME" : "PC", switchWidth);
+        int pageWidth = (available - switchWidth) / 2;
+        RemoteKeyLabels.command(lettersButton, L10n.tr("字母数字"), "ABC", pageWidth);
+        RemoteKeyLabels.command(functionsButton, L10n.tr("符号功能"), "F1–12", pageWidth);
+    }
+
     private void feedback(View view){view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);}
     boolean isOpen(){return opened;}
     boolean isComputer(){return computer;}
@@ -92,10 +145,10 @@ final class RemoteKeyboard extends LinearLayout {
     private int keyAreaHeight(){
         int height=heights.get(sizeKey(),0);
         if(height==0){Configuration c=getResources().getConfiguration();height=ui.dp(c.screenWidthDp>c.screenHeightDp?200:280);}
-        int available=getParent() instanceof View?((View)getParent()).getMeasuredHeight()-ui.dp(44):height;
+        int available=getParent() instanceof View?((View)getParent()).getMeasuredHeight()-ui.dp(TOOLBAR_DP):height;
         return available>0?Math.min(height,available):height;
     }
-    int preferredHeight(){return ui.dp(44)+(computer?keyAreaHeight():0);}
+    int preferredHeight(){return ui.dp(TOOLBAR_DP)+(computer?keyAreaHeight():0);}
     void toggle(){if(opened)close();else open();}
     void open(){
         opened=true;computer=shortcuts=false;modifiers.clear();setVisibility(VISIBLE);render();changed.run();
@@ -134,8 +187,16 @@ final class RemoteKeyboard extends LinearLayout {
     }
     private void showShortcuts(){
         if(!opened||switching)return;
-        if(computer){if(shortcuts)switchKeyboard();else{shortcuts=true;modifiers.clear();render();changed.run();}}
-        else{shortcuts=true;switchKeyboard();}
+        if (computer) {
+            shortcuts = !shortcuts;
+            modifiers.clear();
+            render();
+            changed.run();
+        } else {
+            shortcuts = true;
+            switchKeyboard();
+            if (!computer) shortcuts = false;
+        }
     }
     private void sendShortcut(RemoteShortcuts.Item item){
         if(!opened||switching||!item.platform.equals(hostPlatform)||!prepareShortcut())return;
@@ -199,10 +260,16 @@ final class RemoteKeyboard extends LinearLayout {
     }
     private void render(){
         setBackgroundColor(dark()?0xFF202124:0xFFE8EAED);
-        switchButton.setText(computer?L10n.tr("系统键盘"):L10n.tr("电脑键盘"));switchButton.setTextColor(foreground());
+        commandWidth = 0;
+        sizeCommands(getMeasuredWidth());
+        switchButton.setTextColor(foreground());
+        boolean returning = computer && shortcuts;
+        more.setText(returning ? (getLayoutDirection() == LAYOUT_DIRECTION_RTL ? "↪" : "↩") : "⋯");
+        more.setContentDescription(L10n.tr(returning ? "电脑键盘" : "更多快捷键"));
+        more.setTooltipText(more.getContentDescription());
         lettersButton.setVisibility(computer&&!shortcuts?VISIBLE:GONE);functionsButton.setVisibility(computer&&!shortcuts?VISIBLE:GONE);
         quickScroll.setVisibility(computer?GONE:VISIBLE);panelTitle.setVisibility(computer&&shortcuts?VISIBLE:GONE);panelTitle.setTextColor(foreground());
-        quickKeys.removeAllViews();for(RemoteShortcuts.Item item:shortcutPanel.store.pinned(hostPlatform)){TextView key=button(item.title(),()->sendShortcut(item));key.setContentDescription(item.title()+", "+item.chord());quickKeys.addView(key,new LayoutParams(-2,ui.dp(44)));}
+        quickKeys.removeAllViews();for(RemoteShortcuts.Item item:shortcutPanel.store.pinned(hostPlatform)){TextView key=button(item.title(),()->sendShortcut(item));key.setContentDescription(item.title()+", "+item.chord());key.setMinWidth(ui.dp(48));quickKeys.addView(key,new LayoutParams(-2,ui.dp(TOOLBAR_DP)));}
         for(TextView view:new TextView[]{lettersButton,functionsButton}){
             boolean selected=(view==functionsButton)==functions;view.setSelected(selected);
             view.setTextColor(selected?(dark()?0xFFA8C7FA:0xFF185ABC):foreground());
@@ -214,7 +281,11 @@ final class RemoteKeyboard extends LinearLayout {
         if(!computer)return;int height=keyAreaHeight();
         if(layoutWidth==width&&layoutHeight==height)return;layoutWidth=width;layoutHeight=height;
         stopRepeat();keyViews.clear();keys.removeAllViews();
-        if(shortcuts){keys.addView(shortcutPanel.create(),new LayoutParams(-1,-1));return;}
+        if (shortcuts) {
+            keys.addView(shortcutPanel.create(width - keys.getPaddingLeft() - keys.getPaddingRight()),
+                    new LayoutParams(-1, -1));
+            return;
+        }
         boolean landscape=getResources().getConfiguration().screenWidthDp>getResources().getConfiguration().screenHeightDp;
         String[][] upper;
         if(!functions)upper=new String[][]{{"1","2","3","4","5","6","7","8","9","0"},{"q","w","e","r","t","y","u","i","o","p"},{"a","s","d","f","g","h","j","k","l"}};
@@ -230,11 +301,16 @@ final class RemoteKeyboard extends LinearLayout {
                 : new String[]{"Ctrl","Win","Alt","空格","Enter"}),new LayoutParams(-1,rowHeight));
     }
     private LinearLayout keyRow(String[] values){
-        LinearLayout line=ui.row();line.setGravity(Gravity.CENTER);
+        LinearLayout line = ui.row();
+        line.setGravity(Gravity.CENTER);
+        // 系统界面可以镜像，电脑键盘仍保留数字和字母的物理顺序。
+        line.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        int margin = ui.dp(layoutWidth < ui.dp(380) ? 1.5f : 2.5f);
         for(String value:values){
-            TextView key=button("",()->key(value));key.setPadding(0,0,0,0);
+            TextView key = button("", () -> key(value));
+            key.setPadding(ui.dp(1.5f), 0, ui.dp(1.5f), 0);
             keyViews.put(value,key);updateKeyFace(value,key);
-            key.setTextSize(value.length()>1?12:18);key.setSingleLine(true);
+            RemoteKeyLabels.fit(key, value.length() > 1 ? 13 : 18, 1);
             boolean special=value.length()>1||value.equals("⇧")||value.equals("⌫");
             int color=special?(dark()?0xFF30343B:0xFFD0D5DC):(dark()?0xFF3C4043:Color.WHITE);
             StateListDrawable background=new StateListDrawable();
@@ -243,13 +319,22 @@ final class RemoteKeyboard extends LinearLayout {
             background.addState(new int[]{},ui.background(color,7));
             key.setBackground(background);
             if(value.equals("⇧"))key.setContentDescription("Shift");else if(value.equals("⌫"))key.setContentDescription(L10n.tr("退格"));
+            if (hostPlatform.equals("windows") && value.equals("Win"))
+                key.setContentDescription("Win · " + L10n.tr("修饰键"));
             if(value.equals("⌫")||value.equals("Del"))repeatable(key,keyCode(value));
-            // Both penultimate rows allocate exactly 1/8 to Shift and Backspace.
-            boolean penultimate=values[0].equals("⇧");float weight=value.equals("空格")?4:1;
-            if(penultimate)weight=value.equals("⇧")||value.equals("⌫")?1:(6f/(values.length-2));
-            boolean edge=penultimate&&(value.equals("⇧")||value.equals("⌫"));
-            int edgeWidth=Math.max(1,(layoutWidth-ui.dp(6))/8-ui.dp(5));
-            LayoutParams p=new LayoutParams(edge?edgeWidth:0,-1,edge?0:weight);p.setMargins(ui.dp(2.5f),ui.dp(3),ui.dp(2.5f),ui.dp(3));line.addView(key,p);
+            // 两页的 Shift 与退格位置一致。窄屏给回车和组合键让出一部分空格键宽度。
+            boolean edge = values[0].equals("⇧") && (value.equals("⇧") || value.equals("⌫"));
+            float weight = switch (value) {
+                case "空格" -> layoutWidth < ui.dp(480) ? 2.25f : 4;
+                case "Enter" -> 1.35f;
+                case "Win" -> 1.25f;
+                case "Alt" -> hostPlatform.equals("macos") ? 1.35f : 1;
+                default -> 1;
+            };
+            int edgeWidth = Math.max(1, (layoutWidth - ui.dp(6)) / 8 - 2 * margin);
+            var params = new LayoutParams(edge ? edgeWidth : 0, -1, edge ? 0 : weight);
+            params.setMargins(margin, ui.dp(3), margin, ui.dp(3));
+            line.addView(key, params);
         }
         return line;
     }
@@ -294,6 +379,7 @@ final class RemoteKeyboard extends LinearLayout {
         key.setOnTouchListener((v,event)->{
             switch(event.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
+                    if (!opened || !computer || shortcuts || !key.isShown() || !key.isAttachedToWindow()) return true;
                     stopRepeat();
                     repeatView=key;
                     repeatPointer=event.getPointerId(0);
@@ -335,7 +421,9 @@ final class RemoteKeyboard extends LinearLayout {
         repeatView=null;
     }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
-        renderKeysIfNeeded(MeasureSpec.getSize(widthSpec));super.onMeasure(widthSpec,heightSpec);
+        sizeCommands(MeasureSpec.getSize(widthSpec));
+        renderKeysIfNeeded(MeasureSpec.getSize(widthSpec));
+        super.onMeasure(widthSpec, heightSpec);
     }
     @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight){
         super.onSizeChanged(width,height,oldWidth,oldHeight);
