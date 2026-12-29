@@ -64,6 +64,66 @@
     return '';
   }
 
+  // 构建器从已核验的发布清单写入当前包。地址不匹配时隐藏入口，不给出过期结论。
+  const releaseFiles = {"https://qlm.zoumh.com/dl/qianlimu-win-x64-portable-v1.7.16-20261229.zip":{"label":"Windows 便携版 v1.7.16","bytes":35654865,"sha256":"270af4891f632d1d8c164ed012398f77840389873dc820bdbf9485d067ea56d2"},"https://qlm.zoumh.com/dl/qianlimu-win-x64-v1.7.16-20261229.exe":{"label":"Windows 安装版 v1.7.16","bytes":25970478,"sha256":"3e7ff9cdf67b3439d4e58d2b6c0bc334bb16855410ce1d2f981df51546bd0e4e"},"https://qlm.zoumh.com/dl/qianlimu-macos-arm64-v1.7.16-20261229.pkg":{"label":"macOS Apple 芯片版 v1.7.16","bytes":31249697,"sha256":"8f9188f21385ddfaa6778f159a9de9d0a7eabcf45c130ad41d72301851bc1469"},"https://qlm.zoumh.com/dl/qianlimu-macos-x64-v1.7.16-20261229.pkg":{"label":"macOS Intel 版 v1.7.16","bytes":34302128,"sha256":"8468ab67e6f292f26d95a8e2679434172afacb6ddcd31c6878ce2359b3d13009"},"https://qlm.zoumh.com/dl/qianlimu-linux-amd64-v1.7.16-20261229.deb":{"label":"Linux x86_64 版 v1.7.16","bytes":27896428,"sha256":"fa4b3d1d51971956d2f3a1974f0e1bb0767414b33d6d8925e0da23e6a6a1f5dc"},"https://qlm.zoumh.com/dl/qianlimu-linux-arm64-v1.7.16-20261229.deb":{"label":"Linux ARM64 版 v1.7.16","bytes":25845736,"sha256":"a72e3c687c944b56a1ff3f2c5a83f62e708ebd0e663baf730d65c543da324482"},"https://qlm.zoumh.com/dl/qianlimu-android-arm64-v1.7.16-20261229.apk":{"label":"Android ARM64 版 v1.7.16","bytes":28402077,"sha256":"cba9f69743255264ea84aff2ae4f67fd24185f5cab954cd7aa81d3e244304247"}};
+  let selectPackagePanel = () => {};
+  window.addEventListener('pagehide', () => selectPackagePanel());
+
+  function bindPackageCheck(host) {
+    const box = host.querySelector('.package-check');
+    if (!box || !window.crypto?.subtle || !window.File?.prototype.arrayBuffer) return;
+    const result = box.querySelector('[role="status"]');
+    let panel, packages, revision = 0;
+    function report(state, text) {
+      result.dataset.state = state;
+      result.textContent = text;
+    }
+    selectPackagePanel = active => {
+      if (panel === active) return;
+      panel = active;
+      revision++;
+      report('', '');
+      const links = panel ? [...panel.querySelectorAll('a[download]')] : [];
+      packages = links.map(link => releaseFiles[link.href]);
+      box.hidden = !packages.length || packages.some(item => !item);
+    };
+
+    box.querySelector('button').addEventListener('click', () => {
+      if (box.hidden || !panel) return;
+      report('', '');
+      const current = ++revision;
+      const valid = () => current === revision && box.isConnected;
+      // 仅在明确点击后选择文件。选择器不进入页面缓存，核对结束后不保留文件名或内容。
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file || !valid()) return;
+        // Web Crypto 一次读入整个文件，先排除错误版本或过大的文件。
+        const candidates = packages.filter(item => item.bytes === file.size);
+        if (!candidates.length) {
+          report('warning', '文件大小不符。请核对系统和版本，确认下载已完成。');
+          return;
+        }
+        report('busy', '正在核对文件…');
+        try {
+          const buffer = await file.arrayBuffer();
+          if (!valid()) return;
+          const bytes = new Uint8Array(await window.crypto.subtle.digest('SHA-256', buffer));
+          if (!valid()) return;
+          const digest = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+          const match = candidates.find(item => item.sha256 === digest);
+          if (match) report('ok', '内容与 ' + match.label + ' 一致。安装时仍请留意系统的签名提示。');
+          else report('warning', '文件内容不符。请勿运行这个文件，确认版本后重新下载。');
+        } catch {
+          if (valid()) report('warning', '暂时无法读取文件。请确认下载完成，再重新选择。');
+        }
+      }, {once: true});
+      input.click();
+    });
+  }
+
   function syncDownload() {
     const host = document.querySelector('[data-downloads]');
     if (!host) return;
@@ -76,6 +136,7 @@
     const active = valid(shared) ? shared : (shared && host.dataset.active) || fallback;
     host.dataset.active = active;
     for (const panel of panels) panel.hidden = panel.id !== active;
+    selectPackagePanel(panels.find(panel => !panel.hidden));
     for (const link of host.querySelectorAll('.platform-jump a')) {
       if (link.hash === '#' + active) link.setAttribute('aria-current', 'true');
       else link.removeAttribute('aria-current');
@@ -89,6 +150,7 @@
   window.addEventListener('pageshow', syncDownload);
 
   function bindDownloads(host) {
+    bindPackageCheck(host);
     const links = [...host.querySelectorAll('.platform-jump a')];
     for (const [index, link] of links.entries()) {
       link.addEventListener('click', event => {
@@ -261,6 +323,7 @@
     }
     clearTimeout(noticeTimer);
     notice.textContent = '';
+    selectPackagePanel();
     current.main.replaceWith(page.main);
     current = page;
     document.body.className = page.section;

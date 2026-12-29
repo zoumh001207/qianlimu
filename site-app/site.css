@@ -624,6 +624,17 @@ html { scroll-behavior: auto; }
 #android .release-note .ico { color: #077750; }
 .android-upgrade { font-size: .89rem; margin-top: 8px; color: var(--text); max-width: 31rem; }
 .android-upgrade summary { color: var(--deep); width: fit-content; padding-block: 5px; }
+/* 本地核对保持次要入口，结果可折行，不改变下载按钮的位置。 */
+.package-check { margin-top: 6px; max-width: 31rem; font-size: .89rem; }
+.package-check button { color: var(--deep); min-height: 44px; font-weight: 600; }
+.package-check button:hover { text-decoration: underline; }
+.package-check span { color: var(--muted); margin-inline-start: 9px; font-size: .94em; }
+.package-check p:not(:empty) {
+  padding: 9px 12px; border-radius: 8px; color: var(--deep); background: #edf3ff;
+  text-align: left; line-height: 1.6;
+}
+.package-check p[data-state="ok"]:not(:empty) { color: #0c623d; background: #e8f8ee; }
+.package-check p[data-state="warning"]:not(:empty) { color: #843b0a; background: #fff3df; }
 .client-preview { min-width: 0; }
 .pc-preview { display: block; width: 100%; height: auto; border-radius: 1.22% / 1.9%; box-shadow: 0 22px 43px -13px #15346738, 0 4px 8px #1637650a; }
 .downloads[data-active="android"] .pc-preview { display: none; }
@@ -659,8 +670,9 @@ html { scroll-behavior: auto; }
   .release-meta, .release-note, .release-actions { justify-content: center; }
   .release-actions { margin-block: 23px 12px; }
   .release-actions .btn { font-size: 1rem; padding-inline: 18px; }
-  .android-upgrade, .android-upgrade summary { margin-inline: auto; }
+  .android-upgrade, .android-upgrade summary, .package-check { margin-inline: auto; }
   .edition-role { margin-top: 20px; }
+  .edition-role, .release-note { text-wrap: balance; }
   .client-preview { justify-self: center; max-width: 595px; }
   .downloads:is([data-active="android"], [data-active="iOS"], [data-active="HarmonyOS"]) .client-preview { display: none; }
   .download-help { padding-block: 34px 50px; display: block; }
@@ -684,7 +696,7 @@ html { scroll-behavior: auto; }
   .release-actions .btn { flex: 1 1 44%; padding: 10px 4px; font-size: .94rem; gap: 4px; min-height: 55px; }
   .release-actions .btn small { width: 100%; font-size: .77rem; }
   #android .release-actions .btn small { width: auto; margin-left: 6px; }
-  .release-note, .android-upgrade { font-size: .81rem; }
+  .release-note, .android-upgrade, .package-check { font-size: .81rem; }
   .download-help h2 { font-size: 1.31rem; }
   .download-help summary { font-size: .98rem; padding-block: 17px; }
   .download-help p { font-size: .93rem; padding-right: 0; }

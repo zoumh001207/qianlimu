@@ -4,6 +4,7 @@ from html import unescape
 from html.parser import HTMLParser
 from hashlib import sha256
 from pathlib import Path
+import json
 import re
 import sys
 from tempfile import TemporaryDirectory
@@ -284,6 +285,27 @@ class SiteChecks(unittest.TestCase):
                     topics.append((subject, body.replace("\r\n", "\n")))
         self.assertCountEqual(topics, [("千里目 · " + topic, body) for _, topic, body in site.DRAFTS.values()])
         self.assertEqual(len(set(topics)), 5)
+
+    def test_local_file_check_matches_only_current_downloads(self):
+        # 普通下载页不暴露技术摘要或文件表单。当前版本的精确地址和字节数只进入本机判断。
+        source = self.files["site.js"].decode()
+        found = re.findall(r"^  const releaseFiles = (.+);$", source, re.M)
+        self.assertEqual(len(found), 1)
+        records = json.loads(found[0])
+        page = self.pages["download/index.html"]
+        links = [attrs["href"] for tag, attrs in page.elements if tag == "a" and "download" in attrs]
+        self.assertCountEqual(records.keys(), links)
+        self.assertEqual(len(links), 7)
+        for key in ("portable", "installer", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64", "android"):
+            item = site.PACKAGES[key]
+            check = records[site.ORIGIN + "/dl/" + item["name"]]
+            self.assertEqual(check["sha256"], item["sha256"])
+            self.assertEqual(check["bytes"], item["bytes"])
+            self.assertIn(check["label"].split(" ")[-1], item["name"])
+        self.assertIn('<div class="package-check" hidden>', page.active)
+        for script in (b"", b"const releaseFiles = {};" * 2):
+            with self.assertRaises(ValueError):
+                site.download_script(script, site.download_parts())
 
     def test_public_release_downloads(self):
         packages = site.PACKAGES

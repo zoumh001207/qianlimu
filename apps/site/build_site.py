@@ -85,6 +85,30 @@ def source_links(parts):
     return "\n".join(links)
 
 
+CLIENT_PACKAGES = {
+    "portable": "Windows 便携版", "installer": "Windows 安装版",
+    "mac_arm": "macOS Apple 芯片版", "mac_intel": "macOS Intel 版",
+    "linux_amd64": "Linux x86_64 版", "linux_arm64": "Linux ARM64 版",
+    "android": "Android ARM64 版",
+}
+
+
+def download_script(script, parts):
+    # 以精确地址关联当前版本，避免浏览器缓存的旧脚本误判新版文件。只打入主下载包。
+    packages = {}
+    for key, caption in CLIENT_PACKAGES.items():
+        item = PACKAGES[key]
+        packages[parts[key + "_url"]] = {
+            "label": caption + " v" + parts[key + "_version"],
+            "bytes": item["bytes"], "sha256": item["sha256"],
+        }
+    marker = b"const releaseFiles = {};"
+    if script.count(marker) != 1:
+        raise ValueError("下载页缺少唯一的本地核对数据入口")
+    content = json.dumps(packages, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return script.replace(marker, b"const releaseFiles = " + content + b";")
+
+
 def download_parts():
     # 只允许明确列出的文件名。任何重复、异常扩展名或摘要不匹配都阻止构建。
     batch = RELEASE["build"]
@@ -130,8 +154,7 @@ def download_parts():
 
 def verify_home_downloads(script):
     # 首页弹窗来自单独编译的脚本。过期脚本会让首页与下载中心指向不同版本。
-    names = {PACKAGES[key]["name"] for key in (
-        "portable", "installer", "android", "mac_arm", "mac_intel", "linux_amd64", "linux_arm64")}
+    names = {PACKAGES[key]["name"] for key in CLIENT_PACKAGES}
     embedded = set(re.findall(r"qianlimu-[a-zA-Z0-9_.-]+\.(?:exe|zip|apk|pkg|deb)\b", script.decode("utf-8")))
     if names != embedded:
         raise ValueError("首页下载与清单不一致，请在 apps/site/experience 重新运行 npm run build")
@@ -281,6 +304,7 @@ def render():
     }.items():
         files[name] = source.read_bytes()
     verify_home_downloads(files["orbit.js"])
+    files["site.js"] = download_script(files["site.js"], parts)
     files["portal.css"] = (PORTAL / "portal.css").read_bytes() + b"\n" + (SITE / "account.css").read_bytes()
     urls = "".join(f"<url><loc>{ORIGIN}{path_for(key)}</loc></url>\n" for key in PAGES)
     files["sitemap.xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n'

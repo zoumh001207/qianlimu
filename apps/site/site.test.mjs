@@ -1,10 +1,12 @@
 // 用内存中的页面元素替身测试路由和复制，不打开浏览器、系统剪贴板或邮件应用。
 import {readFileSync} from 'node:fs';
+import {createHash, webcrypto} from 'node:crypto';
 import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const script = new vm.Script(readFileSync(new URL('site.js', import.meta.url), 'utf8'));
+const siteSource = readFileSync(new URL('site.js', import.meta.url), 'utf8');
+const script = new vm.Script(siteSource);
 
 function element(fields = {}) {
   const handlers = {};
@@ -19,7 +21,7 @@ function element(fields = {}) {
   };
 }
 
-function page(pathname, hash, denied = false, tour = null, setup) {
+function page(pathname, hash, denied = false, tour = null, setup, program = script) {
   const navigations = [];
   const copied = [];
   const selected = [];
@@ -48,7 +50,7 @@ function page(pathname, hash, denied = false, tour = null, setup) {
     copied.push(text);
   }}};
   setup?.({actions, location, document, window, nav});
-  script.runInNewContext({URL, location, document, window, navigator, clearTimeout() {}, setTimeout() {}});
+  program.runInNewContext({URL, location, document, window, navigator, clearTimeout() {}, setTimeout() {}});
   return {location, window, document, menu, media, nav, action, details, notice, navigations, copied, selected};
 }
 
@@ -260,4 +262,86 @@ test('保留账号、外链、邮件、文件、页内目录、组合键和浏�
   assert.deepEqual(s.stack, []);
   assert.deepEqual(s.focused, []);
   assert.deepEqual(s.bound, []);
+});
+
+// 使用两份同样大小的样本，核对结果必须由内容决定，不能只看文件名或大小。
+function downloads({supported = true, stale = false} = {}) {
+  const records = {};
+  for (const name of ['portable', 'installer', 'android']) {
+    records[name] = {label: name, bytes: 4, sha256: createHash('sha256').update(name.slice(0, 4)).digest('hex')};
+  }
+  const program = new vm.Script(siteSource.replace('const releaseFiles = {};', 'const releaseFiles = ' + JSON.stringify(records) + ';'));
+  const button = element(), result = element({dataset: {}});
+  const box = element({hidden: true, isConnected: true, querySelector: name => name === 'button' ? button : result});
+  const panel = (id, ...items) => element({id, querySelectorAll: () => items.map(href => ({href}))});
+  const systems = [panel('windows', 'portable', stale ? 'older' : 'installer'), panel('android', 'android')];
+  const host = element({
+    dataset: {},
+    querySelector: name => name === '.package-check' ? box : element(),
+    querySelectorAll: name => name === '.release-options section' ? systems : [],
+  });
+  const inputs = [];
+  const view = page('/download/', '#windows', false, null, ({actions, window, document}) => {
+    actions['[data-downloads]'] = host;
+    if (supported) window.crypto = webcrypto;
+    window.File = class { arrayBuffer() {} };
+    document.createElement = tag => element({tag, click() { inputs.push(this); }});
+  }, program);
+  async function choose(file) {
+    button.handlers.click();
+    const input = inputs.at(-1);
+    assert.equal(input.type, 'file');
+    input.files = [file];
+    await input.handlers.change();
+    assert.equal(input.value, '');
+  }
+  return {...view, box, inputs, result, choose};
+}
+
+test('核对入口只在浏览器支持且版本完全匹配时出现，不主动读取文件', () => {
+  for (const options of [{supported: false}, {stale: true}, {}]) {
+    const state = downloads(options);
+    assert.equal(state.box.hidden, options.stale === true || options.supported === false);
+    assert.equal(state.inputs.length, 0);
+    assert.equal(state.navigations.length, 0);
+  }
+});
+
+test('本地核对区分同大小不同内容的包，跳过无关大文件，失败可重选', async () => {
+  const {result, choose} = downloads();
+  let reads = 0;
+  await choose({size: 2 ** 34, arrayBuffer() { ++reads; }});
+  assert.equal(reads, 0);
+  assert.match(result.textContent, /大小不符/);
+  await choose({size: 4, async arrayBuffer() { throw new Error('文件被移动'); }});
+  assert.match(result.textContent, /无法读取/);
+  await choose({size: 4, name: 'portable', arrayBuffer: async () => Buffer.from('test')});
+  assert.match(result.textContent, /内容不符/);
+  await choose({size: 4, name: 'portable', arrayBuffer: async () => Buffer.from('inst')});
+  assert.equal(result.dataset.state, 'ok');
+  assert.match(result.textContent, /installer/);
+  assert.doesNotMatch(result.textContent, /portable/);
+});
+
+test('切换系统、重选或离开页面后，上一份文件的迟到结果失效', async () => {
+  const {window, location, result, choose} = downloads();
+  let release;
+  const slow = () => choose({size: 4, arrayBuffer: () => new Promise(done => { release = done; })});
+  let pending = slow();
+  assert.equal(result.dataset.state, 'busy');
+  location.hash = '#android';
+  window.handlers.hashchange();
+  release(Buffer.from('port'));
+  await pending;
+  assert.equal(result.textContent, '');
+  pending = slow();
+  await choose({size: 4, arrayBuffer: async () => Buffer.from('andr')});
+  release(Buffer.from('test'));
+  await pending;
+  assert.match(result.textContent, /android/);
+  pending = slow();
+  window.handlers.pagehide();
+  release(Buffer.from('andr'));
+  await pending;
+  assert.equal(result.textContent, '');
 });

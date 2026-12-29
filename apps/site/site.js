@@ -64,6 +64,66 @@
     return '';
   }
 
+  // 构建器从已核验的发布清单写入当前包。地址不匹配时隐藏入口，不给出过期结论。
+  const releaseFiles = {};
+  let selectPackagePanel = () => {};
+  window.addEventListener('pagehide', () => selectPackagePanel());
+
+  function bindPackageCheck(host) {
+    const box = host.querySelector('.package-check');
+    if (!box || !window.crypto?.subtle || !window.File?.prototype.arrayBuffer) return;
+    const result = box.querySelector('[role="status"]');
+    let panel, packages, revision = 0;
+    function report(state, text) {
+      result.dataset.state = state;
+      result.textContent = text;
+    }
+    selectPackagePanel = active => {
+      if (panel === active) return;
+      panel = active;
+      revision++;
+      report('', '');
+      const links = panel ? [...panel.querySelectorAll('a[download]')] : [];
+      packages = links.map(link => releaseFiles[link.href]);
+      box.hidden = !packages.length || packages.some(item => !item);
+    };
+
+    box.querySelector('button').addEventListener('click', () => {
+      if (box.hidden || !panel) return;
+      report('', '');
+      const current = ++revision;
+      const valid = () => current === revision && box.isConnected;
+      // 仅在明确点击后选择文件。选择器不进入页面缓存，核对结束后不保留文件名或内容。
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file || !valid()) return;
+        // Web Crypto 一次读入整个文件，先排除错误版本或过大的文件。
+        const candidates = packages.filter(item => item.bytes === file.size);
+        if (!candidates.length) {
+          report('warning', '文件大小不符。请核对系统和版本，确认下载已完成。');
+          return;
+        }
+        report('busy', '正在核对文件…');
+        try {
+          const buffer = await file.arrayBuffer();
+          if (!valid()) return;
+          const bytes = new Uint8Array(await window.crypto.subtle.digest('SHA-256', buffer));
+          if (!valid()) return;
+          const digest = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+          const match = candidates.find(item => item.sha256 === digest);
+          if (match) report('ok', '内容与 ' + match.label + ' 一致。安装时仍请留意系统的签名提示。');
+          else report('warning', '文件内容不符。请勿运行这个文件，确认版本后重新下载。');
+        } catch {
+          if (valid()) report('warning', '暂时无法读取文件。请确认下载完成，再重新选择。');
+        }
+      }, {once: true});
+      input.click();
+    });
+  }
+
   function syncDownload() {
     const host = document.querySelector('[data-downloads]');
     if (!host) return;
@@ -76,6 +136,7 @@
     const active = valid(shared) ? shared : (shared && host.dataset.active) || fallback;
     host.dataset.active = active;
     for (const panel of panels) panel.hidden = panel.id !== active;
+    selectPackagePanel(panels.find(panel => !panel.hidden));
     for (const link of host.querySelectorAll('.platform-jump a')) {
       if (link.hash === '#' + active) link.setAttribute('aria-current', 'true');
       else link.removeAttribute('aria-current');
@@ -89,6 +150,7 @@
   window.addEventListener('pageshow', syncDownload);
 
   function bindDownloads(host) {
+    bindPackageCheck(host);
     const links = [...host.querySelectorAll('.platform-jump a')];
     for (const [index, link] of links.entries()) {
       link.addEventListener('click', event => {
@@ -261,6 +323,7 @@
     }
     clearTimeout(noticeTimer);
     notice.textContent = '';
+    selectPackagePanel();
     current.main.replaceWith(page.main);
     current = page;
     document.body.className = page.section;

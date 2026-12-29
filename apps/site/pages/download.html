@@ -13,7 +13,7 @@
       <div class="release-options" aria-live="polite">
         <div class="other-platform" hidden>
           <h2><span></span> 版暂未开放下载</h2>
-          <p class="edition-role">在浏览器里试试用手机控制电脑。<br>需要为其他设备下载时，请在上方选择系统。</p>
+          <p class="edition-role">在浏览器里试试用手机控制电脑。<br>为其他设备下载，请在上方选系统。</p>
           <div class="release-actions">
             <a class="btn solid" href="/#app">在线体验手机端 $right</a>
           </div>
@@ -21,7 +21,7 @@
         <section id="windows" aria-labelledby="tab-windows">
           <h2>Windows 版</h2>
           <p class="release-meta">v$portable_version 内测版<span>Windows 10 及以上 · 64 位</span></p>
-          <p class="edition-role">临时协助选便携版，解压即可使用。<br>在自己的电脑上长期使用，建议选择安装版。</p>
+          <p class="edition-role">临时协助选便携版，解压即可使用。<br>常用电脑建议选择安装版。</p>
           <div class="release-actions">
             <a class="btn solid" href="$portable_url" download>$download 下载便携版 <small>$portable_size</small></a>
             <a class="btn secondary-file" href="$installer_url" download>下载安装版 <small>$installer_size</small></a>
@@ -31,17 +31,17 @@
         <section id="macos" aria-labelledby="tab-macos">
           <h2>macOS 版</h2>
           <p class="release-meta">v$mac_arm_version 内测版<span>macOS 14 及以上</span></p>
-          <p class="edition-role">打开苹果菜单中的「关于本机」。<br>看到 M 系列芯片选 Apple 芯片版，看到 Intel 选 Intel 版。</p>
+          <p class="edition-role">打开苹果菜单中的「关于本机」。<br>M 系列选 Apple 芯片版，Intel 选 Intel 版。</p>
           <div class="release-actions">
             <a class="btn solid" href="$mac_arm_url" download>$download Apple 芯片版 <small>$mac_arm_size</small></a>
             <a class="btn secondary-file" href="$mac_intel_url" download>Intel 版 <small>$mac_intel_size</small></a>
           </div>
-          <p class="release-note">$info 安装包尚未签名和公证，请保留系统安全保护。</p>
+          <p class="release-note">$info 安装包尚未签名和公证，请保留系统保护。</p>
         </section>
         <section id="linux" aria-labelledby="tab-linux">
           <h2>Linux 版</h2>
           <p class="release-meta">v$linux_amd64_version 内测版<span>Debian、Ubuntu · DEB</span></p>
-          <p class="edition-role">按电脑的处理器选择下载。<br>英特尔和 AMD 的 64 位电脑选 x86_64，ARM 电脑选 ARM64。</p>
+          <p class="edition-role">64 位英特尔或 AMD 处理器选 x86_64 版。<br>64 位 ARM 处理器选 ARM64 版。</p>
           <div class="release-actions">
             <a class="btn solid" href="$linux_amd64_url" download>$download x86_64 版 <small>$linux_amd64_size</small></a>
             <a class="btn secondary-file" href="$linux_arm64_url" download>ARM64 版 <small>$linux_arm64_size</small></a>
@@ -51,13 +51,18 @@
         <section id="android" aria-labelledby="tab-android">
           <h2>Android 版</h2>
           <p class="release-meta">v$android_version 内测版<span>Android 8.0 及以上 · ARM64</span></p>
-          <p class="edition-role">用手机或平板远程操作电脑、查看桌面和收发文件。<br>目前手机只能作为控制端。</p>
+          <p class="edition-role">用手机或平板远程控制电脑、收发文件。<br>目前手机只能作为控制端。</p>
           <div class="release-actions">
             <a class="btn solid" href="$android_url" download>$download 下载安卓版 <small>$android_size</small></a>
           </div>
           <p class="release-note">$check 官网正式签名版可直接覆盖升级。</p>
           <details class="android-upgrade"><summary>旧测试版无法更新？</summary><p>测试签名与正式签名不同。请先备份本地数据，再卸载旧版并安装新版。卸载会清除应用数据。</p></details>
         </section>
+        <div class="package-check" hidden>
+          <button type="button">核对下载文件</button>
+          <span>本机核对，不上传</span>
+          <p role="status"></p>
+        </div>
       </div>
       <div class="client-preview">
         <img class="pc-preview" src="/desktop.png" width="1156" height="746" alt="千里目电脑端的本机设备码、连接入口与最近连接列表">
