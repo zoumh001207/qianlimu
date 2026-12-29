@@ -12,6 +12,8 @@ final class TransferHistory {
     static final class Entry {
         final String peer, name;
         final boolean sending;
+        // 第一次收到进度的时间固定不变。收齐文件后改用回执时间，与保存选择器一致。
+        final long startedAt = System.currentTimeMillis();
         double progress;
         State state;
         File cache;
@@ -23,6 +25,7 @@ final class TransferHistory {
             this.sending = sending;
         }
 
+        long recordedAt() { return receivedAt > 0 ? receivedAt : startedAt; }
         boolean completed() { return state == State.SENT || state == State.SAVED; }
         boolean active() { return state == State.ACTIVE || state == State.SAVING; }
         boolean matches(int tab) { return tab == 0 || (tab == 1 ? active() : completed()); }

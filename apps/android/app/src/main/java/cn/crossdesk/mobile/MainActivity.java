@@ -828,10 +828,19 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (hasRecords) bar.addView(views.transferButton(true, start), ui.size(-2, -2));
         ui.gap(stack, 12);
         LinearLayout files = views.whitePanel();
+        // 只读取当前服务器的本机列表一次，不把别名、凭据或预览复制进传输历史。
+        var labels = new java.util.HashMap<String, String>();
+        if (hasRecords) {
+            JSONArray devices = history.list(serverKey());
+            for (int index = 0; index < devices.length(); index++) {
+                JSONObject device = devices.optJSONObject(index);
+                if (device != null) labels.put(device.optString("id"), RecentConnections.displayName(device));
+            }
+        }
         for (TransferHistory.Entry row : workspace.files.rows) {
             if (!row.matches(selected)) continue;
             if (files.getChildCount() > 0) views.divider(files);
-            views.transferRow(files, row);
+            views.transferRow(files, row, labels.getOrDefault(row.peer, ""));
         }
         if (files.getChildCount() == 0)
             views.transferEmpty(stack, selected, start, hasRecords ? () -> filter.accept(0) : null);

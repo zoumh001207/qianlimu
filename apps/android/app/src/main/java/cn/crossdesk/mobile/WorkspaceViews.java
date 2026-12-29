@@ -770,7 +770,7 @@ final class WorkspaceViews {
         parent.addView(box, ui.size(-1, -2));
     }
 
-    void transferRow(LinearLayout list, TransferHistory.Entry entry) {
+    void transferRow(LinearLayout list, TransferHistory.Entry entry, String displayName) {
         LinearLayout row = ui.row();
         row.setPadding(dp(15), dp(14), dp(15), dp(14));
         // 图标只表达收发方向，结果由下方的独立状态文字说明。
@@ -786,12 +786,24 @@ final class WorkspaceViews {
         copy.setPaddingRelative(dp(12), 0, 0, 0);
         TextView title = label(entry.name, 14, INK, true);
         title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        copy.addView(title);
-        ui.gap(copy, 3);
+        LinearLayout heading = ui.row();
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        var arrow = ui.icon("down", SECONDARY);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        var chevron = ui.size(16, 16);
+        chevron.setMarginStart(dp(8));
+        heading.addView(arrow, chevron);
+        copy.addView(heading, ui.size(-1, -2));
+        ui.gap(copy, 4);
+        String code = DeviceCode.format(entry.peer);
+        boolean named = !displayName.trim().isEmpty() && !displayName.equals(entry.peer) && !displayName.equals(code);
+        TextView name = label(named ? displayName : "", 12, SECONDARY, false);
+        TextView identity = deviceCode(code);
+        if (named) copy.addView(pairedDetails(name, identity), ui.size(-1, -2));
+        else copy.addView(identity);
+        ui.gap(copy, 4);
         TextView action = ui.text(entry.direction(), 12, false);
         action.setTextColor(SECONDARY);
-        copy.addView(pairedDetails(action, deviceCode(DeviceCode.format(entry.peer))), ui.size(-1, -2));
-        ui.gap(copy, 5);
         TextView state = ui.text(entry.status(), 12, false);
         state.setTextColor(switch (entry.state) {
             case SAVED, SENT -> GREEN;
@@ -799,8 +811,48 @@ final class WorkspaceViews {
             case RECEIVED, UNKNOWN -> AMBER;
             default -> RED;
         });
-        copy.addView(state);
+        long recordedAt = entry.recordedAt();
+        String brief = android.text.format.DateUtils.isToday(recordedAt)
+                ? android.text.format.DateFormat.format("HH:mm", recordedAt).toString() : visitDate(recordedAt);
+        TextView time = ui.text(brief, 12, false);
+        time.setTextColor(SECONDARY);
+        copy.addView(ui.actionRow(pairedDetails(action, state), time,
+                () -> textWidth(action) + dp(17) + textWidth(state), false, 6), ui.size(-1, -2));
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        // 就地展开长文件名和完整时间。展开操作不读取缓存、不重新发起传输。
+        row.setFocusable(true);
+        row.setOnClickListener(v -> {
+            boolean expanded = !row.isActivated();
+            row.setActivated(expanded);
+            arrow.setRotation(expanded ? 180 : 0);
+            title.setSingleLine(!expanded);
+            title.setEllipsize(expanded ? null : TextUtils.TruncateAt.MIDDLE);
+            name.setSingleLine(!expanded);
+            name.setEllipsize(expanded ? null : TextUtils.TruncateAt.END);
+            if (expanded) {
+                var locale = context.getResources().getConfiguration().getLocales().get(0);
+                String pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "yMMMdHHmmss");
+                String exact = new java.text.SimpleDateFormat(pattern, locale).format(new java.util.Date(recordedAt));
+                time.setText(entry.receipt > 0 ? "#" + entry.receipt + " · " + exact : exact);
+            } else time.setText(brief);
+        });
+        row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName("android.widget.Button");
+                info.setContentDescription(entry.name + "\n" + (named ? displayName + " · " : "") + code
+                        + "\n" + entry.direction() + " · " + entry.status() + " · " + time.getText());
+                info.addAction(host.isActivated() ? AccessibilityNodeInfo.AccessibilityAction.ACTION_COLLAPSE
+                        : AccessibilityNodeInfo.AccessibilityAction.ACTION_EXPAND);
+            }
+
+            @Override public boolean performAccessibilityAction(View host, int actionId, android.os.Bundle arguments) {
+                if (actionId == AccessibilityNodeInfo.ACTION_EXPAND || actionId == AccessibilityNodeInfo.ACTION_COLLAPSE)
+                    return host.isActivated() != (actionId == AccessibilityNodeInfo.ACTION_EXPAND) && host.performClick();
+                return super.performAccessibilityAction(host, actionId, arguments);
+            }
+        });
+        touchFeedback(row);
         list.addView(row, ui.size(-1, -2));
     }
 

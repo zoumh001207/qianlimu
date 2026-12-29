@@ -1007,7 +1007,13 @@ public class WorkspaceRenderingTest {
                 files.record(numbers[0], "报告.zip", .56, true, null);
                 files.disconnect();
                 files.record(numbers[1], "行程表.xlsx", 1, false, new java.io.File("mock/行程表.xlsx"));
+                files.record("615204907", "产品设计评审记录-工作室-提交版本-附件清单-终稿.pdf", 1, false,
+                        new java.io.File("mock/第二个临时文件"));
+                var second = files.rows.get(0);
+                second.receivedAt = System.currentTimeMillis() - 90_000_000;
                 files.disconnect();
+                assertEquals(second.receivedAt, second.recordedAt());
+                assertNull(second.cache);
                 click(root(activity), "已完成");
                 assertNotNull(find(root(activity), "会议纪要.pdf", false));
                 assertNull(find(root(activity), "行程表.xlsx", false));
@@ -1020,6 +1026,30 @@ public class WorkspaceRenderingTest {
             });
             capture("transfer-results");
             scene.onActivity(activity -> {
+                assertNotNull(find(root(activity), names[1], false));
+                assertNull(find(root(activity), "Studio PC", false));
+                checkCompleteLabel(root(activity), "615 204 907");
+                var title = find(root(activity), "产品设计评审记录-工作室-提交版本-附件清单-终稿.pdf", false);
+                var row = TestViews.clickableRow(title);
+                assertFalse(row.isActivated());
+                assertTrue(row.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_EXPAND, null));
+                assertTrue(row.isActivated());
+                assertFalse(row.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_EXPAND, null));
+                String description = row.createAccessibilityNodeInfo().getContentDescription().toString();
+                assertTrue(description.contains("#2"));
+                assertTrue(description.contains("615 204 907"));
+                assertFalse(description.contains("mock/"));
+                assertNull(field(activity, "session"));
+            });
+            capture("transfer-details");
+            scene.onActivity(activity -> {
+                String file = "产品设计评审记录-工作室-提交版本-附件清单-终稿.pdf";
+                checkCompleteLabel(root(activity), file);
+                var row = TestViews.clickableRow(find(root(activity), file, false));
+                assertTrue(row.performClick());
+                assertFalse(row.isActivated());
+                assertTrue(row.createAccessibilityNodeInfo().getActionList().contains(
+                        android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_EXPAND));
                 checkTabs(activity, 0, "全部", "传输中", "已完成");
                 click(root(activity), "已完成");
             });
