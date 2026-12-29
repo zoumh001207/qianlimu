@@ -87,15 +87,21 @@ export component TransferDirectory inherits Rectangle {
     in property <bool> spacious;
     callback start-transfer;
     callback open(string);
-    private property <length> top: root.spacious ? 63px : 52px;
+    in property <bool> has-review;
+    private property <bool> show-review: root.has-review || root.filter == 3;
+    // 分类按真实文案分配宽度。小窗口长译文改为两行，搜索结果为空时仍能切回全部。
+    private property <bool> stacked: start-button.visible && filters.preferred-width + 8px > start-button.x;
+    private property <length> top: (root.spacious ? 63px : 52px) + (root.stacked ? 42px : 0px);
     private property <bool> filtered: root.filter != 0 || root.query != "";
     private property <int> peer-count: root.filtered ? 0 : root.peers.length;
 
-    HorizontalLayout {
-        x: -6px; y: 0px; height: 43px; width: start-button.x - 8px;
+    filters := HorizontalLayout {
+        x: -6px; y: 0px; height: 43px; width: root.width;
         spacing: 10px; alignment: start;
-        for label[index] in [WorkspaceStrings.all-label, WorkspaceStrings.ongoing, WorkspaceStrings.completed]: FilterLink {
-            width: min(self.content-width, (parent.width - 20px) / 3);
+        for label[index] in [WorkspaceStrings.all-label, WorkspaceStrings.ongoing, WorkspaceStrings.completed,
+                             WorkspaceStrings.review-transfers]: FilterLink {
+            visible: index < 3 || root.show-review;
+            width: self.visible ? self.content-width : 0px;
             text: label; text-size: root.spacious ? 14px : 12px;
             chosen: root.filter == index;
             clicked => { root.filter = index; }
@@ -103,7 +109,7 @@ export component TransferDirectory inherits Rectangle {
     }
     start-button := WorkbenchButton {
         visible: root.peers.length > 0 || root.records.length > 0 || root.query != "";
-        x: root.width - self.width; y: 2px; height: 36px;
+        x: root.width - self.width; y: root.stacked ? 44px : 2px; height: 36px;
         width: min(root.width * 0.32, max(105px, self.content-width + 6px));
         text: WorkspaceStrings.new-transfer; icon-image: @image-url("icons/desk-plus.svg"); icon-size: 17px;
         primary: true; border-radius: 9px;
@@ -113,7 +119,8 @@ export component TransferDirectory inherits Rectangle {
         x: 0px; y: root.top; width: parent.width; height: parent.height - self.y;
         heading: root.query != "" ? WorkspaceStrings.no-file-match
             : root.filter == 1 ? WorkspaceStrings.empty-active :
-            root.filter == 2 ? WorkspaceStrings.empty-finished : WorkspaceStrings.empty-transfers;
+            root.filter == 2 ? WorkspaceStrings.empty-finished :
+            root.filter == 3 ? WorkspaceStrings.empty-review : WorkspaceStrings.empty-transfers;
         picture: @image-url("../../../resources/brand/transfer-folder.png");
         hint: root.filtered ? "" : WorkspaceStrings.transfer-hint;
         action: root.filtered ? WorkspaceStrings.clear : WorkspaceStrings.connect-device;
@@ -134,7 +141,7 @@ export component TransferDirectory inherits Rectangle {
             private property <color> accent: item.receiving ? WorkbenchStyle.success : WorkbenchStyle.accent;
             private property <length> task-padding: root.spacious ? 18px : 14px;
             private property <length> inset: self.task-padding + 52px;
-            private property <bool> stoppable: item.stop-key != "" && item.active
+            private property <bool> stoppable: root.filter < 2 && item.stop-key != "" && item.active
                 && !item.receiving && !item.failed && !item.complete;
             private property <bool> confirming: self.stoppable && root.stop-key == item.stop-key
                 && root.stop-name == item.name && root.stop-peer == item.peer;

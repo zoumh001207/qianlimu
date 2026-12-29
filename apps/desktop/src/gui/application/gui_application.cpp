@@ -2952,11 +2952,14 @@ void GuiApplication::BindMainCallbacks(bool gallery_window) {
   });
   main->on_stop_transfer([this, main, gallery_window](slint::SharedString key, slint::SharedString name,
                                                       slint::SharedString peer) {
-    if (gallery_window || key.empty() || main->get_work_page() != 3 || main->get_transfer_filter() == 2 ||
+    if (gallery_window || key.empty() || main->get_work_page() != 3 || main->get_transfer_filter() >= 2 ||
         !main->get_can_show_release_welcome() || main->get_transfer_stop_key() != key) return;
     for (const auto& [id, notification] : ui_->transfer_notifications) {
       if (notification.stop_key != std::string_view(key)) continue;
       const auto& info = notification.info;
+      if (!file_transfer::MatchesTransferFilter(info.status, main->get_transfer_filter()) ||
+          !file_transfer::CanStopOutgoing(info.status, info.receiving, bool(info.batch), info.sent_bytes, info.file_size))
+        return;
       const auto alias = SessionDisplayName(info.remote_id);
       // 两次刷新之间也要核对当前检索词，避免对刚被过滤掉的行执行旧确认。
       const search::DeviceQuery query(std::string(main->get_transfer_query()), ui_localization::SearchWords);
@@ -7452,11 +7455,14 @@ void GuiApplication::SyncFileTransferNotifications() {
     // 分发任务等待并发名额时还不在传输管理器中，按文件编号合并后再生成列表。
     const auto requested_stop = ui_->main->get_transfer_stop_key();
     bool confirmation_visible = false;
+    bool has_review = false;
     for (auto& [_, notification] : ui_->transfer_notifications) {
       const auto& info = notification.info;
+      // 按未筛选的记录决定入口是否可见，修改关键词不会导致分类位置跳动。
+      has_review |= file_transfer::TransferNeedsReview(info.status);
+      if (!file_transfer::MatchesTransferFilter(info.status, filter)) continue;
       const bool done = info.status == Status::Completed;
-      const bool active = !done && info.status != Status::Failed && info.status != Status::Cancelled;
-      if ((filter == 1 && !active) || (filter == 2 && !done)) continue;
+      const bool active = file_transfer::TransferActive(info.status);
       const auto peer_name = SessionDisplayName(info.remote_id);
       if (!query.MatchesTransfer(info.file_name, peer_name, info.remote_id)) continue;
       ui::TransferRecord row;
@@ -7499,6 +7505,7 @@ void GuiApplication::SyncFileTransferNotifications() {
       else row.state = UiText(std::to_string(row.progress) + "%");
       rows.push_back(std::move(row));
     }
+    ui_->main->set_transfer_has_review(has_review);
     if (!requested_stop.empty() && !confirmation_visible) ui_->main->set_transfer_stop_key({});
     auto& files = ui_->transfer_records;
     if (files->row_count() != rows.size()) {
@@ -7531,6 +7538,7 @@ void GuiApplication::SyncFileTransferNotifications() {
     }
   } else {
     ui_->main->set_transfer_has_records(false);
+    ui_->main->set_transfer_has_review(false);
     if (ui_->transfer_peers->row_count()) ui_->transfer_peers->set_vector({});
     if (ui_->transfer_records->row_count()) ui_->transfer_records->set_vector({});
   }

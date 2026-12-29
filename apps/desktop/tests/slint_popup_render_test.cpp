@@ -542,10 +542,50 @@ bool VerifyStopTransfer(RenderTestPlatform& platform) {
       !SaveWorkspace(screen, "transfer-stop")) return false;
   screen.Key(keys::Escape);
   if (!Check(main->get_transfer_stop_key().empty() && stops == 0, "退出确认不能停止发送")) return false;
+  screen.Click(323, 87);
+  if (!Check(main->get_transfer_filter() == 0, "正常队列不需要显示需关注入口")) return false;
+  main->set_transfer_has_review(true);
+  screen.Settle();
   screen.Click(652, 154);
-  main->set_transfer_filter(1);
+  if (!Check(main->get_transfer_stop_key() == file.stop_key, "筛选前保留停止确认")) return false;
+  screen.Click(323, 87);
+  if (!Check(main->get_transfer_filter() == 3 && main->get_transfer_stop_key().empty(),
+             "切换到需关注撤销当前停止确认")) return false;
+  // 界面切换与业务模型刷新之间仍可能保留上一帧的发送任务。
+  screen.Click(652, 154);
+  if (!Check(main->get_transfer_stop_key().empty() && stops == 0, "筛选后旧按钮不得停止隐藏任务")) return false;
+  auto failed = file;
+  failed.running = failed.active = false;
+  failed.failed = true;
+  failed.state = "失败";
+  failed.rate_text = "";
+  failed.stop_key = "";
+  auto cancelled = queued;
+  cancelled.active = false;
+  cancelled.state = "已取消";
+  cancelled.stop_key = "";
+  main->set_transfer_records(std::make_shared<slint::VectorModel<TransferRecord>>(
+      std::vector{failed, cancelled}));
+  screen.Settle();
+  if (!SaveWorkspace(screen, "transfer-review")) return false;
+  main->set_transfer_query("新文件名");
+  main->set_transfer_records(std::make_shared<slint::VectorModel<TransferRecord>>());
+  screen.Settle();
+  screen.Key(keys::Escape);
+  if (!Check(main->get_transfer_query().empty() && main->get_transfer_filter() == 3,
+             "清空传输搜索不会退出需关注")) return false;
+  main->set_transfer_has_review(false);
+  screen.Settle();
+  if (!SaveWorkspace(screen, "transfer-review-empty")) return false;
+  screen.Click(205, 87);
+  if (!Check(main->get_transfer_filter() == 1, "最后一项消失后仍可返回传输中")) return false;
+  refresh(file);
+  screen.Click(652, 154);
+  main->set_transfer_filter(0);
   screen.Settle();
   if (!Check(main->get_transfer_stop_key().empty(), "切换传输筛选应撤销确认")) return false;
+  main->set_transfer_filter(1);
+  screen.Settle();
   screen.Click(652, 154);
   main->set_transfer_query("交付");
   screen.Settle();

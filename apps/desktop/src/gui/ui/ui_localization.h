@@ -346,6 +346,8 @@ inline int ApplyMainWindowStrings(
   workspace.set_all_label(Text(localization::Literal("全部", language)));
   workspace.set_ongoing(Text(localization::Literal("传输中", language)));
   workspace.set_completed(Text(localization::Literal("已完成", language)));
+  workspace.set_review_transfers(Text(localization::Literal("需关注", language)));
+  workspace.set_empty_review(Text(localization::Literal("没有需要关注的传输", language)));
   workspace.set_empty_transfers(Text(localization::Literal("还没有传输记录", language)));
   workspace.set_empty_active(Text(localization::Literal("目前没有传输任务", language)));
   workspace.set_empty_finished(Text(localization::Literal("还没有已完成的文件", language)));

@@ -1281,6 +1281,7 @@ export component MainWindow inherits Window {
     private property <bool> show-transfer-search: !root.gallery-mode && root.work-page == 3
             && (root.transfer-has-records || root.transfer-query != "");
     in-out property <int> transfer-filter;
+    in-out property <bool> transfer-has-review;
     in-out property <string> transfer-stop-key;
     callback stop-transfer(string, string, string);
     private property <bool> transfer-action-available: root.work-page == 3 && root.can-show-release-welcome;
@@ -3424,6 +3425,7 @@ export component MainWindow inherits Window {
             height: parent.height - self.y - root.footer-height - config-notice.height - 16px;
             peers: root.transfer-peers; spacious: root.spacious-workspace;
             records: root.transfer-records; filter <=> root.transfer-filter;
+            has-review: root.transfer-has-review;
             query <=> root.transfer-query;
             stop-key <=> root.transfer-stop-key;
             begin-stop => { focus-sink.focus(); }

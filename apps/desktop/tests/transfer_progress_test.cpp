@@ -14,6 +14,19 @@ using crossdesk::file_transfer::DisplayProgressPercent;
 int main() {
   using crossdesk::file_transfer::PendingTransfers;
   using crossdesk::file_transfer::TransferStatus;
+  using crossdesk::file_transfer::MatchesTransferFilter;
+  // 所有状态恰好落在一个具体分类内。取消尚未回执时不能提前归为中断。
+  for (auto status : {TransferStatus::Queued, TransferStatus::Sending, TransferStatus::Completed,
+                      TransferStatus::Failed, TransferStatus::Receiving, TransferStatus::Cancelling,
+                      TransferStatus::Cancelled}) {
+    assert(MatchesTransferFilter(status, 0));
+    assert(!MatchesTransferFilter(status, -1));
+    assert(!MatchesTransferFilter(status, 4));
+    const int expected = status == TransferStatus::Completed ? 2
+        : (status == TransferStatus::Failed || status == TransferStatus::Cancelled) ? 3 : 1;
+    for (int index = 1; index <= 3; ++index)
+      assert(MatchesTransferFilter(status, index) == (index == expected));
+  }
   // 只有仍在收发、排队或等待取消的任务，才影响这一条会话。
   for (auto status : {TransferStatus::Queued, TransferStatus::Sending, TransferStatus::Receiving,
                       TransferStatus::Cancelling}) {
