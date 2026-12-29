@@ -733,4 +733,10 @@
     <string name="text_b70bb4acc0484cf0" formatted="false">"我"</string>
     <string name="text_632ed5c444d38aa7" formatted="false">"記錄"</string>
     <string name="text_44ce7ae909bbb28b" formatted="false">"搜尋"</string>
+    <string name="text_7794b6e90078b858" formatted="false">"有 {0} 個檔案尚未儲存，中斷連線後將遺失。"</string>
+    <string name="text_6d0047ea542a4012" formatted="false">"正在儲存檔案，立即中斷連線可能導致儲存失敗。"</string>
+    <string name="text_916ad54798cd5331" formatted="false">"中斷連線將停止進行中的檔案傳輸。"</string>
+    <string name="text_d99c59e5f9825bdc" formatted="false">"仍要中斷連線"</string>
+    <string name="text_38080daaf773645f" formatted="false">"中斷連線？"</string>
+    <string name="text_b4a2537cd0c0a277" formatted="false">"先儲存檔案"</string>
 </resources>

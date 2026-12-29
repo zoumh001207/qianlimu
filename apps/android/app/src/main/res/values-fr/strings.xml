@@ -733,4 +733,10 @@
     <string name="text_b70bb4acc0484cf0" formatted="false">"Moi"</string>
     <string name="text_632ed5c444d38aa7" formatted="false">"Suivi"</string>
     <string name="text_44ce7ae909bbb28b" formatted="false">"Chercher"</string>
+    <string name="text_7794b6e90078b858" formatted="false">"Les fichiers non enregistrés ({0}) seront perdus à la déconnexion."</string>
+    <string name="text_6d0047ea542a4012" formatted="false">"Enregistrement en cours. Une déconnexion risque de laisser des fichiers incomplets."</string>
+    <string name="text_916ad54798cd5331" formatted="false">"La déconnexion interrompra les transferts en cours."</string>
+    <string name="text_d99c59e5f9825bdc" formatted="false">"Déconnecter quand même"</string>
+    <string name="text_38080daaf773645f" formatted="false">"Se déconnecter ?"</string>
+    <string name="text_b4a2537cd0c0a277" formatted="false">"Enregistrer d’abord"</string>
 </resources>

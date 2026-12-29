@@ -64,6 +64,136 @@ public class WorkspaceRenderingTest {
         assertEquals("",log.latest);
     }
 
+    @Test public void preparationCannotBeConfusedWithALocalizedFileName() {
+        var files = new TransferHistory();
+        files.preparing();
+        assertTrue(files.rows.isEmpty());
+        assertTrue(files.pending().transferring());
+        files.record("123456789", "incoming.txt", 1, false, null);
+        assertTrue(files.pending().transferring());
+        String name = L10n.tr("正在读取所选文件…");
+        files.record("123456789", name, 0, true, null);
+        assertEquals(2, files.rows.size());
+        assertEquals(name, files.rows.get(0).name);
+        files.record("123456789", name, 1, true, null);
+        assertFalse(files.pending().transferring());
+        files.preparing();
+        files.disconnect();
+        assertEquals("", files.pending().warning());
+    }
+
+    @Test public void pendingTransfersDistinguishSavingAndCompletedFiles() {
+        var files = new TransferHistory();
+        var a = new java.io.File("session-a/one.pdf");
+        var b = new java.io.File("session-b/one.pdf");
+        files.record("123456789", "one.pdf", 1, false, a);
+        files.record("123456789", "one.pdf", 1, false, b);
+        files.record("123456789", "draft.pdf", .6, true, null);
+        assertEquals(new TransferHistory.Pending(2, true, false), files.pending());
+        assertTrue(files.beginSave(a));
+        assertEquals(new TransferHistory.Pending(1, true, true), files.pending());
+        assertTrue(files.saved(a, false));
+        assertEquals(new TransferHistory.Pending(2, true, false), files.pending());
+        assertTrue(files.beginSave(a));
+        assertTrue(files.saved(a, true));
+        files.record("123456789", "draft.pdf", 1, true, null);
+        assertEquals(new TransferHistory.Pending(1, false, false), files.pending());
+        files.disconnect();
+        assertEquals("", files.pending().warning());
+        assertFalse(files.saved(b, true));
+        assertEquals("", files.pending().warning());
+    }
+
+    private static void setField(Object owner, String key, Object value) {
+        try {
+            var property = owner.getClass().getDeclaredField(key);
+            property.setAccessible(true);
+            property.set(owner, value);
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+    }
+
+    // 不启动原生连接。向临时会话注入测试记录，验证断开前的另存入口只打开当前会话的文件列表。
+    @Test public void disconnectOffersSaveBeforeDiscardingCachedFiles() throws Exception {
+        var runner = InstrumentationRegistry.getInstrumentation();
+        var prefs = runner.getTargetContext().getSharedPreferences("settings", Context.MODE_PRIVATE);
+        boolean had = prefs.contains("networkConsent");
+        boolean saved = prefs.getBoolean("networkConsent", false);
+        prefs.edit().putBoolean("networkConsent", false).commit();
+        try (var scene = ActivityScenario.launch(MainActivity.class)) {
+            scene.onActivity(activity -> {
+                ((Dialog) field(activity, "privacyDialog")).dismiss();
+                var session = new NativeSession(activity, "127.0.0.1", 1, "123456789", "", activity);
+                session.lockOnDisconnect = false;
+                session.otherControllersConnected = true;
+                setField(activity, "session", session);
+                setField(activity, "ready", true);
+                var files = (TransferHistory) field(field(activity, "workspace"), "files");
+                files.clear();
+                try {
+                    var method = MainActivity.class.getDeclaredMethod("confirmDisconnect");
+                    method.setAccessible(true);
+                    method.invoke(activity);
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+                var warning = (TextView) field(activity, "disconnectWarning");
+                var save = (TextView) field(activity, "saveBeforeDisconnect");
+                var lock = (TextView) field(activity, "lockAction");
+                assertEquals(View.GONE, warning.getVisibility());
+                assertEquals(View.GONE, save.getVisibility());
+                assertFalse(lock.isEnabled());
+                files.record("123456789", "报告.pdf", .3, false, null);
+                activity.disconnectLockChanged();
+                assertEquals(View.VISIBLE, warning.getVisibility());
+                assertEquals(View.GONE, save.getVisibility());
+                assertEquals(L10n.tr("断开将中止正在传输的文件。"), warning.getText().toString());
+                var a = new java.io.File("inbox/report.pdf");
+                files.record("123456789", "报告.pdf", 1, false, a);
+                assertTrue(files.beginSave(a));
+                activity.disconnectLockChanged();
+                assertEquals(View.GONE, save.getVisibility());
+                assertEquals(L10n.tr("文件正在保存，立即断开可能导致保存失败。"), warning.getText().toString());
+                assertTrue(files.saved(a, false));
+                files.record("123456789", "旅行清单.xlsx", 1, false, new java.io.File("inbox/list.xlsx"));
+                session.otherControllersConnected = false;
+                activity.disconnectLockChanged();
+                assertEquals(L10n.format("有 {0} 个文件还未保存，断开后将丢失。", 2), warning.getText().toString());
+                assertTrue(lock.isEnabled());
+                assertEquals(View.VISIBLE, save.getVisibility());
+                assertEquals(L10n.tr("仍然断开"), ((TextView) field(activity, "disconnectAction")).getText().toString());
+            });
+            capture("disconnect-unsaved");
+            scene.onActivity(activity -> {
+                var dialog = (Dialog) field(activity, "disconnectDialog");
+                assertTrue(dialog.isShowing());
+                View panel = dialog.getWindow().getDecorView();
+                checkCompleteLabel(panel, L10n.tr("断开会话？"));
+                checkCompleteLabel(panel, L10n.tr("先保存文件"));
+                var cancel = (TextView) field(activity, "cancelDisconnect");
+                var bounds = new android.graphics.Rect();
+                assertTrue("取消须始终可见", cancel.getGlobalVisibleRect(bounds));
+                assertEquals("取消不应被遮挡", cancel.getHeight(), bounds.height());
+                var save = (TextView) field(activity, "saveBeforeDisconnect");
+                assertTrue(save.isEnabled() && save.getHeight() >= new MobileUi(activity).dp(48));
+                assertTrue(save.performClick());
+                assertFalse(dialog.isShowing());
+                var picker = (Dialog) field(activity, "receivedPicker");
+                assertNotNull(picker);
+                assertTrue(picker.isShowing());
+                assertTrue((Boolean) field(activity, "ready"));
+                assertFalse(((NativeSession) field(activity, "session")).isClosed());
+                picker.dismiss();
+                assertFalse(prefs.getBoolean("networkConsent", true));
+                setField(activity, "ready", false);
+                ((NativeSession) field(activity, "session")).close();
+                setField(activity, "session", null);
+            });
+        } finally {
+            var restore = prefs.edit();
+            if (had) restore.putBoolean("networkConsent", saved);
+            else restore.remove("networkConsent");
+            restore.commit();
+        }
+    }
+
     @Test public void historyLimitPreservesPendingFilesAndFailedExports() {
         var log = new TransferHistory();
         var pending = new java.io.File("first/合同.pdf");

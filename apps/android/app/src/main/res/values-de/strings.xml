@@ -733,4 +733,10 @@
     <string name="text_b70bb4acc0484cf0" formatted="false">"Ich"</string>
     <string name="text_632ed5c444d38aa7" formatted="false">"Log"</string>
     <string name="text_44ce7ae909bbb28b" formatted="false">"Suche"</string>
+    <string name="text_7794b6e90078b858" formatted="false">"Beim Trennen gehen nicht gespeicherte Dateien ({0}) verloren."</string>
+    <string name="text_6d0047ea542a4012" formatted="false">"Speichern läuft. Beim Trennen können Dateien unvollständig bleiben."</string>
+    <string name="text_916ad54798cd5331" formatted="false">"Beim Trennen werden laufende Dateiübertragungen abgebrochen."</string>
+    <string name="text_d99c59e5f9825bdc" formatted="false">"Trotzdem trennen"</string>
+    <string name="text_38080daaf773645f" formatted="false">"Verbindung trennen?"</string>
+    <string name="text_b4a2537cd0c0a277" formatted="false">"Erst speichern"</string>
 </resources>

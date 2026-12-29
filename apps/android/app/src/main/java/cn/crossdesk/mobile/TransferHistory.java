@@ -47,8 +47,16 @@ final class TransferHistory {
 
     final List<Entry> rows = new ArrayList<>();
     String latest = "";
+    private boolean preparingSend;
+
+    // 系统文件选择器返回后可能需要先从云盘读取。准备阶段独立于真实文件名和界面语言。
+    void preparing() {
+        preparingSend = true;
+        latest = L10n.tr("正在读取所选文件…");
+    }
 
     void clear() {
+        preparingSend = false;
         rows.clear();
         latest = "";
     }
@@ -64,10 +72,7 @@ final class TransferHistory {
 
     void record(String peer, String name, double progress, boolean sending, File received) {
         if (name == null || name.isEmpty() || !Double.isFinite(progress)) return;
-        if (sending && progress == 0 && name.equals(L10n.tr("正在读取所选文件…"))) {
-            latest = name;
-            return;
-        }
+        if (sending) preparingSend = false;
         String label = SessionDocuments.safeName(name);
         Entry row = null;
         for (Entry candidate : rows) {
@@ -92,6 +97,28 @@ final class TransferHistory {
         }
         latest = row.description();
         trimHistory();
+    }
+
+    record Pending(int unsaved, boolean transferring, boolean saving) {
+        String warning() {
+            var lines = new ArrayList<String>(3);
+            if (unsaved > 0) lines.add(L10n.format("有 {0} 个文件还未保存，断开后将丢失。", unsaved));
+            if (saving) lines.add(L10n.tr("文件正在保存，立即断开可能导致保存失败。"));
+            if (transferring) lines.add(L10n.tr("断开将中止正在传输的文件。"));
+            return String.join("\n", lines);
+        }
+    }
+
+    // 只统计当前会话仍有操作风险的记录。保存失败仍可重试，已保存或已断开的记录不再提示。
+    Pending pending() {
+        int unsaved = 0;
+        boolean transferring = preparingSend, saving = false;
+        for (Entry row : rows) {
+            if (row.state == State.ACTIVE) transferring = true;
+            else if (row.state == State.SAVING) saving = true;
+            else if (row.cache != null) unsaved++;
+        }
+        return new Pending(unsaved, transferring, saving);
     }
 
     List<Entry> available() {
@@ -127,6 +154,7 @@ final class TransferHistory {
     }
 
     void disconnect() {
+        preparingSend = false;
         for (Entry row : rows) {
             if (row.state == State.ACTIVE) row.state = State.INTERRUPTED;
             else if (row.state == State.SAVING) row.state = State.UNKNOWN;

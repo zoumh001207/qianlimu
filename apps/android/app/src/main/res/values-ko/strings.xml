@@ -733,4 +733,10 @@
     <string name="text_b70bb4acc0484cf0" formatted="false">"나"</string>
     <string name="text_632ed5c444d38aa7" formatted="false">"기록"</string>
     <string name="text_44ce7ae909bbb28b" formatted="false">"검색"</string>
+    <string name="text_7794b6e90078b858" formatted="false">"저장하지 않은 파일이 {0}개 있습니다. 연결을 끊으면 파일이 사라집니다."</string>
+    <string name="text_6d0047ea542a4012" formatted="false">"저장 중입니다. 지금 연결을 끊으면 저장이 완료되지 않을 수 있습니다."</string>
+    <string name="text_916ad54798cd5331" formatted="false">"연결을 끊으면 진행 중인 파일 전송이 중단됩니다."</string>
+    <string name="text_d99c59e5f9825bdc" formatted="false">"그래도 연결 끊기"</string>
+    <string name="text_38080daaf773645f" formatted="false">"연결을 끊을까요?"</string>
+    <string name="text_b4a2537cd0c0a277" formatted="false">"먼저 저장"</string>
 </resources>

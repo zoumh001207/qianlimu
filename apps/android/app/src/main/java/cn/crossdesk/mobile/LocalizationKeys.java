@@ -738,6 +738,12 @@ final class LocalizationKeys {
         IDS.put("我", R.string.text_b70bb4acc0484cf0);
         IDS.put("历史简称", R.string.text_632ed5c444d38aa7);
         IDS.put("搜索", R.string.text_44ce7ae909bbb28b);
+        IDS.put("有 {0} 个文件还未保存，断开后将丢失。", R.string.text_7794b6e90078b858);
+        IDS.put("文件正在保存，立即断开可能导致保存失败。", R.string.text_6d0047ea542a4012);
+        IDS.put("断开将中止正在传输的文件。", R.string.text_916ad54798cd5331);
+        IDS.put("仍然断开", R.string.text_d99c59e5f9825bdc);
+        IDS.put("断开会话？", R.string.text_38080daaf773645f);
+        IDS.put("先保存文件", R.string.text_b4a2537cd0c0a277);
     }
     private LocalizationKeys() {}
 }

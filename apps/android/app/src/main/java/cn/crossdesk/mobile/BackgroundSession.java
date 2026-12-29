@@ -87,6 +87,10 @@ final class BackgroundSession implements NativeSession.Listener {
     }
     @Override public void clipboard(String text) { clipboard = text; if (view != null) view.clipboard(text); }
     @Override public void statistics(RemoteNetworkStatistics.Snapshot value) { if (view != null) view.statistics(value); }
+    @Override public void filePreparing() {
+        if (view != null) view.filePreparing();
+        else files.preparing();
+    }
     @Override public void fileTransfer(String name, double progress, boolean sending, File received) {
         if (view != null) view.fileTransfer(name, progress, sending, received);
         else files.record(remote, name, progress, sending, received);

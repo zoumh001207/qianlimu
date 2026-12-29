@@ -32,6 +32,7 @@ final class NativeSession implements AutoCloseable {
         void videoSize(int width, int height);
         void clipboard(String text);
         void statistics(RemoteNetworkStatistics.Snapshot value);
+        default void filePreparing() { }
         default void fileTransfer(String name,double progress,boolean sending,File received) { }
         default void fileSaved(File file, boolean success) { }
         default void controlFeedback(String message) { }
@@ -633,7 +634,7 @@ final class NativeSession implements AutoCloseable {
     void sendFile(android.net.Uri uri){
         if(closed||viewOnly)return;
         if(sendingFile){listener.controlFeedback(L10n.tr("请等待当前文件发送完成"));return;}
-        sendingFile=true;listener.fileTransfer(L10n.tr("正在读取所选文件…"),0,true,null);
+        sendingFile=true;listener.filePreparing();
         documents.prepare(uri,new SessionDocuments.Prepared(){
             public void ready(File file,String name){execute(()->{
                 if(viewOnly||!connected||!nSendFile(handle,file.getAbsolutePath(),name.getBytes(StandardCharsets.UTF_8))){

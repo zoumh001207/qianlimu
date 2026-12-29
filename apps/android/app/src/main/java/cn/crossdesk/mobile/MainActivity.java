@@ -105,8 +105,11 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     private RemoteVideoView video;
     private SessionControls controls;
     private Dialog passwordDialog, progressDialog, privacyDialog;
-    private AlertDialog disconnectDialog, codeServiceDialog;
+    private AlertDialog codeServiceDialog;
+    private Dialog disconnectDialog;
+    private TransferHistory.Pending disconnectTransfers;
     private TextView disconnectMessage, lockAction, disconnectAction, cancelDisconnect;
+    private TextView disconnectWarning, saveBeforeDisconnect;
     private AlertDialog connectionDialog;
     private String pendingConnectionMessage="";
     private AlertDialog remoteUpdateDialog;
@@ -1529,39 +1532,94 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         if (!ready || session == null || disconnectDialog != null) return;
         session.disconnectLockFailed = false;
         LinearLayout body = ui.column();
-        body.setPadding(dp(24), dp(12), dp(24), dp(8));
+        body.setPadding(dp(20), dp(20), dp(20), dp(4));
+        TextView heading = ui.text(L10n.tr("断开会话？"), 19, true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        body.addView(heading);
         disconnectMessage = ui.text("", 15, false);
+        disconnectMessage.setPadding(0, dp(8), 0, 0);
         disconnectMessage.setTextColor(SECONDARY);
         disconnectMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         body.addView(disconnectMessage);
+        disconnectWarning = ui.text("", 14, false);
+        disconnectWarning.setTextColor(AMBER);
+        disconnectWarning.setBackground(ui.background(SOFT_AMBER, 10));
+        disconnectWarning.setPadding(dp(12), dp(10), dp(12), dp(10));
+        disconnectWarning.setLineSpacing(dp(3), 1);
+        disconnectWarning.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        var warningSize = ui.size(-1, -2);
+        warningSize.topMargin = dp(12);
+        body.addView(disconnectWarning, warningSize);
         ui.gap(body, 12);
-        disconnectAction = ui.action(L10n.tr("断开连接"), RED, () -> end(""));
-        lockAction = ui.action(L10n.tr("锁屏并断开"), accent(), () -> session.requestDisconnectLock());
+        NativeSession source = session;
+        saveBeforeDisconnect = ui.primary(L10n.tr("先保存文件"), () -> {
+            if (session != source || source.lockPending() || disconnectDialog == null
+                    || documentSession != null || workspace.files.pending().unsaved() == 0) return;
+            disconnectDialog.dismiss();
+            saveReceivedFile();
+        });
+        saveBeforeDisconnect.setPadding(dp(10), dp(10), dp(10), dp(10));
+        body.addView(saveBeforeDisconnect, ui.size(-1, -2));
+        disconnectAction = ui.action(L10n.tr("断开连接"), RED, () -> {
+            if (session == source && !source.lockPending()) end("");
+        });
+        lockAction = ui.action(L10n.tr("锁屏并断开"), accent(), () -> {
+            if (session == source) source.requestDisconnectLock();
+        });
         cancelDisconnect = ui.action(L10n.tr("取消"), accent(), () -> disconnectDialog.dismiss());
-        body.addView(disconnectAction);
-        body.addView(lockAction);
-        ui.divider(body);
-        body.addView(cancelDisconnect);
+        var feedback = new WorkspaceViews(ui);
+        for (TextView action : new TextView[]{disconnectAction, lockAction, cancelDisconnect}) {
+            action.setSingleLine(false);
+            action.setPadding(dp(4), dp(9), dp(4), dp(9));
+            feedback.touchFeedback(action);
+            if (action != cancelDisconnect) body.addView(action, ui.size(-1, -2));
+        }
+        // 小屏和系统大字号下标题随正文滚动，保留底部可随时取消的安全操作。
         ScrollView scroll = new ScrollView(this);
         scroll.addView(body);
-        disconnectDialog = new AlertDialog.Builder(this, R.style.DisconnectDialogTheme)
-                .setTitle(L10n.tr("断开远程连接？")).setView(scroll).create();
+        LinearLayout panel = ui.column();
+        ui.card(panel, 18);
+        panel.setClipToOutline(true);
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        ui.divider(panel);
+        panel.addView(cancelDisconnect, ui.size(-1, -2));
+        disconnectDialog = new Dialog(this, R.style.DisconnectDialogTheme);
+        disconnectDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        disconnectDialog.setContentView(panel);
         disconnectDialog.setOnDismissListener(d -> {
+            if (disconnectDialog != d) return;
             disconnectDialog = null;
+            disconnectTransfers = null;
             disconnectMessage = lockAction = disconnectAction = cancelDisconnect = null;
+            disconnectWarning = saveBeforeDisconnect = null;
         });
         disconnectLockChanged();
         disconnectDialog.show();
+        sizeDisconnectDialog();
     }
+
+    private void sizeDisconnectDialog() {
+        if (disconnectDialog == null) return;
+        Window window = disconnectDialog.getWindow();
+        if (window == null) return;
+        window.setBackgroundDrawableResource(android.R.color.transparent);
+        int available = getWindow().getDecorView().getWidth();
+        if (available > dp(32)) window.setLayout(Math.min(dp(420), available - dp(32)), -2);
+    }
+
     @Override public void disconnectLockChanged() {
         if (disconnectDialog == null || session == null) return;
         boolean pending = session.lockPending();
         boolean manual = Boolean.FALSE.equals(session.lockOnDisconnect) && !session.isViewOnly();
-        disconnectMessage.setText(pending ? L10n.tr("正在请求锁屏…")
+        disconnectTransfers = workspace.files.pending();
+        String warning = disconnectTransfers.warning();
+        String message = pending ? L10n.tr("正在请求锁屏…")
                 : session.disconnectLockFailed ? L10n.tr("未能确认锁屏，连接已保留。")
                 : Boolean.TRUE.equals(session.lockOnDisconnect) ? L10n.tr("所有控制端断开后锁屏")
                 : manual && session.otherControllersConnected ? L10n.tr("其他控制端正在使用此设备")
-                : L10n.tr("断开后将返回首页"));
+                : warning.isEmpty() ? L10n.tr("断开后将返回首页") : "";
+        if (!message.contentEquals(disconnectMessage.getText())) disconnectMessage.setText(message);
+        disconnectMessage.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
         lockAction.setVisibility(manual ? View.VISIBLE : View.GONE);
         lockAction.setEnabled(!pending && !session.otherControllersConnected);
         lockAction.setAlpha(lockAction.isEnabled() ? 1f : .45f);
@@ -1570,7 +1628,17 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         disconnectAction.setAlpha(pending ? .45f : 1f);
         cancelDisconnect.setAlpha(pending ? .45f : 1f);
         disconnectDialog.setCancelable(!pending);
+        // 只在提示改变时通知读屏，避免按进度反复播报。
+        if (!warning.contentEquals(disconnectWarning.getText())) {
+            disconnectWarning.setText(warning);
+            disconnectAction.setText(L10n.tr(warning.isEmpty() ? "断开连接" : "仍然断开"));
+        }
+        disconnectWarning.setVisibility(warning.isEmpty() ? View.GONE : View.VISIBLE);
+        saveBeforeDisconnect.setVisibility(disconnectTransfers.unsaved() > 0 ? View.VISIBLE : View.GONE);
+        saveBeforeDisconnect.setEnabled(!session.lockPending() && documentSession == null);
+        saveBeforeDisconnect.setAlpha(saveBeforeDisconnect.isEnabled() ? 1f : .45f);
     }
+
     private void finishVisit() {
         if (visit != null) visit.finish();
         visit = null;
@@ -2240,7 +2308,15 @@ public final class MainActivity extends Activity implements NativeSession.Listen
     }
 
     private void refreshTransferStatus() {
-        if (controls != null) controls.fileStatus(workspace.files.latest, !workspace.files.available().isEmpty());
+        var pending = workspace.files.pending();
+        if (controls != null) controls.fileStatus(workspace.files.latest, pending.unsaved() > 0);
+        if (disconnectDialog != null && !pending.equals(disconnectTransfers)) disconnectLockChanged();
+    }
+
+    @Override public void filePreparing() {
+        if (!ready) return;
+        workspace.files.preparing();
+        refreshTransferStatus();
     }
 
     @Override public void fileTransfer(String name, double progress, boolean sending, java.io.File received) {
@@ -2703,6 +2779,7 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         else if(!isInPictureInPictureMode())applySessionOrientation();
         sizePasswordDialog();
         if(privacyDialog instanceof PrivacyConsentDialog)((PrivacyConsentDialog)privacyDialog).updateSize();
+        if (disconnectDialog != null) getWindow().getDecorView().post(this::sizeDisconnectDialog);
         if(controls!=null&&!pictureInPictureUi)controls.post(controls::constrainPanels);
         if(video!=null)video.post(this::updatePictureInPicture);
     }
