@@ -1405,6 +1405,25 @@ public class WorkspaceRenderingTest {
                 Dialog dialog = (Dialog) field(activity, "quickSheet");
                 assertNotNull(dialog);
                 View sheet = dialog.getWindow().getDecorView();
+                var computers = find(sheet, L10n.tr("我的电脑"), true);
+                assertNotNull(computers);
+                computers.requestRectangleOnScreen(new android.graphics.Rect(0, 0, computers.getWidth(),
+                        computers.getHeight()), true);
+            });
+            capture("add-account");
+            scene.onActivity(activity -> {
+                Dialog dialog = (Dialog) field(activity, "quickSheet");
+                View sheet = dialog.getWindow().getDecorView();
+                var computers = find(sheet, L10n.tr("我的电脑"), true);
+                var hit = new android.graphics.Rect();
+                assertTrue(computers.getLocalVisibleRect(hit));
+                assertEquals("添加时可滚动到完整的账号电脑按钮", computers.getHeight(), hit.height());
+                if (android.os.Build.VERSION.SDK_INT >= 30 && sheet.getRootWindowInsets() != null) {
+                    int keyboard = sheet.getRootWindowInsets().getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                    int bottom = relativeTop(computers, sheet) + computers.getHeight();
+                    assertTrue("键盘不能覆盖账号电脑入口 " + bottom + "/" + sheet.getHeight() + "-" + keyboard,
+                            bottom <= sheet.getHeight() - keyboard + 1);
+                }
                 assertTrue("切换页签后立即添加设备，弹层也必须可见", sheet.getWidth() > 0 && sheet.getHeight() > 0);
                 if (activity.getResources().getConfiguration().screenWidthDp >= 600) {
                     assertTrue("平板弹层应居中限宽", sheet.getWidth() <= new MobileUi(activity).dp(500));

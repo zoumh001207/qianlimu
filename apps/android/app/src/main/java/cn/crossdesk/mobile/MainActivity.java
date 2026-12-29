@@ -817,8 +817,10 @@ public final class MainActivity extends Activity implements NativeSession.Listen
         window.setDimAmount(0.32f);
         frame.setOnApplyWindowInsetsListener((view, insets) -> {
             if (Build.VERSION.SDK_INT >= 35) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                // 全屏边到边窗口会把键盘覆盖区域一并交给弹层。取各边最大值，避免重复扣除导航栏。
+                var safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
             }
             return insets;
         });
