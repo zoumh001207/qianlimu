@@ -119,6 +119,116 @@ public class PrivacyConsentTest {
             scenario.onActivity(activity->{notice(activity);assertNull(field(activity,"signaling"));});
         }
     }
+    private static android.widget.ScrollView scrollOf(View view) {
+        if (view instanceof android.widget.ScrollView) return (android.widget.ScrollView) view;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                android.widget.ScrollView found = scrollOf(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void record(String label, View sheet) {
+        if (!"1".equals(InstrumentationRegistry.getArguments().getString("qlmScreenshots"))) return;
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(
+                sheet.getWidth(), sheet.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        try (var out = sheet.getContext().openFileOutput("qa-privacy-" + label + ".png", Context.MODE_PRIVATE)) {
+            sheet.draw(new android.graphics.Canvas(bitmap));
+            assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out));
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
+    @Test public void shortWindowsKeepPolicyReadableAndBothChoicesReachable() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                Dialog dialog = notice(activity);
+                MobileUi ui = new MobileUi(activity);
+                ViewGroup content = dialog.findViewById(android.R.id.content);
+                ViewGroup sheet = (ViewGroup) content.getChildAt(0);
+                android.widget.ScrollView body = scrollOf(sheet);
+                assertNotNull(body);
+                TextView agree = action(dialog, "同意并继续");
+                TextView refuse = action(dialog, "暂不同意");
+                TextView check = action(dialog, "我已阅读并同意《隐私政策》");
+                assertFalse(agree.isEnabled());
+                for (int[] size : new int[][] {{592, 212}, {318, 236}, {360, 650}, {640, 360}}) {
+                    int width = ui.dp(size[0]), height = ui.dp(size[1]);
+                    sheet.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                    sheet.layout(0, 0, width, height);
+                    record(size[0] + "x" + size[1], sheet);
+                    assertTrue("正文可视区域过小 " + size[0] + " / " + body.getHeight(), body.getHeight() >= ui.dp(80));
+                    assertTrue(body.canScrollVertically(1));
+                    for (TextView item : new TextView[]{agree, refuse, check}) {
+                        assertTrue(item.getText().toString(), item.getHeight() >= ui.dp(48));
+                        assertNotNull(item.getLayout());
+                        for (int i = 0; i < item.getLineCount(); i++) assertEquals(0, item.getLayout().getEllipsisCount(i));
+                        android.graphics.Rect bounds = new android.graphics.Rect(0, 0, item.getWidth(), item.getHeight());
+                        sheet.offsetDescendantRectToMyCoords(item, bounds);
+                        boolean inside = bounds.top >= 0 && bounds.bottom <= sheet.getHeight()
+                                && bounds.left >= 0 && bounds.right <= sheet.getWidth();
+                        if (item == refuse) {
+                            assertTrue("拒绝按钮应直接可见 " + bounds, inside);
+                            for (android.view.ViewParent p = item.getParent(); p != sheet && p instanceof View; p = p.getParent()) {
+                                assertFalse(p instanceof android.widget.ScrollView);
+                            }
+                        }
+                        if (!inside) {
+                            boolean reachable = false;
+                            for (android.view.ViewParent p = item.getParent(); p != sheet && p instanceof View; p = p.getParent()) {
+                                if (p instanceof android.widget.ScrollView && p != body
+                                        && ((View) p).canScrollVertically(1)) reachable = true;
+                            }
+                            assertTrue("未提供可滚动的选择区 " + item.getText() + bounds, reachable);
+                        }
+                    }
+                }
+                check.performClick();
+                assertTrue(agree.isEnabled());
+                refuse.performClick();
+                assertFalse(dialog.isShowing());
+                assertFalse(preferences.getBoolean("networkConsent",false));
+                assertNull(field(activity,"signaling"));
+            });
+        }
+    }
+
+    @Test public void offlineFormattingKeepsVisibleDestinationsWithoutClickableLinks() {
+        var links = new java.util.ArrayList<String>();
+        var content = PrivacyPolicyDocument.format("**标题。** 参阅[帮助](https://example.org/guide/)"
+                + "和[账号](https://example.org/a/#close)。[a@example.org](mailto:a@example.org)", links);
+        assertEquals("标题。 参阅帮助和账号。a@example.org", content.toString());
+        assertEquals(java.util.Arrays.asList("帮助\nhttps://example.org/guide/", "账号\nhttps://example.org/a/#close"), links);
+        assertEquals(0, ((android.text.Spanned) content).getSpans(0, content.length(),
+                android.text.style.ClickableSpan.class).length);
+        String plain = "[未完成](https://example.org  [附件](file:///local) **未闭合";
+        assertEquals(plain, PrivacyPolicyDocument.format(plain, links).toString());
+        assertEquals(2, links.size());
+    }
+
+    @Test public void dismissedReadNoticeCannotAuthorizeAfterwards() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                Dialog dialog = notice(activity);
+                action(dialog, "我已阅读并同意《隐私政策》").performClick();
+                TextView button = action(dialog, "同意并继续");
+                assertTrue(button.isEnabled());
+                decline(activity);
+                assertFalse(dialog.isShowing());
+                button.performClick();
+                assertFalse(preferences.getBoolean("networkConsent", false));
+                assertNull(field(activity, "signaling"));
+            });
+        }
+    }
+
     @Test public void languageSectionsAndParagraphsSurviveDifferentLineEndings(){
         String policy = "## 中文\n\n中文标题\n\n中文正文\n\n## English\n\nEnglish body";
         for (String newline : new String[]{"\n", "\r\n", "\r"}) {
