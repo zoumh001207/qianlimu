@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import {
   cleanID,
+  historySnapshot,
   formatID,
   type Device,
   type Mode,
@@ -817,18 +818,40 @@ function ModalContent({ m }: { m: DialogState }) {
           <SaveExample file={m.file} host={m.host} />
         </>
       )
-    case 'clear':
+    case 'clear': {
+      const changed = '连接记录已更新，请核对后再清空。'
+      if (m.snapshot !== historySnapshot(state)) {
+        return (
+          <>
+            <p className="confirm-copy" role="status">
+              {changed}
+            </p>
+            <div className="dialog-actions">
+              <button className="btn primary" onClick={close}>
+                知道了
+              </button>
+            </div>
+          </>
+        )
+      }
       return (
         <Confirm
-          text="PC 和手机里的连接记录会一起清空。已保存的设备与文件不会受到影响。"
+          text={'将清空电脑端和手机端共 ' + m.count + ' 条连接记录。已保存的设备与文件不会受到影响。'}
           yes="清空记录"
           onYes={() => {
-            patch({ events: [], historyCleared: true })
+            // 另一页写入记录后，浏览器的跨页通知可能还没到达。提交前再核对一次最新内容。
+            let cleared = false
+            patch((current) => {
+              if (m.snapshot !== historySnapshot(current)) return current
+              cleared = true
+              return { ...current, events: [], historyCleared: true }
+            })
             close()
-            toast('已清空连接记录')
+            toast(cleared ? '已清空连接记录' : changed)
           }}
         />
       )
+    }
     case 'removeTransfer': {
       const transfer = state.transfers.find((t) => t.id === m.id)
       const queueDevice = m.queueHost && byID(m.queueHost)

@@ -4,7 +4,7 @@
   "description": "千里目官网及本地交互体验",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
-    "test": "node checks/flows.mjs && node checks/linked.mjs && node checks/details.mjs && node checks/transfers.mjs",
+    "test": "node checks/flows.mjs && node checks/linked.mjs && node checks/details.mjs && node checks/transfers.mjs && node checks/history.mjs",
     "verify": "npm run build && npm test && node checks/layout.mjs && node checks/audit.mjs && npm run test:website",
     "test:website": "node checks/website.mjs && node checks/admin.mjs && node checks/computers.mjs",
     "format": "prettier --write src build.mjs checks/*.mjs"

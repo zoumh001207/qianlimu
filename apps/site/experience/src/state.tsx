@@ -24,7 +24,8 @@ import {
 } from './data'
 export type DialogState =
   | { type: 'download'; os?: OS }
-  | { type: 'guide' | 'reset' | 'clear' | 'mine' | 'quick' | 'about' | 'chooseTransfer' }
+  | { type: 'guide' | 'reset' | 'mine' | 'quick' | 'about' | 'chooseTransfer' }
+  | { type: 'clear'; snapshot: string; count: number }
   | { type: 'add'; onSaved: () => void }
   | {
       type: 'connect' | 'permission' | 'sleep' | 'device' | 'rename' | 'link' | 'transfer' | 'end'

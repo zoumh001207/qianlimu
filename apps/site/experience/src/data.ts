@@ -209,6 +209,22 @@ export function deviceMatcher(query: string) {
   const matches = fieldMatcher(query)
   return (device: Device) => matches(device.id, [device.name, device.model, device.os])
 }
+export function historyMatcher(query: string) {
+  const matches = fieldMatcher(query)
+  return (event: SessionEvent, device: Device) =>
+    matches(device.id, [
+      device.name,
+      device.os,
+      device.model,
+      modeLabels[event.mode],
+      event.from === 'pc' ? '电脑端' : '手机端',
+    ])
+}
+// 示例记录按开关展示，时间根据本页打开时刻计算。只比较实际会话和示例开关，
+// 不因其他页面的传输进度、收藏或设备备注变化撤掉用户的确认。
+export function historySnapshot({ historyCleared, events }: Store) {
+  return JSON.stringify([historyCleared, events])
+}
 export function transferMatcher(query: string) {
   const matches = fieldMatcher(query)
   // 不检索任务标识、内部文件键或会话标识。
@@ -233,8 +249,10 @@ export function clockText(ts = Date.now()) {
 }
 export function stamp(ts: number) {
   const d = new Date(ts)
+  const now = new Date()
+  const year = d.getFullYear() === now.getFullYear() ? '' : d.getFullYear() + '年'
   const pre =
-    d.toDateString() === new Date().toDateString() ? '今天' : d.getMonth() + 1 + '月' + d.getDate() + '日'
+    d.toDateString() === now.toDateString() ? '今天' : year + (d.getMonth() + 1) + '月' + d.getDate() + '日'
   return pre + ' ' + clockText(ts)
 }
 export function remoteLibrary(s: Store, host: string) {

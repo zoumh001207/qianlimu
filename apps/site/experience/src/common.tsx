@@ -31,6 +31,8 @@ import {
   type Device,
   type DeviceOrder,
   deviceOrders,
+  historyMatcher,
+  historySnapshot,
   transferMatcher,
   isWebsite,
   type Quality,
@@ -651,10 +653,23 @@ export function HistoryPanel() {
     },
   ])
   const list = [...state.events, ...(state.historyCleared ? [] : sample)].filter((e) => byID(e.host))
-  const filtered = list.filter((e) => filter === 0 || e.from === (filter === 1 ? 'pc' : 'app'))
+  const [query, setQuery] = useState('')
+  const matches = historyMatcher(query)
+  const scoped = filter !== 0 || !!query.trim()
+  const filtered = list.filter(
+    (e) => (filter === 0 || e.from === (filter === 1 ? 'pc' : 'app')) && matches(e, byID(e.host)!),
+  )
+  function reset() {
+    setFilter(0)
+    setQuery('')
+  }
+  // 另一端清空了全部记录时，下一次连接不应被旧条件隐藏。
+  useEffect(() => {
+    if (!list.length) reset()
+  }, [list.length])
   return (
     <section className="hub">
-      <div className="hub-tools">
+      <div className="hub-tools history-tools">
         <div className="hub-tabs" role="group" aria-label="按连接来源筛选">
           {['全部', '电脑端', '手机端'].map((v, i) => (
             <button key={i} aria-pressed={filter === i} onClick={() => setFilter(i)}>
@@ -662,11 +677,32 @@ export function HistoryPanel() {
             </button>
           ))}
         </div>
-        <button className="plain-action" disabled={!list.length} onClick={() => setModal({ type: 'clear' })}>
-          <Trash2 size={15} />
-          清空记录
-        </button>
+        {list.length > 0 && (
+          <>
+            <ListSearch label="搜索连接记录" hint="设备、设备码或连接方式" value={query} onChange={setQuery} />
+            {scoped ? (
+              <button className="plain-action reset-history" onClick={reset}>
+                重置筛选
+              </button>
+            ) : (
+              <button
+                className="plain-action"
+                onClick={() =>
+                  setModal({ type: 'clear', snapshot: historySnapshot(state), count: list.length })
+                }
+              >
+                <Trash2 size={15} aria-hidden />
+                清空记录
+              </button>
+            )}
+          </>
+        )}
       </div>
+      {scoped && list.length > 0 && (
+        <p className="history-count" role="status">
+          匹配 {filtered.length} 条，共 {list.length} 条记录
+        </p>
+      )}
       {filtered.length ? (
         <div className="list-panel">
           {filtered.map((e) => {
@@ -676,7 +712,8 @@ export function HistoryPanel() {
                 <DeviceThumb d={d} />
                 <div className="event-name">
                   <b className="ellipsis">{d.name}</b>
-                  <small>{stamp(e.start)}</small>
+                  <small className="event-code">{formatID(d.id)}</small>
+                  <small className="event-stamp">{stamp(e.start)}</small>
                 </div>
                 <div className="event-detail">
                   <b>{modeLabels[e.mode]}</b>
@@ -685,6 +722,7 @@ export function HistoryPanel() {
                 <span className="event-duration">
                   <Clock3 size={15} />
                   {duration(e.seconds)}
+                  <span className="event-mode">{modeLabels[e.mode]}</span>
                 </span>
                 {client === 'pc' && d.local ? (
                   <button className="btn soft small" onClick={() => setModal({ type: 'mine' })}>
@@ -699,6 +737,8 @@ export function HistoryPanel() {
             )
           })}
         </div>
+      ) : list.length ? (
+        <NoResults title="没有匹配的记录" desc="试试其他设备名称、设备码或连接方式。" />
       ) : (
         <div className="empty-block">
           <span>
