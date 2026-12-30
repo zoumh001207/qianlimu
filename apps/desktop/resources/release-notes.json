@@ -1,74 +1,74 @@
 {
   "zh-CN": [
-    "1.7.16 更新内容",
-    "高级选项已移入设置菜单，切换分类后可一起保存。",
-    "在小窗口也能按电脑或手机筛选连接记录。",
-    "传输列表显示收发方向、文件大小和实时速率。"
+    "1.7.17 更新内容",
+    "跨分类搜索设置，保存前可查看所有修改。",
+    "按名称、平台或设备码查找设备和连接记录。",
+    "集中查看需关注的传输，停止发送前可核对设备码。"
   ],
   "en-US": [
-    "What’s New in 1.7.16",
-    "Find advanced options in Settings and save changes across sections together.",
-    "Filter connection history by computer or phone even in small windows.",
-    "See transfer direction, file size and current speed in the task list."
+    "What’s New in 1.7.17",
+    "Search all settings and review changes before saving.",
+    "Find devices and connections by name, platform or device ID.",
+    "Review transfers that need attention and check the device ID before stopping a transfer."
   ],
   "zh-Hant": [
-    "1.7.16 更新內容",
-    "進階選項已移至設定選單，切換分類後可一起儲存。",
-    "在小視窗也能依電腦或手機篩選連線記錄。",
-    "傳輸清單顯示收發方向、檔案大小和即時速率。"
+    "1.7.17 更新內容",
+    "跨分類搜尋設定，儲存前可查看所有變更。",
+    "依名稱、平台或裝置碼尋找裝置和連線記錄。",
+    "集中查看需留意的傳輸，停止傳送前可核對裝置碼。"
   ],
   "ru-RU": [
-    "Что нового в версии 1.7.16",
-    "Дополнительные параметры теперь в настройках. Сохраняйте изменения всех разделов сразу.",
-    "Даже в небольшом окне можно фильтровать историю подключений по типу устройства.",
-    "В списке передач видны направление, размер файла и текущая скорость."
+    "Что нового в версии 1.7.17",
+    "Ищите по всем настройкам и проверяйте изменения перед сохранением.",
+    "Находите устройства и подключения по имени, платформе или коду устройства.",
+    "Просматривайте проблемные передачи и сверяйте код устройства перед остановкой отправки."
   ],
   "ja": [
-    "1.7.16 の更新内容",
-    "詳細設定を設定メニューにまとめました。複数の項目を一度に保存できます。",
-    "小さな画面でも接続履歴をパソコンとスマートフォンで絞り込めます。",
-    "転送一覧に送受信の方向、ファイルサイズ、転送速度を表示します。"
+    "1.7.17 の更新内容",
+    "すべての設定を検索し、保存前に変更内容を確認できます。",
+    "名前、OS、デバイスコードで端末や接続履歴を検索できます。",
+    "要確認の転送をまとめて表示し、送信停止前にデバイスコードを確認できます。"
   ],
   "ko": [
-    "1.7.16 업데이트 내용",
-    "고급 옵션을 설정 메뉴에 모았습니다. 여러 섹션의 변경 사항을 한 번에 저장할 수 있습니다.",
-    "작은 창에서도 컴퓨터와 휴대폰별로 연결 기록을 필터링할 수 있습니다.",
-    "전송 목록에서 송수신 방향, 파일 크기와 현재 속도를 확인하세요."
+    "1.7.17 업데이트 내용",
+    "모든 설정을 검색하고 저장 전에 변경 내용을 확인하세요.",
+    "이름, 플랫폼 또는 기기 코드로 기기와 연결 기록을 찾으세요.",
+    "확인이 필요한 전송을 모아 보고 전송을 중지하기 전에 기기 코드를 확인하세요."
   ],
   "de": [
-    "Neuerungen in 1.7.16",
-    "Erweiterte Optionen stehen jetzt in den Einstellungen. Änderungen lassen sich gemeinsam speichern.",
-    "Filtern Sie den Verbindungsverlauf auch in kleinen Fenstern nach Computer oder Telefon.",
-    "Die Übertragungsliste zeigt Richtung, Dateigröße und aktuelle Geschwindigkeit."
+    "Neuerungen in 1.7.17",
+    "Alle Einstellungen durchsuchen und Änderungen vor dem Speichern prüfen.",
+    "Geräte und Verbindungen nach Name, Plattform oder Geräte-ID suchen.",
+    "Problematische Übertragungen ansehen und vor dem Abbrechen die Geräte-ID prüfen."
   ],
   "fr": [
-    "Nouveautés de la version 1.7.16",
-    "Les options avancées sont dans les paramètres. Enregistrez toutes vos modifications en une fois.",
-    "Même dans une petite fenêtre, filtrez les connexions par ordinateur ou téléphone.",
-    "La liste des transferts indique le sens, la taille du fichier et la vitesse actuelle."
+    "Nouveautés de la version 1.7.17",
+    "Recherchez un réglage et vérifiez vos modifications avant de les enregistrer.",
+    "Retrouvez les appareils et les connexions par nom, plateforme ou identifiant.",
+    "Repérez les transferts à vérifier et contrôlez l’identifiant avant d’arrêter un envoi."
   ],
   "es": [
-    "Novedades de la versión 1.7.16",
-    "Las opciones avanzadas están en Ajustes. Guarda los cambios de varias secciones a la vez.",
-    "Filtra el historial por ordenador o teléfono incluso en ventanas pequeñas.",
-    "La lista de transferencias muestra el sentido, el tamaño del archivo y la velocidad actual."
+    "Novedades de la versión 1.7.17",
+    "Busca en todos los ajustes y revisa los cambios antes de guardar.",
+    "Busca dispositivos y conexiones por nombre, plataforma o ID de dispositivo.",
+    "Revisa las transferencias que requieren atención y comprueba el ID antes de detener un envío."
   ],
   "pt-BR": [
-    "Novidades da versão 1.7.16",
-    "As opções avançadas estão em Configurações. Salve as alterações de várias seções de uma vez.",
-    "Filtre o histórico por computador ou celular mesmo em janelas pequenas.",
-    "A lista de transferências mostra a direção, o tamanho do arquivo e a velocidade atual."
+    "Novidades da versão 1.7.17",
+    "Pesquise nas configurações e revise as alterações antes de salvar.",
+    "Encontre dispositivos e conexões por nome, plataforma ou ID do dispositivo.",
+    "Veja as transferências que exigem atenção e confira o ID antes de interromper um envio."
   ],
   "tr": [
-    "1.7.16 sürümündeki yenilikler",
-    "Gelişmiş seçenekler artık Ayarlar menüsünde. Farklı bölümlerdeki değişiklikleri birlikte kaydedin.",
-    "Küçük pencerelerde bile bağlantı geçmişini bilgisayar veya telefona göre filtreleyin.",
-    "Aktarım listesinde yön, dosya boyutu ve anlık hız gösterilir."
+    "1.7.17 sürümündeki yenilikler",
+    "Tüm ayarlarda arama yapın ve kaydetmeden önce değişiklikleri gözden geçirin.",
+    "Cihazları ve bağlantıları ada, platforma veya cihaz koduna göre arayın.",
+    "İlgilenmeniz gereken aktarımları görün ve gönderimi durdurmadan önce cihaz kodunu kontrol edin."
   ],
   "he": [
-    "מה חדש בגרסה 1.7.16",
-    "האפשרויות המתקדמות עברו להגדרות. אפשר לשמור שינויים בכמה חלקים יחד.",
-    "גם בחלון קטן אפשר לסנן את היסטוריית החיבורים לפי מחשב או טלפון.",
-    "רשימת ההעברות מציגה את הכיוון, את גודל הקובץ ואת המהירות הנוכחית."
+    "מה חדש בגרסה 1.7.17",
+    "חיפוש בכל ההגדרות ובדיקת השינויים לפני השמירה.",
+    "איתור מכשירים וחיבורים לפי שם, מערכת הפעלה או קוד מכשיר.",
+    "הצגת העברות שדורשות טיפול ובדיקת קוד המכשיר לפני עצירת השליחה."
   ]
 }
