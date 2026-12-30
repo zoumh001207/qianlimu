@@ -180,12 +180,8 @@ jobs:
           # meson/meson~host self-test directory races and preserving full errors.
           xmake f -v --CROSSDESK_VERSION=${LEGAL_VERSION} --USE_CUDA=true --USE_WAYLAND=true \
             --cc=gcc-10 --cxx=g++-10 --root -y
-          # ARM64 上并行编译多个 Slint 源文件会耗尽运行器内存，限制为两路编译。
-          if [ "${{ matrix.arch }}" = "arm64" ]; then
-            xmake b -vy -j 2 --root qianlimu
-          else
-            xmake b -vy --root qianlimu
-          fi
+          # 两种 Linux 架构都限制为两路编译，降低媒体库和 Slint 并行编译时的内存峰值。
+          xmake b -vy -j 2 --root qianlimu
 
       - name: Install Linux headless runtime dependencies
         run: |
