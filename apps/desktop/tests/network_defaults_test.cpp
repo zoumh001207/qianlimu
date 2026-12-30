@@ -74,7 +74,7 @@ bool CheckProxyDrafts() {
               !manual("host:8080", "test", std::string(256, 'a')) &&
               !manual("host:8080", "test", std::string("a\0b", 3)),
               "代理检测和保存都应拒绝无效地址、账号和密码");
-  ProxyDraftIssue issue = ProxyDraftIssue::None;
+  ProxyDraftIssue issue = ProxyDraftIssue::NoIssue;
   const auto report = [&](const std::string& host, const std::string& user, const std::string& password) {
     return PrepareProxyDraft(ProxyMode::Manual, host, user, password, saved, &issue);
   };
@@ -83,7 +83,7 @@ bool CheckProxyDrafts() {
               !report(saved.url, "", "example") && issue == ProxyDraftIssue::Username &&
               !report(saved.url, "other", "") && issue == ProxyDraftIssue::Password &&
               !report("host:8080", "test", std::string(256, 'a')) && issue == ProxyDraftIssue::Password &&
-              report(saved.url, "test", "") && issue == ProxyDraftIssue::None,
+              report(saved.url, "test", "") && issue == ProxyDraftIssue::NoIssue,
               "预检精确定位出错的输入框，修复后不保留旧错误");
   const auto legacy = PrepareProxyDraft(ProxyMode::SignalingOnly, "proxy.example:80", "test", "example", saved);
   ok &= Check(legacy && !legacy->password && legacy->settings.username.empty() &&

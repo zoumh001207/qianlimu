@@ -79,7 +79,7 @@ std::optional<ProxyDraft> PrepareProxyDraft(ProxyMode mode, const std::string& a
                                             const std::string& username, std::string password,
                                             const ProxySettings& previous,
                                             ProxyDraftIssue* issue) {
-  if (issue) *issue = ProxyDraftIssue::None;
+  if (issue) *issue = ProxyDraftIssue::NoIssue;
   const auto invalid = [issue](ProxyDraftIssue field) -> std::optional<ProxyDraft> {
     if (issue) *issue = field;
     return {};

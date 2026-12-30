@@ -26,8 +26,8 @@ struct ProxySettings {
   bool operator!=(const ProxySettings& other) const { return !(*this == other); }
 };
 
-// 预检只返回出错字段，界面提示不回显输入值或凭据。
-enum class ProxyDraftIssue { None, Mode, Address, Username, Password };
+// 预检只返回出错字段，界面提示不回显输入值或凭据。无错误项避开 X11 的 None 宏。
+enum class ProxyDraftIssue { NoIssue, Mode, Address, Username, Password };
 
 struct ProxyDraft {
   ProxySettings settings;

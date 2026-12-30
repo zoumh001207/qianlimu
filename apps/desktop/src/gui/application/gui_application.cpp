@@ -484,7 +484,7 @@ void ShowProxyDraftIssue(const ui::MainWindow* window, ProxyDraftIssue issue, in
     case ProxyDraftIssue::Mode:
       window->invoke_show_settings_problem(Field::ProxyMode, UiText(localization::proxy_system_missing[language]));
       return;
-    case ProxyDraftIssue::None:
+    case ProxyDraftIssue::NoIssue:
       return;
   }
 }
